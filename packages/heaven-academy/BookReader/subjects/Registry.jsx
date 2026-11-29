@@ -109,14 +109,25 @@ export const renderBookBlock = (block, idx, actions) => {
     const customClass = block.className || '';
 
     // Dynamic Class Synthesis: Base + Universal + Subject-Specific
-    const subjectClass = prefix ? `${prefix}-${bType}` : '';
+    const subjectClass = prefix ? (prefix === 'logic' && (bType === 'header' || bType === 'sub-header') ? `${prefix}-sub-header` : `${prefix}-${bType}`) : '';
     const univClass = bType === 'paragraph' ? 'univ-p-block' : (bType === 'header' || bType.includes('head') ? 'univ-h-block' : '');
     const blockClass = `book-block type-${bType} ${univClass} ${subjectClass} ${customClass}`.trim();
 
         // 00. Logic & Critical Thinking Dedicated Primitives (LOCT 1011 / PHIL 1011)
     if (prefix === 'logic') {
         if (bType === 'logic-header') {
-            return <div key={idx} className={`logic-header ${customClass}`} style={style} />;
+            return <div key={idx} className={`logic-running-header logic-header ${customClass}`} style={style} />;
+        }
+
+        if (bType === 'header' || bType === 'logic-section-header') {
+            return (
+                <div key={idx} className={`book-block type-header univ-h-block logic-sub-header level-1 ${customClass}`} style={style}>
+                    <div className="book-block-body univ-h-block" style={{ fontWeight: 'bold' }}>
+                        {formatText(block.body || block.text || block.title || '')}
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
         }
 
         if (bType === 'logic-footer') {
