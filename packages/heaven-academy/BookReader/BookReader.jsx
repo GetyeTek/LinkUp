@@ -778,39 +778,60 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                                                 {showAutoMcedBanner && (
                                                     <div className="mced-top-banner">MORAL AND CITIZENSHIP EDUCATION (MCED 1011)</div>
                                                 )}
-                                                {renderedBlocks.map((block, idx) => {
-                                                    if (!block) return null;
-                                                    const blockActions = {
-                                                        bookTitle: book?.title || '',
-                                                        courseCode: book?.course_code || '',
-                                                        prefix: bookPrefix,
-                                                        aiExploreEnabled: aiExploreEnabled,
-                                                        onAIExplore: () => handleAIExplore(pageIdx, idx)
-                                                    };
-                                                    const expKey = `${page.page_key}_${idx}`;
-                                                    const isFooter = Boolean(block.type?.includes('footer') || block.val !== undefined || block.type === 'logic-footer');
-                                                    const isSpacer = block.type === 'spacer';
+                                                {(() => {
+                                                    const renderSingleBlock = (block, idx) => {
+                                                        if (!block) return null;
+                                                        const blockActions = {
+                                                            bookTitle: book?.title || '',
+                                                            courseCode: book?.course_code || '',
+                                                            prefix: bookPrefix,
+                                                            aiExploreEnabled: aiExploreEnabled,
+                                                            onAIExplore: () => handleAIExplore(pageIdx, idx)
+                                                        };
+                                                        const expKey = `${page.page_key}_${idx}`;
+                                                        const isFooter = Boolean(block.type?.includes('footer') || block.val !== undefined || block.type === 'logic-footer');
+                                                        const isSpacer = block.type === 'spacer';
 
-                                                    return (
-                                                        <React.Fragment key={idx}>
-                                                            <div id={`page-${page.page_number}-block-${idx}`} className={`block-target-wrapper ${isFooter ? 'is-footer-wrapper' : ''} ${isSpacer ? 'is-spacer-wrapper' : ''}`}>
-                                                                {renderBookBlock(block, idx, blockActions)}
-                                                            </div>
-                                                            {activeExplanations[expKey] && (
-                                                                <div className="inline-book-explanation">
-                                                                    <div className="inline-exp-header">
-                                                                        <span><i className="fas fa-sparkles"></i> Miron Synthesis</span>
-                                                                        <button onClick={() => setActiveExplanations(p => ({...p, [expKey]: false}))}>
-                                                                            <i className="fas fa-times"></i>
-                                                                        </button>
-                                                                    </div>
-                                                                    <div className="inline-exp-body" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(activeExplanations[expKey] === true ? 'Processing...' : (activeExplanations[expKey] || ''))) }}>
-                                                                    </div>
+                                                        return (
+                                                            <React.Fragment key={idx}>
+                                                                <div id={`page-${page.page_number}-block-${idx}`} className={`block-target-wrapper ${isFooter ? 'is-footer-wrapper' : ''} ${isSpacer ? 'is-spacer-wrapper' : ''}`}>
+                                                                    {renderBookBlock(block, idx, blockActions)}
                                                                 </div>
-                                                            )}
-                                                        </React.Fragment>
-                                                    );
-                                                })}
+                                                                {activeExplanations[expKey] && (
+                                                                    <div className="inline-book-explanation">
+                                                                        <div className="inline-exp-header">
+                                                                            <span><i className="fas fa-sparkles"></i> Miron Synthesis</span>
+                                                                            <button onClick={() => setActiveExplanations(p => ({...p, [expKey]: false}))}>
+                                                                                <i className="fas fa-times"></i>
+                                                                            </button>
+                                                                        </div>
+                                                                        <div className="inline-exp-body" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(activeExplanations[expKey] === true ? 'Processing...' : (activeExplanations[expKey] || ''))) }}>
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+                                                            </React.Fragment>
+                                                        );
+                                                    };
+
+                                                    if (activeEnginePrefix === 'flen' || activeEnginePrefix === 'flen2') {
+                                                        const bodyItems = [];
+                                                        const footerItems = [];
+                                                        renderedBlocks.forEach((b, idx) => {
+                                                            if (!b) return;
+                                                            const isFtr = Boolean(b.type?.includes('footer') || b.val !== undefined);
+                                                            if (isFtr) footerItems.push({ b, idx });
+                                                            else bodyItems.push({ b, idx });
+                                                        });
+                                                        return (
+                                                            <>
+                                                                {bodyItems.map(({ b, idx }) => renderSingleBlock(b, idx))}
+                                                                {footerItems.map(({ b, idx }) => renderSingleBlock(b, idx))}
+                                                            </>
+                                                        );
+                                                    }
+
+                                                    return renderedBlocks.map((block, idx) => renderSingleBlock(block, idx));
+                                                })()}
                                                 {!hasFooterBlock && !isCoverPage && (
                                                     <div className="block-target-wrapper is-footer-wrapper fallback-footer-wrapper">
                                                         {activeEnginePrefix === 'mced' ? (
