@@ -2516,7 +2516,7 @@ export const renderBookBlock = (block, idx, actions) => {
                     {block.body && <div>{formatText(block.body)}</div>}
                     {Array.isArray(block.items) && block.items.map((it, iIdx) => (
                         <div key={iIdx} style={{ marginTop: '4px' }}>
-                            {block.bullet ? `${block.bullet} ` : '• '}
+                            {block.bullet ? <>{formatText(block.bullet)} </> : '• '}
                             {formatText(typeof it === 'object' && it !== null ? it.text : it)}
                         </div>
                     ))}
@@ -4757,7 +4757,7 @@ export const renderBookBlock = (block, idx, actions) => {
                     svgCode={block.svgCode} 
                     alt={captionText || ""} 
                     className="book-graphic-img" 
-                    bookTitle={bookTitle} 
+                    bookTitle={effectiveBookTitle} 
                 />
                 {captionText && (
                     <div className={`book-graphic-caption univ-graphic-caption ${prefix ? `${prefix}-figure-caption` : ''}`}>
