@@ -44,7 +44,7 @@ export const resolveBookPrefix = (courseCode, bookTitle, explicitPrefix = null) 
     return '';
 };
 
-const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode, fallbackText }) => {
+const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode, fallbackText, fallbackNode }) => {
     const [hasError, setHasError] = useState(false);
 
     if (svgCode) {
@@ -84,6 +84,7 @@ const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode, fallback
     }
 
     if (!src || hasError) {
+        if (fallbackNode) return fallbackNode;
         return fallbackText ? <div className="glaf-img-fallback">{fallbackText}</div> : null;
     }
 
@@ -882,6 +883,1122 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
     }
+    // 00c. Psychology Dedicated Primitives (PSYC 1011)
+    if (prefix === 'psych') {
+        if (bType === 'chapter-header' || bType === 'psych-chapter-header') {
+            const numText = block.number ? `CHAPTER ${block.number}` : '';
+            return (
+                <div key={idx} className={`chapter-header ${customClass}`} style={style}>
+                    {numText && <span className="chapter-number">{formatText(numText)}</span>}
+                    <span className="chapter-title">{formatText(block.title || block.body || '')}</span>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'psych-sub-header' || bType === 'sub-header') {
+            const level = block.level || 1;
+            return (
+                <div key={idx} className={`psych-sub-header level-${level} ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'appetizer') {
+            return (
+                <div key={idx} className={`appetizer-block ${customClass}`} style={style}>
+                    <span className="appetizer-label">{formatText(block.label || 'Learning Appetizer')}</span>
+                    {formatText(block.body || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'reference' || bType === 'reference-item') {
+            return (
+                <div key={idx} className={`reference-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'psych-cover' || bType === 'cover') {
+            const contributorsList = Array.isArray(block.contributors)
+                ? block.contributors
+                : (Array.isArray(block.contributorsList) ? block.contributorsList : null);
+            return (
+                <div key={idx} className={`psych-cover-container ${customClass}`} style={style}>
+                    <div style={{ fontSize: '16px', fontWeight: 'bold', textAlign: 'center' }}>
+                        <div>{formatText(block.institution || 'Federal Democratic Republic of Ethiopia')}</div>
+                        <div>{formatText(block.ministry || 'Ministry of Science and Higher Education')}</div>
+                    </div>
+                    <div>
+                        <div className="psych-cover-title">{formatText(block.title || 'General Psychology')}</div>
+                        <div className="psych-cover-code">{formatText(block.code || '(Psyc 1011)')}</div>
+                    </div>
+                    {contributorsList && (
+                        <div className="psych-cover-contributors">
+                            <b>Contributors:</b>
+                            {contributorsList.map((c, cIdx) => (
+                                <div key={cIdx} style={{ marginTop: '10px' }}>
+                                    <b>{formatText(typeof c === 'object' ? c.name : c)}</b>
+                                    {typeof c === 'object' && c.detail && (
+                                        <>
+                                            <br />
+                                            <i>{formatText(c.detail)}</i>
+                                        </>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    <div style={{ textAlign: 'center', fontSize: '15px', marginTop: 'auto' }}>
+                        <div>
+                            <b>Revised and Edited by:</b>
+                            <br />
+                            {formatText(block.editor || 'Belay Tefera, Addis Ababa University')}
+                        </div>
+                        <div style={{ marginTop: '15px', fontWeight: 'bold' }}>{formatText(block.date || 'September, 2019')}</div>
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'title-page') {
+            return (
+                <div key={idx} className={`title-page ${customClass}`} style={style}>
+                    <div className="title-main">{formatText(block.main || block.title || '')}</div>
+                    {block.sub && <div className="title-sub">{formatText(block.sub)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'contributor') {
+            return (
+                <div key={idx} className={`contributor-item ${customClass}`} style={style}>
+                    <span className="contributor-name">{formatText(block.name || '')}</span>
+                    {block.detail && <span className="contributor-detail">{formatText(block.detail)}</span>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'section-header') {
+            return (
+                <div key={idx} className={`section-header ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'overview') {
+            return (
+                <div key={idx} className={`overview-block ${customClass}`} style={style}>
+                    <span className="overview-label">{formatText(block.title || 'Chapter Overview')}</span>
+                    <div className="univ-p-block">{formatText(block.body || '')}</div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'summary') {
+            const listData = block.items || block.points;
+            return (
+                <div key={idx} className={`summary-block ${customClass}`} style={style}>
+                    <span className="summary-label">{formatText(block.title || 'Summary')}</span>
+                    {block.body && <div className="univ-p-block">{formatText(block.body)}</div>}
+                    {Array.isArray(listData) && (
+                        <ul>
+                            {listData.map((p, pIdx) => (
+                                <li key={pIdx}>{formatText(typeof p === 'object' && p !== null ? p.text : p)}</li>
+                            ))}
+                        </ul>
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'definition-box') {
+            return (
+                <div key={idx} className={`definition-highlight ${customClass}`} style={style}>
+                    {block.title && (
+                        <div style={{ fontWeight: 'bold', fontStyle: 'normal', marginBottom: '4px' }}>
+                            {formatText(block.title)}
+                        </div>
+                    )}
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && (
+                        <ul>
+                            {block.items.map((it, iIdx) => (
+                                <li key={iIdx}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</li>
+                            ))}
+                        </ul>
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'psych-box' || bType === 'reflection' || bType === 'brainstorming-questions' || bType === 'academic-container') {
+            const isRef = bType === 'reflection';
+            const labelText = block.title || block.label || (isRef ? 'Reflection' : 'Brainstorming Questions');
+            const listData = block.questions || block.items || block.points;
+            return (
+                <div key={idx} className={`academic-container ${customClass}`} style={style}>
+                    <span className="academic-label">{formatText(labelText)}</span>
+                    <div className="academic-box">
+                        {block.body && <div>{formatText(block.body)}</div>}
+                        {Array.isArray(listData) && (
+                            <ul style={{ marginTop: '6px' }}>
+                                {listData.map((q, qIdx) => (
+                                    <li key={qIdx}>{formatText(typeof q === 'object' && q !== null ? (q.text || q.question) : q)}</li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'discussion-questions' || bType === 'review-questions') {
+            const listData = block.questions || block.items || [];
+            return (
+                <div key={idx} className={`psych-discussion-box ${customClass}`} style={style}>
+                    <div className="psych-discussion-header">{formatText(block.title || 'Discussion Questions')}</div>
+                    <ol style={{ paddingLeft: '22px', margin: 0 }}>
+                        {listData.map((q, qIdx) => (
+                            <li key={qIdx} style={{ marginBottom: '8px', textAlign: 'justify', fontSize: '14.5px' }}>
+                                {formatText(typeof q === 'object' && q !== null ? (q.text || q.question) : q)}
+                            </li>
+                        ))}
+                    </ol>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'psych-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+            const imgUrl = block.url || block.src || block.imageUrl || block.img;
+            const captionText = block.caption || block.title || '';
+            const figStyle = { ...style };
+            delete figStyle.height;
+            return (
+                <div key={idx} className={`psych-figure ${customClass}`} style={figStyle}>
+                    <DynamicImage src={imgUrl} svgCode={block.svgCode} alt={captionText} bookTitle={effectiveBookTitle} />
+                    {captionText && <div className="psych-figure-caption">{formatText(captionText)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'list' || bType === 'bullet-list') {
+            return (
+                <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
+                    <ul>
+                        {(block.items || block.points || []).map((li, lIdx) => (
+                            <li key={lIdx}>{formatText(typeof li === 'object' && li !== null ? li.text : li)}</li>
+                        ))}
+                    </ul>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'numbered-list' || bType === 'ordered-list') {
+            return (
+                <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
+                    <ol>
+                        {(block.items || block.points || []).map((li, lIdx) => (
+                            <li key={lIdx}>{formatText(typeof li === 'object' && li !== null ? li.text : li)}</li>
+                        ))}
+                    </ol>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'nested-list') {
+            return (
+                <div key={idx} className={`univ-list-block type-${block.listType || 'disc'} ${customClass}`} style={style}>
+                    {(block.items || []).map((it, nIdx) => (
+                        <li key={nIdx}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</li>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'canvas') {
+            return (
+                <div key={idx} className={`univ-canvas-placeholder ${customClass}`} style={{ width: block.w || '100%', height: block.h || '200px', ...style }}>
+                    [ RASTER IMAGE: {block.label || 'Empty'} ]
+                </div>
+            );
+        }
+
+        if (bType === 'toc' || bType === 'psych-toc') {
+            return (
+                <div key={idx} className={`toc-container ${customClass}`} style={style}>
+                    {(block.entries || block.items || []).map((entry, eIdx) => {
+                        const text = typeof entry === 'string' ? entry : (entry.text || entry.label || entry.title || '');
+                        const lvl = typeof entry === 'object' && entry !== null ? (entry.level || 0) : 0;
+                        const pg = typeof entry === 'object' && entry !== null ? (entry.page || '') : '';
+                        return (
+                            <div key={eIdx} className={`toc-entry level-${lvl}`}>
+                                <span className="toc-text">{formatText(text)}</span>
+                                <span className="toc-dots"></span>
+                                <span className="toc-page">{pg}</span>
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'paragraph') {
+            return (
+                <div key={idx} className={`univ-p-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'header') {
+            return (
+                <div key={idx} className={`univ-h-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+    }
+
+    // 00d. Anthropology Dedicated Primitives (ANTH 1012)
+    if (prefix === 'anthro') {
+        const getAnthroIconNode = (iconKind, customUrl) => {
+            const isBooks = iconKind === 'books' || iconKind === 'reading';
+            const src = customUrl || (isBooks ? 'icon-books.png' : 'icon-question-man.png');
+            const fallbackSvg = isBooks ? (
+                <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                </svg>
+            ) : (
+                <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+                    <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+            );
+            return (
+                <div className="anthro-callout-icon">
+                    <DynamicImage src={src} alt="" bookTitle={effectiveBookTitle} fallbackNode={fallbackSvg} />
+                </div>
+            );
+        };
+
+        const anthroBoxStyle = { ...style };
+        if (block.bg) anthroBoxStyle.backgroundColor = block.bg;
+        if (block.borderColor) anthroBoxStyle.borderColor = block.borderColor;
+        if (block.textColor) anthroBoxStyle.color = block.textColor;
+
+        if (bType === 'unit-header' || bType === 'anthro-unit-header') {
+            return (
+                <div key={idx} className={`anthro-unit-header ${customClass}`} style={style}>
+                    <span className="anthro-unit-label">Unit {block.number || ''}</span>
+                    <span className="anthro-unit-title">{formatText(block.title || block.body || '')}</span>
+                    <span className="anthro-unit-hours">Study Hours: {block.hours || ''}</span>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'callout-box') {
+            return (
+                <div key={idx} className={`anthro-callout ${customClass}`} style={anthroBoxStyle}>
+                    {!block.hideIcon && getAnthroIconNode(block.icon || 'question', block.iconUrl)}
+                    <div className="anthro-callout-content">
+                        <span className="anthro-callout-title">{formatText(block.label || block.title || '')}</span>
+                        {block.body && formatText(block.body)}
+                        {Array.isArray(block.items) && (
+                            <div className="anthro-list">
+                                {block.items.map((it, iIdx) => (
+                                    <div key={iIdx} className="anthro-list-item">
+                                        <DynamicImage
+                                            src="bullet-swirl.png"
+                                            alt="➢"
+                                            className="anthro-bullet-img"
+                                            bookTitle={effectiveBookTitle}
+                                            fallbackNode={<div className="anthro-bullet-char">➢</div>}
+                                        />
+                                        <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'reflection-box' || bType === 'reflection' || bType === 'prompt-box') {
+            const list = block.items || block.questions;
+            return (
+                <div key={idx} className={`anthro-reflection-box ${customClass}`} style={anthroBoxStyle}>
+                    {!block.hideIcon && getAnthroIconNode('question', block.iconUrl)}
+                    <div className="anthro-callout-content">
+                        <span className="anthro-reflection-title">
+                            {formatText(block.label || block.title || 'Reflect your views on the following questions.')}
+                        </span>
+                        {block.body && formatText(block.body)}
+                        {Array.isArray(list) && (
+                            <div className="anthro-list">
+                                {list.map((it, iIdx) => (
+                                    <div key={iIdx} className="anthro-list-item">
+                                        <div className="anthro-bullet-char">➢</div>
+                                        <div>{formatText(typeof it === 'object' && it !== null ? (it.text || it.question) : it)}</div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'reading-box' || bType === 'reading' || bType === 'case-box') {
+            const list = block.items || block.questions;
+            return (
+                <div key={idx} className={`anthro-reading-box ${customClass}`} style={anthroBoxStyle}>
+                    {!block.hideIcon && getAnthroIconNode('reading', block.iconUrl)}
+                    <div className="anthro-callout-content">
+                        <span className="anthro-reading-title">
+                            {formatText(block.label || block.title || 'Reading & Discussion')}
+                        </span>
+                        {block.body && formatText(block.body)}
+                        {Array.isArray(list) && (
+                            <div className="anthro-list">
+                                {list.map((it, iIdx) => (
+                                    <div key={iIdx} className="anthro-list-item">
+                                        <div className="anthro-bullet-char">➢</div>
+                                        <div>{formatText(typeof it === 'object' && it !== null ? (it.text || it.question) : it)}</div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'unit-outcomes' || bType === 'outcomes') {
+            return (
+                <div key={idx} className={`anthro-outcomes-box ${block.borderless ? 'borderless' : ''} ${customClass}`} style={anthroBoxStyle}>
+                    <span className="anthro-outcomes-title">
+                        {formatText(block.title || 'Module Learning Competencies / Outcomes:')}
+                    </span>
+                    {block.subtitle && <span className="anthro-outcomes-sub">{formatText(block.subtitle)}</span>}
+                    {block.body && formatText(block.body)}
+                    {Array.isArray(block.items) && (
+                        <div className="anthro-list">
+                            {block.items.map((it, iIdx) => (
+                                <div key={iIdx} className="anthro-list-item">
+                                    <div className="anthro-bullet-char">✓</div>
+                                    <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'bullet-list' || bType === 'anthro-bullet-list') {
+            const charMap = { 'arrow': '➢', 'check': '✓', 'dot': '•', 'star': '❖', 'default': '•' };
+            const isCharMode = block.bullet === 'char' || block.bullet === 'arrow' || block.bullet === 'dot' || block.bullet === 'star' || Boolean(block.char);
+            let bImg = 'bullet-swirl.png';
+            let fallbackChar = '➢';
+            if (block.bullet === 'spark') { bImg = 'bullet-spark.png'; fallbackChar = '❖'; }
+            if (block.bullet === 'checkmark' || block.bullet === 'check') { bImg = 'bullet-check.png'; fallbackChar = '✓'; }
+            const bulletChar = block.char || charMap[block.bullet] || charMap['default'];
+
+            return (
+                <div key={idx} className={`anthro-list ${customClass}`} style={style}>
+                    {(block.items || []).map((text, bIdx) => (
+                        <div key={bIdx} className="anthro-list-item">
+                            {isCharMode ? (
+                                <div className="anthro-bullet-char">{bulletChar}</div>
+                            ) : (
+                                <DynamicImage
+                                    src={block.bulletImg || bImg}
+                                    alt={fallbackChar}
+                                    className="anthro-bullet-img"
+                                    bookTitle={effectiveBookTitle}
+                                    fallbackNode={<div className="anthro-bullet-char">{fallbackChar}</div>}
+                                />
+                            )}
+                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'anthro-toc' || bType === 'toc') {
+            const entries = block.items || block.entries || [];
+            return (
+                <div key={idx} className={`anthro-toc-container ${customClass}`} style={style}>
+                    {entries.map((entry, eIdx) => (
+                        <div key={eIdx} className={`anthro-toc-item anthro-toc-level-${entry.level || 0}`}>
+                            <span>{formatText(entry.text || entry.label || '')}</span>
+                            <div className="anthro-toc-dots"></div>
+                            <span className="anthro-toc-page">{entry.page || ''}</span>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'title-block') {
+            return (
+                <div key={idx} className={`anthro-title-block ${customClass}`} style={style}>
+                    {block.top && <div className="anthro-title-sub">{formatText(block.top)}</div>}
+                    <div className="anthro-title-main">{formatText(block.main || block.title || '')}</div>
+                    {block.bottom && <div className="anthro-title-sub">{formatText(block.bottom)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'reference-item' || bType === 'reference') {
+            return (
+                <div key={idx} className={`anthro-reference ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'term-header') {
+            return (
+                <div key={idx} className={`anthro-term ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'kv-list') {
+            return (
+                <div key={idx} className={`anthro-kv-container ${customClass}`} style={style}>
+                    {(block.items || []).map((row, rIdx) => (
+                        <div key={rIdx} className="anthro-kv-row">
+                            <div className="anthro-kv-label">{formatText(row.label)}</div>
+                            <div className="anthro-kv-separator">:</div>
+                            <div className="anthro-kv-value">{formatText(row.value)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'anthro-table' || bType === 'table' || (block.rows && Array.isArray(block.rows))) {
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {block.title && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(block.title)}</div>}
+                    <table className={`anthro-table ${block.greyTheme ? 'grey-theme' : ''} ${block.tableClass || ''}`}>
+                        <tbody>
+                            {(block.rows || []).map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                    {Array.isArray(row) && row.map((c, cIdx) => {
+                                        const isHeader = (rIdx === 0 && block.headerStyle !== false);
+                                        const Tag = isHeader ? 'th' : 'td';
+                                        const content = typeof c === 'object' && c !== null ? c.text : c;
+                                        const cellStyle = {};
+                                        if (isHeader) {
+                                            if (block.headerBg) cellStyle.backgroundColor = block.headerBg;
+                                            if (block.headerColor) cellStyle.color = block.headerColor;
+                                        }
+                                        if (typeof c === 'object' && c !== null) {
+                                            if (c.bg) cellStyle.backgroundColor = c.bg;
+                                            if (c.color) cellStyle.color = c.color;
+                                            if (c.align) cellStyle.textAlign = c.align;
+                                            if (c.bold) cellStyle.fontWeight = 'bold';
+                                            if (c.italic) cellStyle.fontStyle = 'italic';
+                                        }
+                                        return (
+                                            <Tag key={cIdx} colSpan={c?.colSpan} rowSpan={c?.rowSpan} style={cellStyle}>
+                                                {formatText(content)}
+                                            </Tag>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'footnote') {
+            return (
+                <div key={idx} className={`anthro-footnote ${customClass}`} style={style}>
+                    {block.number && <sup>{formatText(String(block.number))} </sup>}
+                    {formatText(block.body || block.text || '')}
+                </div>
+            );
+        }
+
+        if (bType === 'paragraph') {
+            return (
+                <div key={idx} className={`univ-p-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'header' || bType === 'sub-header') {
+            return (
+                <div key={idx} className={`univ-h-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+    }
+
+    // 00e. Entrepreneurship Dedicated Primitives (MGMT 1012)
+    if (prefix === 'entre') {
+        if (bType === 'chapter-header' || bType === 'entre-chapter-header') {
+            const numText = block.number ? `CHAPTER ${block.number}: ` : '';
+            return (
+                <div key={idx} className={`entre-chapter-title ${customClass}`} style={style}>
+                    {numText}{formatText(block.title || block.body || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'entre-sub-header' || bType === 'sub-header' || bType === 'header') {
+            const level = block.level || 1;
+            return (
+                <div key={idx} className={`entre-sub-header level-${level} ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'entre-cover' || bType === 'cover') {
+            return (
+                <div key={idx} className={`entre-cover-container ${customClass}`} style={style}>
+                    <div className="entre-cover-title">{formatText(block.title || 'Entrepreneurship')}</div>
+                    {(block.svgCode || block.url || block.src) && (
+                        <DynamicImage
+                            src={block.url || block.src}
+                            svgCode={block.svgCode}
+                            alt="Cover Diagram"
+                            style={{ maxHeight: '260px', width: 'auto' }}
+                            bookTitle={effectiveBookTitle}
+                        />
+                    )}
+                    <div className="entre-cover-institution">
+                        {formatText(block.institution || 'Ministry of Science and Higher Education (MoSHE)')}
+                    </div>
+                    {Array.isArray(block.authors) && (
+                        <div className="entre-cover-authors">
+                            <b>Prepared by:</b>
+                            {block.authors.map((a, aIdx) => <div key={aIdx}>{formatText(a)}</div>)}
+                        </div>
+                    )}
+                    <div style={{ fontWeight: 'bold', fontSize: '15px', marginTop: 'auto' }}>
+                        <div>{formatText(block.location || 'Addis Ababa, Ethiopia')}</div>
+                        <div style={{ marginTop: '4px' }}>{formatText(block.date || 'September 2019')}</div>
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'entre-case' || bType === 'case-box') {
+            return (
+                <div key={idx} className={`entre-case-box ${customClass}`} style={style}>
+                    <span className="entre-case-label">{formatText(block.label || block.title || 'Case Study')}</span>
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} style={{ marginTop: '6px' }}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'entre-activity' || bType === 'activity-box' || bType === 'activity') {
+            const numText = block.number ? ` ${block.number}` : '';
+            return (
+                <div key={idx} className={`entre-activity-box ${customClass}`} style={style}>
+                    <div className="entre-activity-tag">Activity{numText}</div>
+                    {block.title && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(block.title)}</div>}
+                    {block.objective && <div><b>Objective of activity:</b> {formatText(block.objective)}</div>}
+                    {block.instructions && <div style={{ marginTop: '4px' }}><b>Instructions:</b> {formatText(block.instructions)}</div>}
+                    {block.body && <div style={{ marginTop: '8px' }}>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} style={{ marginTop: '6px' }}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'entre-reflection' || bType === 'reflection-box' || bType === 'reflection') {
+            return (
+                <div key={idx} className={`entre-reflection-box ${customClass}`} style={style}>
+                    <span className="entre-reflection-label">{formatText(block.label || block.title || 'Reflection Question')}:</span>
+                    <div style={{ fontStyle: 'italic' }}>{formatText(block.body || '')}</div>
+                    {Array.isArray(block.items) && (
+                        <ul style={{ marginTop: '6px', paddingLeft: '20px' }}>
+                            {block.items.map((it, iIdx) => <li key={iIdx}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</li>)}
+                        </ul>
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'entre-bullet-list' || bType === 'bullet-list') {
+            const charMap = { 'hand': '☞', 'pen': '✍', 'arrow': '➢', 'check': '✓', 'square': '■', 'chevron': '➤', 'circle': '○', 'diamond': '❖', 'dot': '●', 'default': '•' };
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {(block.items || []).map((text, bIdx) => (
+                        <div key={bIdx} className="entre-bullet-item">
+                            {block.bullet === 'spark' ? (
+                                <DynamicImage
+                                    src="bullet-spark.png"
+                                    alt="✦"
+                                    className="entre-bullet-img"
+                                    bookTitle={effectiveBookTitle}
+                                    fallbackNode={<div className="entre-bullet-char">✦</div>}
+                                />
+                            ) : (
+                                <div className="entre-bullet-char">{charMap[block.bullet] || charMap['default']}</div>
+                            )}
+                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'entre-likert-grid' || bType === 'self-assessment') {
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    <table className="entre-likert-table">
+                        <tbody>
+                            <tr>
+                                <th style={{ width: '45px' }}>S. No</th>
+                                <th>Characteristic</th>
+                                <th style={{ width: '30px' }}>1</th>
+                                <th style={{ width: '30px' }}>2</th>
+                                <th style={{ width: '30px' }}>3</th>
+                                <th style={{ width: '30px' }}>4</th>
+                                <th style={{ width: '30px' }}>5</th>
+                            </tr>
+                            {(block.rows || []).map((r, rIdx) => (
+                                <tr key={rIdx}>
+                                    <td style={{ textAlign: 'center' }}>{r.no || r.sno || ''}</td>
+                                    <td>{formatText(r.text || r.characteristic || '')}</td>
+                                    <td></td><td></td><td></td><td></td><td></td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'entre-form' || bType === 'form-fields' || bType === 'form-row') {
+            const lines = block.lines || block.items || (block.label ? [block] : []);
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {lines.map((line, lIdx) => {
+                        const labelText = typeof line === 'string' ? line : line.label;
+                        const lineWidth = typeof line === 'object' && line.width ? line.width : 'auto';
+                        return (
+                            <div key={lIdx} className="entre-form-row">
+                                <span className="entre-form-label">{formatText(labelText)}</span>
+                                <span className="entre-form-line" style={{ width: lineWidth }}></span>
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'entre-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+            const imgUrl = block.url || block.src || block.imageUrl || block.img;
+            const captionText = block.caption || block.title || '';
+            const figStyle = { ...style };
+            delete figStyle.height;
+            return (
+                <div key={idx} className={`entre-figure ${customClass}`} style={figStyle}>
+                    <DynamicImage src={imgUrl} svgCode={block.svgCode} alt={captionText} bookTitle={effectiveBookTitle} />
+                    {captionText && <div className="entre-figure-caption">{formatText(captionText)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'entre-ansoff-matrix' || bType === 'ansoff-matrix') {
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    <table className="entre-ansoff-matrix">
+                        <tbody>
+                            <tr>
+                                <td></td>
+                                <td className="entre-label-axis">Existing Products</td>
+                                <td className="entre-label-axis">New Products</td>
+                            </tr>
+                            <tr>
+                                <td className="entre-label-axis" style={{ writingMode: 'vertical-lr', transform: 'rotate(180deg)' }}>Existing Markets</td>
+                                <td className="entre-ansoff-quadrant">Market Penetration</td>
+                                <td className="entre-ansoff-quadrant" style={{ background: '#e8f0fe' }}>Product Development</td>
+                            </tr>
+                            <tr>
+                                <td className="entre-label-axis" style={{ writingMode: 'vertical-lr', transform: 'rotate(180deg)' }}>New Markets</td>
+                                <td className="entre-ansoff-quadrant" style={{ background: '#e8f0fe' }}>Market Development</td>
+                                <td className="entre-ansoff-quadrant" style={{ background: '#fce8e6' }}>Diversification</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'entre-toc' || bType === 'toc') {
+            return (
+                <div key={idx} className={`entre-toc-container ${customClass}`} style={style}>
+                    {(block.entries || block.items || []).map((entry, eIdx) => {
+                        const text = typeof entry === 'string' ? entry : (entry.text || entry.label || entry.title || '');
+                        const lvl = typeof entry === 'object' && entry !== null ? (entry.level || 0) : 0;
+                        const pg = typeof entry === 'object' && entry !== null ? (entry.page || '') : '';
+                        return (
+                            <div key={eIdx} className={`entre-toc-item entre-toc-level-${lvl}`}>
+                                <span className="entre-toc-text">{formatText(text)}</span>
+                                <span className="entre-toc-dots"></span>
+                                <span className="entre-toc-page">{pg}</span>
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'entre-review' || bType === 'review-questions') {
+            const qs = block.questions || block.items || [];
+            return (
+                <div key={idx} className={`entre-review-box ${customClass}`} style={style}>
+                    <div className="entre-review-header">{formatText(block.title || 'Review Questions')}</div>
+                    <ol style={{ paddingLeft: '22px', margin: 0 }}>
+                        {qs.map((q, qIdx) => (
+                            <li key={qIdx} style={{ marginBottom: '10px', textAlign: 'justify', fontSize: '14.5px' }}>
+                                {formatText(typeof q === 'object' && q !== null ? (q.text || q.question) : q)}
+                            </li>
+                        ))}
+                    </ol>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'paragraph') {
+            return (
+                <div key={idx} className={`univ-p-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+    }
+
+    // 00f. History Dedicated Primitives (HIST 1012)
+    if (prefix === 'history') {
+        const histStyle = { position: 'relative', zIndex: 2, ...style };
+
+        if (bType === 'history-header') {
+            return (
+                <div key={idx} className={`history-header-text ${customClass}`} style={histStyle}>
+                    {formatText(block.title || block.body || 'History of Ethiopia and the Horn Module (Hist.1102)')}
+                </div>
+            );
+        }
+
+        if (bType === 'history-unit-header' || bType === 'unit-header' || bType === 'chapter-header') {
+            return (
+                <div key={idx} className={`history-unit-title ${customClass}`} style={histStyle}>
+                    UNIT {block.number || ''}
+                    <br />
+                    {formatText(block.title || block.body || '')} {block.hours ? `(${block.hours} hours)` : ''}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'history-arrow-list' || bType === 'bullet-list') {
+            return (
+                <ul key={idx} className={`history-arrow-list ${customClass}`} style={histStyle}>
+                    {(block.items || []).map((it, iIdx) => (
+                        <li key={iIdx}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</li>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </ul>
+            );
+        }
+
+        if (bType === 'history-source-line' || bType === 'source-line') {
+            return (
+                <div key={idx} className={`history-source-line ${customClass}`} style={histStyle}>
+                    {formatText(block.body || block.text || '')}
+                </div>
+            );
+        }
+
+        if (bType === 'paragraph') {
+            return (
+                <div key={idx} className={`univ-p-block ${customClass}`} style={histStyle}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'header' || bType === 'sub-header') {
+            return (
+                <div key={idx} className={`univ-h-block ${customClass}`} style={histStyle}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+    }
+
+    // 00g. Emerging Technology Dedicated Primitives (EMTE 1012)
+    if (prefix === 'emte' || prefix === 'emerging') {
+        if (bType === 'emte-top-header' || bType === 'top-header') {
+            return (
+                <div key={idx} className={`emte-top-header ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || '')}
+                </div>
+            );
+        }
+
+        if (bType === 'emte-chapter-header' || bType === 'chapter-header') {
+            return (
+                <div key={idx} className={`emte-chapter-title ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'emte-sub-header' || bType === 'sub-header' || bType === 'header') {
+            const level = block.level || 1;
+            return (
+                <div key={idx} className={`emte-sub-header level-${level} ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'emte-activity' || bType === 'activity-box' || bType === 'activity') {
+            return (
+                <div key={idx} className={`emte-activity-box ${customClass}`} style={style}>
+                    <span className="emte-activity-tag">{formatText(block.label || block.title || 'Activity')}</span>
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && (
+                        <div className={block.grid ? 'emte-activity-grid' : ''}>
+                            {block.items.map((it, iIdx) => (
+                                <div key={iIdx} className="emte-bullet-item">
+                                    <div className="emte-bullet-char">➢</div>
+                                    <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'emte-outcomes' || bType === 'outcomes') {
+            return (
+                <div key={idx} className={`emte-outcomes-box ${customClass}`} style={style}>
+                    <span className="emte-outcomes-title">
+                        {formatText(block.title || 'After completing this chapter, the students will be able to:')}
+                    </span>
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} className="emte-bullet-item">
+                            <div className="emte-bullet-char">➢</div>
+                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'emte-bullet-list' || bType === 'bullet-list') {
+            const charMap = { 'arrow': '➢', 'dot': '•', 'check': '✓', 'dash': '-', 'default': '•' };
+            const bChar = charMap[block.bullet] || charMap['default'];
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {(block.items || []).map((text, bIdx) => (
+                        <div key={bIdx} className="emte-bullet-item">
+                            <div className="emte-bullet-char">{bChar}</div>
+                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'emte-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+            const imgUrl = block.url || block.src || block.imageUrl || block.img;
+            const captionText = block.caption || block.title || '';
+            const figStyle = { ...style };
+            delete figStyle.height;
+            return (
+                <div key={idx} className={`univ-graphic-container ${customClass}`} style={figStyle}>
+                    <DynamicImage src={imgUrl} svgCode={block.svgCode} alt={captionText} bookTitle={effectiveBookTitle} />
+                    {captionText && <div className="emte-figure-caption">{formatText(captionText)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'emte-footer' || bType === 'footer') {
+            const num = block.val || block.page || '';
+            return (
+                <div key={idx} className={`book-footer univ-footer emte-footer ${customClass}`} style={style}>
+                    <span className="footer-page">{`{ ${num} }`}</span>
+                </div>
+            );
+        }
+
+        if (bType === 'emte-formula' || bType === 'formula-box') {
+            return (
+                <div key={idx} className={`emte-formula-box ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'emte-review-questions' || bType === 'review-questions') {
+            const qs = block.questions || block.items || [];
+            return (
+                <div key={idx} className={`emte-review-questions ${customClass}`} style={style}>
+                    <div className="emte-review-header">{formatText(block.title || 'Chapter Review Questions')}</div>
+                    <ol>
+                        {qs.map((q, qIdx) => (
+                            <li key={qIdx}>{formatText(typeof q === 'object' && q !== null ? (q.text || q.question) : q)}</li>
+                        ))}
+                    </ol>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'emte-toc' || bType === 'emte-tof' || bType === 'toc') {
+            const entries = block.entries || block.items || [];
+            return (
+                <div key={idx} className={`emte-toc-container ${customClass}`} style={style}>
+                    {entries.map((entry, eIdx) => {
+                        const text = typeof entry === 'string' ? entry : (entry.text || entry.label || entry.title || '');
+                        const lvl = typeof entry === 'object' && entry !== null ? (entry.level || 0) : 0;
+                        const pg = typeof entry === 'object' && entry !== null ? (entry.page || '') : '';
+                        return (
+                            <div key={eIdx} className={`emte-toc-item emte-toc-level-${lvl}`}>
+                                <span className="emte-toc-text">{formatText(text)}</span>
+                                <span className="emte-toc-dots"></span>
+                                <span className="emte-toc-page">{pg}</span>
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'emte-bib-item' || bType === 'reference-item' || bType === 'reference') {
+            return (
+                <div key={idx} className={`emte-bib-item ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'emte-cover' || bType === 'cover') {
+            return (
+                <div key={idx} className={`emte-cover-container ${customClass}`} style={style}>
+                    <div className="emte-cover-top">{formatText(block.topHeader || block.topTitle || '')}</div>
+                    {Array.isArray(block.logos) && (
+                        <div className="emte-cover-logos">
+                            {block.logos.map((l, lIdx) => (
+                                <DynamicImage key={lIdx} src={typeof l === 'string' ? l : l.src} alt="Logo" bookTitle={effectiveBookTitle} />
+                            ))}
+                        </div>
+                    )}
+                    <div className="emte-cover-title">{formatText(block.title || '')}</div>
+                    <div className="emte-cover-code">{formatText(block.code || '')}</div>
+                    {Array.isArray(block.credits) && (
+                        <div className="emte-cover-credits">
+                            {block.credits.map((c, cIdx) => <div key={cIdx}>{formatText(c)}</div>)}
+                        </div>
+                    )}
+                    <div className="emte-cover-date">{formatText(block.date || '')}</div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'paragraph') {
+            return (
+                <div key={idx} className={`univ-p-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+    }
+
+    
 // 0. Universal Unit & Chapter Headers for All Subjects
     const isUnitOrChapter = 
         (bType.includes('unit') && !bType.includes('outcomes') && !bType.includes('summary')) || 
