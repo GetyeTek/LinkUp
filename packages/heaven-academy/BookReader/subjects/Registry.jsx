@@ -71,10 +71,13 @@ const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode }) => {
             ADD_ATTR: ['viewBox', 'preserveAspectRatio', 'marker-end', 'text-anchor', 'dominant-baseline', 'transform', 'clip-path', 'mask', 'patternUnits', 'font-family', 'font-size', 'font-style', 'font-weight', 'width', 'height', 'fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'points', 'd']
         });
 
+        const svgWrapStyle = { ...style };
+        delete svgWrapStyle.height;
+
         return (
             <div 
                 className={`book-graphic-svg-wrap ${className || ''}`}
-                style={{ width: '100%', maxWidth: `${maxW}px`, margin: '0 auto', display: 'flex', justifyContent: 'center', alignItems: 'center', ...style }}
+                style={{ width: '100%', maxWidth: `${maxW}px`, margin: '0 auto', display: 'flex', justifyContent: 'center', alignItems: 'center', ...svgWrapStyle }}
                 dangerouslySetInnerHTML={{ __html: safeSvg }} 
             />
         );
@@ -85,13 +88,16 @@ const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode }) => {
     const resolvedUrl = resolveAssetUrl(src, bookTitle);
     if (!resolvedUrl) return null;
 
+    const imgStyle = { ...style };
+    delete imgStyle.height;
+
     return (
         <img 
             src={resolvedUrl} 
             alt={alt || ""} 
             className={className} 
             decoding="async"
-            style={style}
+            style={{ width: 'auto', maxWidth: '100%', height: 'auto', display: 'block', margin: '0 auto', ...imgStyle }}
             onError={() => setHasError(true)}
         />
     );
@@ -729,8 +735,11 @@ export const renderBookBlock = (block, idx, actions) => {
     if (block.url || block.src || block.imageUrl || block.img || block.svgCode || bType === 'graphic' || bType === 'figure' || bType.includes('image')) {
         const imgUrl = block.url || block.src || block.imageUrl || block.img;
         const captionText = block.caption || block.title || '';
+        const containerStyle = { ...style };
+        delete containerStyle.height;
+
         return (
-            <div key={idx} className={`book-graphic-container univ-graphic-container type-${bType} ${prefix ? `${prefix}-figure ${prefix}-${bType}` : ''} ${customClass}`} style={style}>
+            <div key={idx} className={`book-graphic-container univ-graphic-container type-${bType} ${prefix ? `${prefix}-figure ${prefix}-${bType}` : ''} ${customClass}`} style={containerStyle}>
                 <DynamicImage 
                     src={imgUrl} 
                     svgCode={block.svgCode} 
