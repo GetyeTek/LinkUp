@@ -428,6 +428,96 @@
     display: flex;
     flex-direction: column;
 }
+.block-target-wrapper:has(> [class*="-cover-container"]),
+.block-target-wrapper:has(> .history-cover-frame) {
+    flex: 1 1 auto;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Universal Dark Mode Pastel & Heading Contrast Shield for All Textbooks */
+.reader-root.theme-dark #book-layer .academic-box,
+.reader-root.theme-dark #book-layer .definition-highlight,
+.reader-root.theme-dark #book-layer .appetizer-block,
+.reader-root.theme-dark #book-layer .anthro-outcomes-box:not(.borderless),
+.reader-root.theme-dark #book-layer .anthro-table.grey-theme th,
+.reader-root.theme-dark #book-layer .entre-reflection-box,
+.reader-root.theme-dark #book-layer .entre-likert-table th,
+.reader-root.theme-dark #book-layer .emte-outcomes-box,
+.reader-root.theme-dark #book-layer .geog-objectives-box,
+.reader-root.theme-dark #book-layer .geog-table th,
+.reader-root.theme-dark #book-layer .snie-brainstorm-box,
+.reader-root.theme-dark #book-layer .snie-reflection-box,
+.reader-root.theme-dark #book-layer .snie-table th,
+.reader-root.theme-dark #book-layer .biol-selftest-box,
+.reader-root.theme-dark #book-layer .biol-activity-box,
+.reader-root.theme-dark #book-layer .biol-prompt-bar,
+.reader-root.theme-dark #book-layer .biol-remember-box,
+.reader-root.theme-dark #book-layer .biol-summary-box,
+.reader-root.theme-dark #book-layer .biol-note-box,
+.reader-root.theme-dark #book-layer .biol-table th,
+.reader-root.theme-dark #book-layer .biol-cover-overview,
+.reader-root.theme-dark #book-layer .chem-callout-box,
+.reader-root.theme-dark #book-layer .chem-table th,
+.reader-root.theme-dark #book-layer .chem-equation-box.boxed,
+.reader-root.theme-dark #book-layer .chem-orbital-diagram,
+.reader-root.theme-dark #book-layer .phys-table.grid-theme th,
+.reader-root.theme-dark #book-layer .math-def-box,
+.reader-root.theme-dark #book-layer .math-exercise-box,
+.reader-root.theme-dark #book-layer .math-table th,
+.reader-root.theme-dark #book-layer .econ-table.shaded-header th,
+.reader-root.theme-dark #book-layer .univ-table th,
+.reader-root.theme-dark #book-layer .univ-canvas-placeholder {
+    background: rgba(255, 255, 255, 0.06) !important;
+}
+
+.reader-root.theme-dark #book-layer .chem-check-learning-box,
+.reader-root.theme-dark #book-layer .chem-brainstorm-box,
+.reader-root.theme-dark #book-layer .chem-everyday-box,
+.reader-root.theme-dark #book-layer .mced-table.orange-theme th:not(.solid-orange),
+.reader-root.theme-dark #book-layer .entre-ansoff-quadrant {
+    background: rgba(230, 126, 34, 0.14) !important;
+}
+
+.reader-root.theme-dark #book-layer .chem-example-box,
+.reader-root.theme-dark #book-layer .chem-note-box,
+.reader-root.theme-dark #book-layer .chem-cover-authors-box,
+.reader-root.theme-dark #book-layer .biol-arrow-box.blue-theme,
+.reader-root.theme-dark #book-layer .phys-diagnostic-box,
+.reader-root.theme-dark #book-layer .phys-activity-box,
+.reader-root.theme-dark #book-layer .phys-objectives-box,
+.reader-root.theme-dark #book-layer .mced-table th:not(.solid-blue) {
+    background: rgba(56, 189, 248, 0.12) !important;
+}
+
+.reader-root.theme-dark #book-layer .chem-example-header-bar {
+    background: rgba(56, 189, 248, 0.25) !important;
+}
+
+.reader-root.theme-dark #book-layer .econ-prompt-box {
+    background: rgba(163, 230, 53, 0.1) !important;
+    border-color: rgba(163, 230, 53, 0.3) !important;
+}
+
+.reader-root.theme-dark #book-layer .econ-chapter-title,
+.reader-root.theme-dark #book-layer .econ-chapter-num,
+.reader-root.theme-dark #book-layer .econ-sub-header.level-1,
+.reader-root.theme-dark #book-layer .econ-prompt-title,
+.reader-root.theme-dark #book-layer .econ-figure-caption,
+.reader-root.theme-dark #book-layer .econ-cover-title,
+.reader-root.theme-dark #book-layer .econ-cover-date,
+.reader-root.theme-dark #book-layer .geog-cover-title {
+    color: #60a5fa !important;
+}
+
+.reader-root.theme-dark #book-layer .chem-everyday-title {
+    color: #f87171 !important;
+}
+
+.reader-root.theme-dark #book-layer mark {
+    color: #000000 !important;
+}
 
 /* --- INLINE EXPLANATION (RIPPED SPLIT) --- */
 .inline-book-explanation {
