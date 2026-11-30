@@ -518,6 +518,25 @@
 .reader-root.theme-dark #book-layer mark {
     color: #000000 !important;
 }
+.reader-root.theme-dark #book-layer .flen2-activity-box,
+.reader-root.theme-dark #book-layer .flen2-note-box,
+.reader-root.theme-dark #book-layer .flen2-wordbank-box,
+.reader-root.theme-dark #book-layer .flen2-table.shaded th,
+.reader-root.theme-dark #book-layer .flen-note-box,
+.reader-root.theme-dark #book-layer .flen-gap-tag,
+.reader-root.theme-dark #book-layer .flen-table.shaded th,
+.reader-root.theme-dark #book-layer .flen2-img-fallback,
+.reader-root.theme-dark #book-layer .flen-img-fallback {
+    background: rgba(255, 255, 255, 0.06) !important;
+}
+
+.reader-root.theme-dark #book-layer .flen2-ref-box {
+    background: rgba(255, 255, 255, 0.08) !important;
+}
+
+.reader-root.theme-dark #book-layer .flen2-cover-frame {
+    box-shadow: inset 0 0 0 9px var(--page-bg), inset 0 0 0 13px #007a78 !important;
+}
 
 /* --- INLINE EXPLANATION (RIPPED SPLIT) --- */
 .inline-book-explanation {
