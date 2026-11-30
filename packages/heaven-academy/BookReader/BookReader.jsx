@@ -732,6 +732,9 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                                         const hasGlafCover = contentBlocks.some(b => b.type === 'glaf-cover' || b.type === 'cover');
                                         const hasGlafHeader = contentBlocks.some(b => b.type === 'glaf-header' || b.type === 'glaf-running-header');
                                         const showAutoGlafHeader = activeEnginePrefix === 'glaf' && !hasGlafCover && !hasGlafHeader;
+                                        const isMcedCover = activeEnginePrefix === 'mced' && Boolean(page.is_cover || page.isCover || contentBlocks.some(b => b.type === 'mced-cover' || b.type === 'cover'));
+                                        const hasMcedBanner = contentBlocks.some(b => b.type === 'mced-top-banner');
+                                        const showAutoMcedBanner = activeEnginePrefix === 'mced' && !isMcedCover && !hasMcedBanner;
                                         const isHistoryCoverPage = activeEnginePrefix === 'history' && Boolean(page.is_cover) && !contentBlocks.some(b => b.type === 'cover' || b.type === 'history-cover');
 
                                         const renderedBlocks = activeEnginePrefix === 'glaf'
@@ -771,6 +774,9 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                                                 {showAutoGlafHeader && (
                                                     <div className="glaf-running-header">Global Affairs Module</div>
                                                 )}
+                                                {showAutoMcedBanner && (
+                                                    <div className="mced-top-banner">MORAL AND CITIZENSHIP EDUCATION (MCED 1011)</div>
+                                                )}
                                                 {renderedBlocks.map((block, idx) => {
                                                     if (!block) return null;
                                                     const blockActions = {
@@ -804,11 +810,18 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                                                         </React.Fragment>
                                                     );
                                                 })}
-                                                {!hasFooterBlock && !isHistoryCoverPage && (
+                                                {!hasFooterBlock && !isHistoryCoverPage && !isMcedCover && (
                                                     <div className="block-target-wrapper is-footer-wrapper fallback-footer-wrapper">
-                                                        <div className={`book-footer univ-footer ${bookPrefix ? `${bookPrefix}-footer` : ''}`}>
-                                                            <span className="footer-page">{activeEnginePrefix === 'emte' ? `{ ${displayFallbackPage} }` : displayFallbackPage}</span>
-                                                        </div>
+                                                        {activeEnginePrefix === 'mced' ? (
+                                                            <div className="book-footer univ-footer mced-footer">
+                                                                <span>MoSHE</span>
+                                                                <span className="footer-page">{displayFallbackPage}</span>
+                                                            </div>
+                                                        ) : (
+                                                            <div className={`book-footer univ-footer ${bookPrefix ? `${bookPrefix}-footer` : ''}`}>
+                                                                <span className="footer-page">{activeEnginePrefix === 'emte' ? `{ ${displayFallbackPage} }` : displayFallbackPage}</span>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 )}
                                             </>
