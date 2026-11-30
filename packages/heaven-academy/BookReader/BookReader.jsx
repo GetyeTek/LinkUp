@@ -296,7 +296,7 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
                 if (data.custom_css) {
                     // Precision Theme Normalizer: Retain directional borders and contrasting accents while respecting theme
                     const normalizedCss = data.custom_css
-                        .replace(/(border(?:-[a-z]+)?\s*:\s*[^;}]*?)(#000000|#000|black)\b/gi, '$1var(--border, #000)')
+                        .replace(/(border(?:-[a-z]+)?\s*:\s*[^;}]*?)(#000000|#000|black)\b/gi, '$1var(--book-border, #000)')
                         .replace(/\b(background(?:-color)?\s*:\s*)(#ffffff|#fff|white)\s*;/gi, '$1var(--page-bg);')
                         .replace(/\b(color\s*:\s*)(#000000|#000|#111111|#111|#222222|#222|black)\s*;/gi, '$1var(--text-color);');
 
@@ -663,7 +663,9 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
     }, [loading, pages, targetPageNumber, targetBlockIndex]);
 
     const activeEnginePrefix = bookPrefix || resolveBookPrefix(book?.course_code, book?.title);
-    const engineClass = activeEnginePrefix ? `engine-${activeEnginePrefix}` : '';
+    const engineClass = activeEnginePrefix
+        ? (activeEnginePrefix === 'emte' ? 'engine-emte engine-emerging' : `engine-${activeEnginePrefix}`)
+        : '';
     const watermarkClass = activeEnginePrefix === 'history' ? 'history-watermark' : '';
 
     return (
@@ -718,9 +720,10 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                             if (!isVisible) {
                                 return <div key={page.id} className={`page-wrapper ${engineClass}`} data-page-number={page.page_number} style={{ width: '794px', height: '1183px' }}></div>;
                             }
+                            const pageWatermarkClass = (activeEnginePrefix === 'history' && page.watermark !== false) ? watermarkClass : '';
                             return (
                             <div key={page.id} className={`page-wrapper ${engineClass}`} data-page-number={page.page_number}>
-                                <div className={`page-canvas ${engineClass} ${watermarkClass}`.trim()}>
+                                <div className={`page-canvas ${engineClass} ${pageWatermarkClass}`.trim()}>
                                     {page.manual_flag && <div className="manual-flag">{page.manual_flag}</div>}
                                     {(() => {
                                         const contentBlocks = ensureBlockArray(page.content_json);
@@ -729,6 +732,7 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                                         const hasGlafCover = contentBlocks.some(b => b.type === 'glaf-cover' || b.type === 'cover');
                                         const hasGlafHeader = contentBlocks.some(b => b.type === 'glaf-header' || b.type === 'glaf-running-header');
                                         const showAutoGlafHeader = activeEnginePrefix === 'glaf' && !hasGlafCover && !hasGlafHeader;
+                                        const isHistoryCoverPage = activeEnginePrefix === 'history' && Boolean(page.is_cover) && !contentBlocks.some(b => b.type === 'cover' || b.type === 'history-cover');
 
                                         const renderedBlocks = activeEnginePrefix === 'glaf'
                                             ? (() => {
@@ -762,7 +766,7 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                                             })()
                                             : contentBlocks;
 
-                                        return (
+                                        const pageBlocksContent = (
                                             <>
                                                 {showAutoGlafHeader && (
                                                     <div className="glaf-running-header">Global Affairs Module</div>
@@ -800,15 +804,31 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                                                         </React.Fragment>
                                                     );
                                                 })}
-                                                {!hasFooterBlock && (
+                                                {!hasFooterBlock && !isHistoryCoverPage && (
                                                     <div className="block-target-wrapper is-footer-wrapper fallback-footer-wrapper">
                                                         <div className={`book-footer univ-footer ${bookPrefix ? `${bookPrefix}-footer` : ''}`}>
-                                                            <span className="footer-page">{displayFallbackPage}</span>
+                                                            <span className="footer-page">{activeEnginePrefix === 'emte' ? `{ ${displayFallbackPage} }` : displayFallbackPage}</span>
                                                         </div>
                                                     </div>
                                                 )}
                                             </>
                                         );
+
+                                        if (isHistoryCoverPage) {
+                                            return (
+                                                <>
+                                                    <div className="history-bolt" style={{ top: '5px', left: '5px' }}></div>
+                                                    <div className="history-bolt" style={{ top: '5px', right: '5px' }}></div>
+                                                    <div className="history-bolt" style={{ bottom: '5px', left: '5px' }}></div>
+                                                    <div className="history-bolt" style={{ bottom: '5px', right: '5px' }}></div>
+                                                    <div className="history-cover-frame">
+                                                        {pageBlocksContent}
+                                                    </div>
+                                                </>
+                                            );
+                                        }
+
+                                        return pageBlocksContent;
                                     })()}
                                 </div>
                                 {mappedQuestions[page.page_key] && (
