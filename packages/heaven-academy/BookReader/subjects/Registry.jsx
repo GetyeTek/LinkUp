@@ -44,7 +44,7 @@ export const resolveBookPrefix = (courseCode, bookTitle, explicitPrefix = null) 
     return '';
 };
 
-const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode }) => {
+const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode, fallbackText }) => {
     const [hasError, setHasError] = useState(false);
 
     if (svgCode) {
@@ -83,7 +83,9 @@ const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode }) => {
         );
     }
 
-    if (!src || hasError) return null;
+    if (!src || hasError) {
+        return fallbackText ? <div className="glaf-img-fallback">{fallbackText}</div> : null;
+    }
 
     const resolvedUrl = resolveAssetUrl(src, bookTitle);
     if (!resolvedUrl) return null;
@@ -496,6 +498,386 @@ export const renderBookBlock = (block, idx, actions) => {
                         <div key={bIdx}>{formatText(typeof item === 'object' && item !== null ? item.text : item)}</div>
                     ))}
                     {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+    }
+    // 00b. Global Affairs Dedicated Primitives (GLAF---- / GLTR 1012)
+    if (prefix === 'glaf') {
+        const glafBulletMap = {
+            'hand': '☞',
+            'arrow': '➢',
+            'arrow-alt': '➢',
+            'check': '✓',
+            'check-alt': '✓',
+            'diamond': '❖',
+            'diamond-alt': '❖',
+            'dot': '•',
+            'dot-alt': '•',
+            'star': '✦',
+            'default': '•'
+        };
+
+        if (bType === 'glaf-header' || bType === 'glaf-running-header') {
+            return (
+                <div key={idx} className={`glaf-running-header ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || 'Global Affairs Module')}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-cover' || bType === 'cover') {
+            let authorsNode = null;
+            if (Array.isArray(block.authors) && block.authors.length > 0) {
+                const firstAuthor = String(block.authors[0]);
+                const hasPrepared = /^prepared by/i.test(firstAuthor.trim());
+                const firstLine = hasPrepared ? firstAuthor : `Prepared by: ${firstAuthor}`;
+                authorsNode = (
+                    <div className="glaf-cover-authors">
+                        <div>{formatText(firstLine)}</div>
+                        {block.authors.slice(1).map((a, aIdx) => <div key={aIdx}>{formatText(a)}</div>)}
+                    </div>
+                );
+            } else if (block.authors) {
+                authorsNode = <div className="glaf-cover-authors">{formatText(block.authors)}</div>;
+            }
+
+            return (
+                <div key={idx} className={`glaf-cover-container ${customClass}`} style={style}>
+                    <div className="glaf-cover-top">
+                        <div>{formatText(block.institution || 'Ministry of Science and Higher Education (MoSHE)')}</div>
+                        <div className="glaf-cover-sub">{formatText(block.subtitle || 'Common Course Teaching Module')}</div>
+                        <div className="glaf-cover-title">{formatText(block.title || 'Course Title: Global Affairs')}</div>
+                        <div className="glaf-cover-code">{formatText(block.code || 'Course Code: GLAF----')}</div>
+                    </div>
+                    {authorsNode}
+                    <div className="glaf-cover-location">
+                        <div>{formatText(block.location || 'Addis Ababa, Ethiopia')}</div>
+                        <div>{formatText(block.date || 'September 2019')}</div>
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-chapter-header' || bType === 'chapter-header') {
+            const rawTitle = String(block.title || block.body || '');
+            const chapPrefix = (block.number && !/^chapter/i.test(rawTitle.trim())) ? `Chapter ${block.number}: ` : '';
+            return (
+                <div key={idx} className={`glaf-chapter-title ${customClass}`} style={style}>
+                    {formatText(chapPrefix + rawTitle)}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-sub-header' || bType === 'sub-header' || bType === 'header') {
+            const rawText = String(block.body || block.title || block.text || '').trim();
+            const isNumbered = /^\d+(?:\s*\.\s*\d+)*\.?\s*/.test(rawText) || /^chapter\b/i.test(rawText);
+            const isSectionKeyword = /^(module\s+introduction|introduction|course\s+objectives|objectives:?|summary|self[-\s]?check\s+(?:exercise|questions)|references)$/i.test(rawText);
+            let level = block.level || 1;
+            if (block.italic || level === 3) {
+                level = 3;
+            } else if (!isNumbered && !isSectionKeyword) {
+                level = 4;
+            }
+            return (
+                <div key={idx} className={`glaf-sub-header level-${level} ${customClass}`} style={style}>
+                    {formatText(rawText)}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'paragraph') {
+            return (
+                <div key={idx} className={`book-block type-paragraph univ-p-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-brainstorm' || bType === 'brainstorming-box') {
+            const boxStyle = { ...style };
+            if (block.bg) boxStyle.backgroundColor = block.bg;
+            if (block.borderColor) boxStyle.borderColor = block.borderColor;
+            const bChar = glafBulletMap[block.bullet] || '☞';
+
+            return (
+                <div key={idx} className={`glaf-brainstorm-box ${customClass}`} style={boxStyle}>
+                    <span className="glaf-brainstorm-title">{formatText(block.title || block.label || 'Brainstorming Question:')}</span>
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} className="glaf-bullet-item">
+                            <div className="glaf-bullet-char">{bChar}</div>
+                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-activity' || bType === 'activity-box' || bType === 'activity') {
+            const boxStyle = { ...style };
+            if (block.bg) boxStyle.backgroundColor = block.bg;
+            if (block.borderColor) boxStyle.borderColor = block.borderColor;
+            const bChar = glafBulletMap[block.bullet] || '☞';
+
+            return (
+                <div key={idx} className={`glaf-activity-box ${customClass}`} style={boxStyle}>
+                    <span className="glaf-activity-tag">{formatText(block.label || block.title || 'Activity:')}</span>
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} className="glaf-bullet-item">
+                            <div className="glaf-bullet-char">{bChar}</div>
+                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-box' || bType === 'glaf-key-concepts' || bType === 'key-concepts') {
+            let themeClass = '';
+            if (block.theme === 'peach') themeClass = 'peach-theme';
+            else if (block.theme === 'wto' || (block.title && block.title.includes('WTO'))) themeClass = 'wto-box';
+            else if (block.theme === 'wb' || (block.title && block.title.includes('WB'))) themeClass = 'wb-box';
+            else if (block.theme === 'imf' || (block.title && block.title.includes('IMF'))) themeClass = 'imf-box';
+
+            const boxStyle = { ...style };
+            if (block.bg) boxStyle.backgroundColor = block.bg;
+            if (block.borderColor) boxStyle.borderColor = block.borderColor;
+            const defaultChar = (bType === 'glaf-key-concepts' || bType === 'key-concepts') ? '☞' : '•';
+            const bChar = block.bullet ? (glafBulletMap[block.bullet] || defaultChar) : defaultChar;
+
+            return (
+                <div key={idx} className={`glaf-box ${themeClass} ${customClass}`} style={boxStyle}>
+                    {block.title && <span className="glaf-box-title">{formatText(block.title)}</span>}
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} className="glaf-bullet-item">
+                            <div className="glaf-bullet-char">{bChar}</div>
+                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-trio' || bType === 'trio-portraits') {
+            const list = block.portraits || block.images || [];
+            return (
+                <div key={idx} className={`glaf-trio-portraits ${customClass}`} style={style}>
+                    {list.map((p, pIdx) => {
+                        const labelTxt = p.name || p.label || p.caption || '';
+                        return (
+                            <div key={pIdx} className="glaf-trio-item">
+                                <DynamicImage 
+                                    src={p.url || p.src} 
+                                    alt={labelTxt} 
+                                    bookTitle={effectiveBookTitle}
+                                    fallbackText={`[Portrait: ${labelTxt || 'Image'}]`}
+                                />
+                                {(p.showLabel || (bType === 'trio-portraits' && p.caption)) && labelTxt && (
+                                    <div className="glaf-trio-label">{formatText(labelTxt)}</div>
+                                )}
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-bullet-list' || bType === 'bullet-list') {
+            const bChar = glafBulletMap[block.bullet] || glafBulletMap['default'];
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {(block.items || []).map((it, bIdx) => (
+                        <div key={bIdx} className="glaf-bullet-item">
+                            <div className="glaf-bullet-char">{bChar}</div>
+                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'numbered-list' || bType === 'ordered-list') {
+            return (
+                <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
+                    <ol style={{ paddingLeft: '25px', margin: '10px 0' }}>
+                        {(block.items || block.points || []).map((li, lIdx) => (
+                            <li key={lIdx} style={{ marginBottom: '6px', textAlign: 'justify', fontSize: '15px', lineHeight: '1.55' }}>
+                                {formatText(typeof li === 'object' && li !== null ? li.text : li)}
+                            </li>
+                        ))}
+                    </ol>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-figure' || bType === 'figure' || bType === 'graphic' || bType.includes('image') || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+            const imgUrl = block.url || block.src || block.imageUrl || block.img;
+            const captionText = block.caption || block.title || '';
+            const figStyle = { ...style };
+            delete figStyle.height;
+            return (
+                <div key={idx} className={`glaf-figure ${customClass}`} style={figStyle}>
+                    <DynamicImage 
+                        src={imgUrl} 
+                        svgCode={block.svgCode} 
+                        alt={captionText} 
+                        bookTitle={effectiveBookTitle}
+                        fallbackText={`[Figure unavailable${captionText ? `: ${captionText}` : ''}]`}
+                    />
+                    {captionText && <div className="glaf-figure-caption">{formatText(captionText)}</div>}
+                    {block.source && <div className="glaf-table-source">{formatText(block.source)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-table' || bType === 'table' || (block.rows && Array.isArray(block.rows))) {
+            const shadedClass = block.shaded ? 'shaded' : '';
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {block.title && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(block.title)}</div>}
+                    <table className={`glaf-table ${shadedClass} ${block.tableClass || ''}`}>
+                        <tbody>
+                            {(block.rows || []).map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                    {Array.isArray(row) && row.map((cell, cIdx) => {
+                                        const isHeader = (rIdx === 0 && block.headerStyle === true);
+                                        const Tag = isHeader ? 'th' : 'td';
+                                        const cellContent = typeof cell === 'object' && cell !== null ? cell.text : cell;
+                                        const cellStyle = typeof cell === 'object' && cell !== null ? {
+                                            backgroundColor: cell.bg || undefined,
+                                            color: cell.color || undefined,
+                                            textAlign: cell.align || undefined,
+                                            fontWeight: cell.bold ? 'bold' : undefined,
+                                            fontStyle: cell.italic ? 'italic' : undefined
+                                        } : {};
+                                        return (
+                                            <Tag key={cIdx} colSpan={cell?.colSpan} rowSpan={cell?.rowSpan} style={cellStyle}>
+                                                {formatText(cellContent)}
+                                            </Tag>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {block.caption && <div className="glaf-table-caption">{formatText(block.caption)}</div>}
+                    {block.source && <div className="glaf-table-source">{formatText(block.source)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-toc' || bType === 'toc' || (block.entries && Array.isArray(block.entries))) {
+            const entries = block.entries || block.items || [];
+            return (
+                <div key={idx} className={`glaf-toc-container ${customClass}`} style={style}>
+                    {(block.showHeader || block.leftHeader || block.rightHeader) && (
+                        <div className="glaf-toc-header-row">
+                            <span>{formatText(block.leftHeader || 'Contents')}</span>
+                            <span className="glaf-toc-header-dots"></span>
+                            <span>{formatText(block.rightHeader || 'Page')}</span>
+                        </div>
+                    )}
+                    {entries.map((entry, eIdx) => {
+                        const text = typeof entry === 'string' ? entry : (entry.text || entry.label || entry.title || '');
+                        const pg = typeof entry === 'object' && entry !== null ? (entry.page || '') : '';
+                        if (eIdx === 0 && /^contents$/i.test(String(text).trim()) && !block.showHeader) {
+                            return (
+                                <div key={eIdx} className="glaf-toc-header-row">
+                                    <span>{formatText(text)}</span>
+                                    <span className="glaf-toc-header-dots"></span>
+                                    <span>{formatText(pg || 'Page')}</span>
+                                </div>
+                            );
+                        }
+                        const lvl = typeof entry === 'object' && entry !== null ? (entry.level || 0) : 0;
+                        return (
+                            <div key={eIdx} className={`glaf-toc-item glaf-toc-level-${lvl}`}>
+                                <span className="glaf-toc-text">{formatText(text)}</span>
+                                <span className="glaf-toc-dots"></span>
+                                <span className="glaf-toc-page">{pg}</span>
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-exercise' || bType === 'glaf-mcq' || bType === 'self-check') {
+            let qNum = 0;
+            return (
+                <div key={idx} className={`glaf-exercise-box ${customClass}`} style={style}>
+                    {block.title !== false && (
+                        <div className="glaf-exercise-header">{formatText(block.title || 'Self-Check Exercise')}</div>
+                    )}
+                    {block.subHeader && (
+                        <div className="glaf-exercise-sub">{formatText(block.subHeader)}</div>
+                    )}
+                    {Array.isArray(block.questions) && block.questions.map((q, qIdx) => {
+                        const qText = typeof q === 'string' ? q : (q?.text || q?.question || '');
+                        const trimmed = qText.trim();
+                        if (/^HEADER\s*:/i.test(trimmed)) {
+                            const headerText = trimmed.replace(/^HEADER\s*:\s*/i, '');
+                            return <div key={qIdx} className="glaf-exercise-sub">{formatText(headerText)}</div>;
+                        }
+                        qNum++;
+                        const hasManualNum = /^\d+[\.\)]/.test(trimmed);
+                        const numChar = block.parenNum ? ')' : '.';
+                        const prefixTxt = (block.numbered !== false && !hasManualNum) ? `${qNum}${numChar} ` : '';
+                        return (
+                            <div key={qIdx} className="glaf-mcq-item">
+                                {prefixTxt}{formatText(qText)}
+                                {typeof q === 'object' && Array.isArray(q.options) && (
+                                    <div className="glaf-mcq-options">
+                                        {q.options.map((opt, oIdx) => <div key={oIdx}>{formatText(opt)}</div>)}
+                                    </div>
+                                )}
+                                {typeof q === 'object' && Array.isArray(q.subItems) && (
+                                    <div style={{ marginTop: '4px' }}>
+                                        {q.subItems.map((sub, sIdx) => (
+                                            <div key={sIdx} className="glaf-bullet-item">
+                                                <div className="glaf-bullet-char">☞</div>
+                                                <div>{formatText(sub)}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-reference' || bType === 'reference-item' || bType === 'reference') {
+            return (
+                <div key={idx} className={`glaf-reference-item ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'glaf-footer' || bType === 'footer') {
+            return (
+                <div key={idx} className={`book-footer univ-footer glaf-footer ${customClass}`} style={style}>
+                    <span className="footer-page">{formatText(block.val || block.page || '')}</span>
                 </div>
             );
         }
