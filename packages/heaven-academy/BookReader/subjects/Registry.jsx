@@ -1999,6 +1999,1036 @@ export const renderBookBlock = (block, idx, actions) => {
     }
 
     
+    // 00h. Moral & Citizenship Education / Civics Dedicated Primitives (MCED 1011 / MCIE 1012)
+    if (prefix === 'mced') {
+        if (bType === 'mced-top-banner') {
+            return (
+                <div key={idx} className={`mced-top-banner ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || 'MORAL AND CITIZENSHIP EDUCATION (MCED 1011)')}
+                </div>
+            );
+        }
+
+        if (bType === 'mced-chapter-header' || bType === 'chapter-header') {
+            return (
+                <div key={idx} className={`mced-chapter-title ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'mced-epigraph' || bType === 'epigraph') {
+            return (
+                <div key={idx} className={`mced-epigraph ${customClass}`} style={style}>
+                    {formatText(block.quote || block.body || '')}
+                    {block.author && <b>- {formatText(block.author)}</b>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'mced-sub-header' || bType === 'sub-header' || bType === 'header') {
+            const level = block.level || 1;
+            return (
+                <div key={idx} className={`mced-sub-header level-${level} ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'mced-activity' || bType === 'activity-box' || bType === 'activity') {
+            return (
+                <div key={idx} className={`mced-activity-box ${customClass}`} style={style}>
+                    <span className="mced-activity-tag">{formatText(block.label || block.title || 'Class Activity:')}</span>
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} className="mced-bullet-item">
+                            <div className="mced-bullet-char">•</div>
+                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'mced-bullet-list' || bType === 'bullet-list') {
+            const charMap = { 'circle': '•', 'opencircle': 'o', 'check': '✓', 'arrow': '➢', 'diamond': '❖', 'squarecheck': '☑', 'default': '•' };
+            const bChar = charMap[block.bullet] || charMap['default'];
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {(block.items || []).map((text, bIdx) => (
+                        <div key={bIdx} className="mced-bullet-item">
+                            <div className="mced-bullet-char">{bChar}</div>
+                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'numbered-list' || bType === 'ordered-list') {
+            return (
+                <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
+                    <ol style={{ paddingLeft: '25px', margin: '10px 0' }}>
+                        {(block.items || block.points || []).map((li, lIdx) => (
+                            <li key={lIdx}>{formatText(typeof li === 'object' && li !== null ? li.text : li)}</li>
+                        ))}
+                    </ol>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'mced-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+            const imgUrl = block.url || block.src || block.imageUrl || block.img;
+            const captionText = block.caption || block.title || '';
+            const figStyle = { ...style };
+            delete figStyle.height;
+            return (
+                <div key={idx} className={`univ-graphic-container ${customClass}`} style={figStyle}>
+                    <DynamicImage src={imgUrl} svgCode={block.svgCode} alt={captionText} bookTitle={effectiveBookTitle} />
+                    {captionText && <div className="mced-figure-caption">{formatText(captionText)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'mced-footnote' || bType === 'footnote') {
+            return (
+                <div key={idx} className={`mced-footnote ${customClass}`} style={style}>
+                    {block.number && <sup>{formatText(String(block.number))} </sup>}
+                    {formatText(block.body || block.text || '')}
+                </div>
+            );
+        }
+
+        if (bType === 'mced-table' || bType === 'table' || (block.rows && Array.isArray(block.rows))) {
+            const isOrange = block.theme === 'orange' || block.orangeTheme;
+            const themeClass = isOrange
+                ? (block.solidOrange ? 'orange-theme solid-orange' : 'orange-theme')
+                : (block.solidBlue ? 'solid-blue' : '');
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {block.title && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(block.title)}</div>}
+                    <table className={`mced-table ${themeClass} ${block.tableClass || ''}`}>
+                        <tbody>
+                            {(block.rows || []).map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                    {Array.isArray(row) && row.map((c, cIdx) => {
+                                        const isHeader = (rIdx === 0 && block.headerStyle !== false);
+                                        const Tag = isHeader ? 'th' : 'td';
+                                        const content = typeof c === 'object' && c !== null ? c.text : c;
+                                        const cellStyle = typeof c === 'object' && c !== null ? {
+                                            backgroundColor: c.bg || undefined,
+                                            color: c.color || undefined,
+                                            textAlign: c.align || undefined,
+                                            fontWeight: c.bold ? 'bold' : undefined,
+                                            fontStyle: c.italic ? 'italic' : undefined
+                                        } : {};
+                                        return (
+                                            <Tag key={cIdx} colSpan={c?.colSpan} rowSpan={c?.rowSpan} style={cellStyle}>
+                                                {formatText(content)}
+                                            </Tag>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'mced-footer' || bType === 'footer') {
+            const leftText = block.label || block.left || 'MoSHE';
+            const pageNum = block.val || block.page || '';
+            return (
+                <div key={idx} className={`book-footer univ-footer mced-footer ${customClass}`} style={style}>
+                    <span>{formatText(leftText)}</span>
+                    <span className="footer-page">{formatText(String(pageNum))}</span>
+                </div>
+            );
+        }
+
+        if (bType === 'mced-toc' || bType === 'toc') {
+            const entries = block.entries || block.items || [];
+            return (
+                <div key={idx} className={`mced-toc-container ${customClass}`} style={style}>
+                    {entries.map((entry, eIdx) => {
+                        const text = typeof entry === 'string' ? entry : (entry.text || entry.label || entry.title || '');
+                        const lvl = typeof entry === 'object' && entry !== null ? (entry.level || 0) : 0;
+                        const pg = typeof entry === 'object' && entry !== null ? (entry.page || '') : '';
+                        return (
+                            <div key={eIdx} className={`mced-toc-item mced-toc-level-${lvl}`}>
+                                <span className="mced-toc-text">{formatText(text)}</span>
+                                <span className="mced-toc-dots"></span>
+                                <span className="mced-toc-page">{pg}</span>
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'mced-bib-item' || bType === 'bib-item' || bType === 'reference-item' || bType === 'reference') {
+            return (
+                <div key={idx} className={`mced-bib-item ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'mced-cover' || bType === 'cover') {
+            const authorRows = block.authorGrid || (Array.isArray(block.authors) && typeof block.authors[0] === 'object' ? block.authors : null);
+            const imgUrl = block.url || block.src;
+            return (
+                <div key={idx} className={`mced-cover-container ${customClass}`} style={style}>
+                    <div className="mced-cover-title">{formatText(block.title || 'MORAL AND CITIZENSHIP EDUCATION (MCED 1011)')}</div>
+                    <div className="mced-cover-subtitle">{formatText(block.subtitle || 'Teaching Module')}</div>
+                    {authorRows ? (
+                        <table className="mced-cover-author-grid">
+                            <tbody>
+                                {authorRows.map((a, aIdx) => (
+                                    <tr key={aIdx}>
+                                        <td className="author-name">{formatText(a.name || a.author || '')}</td>
+                                        <td className="author-title">{formatText(a.title || a.rank || a.role || '')}</td>
+                                        <td className="author-inst">{formatText(a.institution || a.university || a.inst || '')}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    ) : Array.isArray(block.authors) ? (
+                        <div className="mced-cover-authors">
+                            {block.authors.map((a, aIdx) => <div key={aIdx}>{formatText(a)}</div>)}
+                        </div>
+                    ) : null}
+                    <div>
+                        {(block.svgCode || imgUrl) && (
+                            <DynamicImage src={imgUrl} svgCode={block.svgCode} alt="Cover Art" style={{ maxHeight: '280px', width: 'auto' }} bookTitle={effectiveBookTitle} />
+                        )}
+                        {block.artCaption && <div className="mced-cover-art-caption">{formatText(block.artCaption)}</div>}
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'paragraph') {
+            return (
+                <div key={idx} className={`univ-p-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+    }
+
+    // 00i. Geography of Ethiopia and the Horn Dedicated Primitives (GEES 1011)
+    if (prefix === 'geog') {
+        if (bType === 'geog-chapter-header' || bType === 'chapter-header') {
+            return (
+                <div key={idx} className={`geog-chapter-title ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'geog-sub-header' || bType === 'sub-header' || bType === 'header') {
+            const level = block.level || 1;
+            return (
+                <div key={idx} className={`geog-sub-header level-${level} ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'geog-activity' || bType === 'activity-box' || bType === 'activity') {
+            return (
+                <div key={idx} className={`geog-activity-box ${customClass}`} style={style}>
+                    <span className="geog-activity-tag">{formatText(block.label || block.title || 'Activity')}</span>
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} style={{ marginTop: '4px' }}>
+                            <b>{iIdx + 1}.</b> {formatText(typeof it === 'object' && it !== null ? it.text : it)}
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'geog-objectives' || bType === 'objectives-box' || bType === 'objectives') {
+            return (
+                <div key={idx} className={`geog-objectives-box ${customClass}`} style={style}>
+                    <span className="geog-objectives-title">{formatText(block.title || 'Objectives')}</span>
+                    {block.subtitle && <div style={{ marginBottom: '8px', fontWeight: 'bold' }}>{formatText(block.subtitle)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} className="geog-bullet-item">
+                            <div className="geog-bullet-char">➢</div>
+                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'geog-bullet-list' || bType === 'bullet-list') {
+            const charMap = { 'double-arrow': '➔', 'arrow': '➢', 'dot': '•', 'check': '✓', 'diamond': '❖', 'star': '★', 'default': '•' };
+            const bChar = charMap[block.bullet] || charMap['default'];
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {(block.items || []).map((text, bIdx) => (
+                        <div key={bIdx} className="geog-bullet-item">
+                            <div className="geog-bullet-char">{bChar}</div>
+                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'numbered-list' || bType === 'ordered-list') {
+            return (
+                <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
+                    <ol style={{ paddingLeft: '25px', margin: '10px 0' }}>
+                        {(block.items || block.points || []).map((li, lIdx) => (
+                            <li key={lIdx}>{formatText(typeof li === 'object' && li !== null ? li.text : li)}</li>
+                        ))}
+                    </ol>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'geog-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+            const imgUrl = block.url || block.src || block.imageUrl || block.img;
+            const captionText = block.caption || block.title || '';
+            const figStyle = { ...style };
+            delete figStyle.height;
+            return (
+                <div key={idx} className={`geog-figure ${customClass}`} style={figStyle}>
+                    <DynamicImage src={imgUrl} svgCode={block.svgCode} alt={captionText} bookTitle={effectiveBookTitle} />
+                    {captionText && <div className="geog-figure-caption">{formatText(captionText)}</div>}
+                    {block.source && <div className="geog-source-line">{formatText(block.source)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'geog-table' || bType === 'table' || (block.rows && Array.isArray(block.rows))) {
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {block.title && <div className="geog-table-caption">{formatText(block.title)}</div>}
+                    <table className={`geog-table ${block.tableClass || ''}`}>
+                        <tbody>
+                            {(block.rows || []).map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                    {Array.isArray(row) && row.map((c, cIdx) => {
+                                        const isHeader = (rIdx === 0 && block.headerStyle !== false);
+                                        const Tag = isHeader ? 'th' : 'td';
+                                        const content = typeof c === 'object' && c !== null ? c.text : c;
+                                        const cellStyle = typeof c === 'object' && c !== null ? {
+                                            backgroundColor: c.bg || undefined,
+                                            color: c.color || undefined,
+                                            textAlign: c.align || undefined,
+                                            fontWeight: c.bold ? 'bold' : undefined,
+                                            fontStyle: c.italic ? 'italic' : undefined
+                                        } : {};
+                                        return (
+                                            <Tag key={cIdx} colSpan={c?.colSpan} rowSpan={c?.rowSpan} style={cellStyle}>
+                                                {formatText(content)}
+                                            </Tag>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {block.source && <div className="geog-source-line">{formatText(block.source)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'geog-review-box' || bType === 'geog-review-questions' || bType === 'review-questions' || bType === 'review-box') {
+            const qs = block.items || block.questions || [];
+            return (
+                <div key={idx} className={`geog-review-box ${customClass}`} style={style}>
+                    <div className="geog-review-header">{formatText(block.title || 'Review Questions')}</div>
+                    {block.subtitle && <div style={{ fontStyle: 'italic', marginBottom: '8px' }}>{formatText(block.subtitle)}</div>}
+                    {qs.length > 0 && (
+                        <div className="geog-review-questions">
+                            <ol>
+                                {qs.map((q, qIdx) => (
+                                    <li key={qIdx}>{formatText(typeof q === 'object' && q !== null ? (q.text || q.question) : q)}</li>
+                                ))}
+                            </ol>
+                        </div>
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'geog-footer' || bType === 'footer') {
+            return (
+                <div key={idx} className={`book-footer univ-footer geog-footer ${customClass}`} style={style}>
+                    <span className="footer-page">{formatText(String(block.val || block.page || ''))}</span>
+                </div>
+            );
+        }
+
+        if (bType === 'geog-toc' || bType === 'toc') {
+            const entries = block.entries || block.items || [];
+            return (
+                <div key={idx} className={`geog-toc-container ${customClass}`} style={style}>
+                    {entries.map((entry, eIdx) => {
+                        const text = typeof entry === 'string' ? entry : (entry.text || entry.label || entry.title || '');
+                        const lvl = typeof entry === 'object' && entry !== null ? (entry.level || 0) : 0;
+                        const pg = typeof entry === 'object' && entry !== null ? (entry.page || '') : '';
+                        return (
+                            <div key={eIdx} className={`geog-toc-item geog-toc-level-${lvl}`}>
+                                <span className="geog-toc-text">{formatText(text)}</span>
+                                <span className="geog-toc-dots"></span>
+                                <span className="geog-toc-page">{pg}</span>
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'geog-bib-item' || bType === 'bib-item' || bType === 'reference-item' || bType === 'reference') {
+            return (
+                <div key={idx} className={`geog-bib-item ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'geog-cover' || bType === 'cover') {
+            const imgUrl = block.url || block.src;
+            return (
+                <div key={idx} className={`geog-cover-container ${customClass}`} style={style}>
+                    {(block.svgCode || imgUrl) && (
+                        <DynamicImage src={imgUrl} svgCode={block.svgCode} alt="Ethiopia Map" bookTitle={effectiveBookTitle} />
+                    )}
+                    <div className="geog-cover-title">{formatText(block.title || 'Geography of Ethiopia and The Horn')}</div>
+                    {Array.isArray(block.authors) && (
+                        <div className="geog-cover-authors">
+                            <b>Compiled By:</b>
+                            <ol>{block.authors.map((a, aIdx) => <li key={aIdx}>{formatText(a)}</li>)}</ol>
+                        </div>
+                    )}
+                    <div className="geog-cover-date">{formatText(block.date || 'September, 2019')}</div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'paragraph') {
+            return (
+                <div key={idx} className={`univ-p-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+    }
+
+    // 00j. Inclusiveness Dedicated Primitives (SNIE 1012 / INCL 1012)
+    if (prefix === 'snie') {
+        if (bType === 'snie-top-header' || bType === 'top-header') {
+            return (
+                <div key={idx} className={`snie-top-header ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || '')}
+                </div>
+            );
+        }
+
+        if (bType === 'snie-chapter-header' || bType === 'chapter-header') {
+            return (
+                <div key={idx} className={`snie-chapter-title ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'snie-sub-header' || bType === 'sub-header' || bType === 'header') {
+            const level = block.level || 1;
+            return (
+                <div key={idx} className={`snie-sub-header level-${level} ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'snie-brainstorm' || bType === 'brainstorming-box') {
+            return (
+                <div key={idx} className={`snie-brainstorm-box ${customClass}`} style={style}>
+                    <span className="snie-brainstorm-title">{formatText(block.title || 'Brainstorming Questions')}</span>
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} style={{ marginTop: '4px' }}>
+                            {block.numbered ? <b>{iIdx + 1}. </b> : '▪ '}
+                            {formatText(typeof it === 'object' && it !== null ? it.text : it)}
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'snie-activity' || bType === 'activity-box' || bType === 'activity') {
+            return (
+                <div key={idx} className={`snie-activity-box ${customClass}`} style={style}>
+                    <span className="snie-activity-tag">{formatText(block.label || block.title || 'Activities')}</span>
+                    {block.body && <div style={{ marginBottom: '6px' }}>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} style={{ marginTop: '4px' }}>
+                            <b>{iIdx + 1}.</b> {formatText(typeof it === 'object' && it !== null ? it.text : it)}
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'snie-reflection' || bType === 'reflection-box' || bType === 'reflection') {
+            return (
+                <div key={idx} className={`snie-reflection-box ${customClass}`} style={style}>
+                    <span className="snie-reflection-title">{formatText(block.title || 'Reflection activities:')}</span>
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} style={{ marginTop: '4px' }}>
+                            {block.bullet ? `${block.bullet} ` : '• '}
+                            {formatText(typeof it === 'object' && it !== null ? it.text : it)}
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'snie-bullet-list' || bType === 'bullet-list') {
+            const charMap = { 'check': '✓', 'check-alt': '✓', 'dot': '•', 'dot-alt': '•', 'square': '▪', 'square-alt': '▪', 'dash': '-', 'diamond': '❖', 'default': '•' };
+            const isNoBullet = Boolean(block.noBullet || block.bullet === 'none');
+            const bChar = charMap[block.bullet] || charMap['default'];
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {(block.items || []).map((text, bIdx) => (
+                        <div key={bIdx} className={`snie-bullet-item ${isNoBullet ? 'no-bullet' : ''}`}>
+                            {!isNoBullet && <div className="snie-bullet-char">{bChar}</div>}
+                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'numbered-list' || bType === 'ordered-list') {
+            return (
+                <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
+                    <ol style={{ paddingLeft: '25px', margin: '10px 0' }}>
+                        {(block.items || block.points || []).map((li, lIdx) => (
+                            <li key={lIdx}>{formatText(typeof li === 'object' && li !== null ? li.text : li)}</li>
+                        ))}
+                    </ol>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'snie-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+            const imgUrl = block.url || block.src || block.imageUrl || block.img;
+            const captionText = block.caption || block.title || '';
+            const figStyle = { ...style };
+            delete figStyle.height;
+            return (
+                <div key={idx} className={`snie-figure ${customClass}`} style={figStyle}>
+                    <DynamicImage src={imgUrl} svgCode={block.svgCode} alt={captionText} bookTitle={effectiveBookTitle} />
+                    {captionText && <div className="snie-figure-caption">{formatText(captionText)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'snie-table' || bType === 'table' || (block.rows && Array.isArray(block.rows))) {
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {block.title && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(block.title)}</div>}
+                    <table className={`snie-table ${block.tableClass || ''}`}>
+                        <tbody>
+                            {(block.rows || []).map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                    {Array.isArray(row) && row.map((c, cIdx) => {
+                                        const isHeader = (rIdx === 0 && block.headerStyle !== false);
+                                        const Tag = isHeader ? 'th' : 'td';
+                                        const content = typeof c === 'object' && c !== null ? c.text : c;
+                                        const cellStyle = typeof c === 'object' && c !== null ? {
+                                            backgroundColor: c.bg || undefined,
+                                            color: c.color || undefined,
+                                            textAlign: c.align || undefined,
+                                            fontWeight: c.bold ? 'bold' : undefined,
+                                            fontStyle: c.italic ? 'italic' : undefined
+                                        } : {};
+                                        return (
+                                            <Tag key={cIdx} colSpan={c?.colSpan} rowSpan={c?.rowSpan} style={cellStyle}>
+                                                {formatText(content)}
+                                            </Tag>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'snie-footer' || bType === 'footer') {
+            return (
+                <div key={idx} className={`book-footer univ-footer snie-footer ${customClass}`} style={style}>
+                    <span className="footer-page">{formatText(String(block.val || block.page || ''))}</span>
+                </div>
+            );
+        }
+
+        if (bType === 'snie-toc' || bType === 'toc') {
+            const entries = block.entries || block.items || [];
+            return (
+                <div key={idx} className={`snie-toc-container ${customClass}`} style={style}>
+                    {entries.map((entry, eIdx) => {
+                        const text = typeof entry === 'string' ? entry : (entry.text || entry.label || entry.title || '');
+                        const lvl = typeof entry === 'object' && entry !== null ? (entry.level || 0) : 0;
+                        const pg = typeof entry === 'object' && entry !== null ? (entry.page || '') : '';
+                        return (
+                            <div key={eIdx} className={`snie-toc-item snie-toc-level-${lvl}`}>
+                                <span className="snie-toc-text">{formatText(text)}</span>
+                                <span className="snie-toc-dots"></span>
+                                <span className="snie-toc-page">{pg}</span>
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'snie-summary' || bType === 'chapter-summary' || bType === 'summary') {
+            return (
+                <div key={idx} className={`snie-summary-box ${customClass}`} style={style}>
+                    <div className="snie-summary-header">{formatText(block.title || 'Chapter Summary')}</div>
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} className="snie-bullet-item">
+                            <div className="snie-bullet-char">•</div>
+                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'snie-cover' || bType === 'cover') {
+            return (
+                <div key={idx} className={`snie-cover-container ${customClass}`} style={style}>
+                    <div>
+                        <div className="snie-cover-title">{formatText(block.title || 'Inclusiveness')}</div>
+                        <div className="snie-cover-subtitle">{formatText(block.subtitle || 'A Course for Higher Education of all Disciplines')}</div>
+                    </div>
+                    {Array.isArray(block.authors) && (
+                        <div className="snie-cover-authors-box">
+                            <div className="snie-cover-authors-title">Developed By:</div>
+                            <ol className="snie-cover-authors-list">
+                                {block.authors.map((a, aIdx) => <li key={aIdx}>{formatText(a)}</li>)}
+                            </ol>
+                        </div>
+                    )}
+                    <div style={{ marginTop: 'auto', width: '100%' }}>
+                        <div style={{ fontWeight: 'bold', fontSize: '15px', marginBottom: '40px' }}>
+                            {formatText(block.editor || 'Editor: Alemayehu Teklemariam (PhD) Associate Professor, AAU')}
+                        </div>
+                        <div style={{ fontWeight: 'bold', fontSize: '15px' }}>
+                            {formatText(block.date || 'January 2020')}
+                        </div>
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'paragraph') {
+            return (
+                <div key={idx} className={`univ-p-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+    }
+
+    // 00k. Introduction to Economics Dedicated Primitives (ECON 1011)
+    if (prefix === 'econ') {
+        if (bType === 'econ-chapter-header' || bType === 'chapter-header') {
+            return (
+                <div key={idx} className={`econ-chapter-title ${customClass}`} style={style}>
+                    {block.number && <span className="econ-chapter-num">Chapter {block.number}</span>}
+                    {formatText(block.title || block.body || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-sub-header' || bType === 'sub-header' || bType === 'header') {
+            const level = block.level || 1;
+            return (
+                <div key={idx} className={`econ-sub-header level-${level} ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-prompt' || bType === 'econ-prompt-box' || bType === 'activity-box' || bType === 'prompt-box' || bType === 'activity') {
+            return (
+                <div key={idx} className={`econ-prompt-box ${customClass}`} style={style}>
+                    {block.title && <span className="econ-prompt-title">{formatText(block.title)}</span>}
+                    {block.body && <div className="econ-prompt-item">{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => {
+                        const showNum = block.numbered !== false && block.items.length > 1;
+                        return (
+                            <div key={iIdx} className="econ-prompt-item">
+                                {showNum && <b>{iIdx + 1}. </b>}
+                                {formatText(typeof it === 'object' && it !== null ? it.text : it)}
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-objectives' || bType === 'objectives-box' || bType === 'objectives') {
+            return (
+                <div key={idx} className={`econ-objectives-box ${customClass}`} style={style}>
+                    <span className="econ-objectives-title">{formatText(block.title || 'Chapter objectives')}</span>
+                    {(block.subtitle || block.prompt) && (
+                        <span className="econ-objectives-sub">
+                            {formatText(block.subtitle || block.prompt || 'After successful completion of this chapter, you will be able to:')}
+                        </span>
+                    )}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} className="econ-bullet-item">
+                            <div className="econ-bullet-char">➢</div>
+                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-compare-box' || bType === 'compare-grid') {
+            const col1Header = block.col1Header || 'Microeconomics';
+            const col2Header = block.col2Header || 'Macroeconomics';
+            const col1Items = block.col1Items || [];
+            const col2Items = block.col2Items || [];
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    <table className="econ-compare-grid">
+                        <tbody>
+                            <tr>
+                                <th>{formatText(col1Header)}</th>
+                                <th>{formatText(col2Header)}</th>
+                            </tr>
+                            <tr>
+                                <td>
+                                    {col1Items.map((it, c1Idx) => (
+                                        <div key={c1Idx} className="econ-bullet-item">
+                                            <div className="econ-bullet-char">❖</div>
+                                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                                        </div>
+                                    ))}
+                                </td>
+                                <td>
+                                    {col2Items.map((it, c2Idx) => (
+                                        <div key={c2Idx} className="econ-bullet-item">
+                                            <div className="econ-bullet-char">❖</div>
+                                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                                        </div>
+                                    ))}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    {block.note && (
+                        <div style={{ fontStyle: 'italic', marginTop: '8px', fontSize: '14.5px' }}>
+                            <b>Note:</b> {formatText(block.note)}
+                        </div>
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-identity' || bType === 'econ-identity-box' || bType === 'identity-box') {
+            return (
+                <div key={idx} className={`econ-identity-box ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-proof' || bType === 'proof-block') {
+            return (
+                <div key={idx} className={`econ-proof-block ${customClass}`} style={style}>
+                    <span className="econ-proof-header">{formatText(block.title || 'Proof')}</span>
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.steps) && block.steps.map((st, sIdx) => (
+                        <div key={sIdx} style={{ marginTop: '4px' }}>{formatText(st)}</div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-equation' || bType === 'equation') {
+            return (
+                <div key={idx} className={`econ-equation-box ${customClass}`} style={style}>
+                    {formatText(block.body || block.equation || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-bullet-list' || bType === 'bullet-list') {
+            const charMap = {
+                'hand': '✍',
+                'write': '✍',
+                'diamond': '❖',
+                'diamond-alt': '❖',
+                'arrow': '➢',
+                'arrow-alt': '➢',
+                'check': '✓',
+                'check-alt': '✓',
+                'dot': '•',
+                'dot-alt': '•',
+                'pointer': '➔',
+                'circle': '○',
+                'default': '•'
+            };
+            const bChar = charMap[block.bullet] || charMap['default'];
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {(block.items || []).map((text, bIdx) => (
+                        <div key={bIdx} className="econ-bullet-item">
+                            <div className="econ-bullet-char">{bChar}</div>
+                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'numbered-list' || bType === 'ordered-list') {
+            return (
+                <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
+                    <ol style={{ paddingLeft: '25px', margin: '10px 0' }}>
+                        {(block.items || block.points || []).map((li, lIdx) => (
+                            <li key={lIdx}>{formatText(typeof li === 'object' && li !== null ? li.text : li)}</li>
+                        ))}
+                    </ol>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+            const imgUrl = block.url || block.src || block.imageUrl || block.img;
+            const captionText = block.caption || block.title || '';
+            const figStyle = { ...style };
+            delete figStyle.height;
+            return (
+                <div key={idx} className={`econ-figure ${customClass}`} style={figStyle}>
+                    <DynamicImage src={imgUrl} svgCode={block.svgCode} alt={captionText} bookTitle={effectiveBookTitle} />
+                    {captionText && <div className="econ-figure-caption">{formatText(captionText)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-table' || bType === 'table' || (block.rows && Array.isArray(block.rows))) {
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {block.title && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(block.title)}</div>}
+                    <table className={`econ-table ${block.shaded ? 'shaded-header' : ''} ${block.tableClass || ''}`}>
+                        <tbody>
+                            {(block.rows || []).map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                    {Array.isArray(row) && row.map((c, cIdx) => {
+                                        const isHeader = (rIdx === 0 && block.headerStyle !== false);
+                                        const Tag = isHeader ? 'th' : 'td';
+                                        const content = typeof c === 'object' && c !== null ? c.text : c;
+                                        const cellStyle = typeof c === 'object' && c !== null ? {
+                                            backgroundColor: c.bg || undefined,
+                                            color: c.color || undefined,
+                                            textAlign: c.align || undefined,
+                                            fontWeight: c.bold ? 'bold' : undefined,
+                                            fontStyle: c.italic ? 'italic' : undefined
+                                        } : {};
+                                        return (
+                                            <Tag key={cIdx} colSpan={c?.colSpan} rowSpan={c?.rowSpan} style={cellStyle}>
+                                                {formatText(content)}
+                                            </Tag>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-footer' || bType === 'footer') {
+            return (
+                <div key={idx} className={`book-footer univ-footer econ-footer ${customClass}`} style={style}>
+                    <span className="footer-page">{formatText(String(block.val || block.page || ''))}</span>
+                </div>
+            );
+        }
+
+        if (bType === 'econ-toc' || bType === 'toc') {
+            const entries = block.entries || block.items || [];
+            return (
+                <div key={idx} className={`econ-toc-container ${customClass}`} style={style}>
+                    {entries.map((entry, eIdx) => {
+                        const text = typeof entry === 'string' ? entry : (entry.text || entry.label || entry.title || '');
+                        const lvl = typeof entry === 'object' && entry !== null ? (entry.level || 0) : 0;
+                        const pg = typeof entry === 'object' && entry !== null ? (entry.page || '') : '';
+                        return (
+                            <div key={eIdx} className={`econ-toc-item econ-toc-level-${lvl}`}>
+                                <span className="econ-toc-text">{formatText(text)}</span>
+                                <span className="econ-toc-dots"></span>
+                                <span className="econ-toc-page">{pg}</span>
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-summary' || bType === 'chapter-summary' || bType === 'summary') {
+            return (
+                <div key={idx} className={`econ-summary-box ${customClass}`} style={style}>
+                    <div className="econ-summary-header">{formatText(block.title || 'Chapter summary')}</div>
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} className="econ-bullet-item">
+                            <div className="econ-bullet-char">•</div>
+                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-review' || bType === 'review-questions') {
+            const renderQuestionsOl = (qs) => (
+                <ol>
+                    {qs.map((q, qIdx) => {
+                        if (typeof q === 'object' && q !== null) {
+                            return (
+                                <li key={qIdx}>
+                                    {formatText(q.text || q.question || '')}
+                                    {Array.isArray(q.subItems) && (
+                                        <ol className="econ-review-subquestions">
+                                            {q.subItems.map((s, sIdx) => <li key={sIdx}>{formatText(s)}</li>)}
+                                        </ol>
+                                    )}
+                                </li>
+                            );
+                        }
+                        return <li key={qIdx}>{formatText(q)}</li>;
+                    })}
+                </ol>
+            );
+
+            return (
+                <div key={idx} className={`econ-review-box ${customClass}`} style={style}>
+                    <div className="econ-review-header">{formatText(block.title || 'Review questions')}</div>
+                    <div className="econ-review-questions">
+                        {Array.isArray(block.sections) ? (
+                            block.sections.map((sec, sIdx) => (
+                                <React.Fragment key={sIdx}>
+                                    {sec.title && <div className="econ-review-section-title">{formatText(sec.title)}</div>}
+                                    {Array.isArray(sec.questions) && renderQuestionsOl(sec.questions)}
+                                </React.Fragment>
+                            ))
+                        ) : (block.questions || block.items) ? (
+                            renderQuestionsOl(block.questions || block.items || [])
+                        ) : null}
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-bib-item' || bType === 'suggested-reading' || bType === 'reference-item' || bType === 'reference') {
+            return (
+                <div key={idx} className={`econ-bib-item ${customClass}`} style={style}>
+                    • {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'econ-cover' || bType === 'cover') {
+            return (
+                <div key={idx} className={`econ-cover-container ${customClass}`} style={style}>
+                    <div></div>
+                    <div className="econ-cover-title">{formatText(block.title || 'Introduction to Economics')}</div>
+                    <div className="econ-cover-date">{formatText(block.date || 'September 2019')}</div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'paragraph') {
+            return (
+                <div key={idx} className={`univ-p-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+    }
+
+    
 // 0. Universal Unit & Chapter Headers for All Subjects
     const isUnitOrChapter = 
         (bType.includes('unit') && !bType.includes('outcomes') && !bType.includes('summary')) || 
