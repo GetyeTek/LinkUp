@@ -726,10 +726,49 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                                         const contentBlocks = ensureBlockArray(page.content_json);
                                         const hasFooterBlock = contentBlocks.some(b => Boolean(b.type?.includes('footer') || b.val !== undefined));
                                         const displayFallbackPage = (pageOffset > 0 && page.page_number - pageOffset > 0) ? (page.page_number - pageOffset) : page.page_number;
+                                        const hasGlafCover = contentBlocks.some(b => b.type === 'glaf-cover' || b.type === 'cover');
+                                        const hasGlafHeader = contentBlocks.some(b => b.type === 'glaf-header' || b.type === 'glaf-running-header');
+                                        const showAutoGlafHeader = activeEnginePrefix === 'glaf' && !hasGlafCover && !hasGlafHeader;
+
+                                        const renderedBlocks = activeEnginePrefix === 'glaf'
+                                            ? (() => {
+                                                const arr = contentBlocks.map(b => (b ? { ...b } : b));
+                                                for (let i = 0; i < arr.length - 1; i++) {
+                                                    const curr = arr[i];
+                                                    const next = arr[i + 1];
+                                                    if (!curr || !next) continue;
+                                                    const cType = curr.type || '';
+                                                    const nType = next.type || '';
+                                                    if ((cType === 'glaf-sub-header' || cType === 'sub-header' || cType === 'header') && nType === 'paragraph') {
+                                                        const rawTitle = String(curr.body || curr.title || curr.text || '').trim();
+                                                        const isNum = /^\d+(?:\s*\.\s*\d+)*\.?\s*/.test(rawTitle) || /^chapter\b/i.test(rawTitle);
+                                                        const isSec = /^(module\s+introduction|introduction|course\s+objectives|objectives:?|summary|self[-\s]?check\s+(?:exercise|questions)|references)$/i.test(rawTitle);
+                                                        const isItalic = Boolean(curr.italic || curr.level === 3);
+                                                        if (!isNum && !isSec && !isItalic && rawTitle) {
+                                                            const nextBody = String(next.body || next.text || '').trim();
+                                                            if (/^[a-z]/.test(nextBody)) {
+                                                                const titleWithColon = /[:：]$/.test(rawTitle) ? rawTitle : `${rawTitle}:`;
+                                                                arr[i + 1] = {
+                                                                    ...next,
+                                                                    body: `<b>${titleWithColon}</b> ${nextBody}`,
+                                                                    ai_ready: Boolean(curr.ai_ready || next.ai_ready)
+                                                                };
+                                                                arr[i] = null;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                return arr;
+                                            })()
+                                            : contentBlocks;
 
                                         return (
                                             <>
-                                                {contentBlocks.map((block, idx) => {
+                                                {showAutoGlafHeader && (
+                                                    <div className="glaf-running-header">Global Affairs Module</div>
+                                                )}
+                                                {renderedBlocks.map((block, idx) => {
+                                                    if (!block) return null;
                                                     const blockActions = {
                                                         bookTitle: book?.title || '',
                                                         courseCode: book?.course_code || '',
