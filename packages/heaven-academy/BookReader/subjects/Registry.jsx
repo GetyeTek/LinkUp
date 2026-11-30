@@ -41,6 +41,9 @@ export const resolveBookPrefix = (courseCode, bookTitle, explicitPrefix = null) 
     if (title.includes('entre') || title.includes('mgmt')) return 'entre';
     if (title.includes('phys')) return 'phys';
     if (title.includes('psyc')) return 'psych';
+    const code = (courseCode || '').toLowerCase();
+    if (title.includes('english') && (title.includes('ii') || code.includes('1012') || title.includes('flen2'))) return 'flen2';
+    if (title.includes('english') || code.includes('flen')) return 'flen';
     return '';
 };
 
@@ -4502,6 +4505,771 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (t === 'paragraph') {
+            return (
+                <div key={idx} className={`univ-p-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+    }
+
+    
+    // 00p. Communicative English Language Skills II Dedicated Primitives (FLEN 1012)
+    if (prefix === 'flen2') {
+        const skipAutoNumRegex = /^(?:[0-9]+[\.\)]|[a-zA-Z][\.\)]|[•➢✓▪❖\-\*]|_{2,}|\-{3,})/;
+
+        if (bType === 'flen2-unit-header' || bType === 'unit-header') {
+            return (
+                <div key={idx} className={`flen2-unit-header ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || `Unit ${block.number || 'I'}`)}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-unit-title') {
+            return (
+                <div key={idx} className={`flen2-unit-title ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-chapter-header' || bType === 'chapter-header') {
+            return (
+                <div key={idx} className={`flen2-chapter-title ${customClass}`} style={style}>
+                    {block.number ? <>Unit {block.number}<br /></> : null}
+                    {formatText(block.title || block.body || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-part-header' || bType === 'part-header') {
+            const raw = String(block.title || block.body || '');
+            const m = !block.part ? raw.match(/^(Part\s+[IVX]+)\s+(.+)$/i) : null;
+            return (
+                <div key={idx} className={`flen2-part-header ${customClass}`} style={style}>
+                    {block.part && block.title ? (
+                        <><span>{formatText(block.part)}</span><span>{formatText(block.title)}</span></>
+                    ) : m ? (
+                        <><span>{formatText(m[1])}</span><span>{formatText(m[2])}</span></>
+                    ) : formatText(raw)}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-sub-header' || bType === 'sub-header' || bType === 'header') {
+            const level = block.level || 1;
+            return (
+                <div key={idx} className={`flen2-sub-header level-${level} ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-reading-header' || bType === 'reading-title') {
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    <div className="flen2-reading-header">{formatText(block.title || block.body || '')}</div>
+                    {block.author && <span className="flen2-reading-author">{formatText(block.author)}</span>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-activity' || bType === 'flen2-activity-box' || bType === 'activity-box' || bType === 'activity') {
+            const isBoxed = block.boxed === true || (block.boxed !== false && bType === 'flen2-activity-box');
+            const lineCls = block.solid ? 'flen2-solid-line' : 'flen2-dashed-line';
+            let qNum = 0;
+            let iNum = 0;
+
+            return (
+                <div key={idx} className={`${isBoxed ? 'flen2-activity-box' : 'flen2-activity-container'} ${customClass}`} style={style}>
+                    {(block.title || block.label) && (
+                        <div className="flen2-activity-title">{formatText(block.title || block.label)}</div>
+                    )}
+                    {block.instruction && <div className="flen2-instruction">{formatText(block.instruction)}</div>}
+                    {block.context && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(block.context)}</div>}
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.questions) ? block.questions.map((q, qIdx) => {
+                        const qText = typeof q === 'string' ? q : (q?.text || q?.question || '');
+                        const shouldSkip = block.numbered === false || skipAutoNumRegex.test(qText.trim());
+                        if (!shouldSkip) qNum++;
+                        const qLines = typeof q === 'object' && q !== null && q.lines ? q.lines : 0;
+                        const qLineCls = typeof q === 'object' && q !== null && q.solid ? 'flen2-solid-line' : 'flen2-dashed-line';
+                        return (
+                            <React.Fragment key={qIdx}>
+                                <div className="flen2-activity-item">
+                                    {!shouldSkip && <b>{qNum}. </b>}
+                                    {formatText(qText)}
+                                    {typeof q === 'object' && Array.isArray(q.options) && (
+                                        <div style={{ paddingLeft: '18px', marginTop: '4px' }}>
+                                            {q.options.map((opt, oIdx) => <div key={oIdx}>{formatText(opt)}</div>)}
+                                        </div>
+                                    )}
+                                    {typeof q === 'object' && Array.isArray(q.subItems) && (
+                                        <div style={{ paddingLeft: '18px', marginTop: '4px' }}>
+                                            {q.subItems.map((s, sIdx) => <div key={sIdx}>{formatText(s)}</div>)}
+                                        </div>
+                                    )}
+                                </div>
+                                {qLines > 0 && Array.from({ length: qLines }).map((_, lIdx) => (
+                                    <span key={`ql-${qIdx}-${lIdx}`} className={qLineCls} />
+                                ))}
+                            </React.Fragment>
+                        );
+                    }) : Array.isArray(block.items) ? block.items.map((it, iIdx) => {
+                        const iText = typeof it === 'string' ? it : (it?.text || it?.body || '');
+                        const shouldSkip = block.numbered === false || skipAutoNumRegex.test(iText.trim());
+                        if (!shouldSkip) iNum++;
+                        return (
+                            <div key={iIdx} className="flen2-activity-item">
+                                {!shouldSkip && <b>{iNum}. </b>}
+                                {formatText(iText)}
+                            </div>
+                        );
+                    }) : null}
+                    {typeof block.lines === 'number' && block.lines > 0 && Array.from({ length: block.lines }).map((_, lIdx) => (
+                        <span key={`bl-${lIdx}`} className={lineCls} />
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-note' || bType === 'flen2-note-box' || bType === 'note-box' || bType === 'grammar-note') {
+            return (
+                <div key={idx} className={`flen2-note-box ${customClass}`} style={style}>
+                    {block.title !== false && <span className="flen2-note-title">{formatText(block.title || 'Note')}</span>}
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.sections) && block.sections.map((sec, sIdx) => (
+                        <React.Fragment key={sIdx}>
+                            {sec.title && <span className="flen2-note-subtitle">{formatText(sec.title)}</span>}
+                            {sec.body && <div>{formatText(sec.body)}</div>}
+                            {Array.isArray(sec.examples) && (
+                                <>
+                                    <div style={{ fontWeight: 'bold', fontStyle: 'italic', marginTop: '6px' }}>Example:</div>
+                                    {sec.examples.map((ex, eIdx) => (
+                                        <div key={eIdx} className="flen2-note-example">{formatText(ex)}</div>
+                                    ))}
+                                </>
+                            )}
+                        </React.Fragment>
+                    ))}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} className="flen2-bullet-item">
+                            <div className="flen2-bullet-char">•</div>
+                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-wordbank' || bType === 'wordbank-box' || bType === 'word-bank') {
+            const cols = block.columns || block.cols || 3;
+            const gridWeight = block.boxed === false ? 'normal' : 'bold';
+            const gridStyle = block.italic ? { fontWeight: gridWeight, fontStyle: 'italic' } : { fontWeight: gridWeight };
+            return (
+                <div key={idx} className={`${block.boxed === false ? 'flen2-wordbank-unboxed' : 'flen2-wordbank-box'} ${customClass}`} style={style}>
+                    {block.title && <div className="flen2-wordbank-title">{formatText(block.title)}</div>}
+                    {Array.isArray(block.words) ? (
+                        block.layout === 'slash' ? (
+                            <div>{block.words.map((w, wIdx) => <React.Fragment key={wIdx}>{wIdx > 0 ? ' / ' : ''}{formatText(w)}</React.Fragment>)}</div>
+                        ) : (
+                            <div className="flen2-wordbank-grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, ...gridStyle }}>
+                                {block.words.map((w, wIdx) => <span key={wIdx}>{formatText(w)}</span>)}
+                            </div>
+                        )
+                    ) : block.body ? (
+                        <div>{formatText(block.body)}</div>
+                    ) : null}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-answers' || bType === 'answer-grid' || bType === 'answers-grid') {
+            const columns = block.columns || 2;
+            const items = block.items || block.slots || [];
+            const perCol = Math.ceil(items.length / columns) || 1;
+            return (
+                <div key={idx} className={`flen2-answers-container ${customClass}`} style={style}>
+                    {block.title !== false && <span className="flen2-answers-title">{formatText(block.title || 'Answers')}</span>}
+                    <div className="flen2-answers-grid">
+                        {Array.from({ length: columns }).map((_, cIdx) => {
+                            const colItems = items.slice(cIdx * perCol, (cIdx + 1) * perCol);
+                            return (
+                                <div key={cIdx} className="flen2-answers-col">
+                                    {colItems.map((slot, sIdx) => {
+                                        const num = typeof slot === 'object' && slot !== null
+                                            ? (slot.no || '')
+                                            : (typeof slot === 'string' && /^[0-9]+/.test(slot) ? '' : `${cIdx * perCol + sIdx + 1}.`);
+                                        const slotContent = typeof slot === 'object' && slot !== null ? (slot.text || '') : slot;
+                                        return (
+                                            <div key={sIdx} className="flen2-answer-row">
+                                                <span className="flen2-answer-num">{num}</span>
+                                                <span className="flen2-answer-line">{formatText(slotContent)}</span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            );
+                        })}
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-ref-box' || bType === 'references-box' || bType === 'references') {
+            return (
+                <div key={idx} className={`flen2-ref-box ${customClass}`} style={style}>
+                    <span className="flen2-ref-title">{formatText(block.title || 'References')}</span>
+                    {Array.isArray(block.items) ? block.items.map((r, rIdx) => (
+                        <div key={rIdx} className="flen2-ref-item">{formatText(r)}</div>
+                    )) : block.body ? (
+                        <div>{formatText(block.body)}</div>
+                    ) : null}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-dialogue' || bType === 'dialogue-block') {
+            return (
+                <div key={idx} className={`flen2-dialogue-block ${customClass}`} style={style}>
+                    {Array.isArray(block.exchanges) ? block.exchanges.map((ex, eIdx) => (
+                        <div key={eIdx} className="flen2-dialogue-row">
+                            <span className="flen2-dialogue-speaker">{formatText(ex.speaker)}:</span>
+                            {formatText(ex.text)}
+                        </div>
+                    )) : Array.isArray(block.lines) ? block.lines.map((l, lIdx) => (
+                        <div key={lIdx} className="flen2-dialogue-row">{formatText(l)}</div>
+                    )) : block.body ? formatText(block.body) : null}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-dotted-lines' || bType === 'flen2-dashed-lines' || bType === 'blank-lines') {
+            const count = block.count || block.lines || 3;
+            const lineCls = block.solid ? 'flen2-solid-line' : 'flen2-dashed-line';
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {Array.from({ length: count }).map((_, lIdx) => <span key={lIdx} className={lineCls} />)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-bullet-list' || bType === 'bullet-list') {
+            const charMap = { 'bullet': '•', 'dot': '•', 'check': '✓', 'arrow': '➢', 'square': '▪', 'dash': '-', 'default': '•' };
+            const bChar = charMap[block.bullet] || charMap['default'];
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {(block.items || []).map((text, bIdx) => (
+                        <div key={bIdx} className="flen2-bullet-item">
+                            <div className="flen2-bullet-char">{bChar}</div>
+                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'numbered-list' || bType === 'ordered-list') {
+            return (
+                <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
+                    <ol style={{ paddingLeft: '25px', margin: '10px 0' }}>
+                        {(block.items || block.points || []).map((li, lIdx) => (
+                            <li key={lIdx}>{formatText(typeof li === 'object' && li !== null ? li.text : li)}</li>
+                        ))}
+                    </ol>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-table' || bType === 'table' || (block.rows && Array.isArray(block.rows))) {
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {block.title && <div className="flen2-table-caption">{formatText(block.title)}</div>}
+                    <table className={`flen2-table ${block.shaded ? 'shaded' : ''} ${block.tableClass || ''}`}>
+                        <tbody>
+                            {(block.rows || []).map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                    {Array.isArray(row) && row.map((c, cIdx) => {
+                                        const isHeader = (rIdx === 0 && block.headerStyle !== false);
+                                        const Tag = isHeader ? 'th' : 'td';
+                                        const content = typeof c === 'object' && c !== null ? c.text : c;
+                                        const cellStyle = typeof c === 'object' && c !== null ? {
+                                            backgroundColor: c.bg || undefined,
+                                            color: c.color || undefined,
+                                            textAlign: c.align || undefined,
+                                            fontWeight: c.bold ? 'bold' : undefined,
+                                            fontStyle: c.italic ? 'italic' : undefined
+                                        } : {};
+                                        return (
+                                            <Tag key={cIdx} colSpan={c?.colSpan} rowSpan={c?.rowSpan} style={cellStyle}>
+                                                {formatText(content)}
+                                            </Tag>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+            const imgUrl = block.url || block.src || block.imageUrl || block.img;
+            const captionText = block.caption || block.title || '';
+            const figStyle = { ...style };
+            delete figStyle.height;
+            return (
+                <div key={idx} className={`flen2-figure ${customClass}`} style={figStyle}>
+                    <DynamicImage
+                        src={imgUrl}
+                        svgCode={block.svgCode}
+                        alt={captionText}
+                        bookTitle={effectiveBookTitle}
+                        fallbackText={`[Figure unavailable${captionText ? `: ${captionText}` : ''}]`}
+                    />
+                    {captionText && <div className="flen2-figure-caption">{formatText(captionText)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-toc' || bType === 'toc') {
+            const entries = block.entries || block.items || [];
+            return (
+                <div key={idx} className={`flen2-toc-container ${customClass}`} style={style}>
+                    {(block.showHeader || block.leftHeader || block.rightHeader) && (
+                        <div className="flen2-toc-header-row">
+                            <span>{formatText(block.leftHeader || 'Table of Contents')}</span>
+                            <span>{formatText(block.rightHeader || 'Page')}</span>
+                        </div>
+                    )}
+                    {entries.map((entry, eIdx) => {
+                        const text = typeof entry === 'string' ? entry : (entry.text || entry.label || entry.title || '');
+                        const lvl = typeof entry === 'object' && entry !== null ? (entry.level || 0) : 0;
+                        const pg = typeof entry === 'object' && entry !== null ? (entry.page || '') : '';
+                        const partMatch = (typeof entry === 'object' && !entry.part) ? String(text).match(/^(Part\s+[IVX]+|[A-C]\.)\s+(.+)$/i) : null;
+                        return (
+                            <div key={eIdx} className={`flen2-toc-item flen2-toc-level-${lvl}`}>
+                                {typeof entry === 'object' && entry.part ? (
+                                    <>
+                                        <span className="flen2-toc-part">{formatText(entry.part)}</span>
+                                        <span className="flen2-toc-text">{formatText(text)}</span>
+                                    </>
+                                ) : partMatch && lvl >= 1 ? (
+                                    <>
+                                        <span className="flen2-toc-part">{formatText(partMatch[1])}</span>
+                                        <span className="flen2-toc-text">{formatText(partMatch[2])}</span>
+                                    </>
+                                ) : (
+                                    <span className="flen2-toc-text">{formatText(text)}</span>
+                                )}
+                                <span className="flen2-toc-dots"></span>
+                                <span className="flen2-toc-page">{pg}</span>
+                            </div>
+                        );
+                    })}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-divider' || bType === 'divider-page') {
+            return (
+                <div key={idx} className={`flen2-divider-container ${customClass}`} style={style}>
+                    <div className="flen2-divider-title">{formatText(block.title || block.body || '')}</div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-footer' || bType === 'footer') {
+            return (
+                <div key={idx} className={`book-footer univ-footer flen2-footer ${customClass}`} style={style}>
+                    <span className="footer-page">{formatText(String(block.val || block.page || ''))}</span>
+                </div>
+            );
+        }
+
+        if (bType === 'flen2-cover' || bType === 'cover') {
+            const cornerSvg = (
+                <svg viewBox="0 0 40 40" width="38" height="38" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="2" y="2" width="36" height="36" fill="#007a78" stroke="#111" strokeWidth="1.2" />
+                    <path d="M6,36 C6,16 16,6 36,6 L36,36 Z" fill="#5bc0de" stroke="#111" strokeWidth="1.2" />
+                    <path d="M12,36 C12,20 20,12 36,12 L36,36 Z" fill="#3c1e70" stroke="#111" strokeWidth="1" />
+                    <path d="M18,36 C18,24 24,18 36,18" fill="none" stroke="#9b59b6" strokeWidth="2" />
+                </svg>
+            );
+            return (
+                <div key={idx} className={`flen2-cover-frame ${customClass}`} style={style}>
+                    <div className="flen2-cover-corner tl">{cornerSvg}</div>
+                    <div className="flen2-cover-corner tr">{cornerSvg}</div>
+                    <div className="flen2-cover-corner bl">{cornerSvg}</div>
+                    <div className="flen2-cover-corner br">{cornerSvg}</div>
+                    <div className="flen2-cover-top-label">{formatText(block.topLabel || 'Module for')}</div>
+                    <div className="flen2-cover-title">{formatText(block.title || 'Communicative English<br>Language Skills II')}</div>
+                    <div className="flen2-cover-author">
+                        <div>by</div>
+                        <b>{formatText(block.author || 'Abiy Yigzaw')}</b>
+                    </div>
+                    <div className="flen2-cover-date">{formatText(block.date || 'Jan. 2020')}</div>
+                    {block.page !== false && <div className="flen2-cover-page-num">{formatText(block.page || 'i')}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'paragraph') {
+            return (
+                <div key={idx} className={`univ-p-block ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+    }
+
+    // 00q. Communicative English Language Skills I Dedicated Primitives (FLEn 1011)
+    if (prefix === 'flen') {
+        const skipAutoNumRegex = /^(?:[0-9]+[\.\)]|[a-zA-Z][\.\)]|[•➢✓▪❖\-\*]|_{2,}|\-{3,})/;
+
+        if (bType === 'flen-chapter-header' || bType === 'unit-header' || bType === 'chapter-header') {
+            return (
+                <div key={idx} className={`flen-chapter-title ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-sub-header' || bType === 'sub-header' || bType === 'header') {
+            const level = block.level || 1;
+            return (
+                <div key={idx} className={`flen-sub-header level-${level} ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-activity' || bType === 'activity-box' || bType === 'activity') {
+            const titleStr = String(block.title || block.label || '').trim();
+            const isAnswersBlanks = /^answers$/i.test(titleStr) && Array.isArray(block.items) && block.items.length >= 6 && block.items.every(i => {
+                const t = typeof i === 'string' ? i : (i?.text || i?.body || '');
+                return /^[\d+\.\s\-_]+$/.test(t.trim());
+            });
+            let iNum = 0;
+
+            const renderRows = () => (block.items || []).map((it, iIdx) => {
+                const iText = typeof it === 'string' ? it : (it?.text || it?.body || '');
+                const shouldSkip = block.numbered === false || skipAutoNumRegex.test(iText.trim());
+                if (!shouldSkip) iNum++;
+                const iLines = typeof it === 'object' && it !== null && it.lines ? it.lines : 0;
+                return (
+                    <React.Fragment key={iIdx}>
+                        <div style={{ fontWeight: 'normal', marginTop: '6px', paddingLeft: isAnswersBlanks ? 0 : '18px', textAlign: 'justify' }}>
+                            {!shouldSkip && <b>{iNum}. </b>}
+                            {formatText(iText)}
+                            {typeof it === 'object' && it !== null && Array.isArray(it.options) && (
+                                <div style={{ paddingLeft: '20px', marginTop: '4px' }}>
+                                    {it.options.map((opt, oIdx) => <div key={oIdx}>{formatText(opt)}</div>)}
+                                </div>
+                            )}
+                            {typeof it === 'object' && it !== null && Array.isArray(it.subItems) && (
+                                <div style={{ paddingLeft: '20px', marginTop: '4px' }}>
+                                    {it.subItems.map((s, sIdx) => <div key={sIdx}>{formatText(s)}</div>)}
+                                </div>
+                            )}
+                        </div>
+                        {iLines > 0 && Array.from({ length: iLines }).map((_, lIdx) => (
+                            <span key={`fl-${iIdx}-${lIdx}`} className="flen-blank-line" />
+                        ))}
+                    </React.Fragment>
+                );
+            });
+
+            return (
+                <div key={idx} className={`flen-activity-title ${customClass}`} style={style}>
+                    {titleStr && <div>{formatText(titleStr)}</div>}
+                    {block.instruction && <div className="flen-instruction">{formatText(block.instruction)}</div>}
+                    {block.body && <div style={{ fontWeight: 'normal', marginTop: '6px' }}>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && (
+                        isAnswersBlanks ? <div className="flen-answers-grid">{renderRows()}</div> : renderRows()
+                    )}
+                    {typeof block.lines === 'number' && block.lines > 0 && Array.from({ length: block.lines }).map((_, lIdx) => (
+                        <span key={`bl-${lIdx}`} className="flen-blank-line" />
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-note-box' || bType === 'note-box') {
+            const bChar = block.bullet === 'check' ? '✓' : '➢';
+            const cols = block.columns || 3;
+            return (
+                <div key={idx} className={`flen-note-box ${customClass}`} style={style}>
+                    {block.title && <span className="flen-note-title">{formatText(block.title)}</span>}
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        block.numbered ? (
+                            <div key={iIdx} style={{ marginTop: '6px', paddingLeft: '16px' }}>
+                                <b>{iIdx + 1}.</b> {formatText(typeof it === 'object' && it !== null ? it.text : it)}
+                            </div>
+                        ) : (
+                            <div key={iIdx} className="flen-bullet-item">
+                                <div className="flen-bullet-char">{bChar}</div>
+                                <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                            </div>
+                        )
+                    ))}
+                    {Array.isArray(block.grid) && (
+                        <div className="flen-word-grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+                            {block.grid.map((w, wIdx) => <div key={wIdx}>{formatText(w)}</div>)}
+                        </div>
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-dialogue' || bType === 'dialogue-block') {
+            return (
+                <div key={idx} className={`flen-dialogue-block ${customClass}`} style={style}>
+                    {Array.isArray(block.exchanges) ? block.exchanges.map((ex, eIdx) => (
+                        <div key={eIdx}>
+                            <span className="flen-dialogue-speaker">{formatText(ex.speaker)}:</span>
+                            {formatText(ex.text)}
+                        </div>
+                    )) : (
+                        <div>
+                            <span className="flen-dialogue-speaker">{formatText(block.speaker)}:</span>
+                            {formatText(block.text || block.body || '')}
+                        </div>
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-bullet-list' || bType === 'bullet-list') {
+            const charMap = { 'arrow': '➢', 'arrow-alt': '➢', 'check': '✓', 'dot': '•', 'dash': '-', 'default': '•' };
+            const bChar = charMap[block.bullet] || charMap['default'];
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {(block.items || []).map((text, bIdx) => (
+                        <div key={bIdx} className="flen-bullet-item">
+                            <div className="flen-bullet-char">{bChar}</div>
+                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'numbered-list' || bType === 'ordered-list') {
+            return (
+                <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
+                    <ol style={{ paddingLeft: '25px', margin: '10px 0' }}>
+                        {(block.items || block.points || []).map((li, lIdx) => (
+                            <li key={lIdx}>{formatText(typeof li === 'object' && li !== null ? li.text : li)}</li>
+                        ))}
+                    </ol>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-checkbox-list' || bType === 'checkbox-list') {
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {(block.items || []).map((text, cIdx) => (
+                        <div key={cIdx} className="flen-checkbox-item">
+                            <div className="flen-checkbox-box">□</div>
+                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-word-grid' || bType === 'word-grid') {
+            const cols = block.columns || block.cols || 5;
+            return (
+                <div key={idx} className={`flen-word-grid ${customClass}`} style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, ...style }}>
+                    {(block.words || block.items || []).map((w, wIdx) => (
+                        <div key={wIdx}>{formatText(typeof w === 'object' && w !== null ? w.text : w)}</div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-gap-tag' || bType === 'gap-tag') {
+            return (
+                <div key={idx} className={`flen-gap-tag ${customClass}`} style={style}>
+                    {formatText(block.label || block.number || block.body || '')}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-blank-lines' || bType === 'blank-lines') {
+            const linesCount = block.count || block.lines || 3;
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {Array.from({ length: linesCount }).map((_, lIdx) => <span key={lIdx} className="flen-blank-line" />)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-table' || bType === 'table' || (block.rows && Array.isArray(block.rows))) {
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {block.title && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(block.title)}</div>}
+                    <table className={`flen-table ${block.shaded ? 'shaded' : ''} ${block.tableClass || ''}`}>
+                        <tbody>
+                            {(block.rows || []).map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                    {Array.isArray(row) && row.map((c, cIdx) => {
+                                        const isHeader = (rIdx === 0 && block.headerStyle !== false);
+                                        const Tag = isHeader ? 'th' : 'td';
+                                        const content = typeof c === 'object' && c !== null ? c.text : c;
+                                        const cellStyle = typeof c === 'object' && c !== null ? {
+                                            backgroundColor: c.bg || undefined,
+                                            color: c.color || undefined,
+                                            textAlign: c.align || undefined,
+                                            fontWeight: c.bold ? 'bold' : undefined,
+                                            fontStyle: c.italic ? 'italic' : undefined
+                                        } : {};
+                                        return (
+                                            <Tag key={cIdx} colSpan={c?.colSpan} rowSpan={c?.rowSpan} style={cellStyle}>
+                                                {formatText(content)}
+                                            </Tag>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+            const imgUrl = block.url || block.src || block.imageUrl || block.img;
+            const captionText = block.caption || block.title || '';
+            const figStyle = { ...style };
+            delete figStyle.height;
+            return (
+                <div key={idx} className={`flen-figure ${customClass}`} style={figStyle}>
+                    <DynamicImage
+                        src={imgUrl}
+                        svgCode={block.svgCode}
+                        alt={captionText}
+                        bookTitle={effectiveBookTitle}
+                        fallbackText={`[Figure unavailable${captionText ? `: ${captionText}` : ''}]`}
+                    />
+                    {captionText && (
+                        <div className={block.darkCaption ? 'flen-figure-caption dark-bar' : 'flen-figure-caption'}>
+                            {formatText(captionText)}
+                        </div>
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-toc' || bType === 'toc') {
+            const entries = block.entries || block.items || [];
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    {block.title && <div className="flen-toc-title">{formatText(block.title)}</div>}
+                    <div className="flen-toc-container">
+                        {(block.showHeader !== false && (block.showHeader || block.leftHeader || block.rightHeader)) && (
+                            <div className="flen-toc-header-row">
+                                <span>{formatText(block.leftHeader || 'Contents')}</span>
+                                <span>{formatText(block.rightHeader || 'Page')}</span>
+                            </div>
+                        )}
+                        {entries.map((entry, eIdx) => {
+                            const text = typeof entry === 'string' ? entry : (entry.text || entry.label || entry.title || '');
+                            const lvl = typeof entry === 'object' && entry !== null ? (entry.level || 0) : 0;
+                            const pg = typeof entry === 'object' && entry !== null ? (entry.page || '') : '';
+                            return (
+                                <div key={eIdx} className={`flen-toc-item flen-toc-level-${lvl}`}>
+                                    <span className="flen-toc-text">{formatText(text)}</span>
+                                    <span className="flen-toc-page">{pg}</span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-reference' || bType === 'reference-item' || bType === 'reference') {
+            return (
+                <div key={idx} className={`flen-reference-item ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'flen-footer' || bType === 'footer') {
+            return (
+                <div key={idx} className={`book-footer univ-footer flen-footer ${customClass}`} style={style}>
+                    <span className="footer-page">{formatText(String(block.val || block.page || ''))}</span>
+                </div>
+            );
+        }
+
+        if (bType === 'flen-cover' || bType === 'cover') {
+            return (
+                <div key={idx} className={`flen-cover-container ${customClass}`} style={style}>
+                    <div className="flen-cover-top">
+                        <div>{formatText(block.country || 'Federal Democratic Republic of Ethiopia')}</div>
+                        <div>{formatText(block.institution || 'Ministry of Science and Higher Education')}</div>
+                    </div>
+                    <div className="flen-cover-title">
+                        {formatText(block.title || 'Module for <i>Communicative English Language Skills I (FLEn 1011)</i>')}
+                    </div>
+                    {Array.isArray(block.authors) && (
+                        <div className="flen-cover-authors">
+                            <b>{formatText(block.authorsTitle || 'Members of the Module Writing Team')}</b>
+                            <ol style={{ paddingLeft: '36px', margin: '8px 0' }}>
+                                {block.authors.map((a, aIdx) => <li key={aIdx}>{formatText(a)}</li>)}
+                            </ol>
+                        </div>
+                    )}
+                    <div className="flen-cover-date">{formatText(block.date || 'September 2019')}</div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'paragraph') {
             return (
                 <div key={idx} className={`univ-p-block ${customClass}`} style={style}>
                     {formatText(block.body || block.text || '')}
