@@ -35,18 +35,21 @@
         </div>
     </div>
 
-    <!-- 4-Deck Navigation Tabs -->
+    <!-- 5-Deck Navigation Tabs -->
     <div class="flex items-center bg-[#161B22] border border-gray-800 rounded-xl p-1 gap-1 text-xs font-bold overflow-x-auto">
-        <button id="tab-btn-mission" class="deck-tab-btn flex-1 py-2 px-3 rounded-lg text-sky-400 bg-[#21262D] border border-sky-500/30 flex items-center justify-center gap-1.5 transition">
+        <button id="tab-btn-mission" class="deck-tab-btn flex-1 py-2 px-3 rounded-lg text-sky-400 bg-[#21262D] border border-sky-500/30 flex items-center justify-center gap-1.5 transition shrink-0">
             <span>🚀</span> Mission Control
         </button>
-        <button id="tab-btn-pipeline" class="deck-tab-btn flex-1 py-2 px-3 rounded-lg text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition">
+        <button id="tab-btn-pipeline" class="deck-tab-btn flex-1 py-2 px-3 rounded-lg text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition shrink-0">
             <span>📚</span> Course & Chapter Matrix
         </button>
-        <button id="tab-btn-prompts" class="deck-tab-btn flex-1 py-2 px-3 rounded-lg text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition">
+        <button id="tab-btn-prompts" class="deck-tab-btn flex-1 py-2 px-3 rounded-lg text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition shrink-0">
             <span>🧠</span> Prompt & XML Architect
         </button>
-        <button id="tab-btn-hardware" class="deck-tab-btn flex-1 py-2 px-3 rounded-lg text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition">
+        <button id="tab-btn-manual" class="deck-tab-btn flex-1 py-2 px-3 rounded-lg text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition shrink-0">
+            <span>🩹</span> Manual XML Patcher
+        </button>
+        <button id="tab-btn-hardware" class="deck-tab-btn flex-1 py-2 px-3 rounded-lg text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition shrink-0">
             <span>⚙️</span> Fleet & Storage Paths
         </button>
     </div>
@@ -416,6 +419,78 @@
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- DECK 5: MANUAL XML PATCHER                                                -->
+    <!-- ========================================================================= -->
+    <div id="deck-manual" class="deck-pane hidden space-y-4">
+        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">Manual XML Patch Studio (No AI Re-Run Needed)</h2>
+                    <p class="text-[11px] text-gray-400">Pick a course & chapter, paste your &lt;ops&gt; XML (or load a saved Turn_2_Ops file from disk), validate, and compile directly.</p>
+                </div>
+                <button id="btn-manual-refresh" class="bg-gray-800 hover:bg-gray-700 text-sky-400 border border-gray-700 text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                    🔄 Refresh Lists
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div>
+                    <label class="text-gray-400 font-semibold">1. Target Course</label>
+                    <select id="manual-course-select" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 text-xs font-mono text-gray-200 outline-none focus:border-sky-500 mt-0.5"></select>
+                </div>
+                <div>
+                    <label class="text-gray-400 font-semibold">2. Target Chapter (.md in Script_Final)</label>
+                    <select id="manual-chapter-select" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 text-xs font-mono text-gray-200 outline-none focus:border-sky-500 mt-0.5"></select>
+                </div>
+            </div>
+
+            <!-- Block Inspector -->
+            <div class="flex flex-wrap items-center gap-2 p-2.5 bg-[#0D1117] rounded-xl border border-gray-800 text-xs">
+                <span class="text-gray-400 font-semibold">🔍 Inspect Block/Quiz ID:</span>
+                <input id="manual-lookup-id" type="text" placeholder="e.g. B428 or q1_1_1"
+                       class="flex-1 min-w-[140px] bg-[#161B22] border border-gray-700 rounded-lg p-1.5 text-xs font-mono text-sky-300 outline-none focus:border-sky-500" />
+                <button id="btn-manual-lookup" class="bg-gray-800 hover:bg-gray-700 text-sky-400 border border-gray-700 px-3 py-1.5 rounded-lg font-bold transition">
+                    Inspect ID
+                </button>
+                <button id="btn-manual-load-disk-xml" class="bg-indigo-950 hover:bg-indigo-900 text-indigo-300 border border-indigo-700 px-3 py-1.5 rounded-lg font-bold transition">
+                    📂 Load Saved Ops XML
+                </button>
+            </div>
+
+            <!-- XML Input -->
+            <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center justify-between text-xs gap-2">
+                    <label class="text-gray-400 font-semibold">3. Paste &lt;ops&gt;...&lt;/ops&gt; XML Payload</label>
+                    <div class="flex items-center gap-2">
+                        <button id="btn-manual-paste" class="bg-gray-800 hover:bg-gray-700 text-sky-400 border border-gray-700 px-2.5 py-1 rounded text-[11px] font-semibold transition">
+                            📋 Paste Clipboard
+                        </button>
+                        <button id="btn-manual-clear" class="text-gray-400 hover:text-white text-[11px] px-2 py-1">
+                            Clear
+                        </button>
+                    </div>
+                </div>
+                <textarea id="manual-xml-input" rows="11"
+                          placeholder="<ops>&#10;  <patch id=&quot;B014&quot;><search>...</search><with>...</with></patch>&#10;</ops>"
+                          class="w-full bg-[#0D1117] border border-gray-700 rounded-xl p-3 text-xs font-mono text-gray-200 outline-none focus:border-sky-500 leading-relaxed"></textarea>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button id="btn-manual-dryrun" class="bg-sky-700 hover:bg-sky-600 text-white font-bold text-xs py-3 rounded-xl shadow transition flex items-center justify-center gap-2">
+                    <span>🔍</span> Dry-Run Validate (No Disk Write)
+                </button>
+                <button id="btn-manual-apply" class="bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-xs py-3 rounded-xl shadow-lg transition flex items-center justify-center gap-2">
+                    <span>⚡</span> Apply XML, Save Refined .md &amp; Mark Done
+                </button>
+            </div>
+
+            <!-- Diagnostic Output -->
+            <pre id="manual-result-box" class="w-full max-h-72 bg-black/85 border border-gray-800 rounded-xl p-3 text-xs font-mono text-gray-300 overflow-y-auto whitespace-pre-wrap leading-relaxed select-text">Ready. Select a course &amp; chapter, then paste or load XML ops.</pre>
         </div>
     </div>
 
@@ -972,10 +1047,16 @@
 
         function extractXmlOps(rawResponse) {
             let input = String(rawResponse || '').trim();
-            // Strip outer markdown fence if wrapped
-            const fenceMatch = input.match(/^```(?:xml)?\s*\r?\n([\s\S]*?)\r?\n```\s*$/i);
-            if (fenceMatch) {
-                input = fenceMatch[1];
+            // Extract fenced XML block if wrapped inside prose or fences
+            const fenceMatch = input.match(/```(?:xml)?\s*\r?\n([\s\S]*?)\r?\n```/i);
+            if (fenceMatch && /<(?:ops|patch|set_block|add_after|add_before|remove_block|set_card|add_card_item|remove_card_item|set_quiz)\b/i.test(fenceMatch[1])) {
+                input = fenceMatch[1].trim();
+            } else {
+                const opsOpen = input.search(/<ops\b/i);
+                const opsClose = input.lastIndexOf('</ops>');
+                if (opsOpen !== -1 && opsClose > opsOpen) {
+                    input = input.slice(opsOpen, opsClose + 6);
+                }
             }
 
             const opsWithIdx = [];
@@ -1183,16 +1264,112 @@
             return rawLine;
         }
 
+        function normalizeWithOffsetMap(str) {
+            let norm = '';
+            const map = [];
+            let prevSpace = false;
+            for (let i = 0; i < str.length; i++) {
+                let ch = str[i];
+                if (ch === '\u00A0' || ch === '\t') ch = ' ';
+                else if (ch === '\u2018' || ch === '\u2019') ch = "'";
+                else if (ch === '\u201C' || ch === '\u201D') ch = '"';
+
+                if (ch === ' ') {
+                    if (prevSpace) continue;
+                    prevSpace = true;
+                } else {
+                    prevSpace = false;
+                }
+                norm += ch;
+                map.push(i);
+            }
+            return { norm: norm, map: map };
+        }
+
+        function tryNormalizedPatch(targetText, searchStr, withText) {
+            const normTarget = normalizeWithOffsetMap(targetText);
+            const normSearch = normalizeWithOffsetMap(searchStr).norm.trim();
+            if (!normSearch || normSearch.length < 3) return null;
+
+            const hits = [];
+            let pos = 0;
+            while (true) {
+                const idx = normTarget.norm.indexOf(normSearch, pos);
+                if (idx === -1) break;
+                hits.push(idx);
+                pos = idx + normSearch.length;
+            }
+            if (hits.length !== 1) return { count: hits.length, text: null };
+
+            const normStart = hits[0];
+            const normEnd = normStart + normSearch.length - 1;
+            const origStart = normTarget.map[normStart];
+            let origEnd = normTarget.map[normEnd] + 1;
+            while (origEnd < targetText.length && (targetText[origEnd] === ' ' || targetText[origEnd] === '\u00A0') && searchStr.endsWith(' ')) {
+                origEnd++;
+                break;
+            }
+            return {
+                count: 1,
+                text: targetText.slice(0, origStart) + withText + targetText.slice(origEnd)
+            };
+        }
+
+        function makeOpError(msg, opIndex, op) {
+            const err = new Error(msg);
+            err.opIndex = opIndex;
+            err.opAction = op ? op.action : '';
+            err.targetId = op ? (op.id || op.qId || '') : '';
+            return err;
+        }
+
+        function formatBlockForInspection(ast, targetId) {
+            if (!ast || !targetId) return '(No AST loaded)';
+            const trimmedId = String(targetId).trim();
+            const block = ast.nodes.find(n => n.uid && n.uid.toUpperCase() === trimmedId.toUpperCase());
+            if (block) {
+                const compiled = compileAstToMarkdown({ nodes: [block] }).trim();
+                return '[' + block.uid + ' | kind=' + block.kind + ']\n' + compiled;
+            }
+            for (const n of ast.nodes) {
+                if (n.kind === 'quiz' && n.data && Array.isArray(n.data.questions)) {
+                    const q = n.data.questions.find(item => item.id && item.id.toLowerCase() === trimmedId.toLowerCase());
+                    if (q) {
+                        return '[Quiz Block ' + n.uid + ' | Question ' + q.id + ']\n' + JSON.stringify(q, null, 2);
+                    }
+                }
+            }
+            return '(ID "' + targetId + '" not found in chapter)';
+        }
+
+        function opToDebugXml(op) {
+            if (!op) return '';
+            if (op.action === 'patch') return '<patch id="' + op.id + '"><search>' + op.searchRaw + '</search><with>' + op.withText + '</with></patch>';
+            if (op.action === 'set_block') return '<set_block id="' + op.id + '">' + op.value + '</set_block>';
+            if (op.action === 'add_after') return '<add_after id="' + op.id + '">' + op.value + '</add_after>';
+            if (op.action === 'add_before') return '<add_before id="' + op.id + '">' + op.value + '</add_before>';
+            if (op.action === 'remove_block') return '<remove_block id="' + op.id + '"/>';
+            if (op.action === 'set_card') return '<set_card id="' + op.id + '" field="' + op.field + '"' + (op.itemIndex !== null ? ' index="' + op.itemIndex + '"' : '') + '>' + op.value + '</set_card>';
+            if (op.action === 'add_card_item') return '<add_card_item id="' + op.id + '"' + (op.itemIndex !== null ? ' index="' + op.itemIndex + '"' : '') + '>' + op.value + '</add_card_item>';
+            if (op.action === 'remove_card_item') return '<remove_card_item id="' + op.id + '" index="' + op.itemIndex + '"/>';
+            if (op.action === 'set_quiz') return '<set_quiz q="' + op.qId + '"' + (op.optId ? ' opt="' + op.optId + '"' : '') + ' field="' + op.field + '">' + op.value + '</set_quiz>';
+            return JSON.stringify(op);
+        }
+
         function applyOpsToAst(originalAst, ops) {
             const ast = JSON.parse(JSON.stringify(originalAst));
             const nodeMap = new Map();
             const quizMap = new Map();
+            const quizLowerMap = new Map();
 
             for (const n of ast.nodes) {
                 if (n.uid) nodeMap.set(n.uid, n);
                 if (n.kind === 'quiz' && n.data && Array.isArray(n.data.questions)) {
                     for (const q of n.data.questions) {
-                        if (q.id) quizMap.set(q.id, { block: n, q: q });
+                        if (q.id) {
+                            quizMap.set(q.id, { block: n, q: q });
+                            quizLowerMap.set(String(q.id).toLowerCase(), { block: n, q: q });
+                        }
                     }
                 }
             }
@@ -1205,18 +1382,20 @@
 
                 if (op.action === 'patch') {
                     const target = nodeMap.get(op.id);
-                    if (!target) throw new Error(opLabel + ' references unknown block ID "' + op.id + '"');
-                    if (deletedIds.has(op.id)) throw new Error(opLabel + ' targets deleted block "' + op.id + '"');
+                    if (!target) throw makeOpError(opLabel + ' references unknown block ID "' + op.id + '"', i, op);
+                    if (deletedIds.has(op.id)) throw makeOpError(opLabel + ' targets deleted block "' + op.id + '"', i, op);
 
                     let targetText = null;
                     if (target.kind === 'text' || target.kind === 'bullet' || target.kind === 'highlight') {
                         targetText = target.text;
                     } else if (target.kind === 'section_cue' || target.kind === 'sub_section_cue') {
                         targetText = target.title;
+                    } else if (target.kind === 'simple_cue') {
+                        targetText = target.val;
                     } else if (target.kind === 'raw_cue') {
                         targetText = target.raw;
                     } else {
-                        throw new Error(opLabel + ' cannot <patch> block kind "' + target.kind + '" (' + op.id + '); use <set_card>, <set_quiz>, or <set_block>.');
+                        throw makeOpError(opLabel + ' cannot <patch> block kind "' + target.kind + '" (' + op.id + '); use <set_card>, <set_quiz>, or <set_block>.', i, op);
                     }
 
                     let searchStr = op.searchDecoded;
@@ -1229,18 +1408,28 @@
                         }
                     }
 
-                    if (cnt === 0) {
-                        throw new Error(opLabel + ' <search> not found in ' + op.id + ': "' + searchStr.slice(0, 80) + '"');
-                    }
-                    if (cnt > 1) {
-                        throw new Error(opLabel + ' <search> matched ' + cnt + ' times in ' + op.id + ' (ambiguous). Provide a more specific snippet.');
+                    let updated = null;
+                    if (cnt === 1) {
+                        updated = targetText.replace(searchStr, () => op.withText);
+                    } else if (cnt === 0) {
+                        const normRes = tryNormalizedPatch(targetText, searchStr, op.withText);
+                        if (normRes && normRes.count === 1 && normRes.text !== null) {
+                            updated = normRes.text;
+                        } else if (normRes && normRes.count > 1) {
+                            throw makeOpError(opLabel + ' <search> matched ' + normRes.count + ' times in ' + op.id + ' (ambiguous). Provide a more specific snippet.', i, op);
+                        } else {
+                            throw makeOpError(opLabel + ' <search> not found in ' + op.id + ': "' + searchStr.slice(0, 90) + '"', i, op);
+                        }
+                    } else {
+                        throw makeOpError(opLabel + ' <search> matched ' + cnt + ' times in ' + op.id + ' (ambiguous). Provide a more specific snippet.', i, op);
                     }
 
-                    const updated = targetText.replace(searchStr, () => op.withText);
                     if (target.kind === 'text' || target.kind === 'bullet' || target.kind === 'highlight') {
                         target.text = updated;
                     } else if (target.kind === 'section_cue' || target.kind === 'sub_section_cue') {
                         target.title = updated;
+                    } else if (target.kind === 'simple_cue') {
+                        target.val = updated;
                     } else if (target.kind === 'raw_cue') {
                         target.raw = updated;
                     }
@@ -1248,41 +1437,59 @@
 
                 else if (op.action === 'set_block') {
                     const target = nodeMap.get(op.id);
-                    if (!target) throw new Error(opLabel + ' references unknown block ID "' + op.id + '"');
-                    if (deletedIds.has(op.id)) throw new Error(opLabel + ' targets deleted block "' + op.id + '"');
+                    if (!target) throw makeOpError(opLabel + ' references unknown block ID "' + op.id + '"', i, op);
+                    if (deletedIds.has(op.id)) throw makeOpError(opLabel + ' targets deleted block "' + op.id + '"', i, op);
 
                     const val = op.value.trim();
-                    if (val.startsWith('[[cue:') && val.endsWith(']]')) {
+                    const lines = op.value.split(/\r?\n/).filter(l => l.trim().length > 0);
+                    const isProtectedJson = (target.kind === 'card' || target.kind === 'quiz' || target.kind === 'meta');
+
+                    if (lines.length === 1 && val.startsWith('[[cue:') && val.endsWith(']]')) {
                         const rep = parseSingleScriptLine(val, target.uid);
-                        if (rep.parseWarn) throw new Error(opLabel + ' produced invalid cue syntax: ' + rep.parseWarn);
+                        if (rep.parseWarn) throw makeOpError(opLabel + ' produced invalid cue syntax: ' + rep.parseWarn, i, op);
                         const idx = ast.nodes.indexOf(target);
                         ast.nodes[idx] = rep;
                         nodeMap.set(target.uid, rep);
-                    } else if (target.kind === 'text' || target.kind === 'bullet' || target.kind === 'highlight') {
-                        target.text = op.value;
-                    } else if (target.kind === 'simple_cue') {
+                    } else if (isProtectedJson) {
+                        throw makeOpError(opLabel + ' on "' + op.id + '" (kind=' + target.kind + ') requires full [[cue:...]] JSON syntax or dedicated <set_card>/<set_quiz> op.', i, op);
+                    } else if (lines.length === 1 && (target.kind === 'text' || target.kind === 'bullet' || target.kind === 'highlight')) {
+                        target.text = unwrapInsertedLine(op.value);
+                    } else if (lines.length === 1 && target.kind === 'simple_cue') {
                         target.val = val;
-                    } else if (target.kind === 'section_cue' || target.kind === 'sub_section_cue') {
+                    } else if (lines.length === 1 && (target.kind === 'section_cue' || target.kind === 'sub_section_cue')) {
                         target.title = val;
                     } else {
-                        throw new Error(opLabel + ' on "' + op.id + '" (kind=' + target.kind + ') requires full [[cue:...]] syntax or dedicated card/quiz op.');
+                        // Supports converting flag_cue / raw_cue -> text or multi-line set_block cleanly
+                        const newNodes = lines.map((line, lIdx) => {
+                            const uid = lIdx === 0 ? target.uid : ('B_INS_' + (ast.nextSeq++));
+                            const unwrapped = unwrapInsertedLine(line);
+                            const parsed = parseSingleScriptLine(unwrapped, uid);
+                            if (parsed.parseWarn) throw makeOpError(opLabel + ' produced invalid cue syntax: ' + parsed.parseWarn, i, op);
+                            return parsed;
+                        });
+                        if (newNodes.length === 0) {
+                            throw makeOpError(opLabel + ' on "' + op.id + '" has empty replacement content (use <remove_block/> to delete).', i, op);
+                        }
+                        const idx = ast.nodes.indexOf(target);
+                        ast.nodes.splice(idx, 1, ...newNodes);
+                        nodeMap.set(target.uid, newNodes[0]);
                     }
                 }
 
                 else if (op.action === 'add_after' || op.action === 'add_before') {
                     const target = nodeMap.get(op.id);
-                    if (!target) throw new Error(opLabel + ' references unknown anchor ID "' + op.id + '"');
-                    if (deletedIds.has(op.id)) throw new Error(opLabel + ' references deleted anchor "' + op.id + '"');
+                    if (!target) throw makeOpError(opLabel + ' references unknown anchor ID "' + op.id + '"', i, op);
+                    if (deletedIds.has(op.id)) throw makeOpError(opLabel + ' references deleted anchor "' + op.id + '"', i, op);
 
                     const anchorIdx = ast.nodes.indexOf(target);
                     const rawLines = op.value.split(/\r?\n/).filter(l => l.trim().length > 0);
-                    if (rawLines.length === 0) throw new Error(opLabel + ' has empty insertion content.');
+                    if (rawLines.length === 0) throw makeOpError(opLabel + ' has empty insertion content.', i, op);
 
                     const newNodes = rawLines.map(line => {
                         const newUid = 'B_INS_' + (ast.nextSeq++);
                         const unwrapped = unwrapInsertedLine(line);
                         const parsed = parseSingleScriptLine(unwrapped, newUid);
-                        if (parsed.parseWarn) throw new Error(opLabel + ' inserted invalid cue: ' + parsed.parseWarn);
+                        if (parsed.parseWarn) throw makeOpError(opLabel + ' inserted invalid cue: ' + parsed.parseWarn, i, op);
                         return parsed;
                     });
 
@@ -1292,8 +1499,8 @@
 
                 else if (op.action === 'remove_block') {
                     const target = nodeMap.get(op.id);
-                    if (!target) throw new Error(opLabel + ' references unknown block ID "' + op.id + '"');
-                    if (deletedIds.has(op.id)) throw new Error(opLabel + ' duplicate remove on "' + op.id + '"');
+                    if (!target) throw makeOpError(opLabel + ' references unknown block ID "' + op.id + '"', i, op);
+                    if (deletedIds.has(op.id)) throw makeOpError(opLabel + ' duplicate remove on "' + op.id + '"', i, op);
                     const idx = ast.nodes.indexOf(target);
                     if (idx !== -1) ast.nodes.splice(idx, 1);
                     deletedIds.add(op.id);
@@ -1301,23 +1508,23 @@
 
                 else if (op.action === 'set_card') {
                     const target = nodeMap.get(op.id);
-                    if (!target || target.kind !== 'card') throw new Error(opLabel + ' target "' + op.id + '" is not a card block.');
+                    if (!target || target.kind !== 'card') throw makeOpError(opLabel + ' target "' + op.id + '" is not a card block.', i, op);
                     if (op.field === 'item') {
                         if (!Array.isArray(target.data.items)) target.data.items = [];
                         if (op.itemIndex === null || isNaN(op.itemIndex) || op.itemIndex < 0 || op.itemIndex >= target.data.items.length) {
-                            throw new Error(opLabel + ' invalid card item index "' + op.itemIndex + '" on ' + op.id);
+                            throw makeOpError(opLabel + ' invalid card item index "' + op.itemIndex + '" on ' + op.id, i, op);
                         }
                         target.data.items[op.itemIndex] = op.value;
                     } else if (['badge', 'title', 'subtitle', 'body'].includes(op.field)) {
                         target.data[op.field] = op.value;
                     } else {
-                        throw new Error(opLabel + ' unsupported card field "' + op.field + '"');
+                        throw makeOpError(opLabel + ' unsupported card field "' + op.field + '"', i, op);
                     }
                 }
 
                 else if (op.action === 'add_card_item') {
                     const target = nodeMap.get(op.id);
-                    if (!target || target.kind !== 'card') throw new Error(opLabel + ' target "' + op.id + '" is not a card block.');
+                    if (!target || target.kind !== 'card') throw makeOpError(opLabel + ' target "' + op.id + '" is not a card block.', i, op);
                     if (!Array.isArray(target.data.items)) target.data.items = [];
                     if (op.itemIndex !== null && !isNaN(op.itemIndex) && op.itemIndex >= 0 && op.itemIndex <= target.data.items.length) {
                         target.data.items.splice(op.itemIndex, 0, op.value);
@@ -1328,28 +1535,28 @@
 
                 else if (op.action === 'remove_card_item') {
                     const target = nodeMap.get(op.id);
-                    if (!target || target.kind !== 'card') throw new Error(opLabel + ' target "' + op.id + '" is not a card block.');
+                    if (!target || target.kind !== 'card') throw makeOpError(opLabel + ' target "' + op.id + '" is not a card block.', i, op);
                     if (!Array.isArray(target.data.items) || isNaN(op.itemIndex) || op.itemIndex < 0 || op.itemIndex >= target.data.items.length) {
-                        throw new Error(opLabel + ' invalid card item index "' + op.itemIndex + '" on ' + op.id);
+                        throw makeOpError(opLabel + ' invalid card item index "' + op.itemIndex + '" on ' + op.id, i, op);
                     }
                     target.data.items.splice(op.itemIndex, 1);
                 }
 
                 else if (op.action === 'set_quiz') {
-                    const entry = quizMap.get(op.qId);
-                    if (!entry) throw new Error(opLabel + ' references unknown quiz question ID "' + op.qId + '"');
+                    const entry = quizMap.get(op.qId) || quizLowerMap.get(String(op.qId).toLowerCase());
+                    if (!entry) throw makeOpError(opLabel + ' references unknown quiz question ID "' + op.qId + '"', i, op);
                     const q = entry.q;
 
                     if (!op.optId) {
                         if (op.field === 'prompt' || op.field === 'hint') {
                             q[op.field] = op.value;
                         } else {
-                            throw new Error(opLabel + ' unsupported question field "' + op.field + '" (use prompt or hint).');
+                            throw makeOpError(opLabel + ' unsupported question field "' + op.field + '" (use prompt or hint).', i, op);
                         }
                     } else {
-                        if (!Array.isArray(q.options)) throw new Error(opLabel + ' question "' + op.qId + '" has no options.');
+                        if (!Array.isArray(q.options)) throw makeOpError(opLabel + ' question "' + op.qId + '" has no options.', i, op);
                         const opt = q.options.find(o => String(o.id || '').toUpperCase() === op.optId);
-                        if (!opt) throw new Error(opLabel + ' option "' + op.optId + '" not found in question "' + op.qId + '".');
+                        if (!opt) throw makeOpError(opLabel + ' option "' + op.optId + '" not found in question "' + op.qId + '".', i, op);
 
                         if (op.field === 'text') {
                             opt.text = op.value;
@@ -1358,11 +1565,11 @@
                         } else if (op.field === 'correct') {
                             const low = op.value.trim().toLowerCase();
                             if (low !== 'true' && low !== 'false') {
-                                throw new Error(opLabel + ' field="correct" must be true or false, got "' + op.value + '"');
+                                throw makeOpError(opLabel + ' field="correct" must be true or false, got "' + op.value + '"', i, op);
                             }
                             opt.correct = (low === 'true');
                         } else {
-                            throw new Error(opLabel + ' unsupported option field "' + op.field + '"');
+                            throw makeOpError(opLabel + ' unsupported option field "' + op.field + '"', i, op);
                         }
                     }
                 }
@@ -1591,27 +1798,30 @@
             mission: document.getElementById('tab-btn-mission'),
             pipeline: document.getElementById('tab-btn-pipeline'),
             prompts: document.getElementById('tab-btn-prompts'),
+            manual: document.getElementById('tab-btn-manual'),
             hardware: document.getElementById('tab-btn-hardware')
         };
         const deckPanes = {
             mission: document.getElementById('deck-mission'),
             pipeline: document.getElementById('deck-pipeline'),
             prompts: document.getElementById('deck-prompts'),
+            manual: document.getElementById('deck-manual'),
             hardware: document.getElementById('deck-hardware')
         };
 
         function switchDeck(deckName) {
             Object.keys(deckPanes).forEach(function(k) {
                 deckPanes[k].classList.add('hidden');
-                tabBtns[k].className = 'deck-tab-btn flex-1 py-2 px-3 rounded-lg text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition';
+                tabBtns[k].className = 'deck-tab-btn flex-1 py-2 px-3 rounded-lg text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition shrink-0';
             });
             deckPanes[deckName].classList.remove('hidden');
-            tabBtns[deckName].className = 'deck-tab-btn flex-1 py-2 px-3 rounded-lg text-sky-400 bg-[#21262D] border border-sky-500/30 flex items-center justify-center gap-1.5 transition font-bold';
+            tabBtns[deckName].className = 'deck-tab-btn flex-1 py-2 px-3 rounded-lg text-sky-400 bg-[#21262D] border border-sky-500/30 flex items-center justify-center gap-1.5 transition font-bold shrink-0';
         }
 
         tabBtns.mission.onclick = function() { switchDeck('mission'); };
         tabBtns.pipeline.onclick = function() { switchDeck('pipeline'); };
         tabBtns.prompts.onclick = function() { switchDeck('prompts'); };
+        tabBtns.manual.onclick = function() { switchDeck('manual'); refreshManualPatcherSelectors(); };
         tabBtns.hardware.onclick = function() { switchDeck('hardware'); };
 
         // 5. Concurrency Stepper & Auto-Save Controls
@@ -2782,16 +2992,55 @@
                 await Omni.fs.write(paths.outputDir + '/Ch_' + chapter.padNum + '_Turn_2_Ops.xml', xmlOutput);
                 chLog('💾 Saved XML -> Ch_' + chapter.padNum + '_Turn_2_Ops.xml (' + xmlKb + ' KB, ' + parsedBundle.ops.length + ' ops)', 'text-yellow-300');
 
-                // Apply Ops to AST & Recompile
+                // Apply Ops to AST & Recompile (with 1-Shot Auto-Repair up to 2 hops)
                 let refinedMd = rawMd;
                 if (parsedBundle.ops.length > 0) {
-                    if (workerUI) workerUI.prog.innerText = '⚙️ Applying ' + parsedBundle.ops.length + ' XML ops...';
-                    const patchedAst = applyOpsToAst(ast, parsedBundle.ops);
-                    refinedMd = compileAstToMarkdown(patchedAst);
-                    validateCompiledScript(patchedAst, refinedMd);
-                    totalOpsAccumulator += parsedBundle.ops.length;
+                    let activeOps = parsedBundle.ops.slice();
+                    let patchedAst = null;
+                    let repairHop = 0;
+                    const MAX_REPAIR_HOPS = 2;
+
+                    while (true) {
+                        if (workerUI) workerUI.prog.innerText = '⚙️ Applying ' + activeOps.length + ' XML ops...';
+                        try {
+                            patchedAst = applyOpsToAst(ast, activeOps);
+                            refinedMd = compileAstToMarkdown(patchedAst);
+                            validateCompiledScript(patchedAst, refinedMd);
+                            break;
+                        } catch (applyErr) {
+                            const canRepair = repairHop < MAX_REPAIR_HOPS && !isAborted && applyErr.opIndex !== undefined && applyErr.targetId;
+                            if (!canRepair) {
+                                await Omni.fs.write(paths.outputDir + '/Ch_' + chapter.padNum + '_Turn_2_Ops_FAILED.xml', xmlOutput);
+                                throw applyErr;
+                            }
+                            repairHop++;
+                            const failingOp = activeOps[applyErr.opIndex];
+                            const targetDump = formatBlockForInspection(ast, applyErr.targetId);
+                            chLog('🔧 [AUTO-REPAIR ' + repairHop + '/' + MAX_REPAIR_HOPS + '] ' + applyErr.message + ' — requesting surgical op fix on warm session...', 'text-amber-300 font-semibold');
+                            if (workerUI) workerUI.prog.innerText = '🔧 Repairing Op #' + (applyErr.opIndex + 1) + '...';
+
+                            const repairPrompt =
+                                'Your Turn 2 XML batch failed on ONE operation:\n' +
+                                'Error: ' + applyErr.message + '\n' +
+                                'Failed Op:\n' + opToDebugXml(failingOp) + '\n\n' +
+                                'Exact Verbatim Block From Script:\n' + targetDump + '\n\n' +
+                                'Output ONLY <ops>...</ops> containing ONLY the corrected replacement operation(s) for "' + applyErr.targetId + '" (or <ops status="clean"/> if this edit should be skipped). Zero prose.';
+
+                            const repairXml = await runTurnWithContinuation(3, courseCode + ' Ch ' + chapter.padNum + ' Repair ' + repairHop, repairPrompt, []);
+                            const repairedBundle = extractXmlOps(repairXml);
+                            if (repairedBundle.isCleanSignal) {
+                                activeOps.splice(applyErr.opIndex, 1);
+                                chLog('🔧 [AUTO-REPAIR] Skipped Op #' + (applyErr.opIndex + 1) + ' per clean signal.', 'text-amber-200');
+                            } else {
+                                activeOps.splice(applyErr.opIndex, 1, ...repairedBundle.ops);
+                                chLog('🔧 [AUTO-REPAIR] Spliced ' + repairedBundle.ops.length + ' fixed op(s) into batch.', 'text-cyan-300');
+                            }
+                        }
+                    }
+
+                    totalOpsAccumulator += activeOps.length;
                     document.getElementById('stat-ops-applied').innerText = totalOpsAccumulator.toLocaleString() + ' Ops Applied';
-                    chLog('🧬 Applied & validated ' + parsedBundle.ops.length + ' XML ops cleanly!', 'text-cyan-300 font-bold');
+                    chLog('🧬 Applied & validated ' + activeOps.length + ' XML ops cleanly!' + (repairHop > 0 ? ' (Auto-repaired ' + repairHop + 'x)' : ''), 'text-cyan-300 font-bold');
                 } else {
                     chLog('✨ Clean pass (<ops status="clean"/>): 0 modifications required.', 'text-emerald-300');
                 }
@@ -3103,6 +3352,215 @@
             log(null, '🛑 Emergency Stop Triggered! Halting fleet...', 'text-rose-400');
             setFactoryStatus('Aborting...', 'bg-rose-900 text-rose-300 border-rose-700');
         };
+
+        // =========================================================================
+        // 11. MANUAL XML PATCH STUDIO (NO AI RE-RUN NEEDED)
+        // =========================================================================
+        const manualCourseSel = document.getElementById('manual-course-select');
+        const manualChapterSel = document.getElementById('manual-chapter-select');
+        const manualXmlInput = document.getElementById('manual-xml-input');
+        const manualResultBox = document.getElementById('manual-result-box');
+
+        function setManualResult(msg, isError) {
+            manualResultBox.className = 'w-full max-h-72 bg-black/85 border rounded-xl p-3 text-xs font-mono overflow-y-auto whitespace-pre-wrap leading-relaxed select-text ' +
+                (isError ? 'border-rose-600/80 text-rose-300' : 'border-emerald-700/80 text-emerald-300');
+            manualResultBox.innerText = msg;
+        }
+
+        async function populateManualChapters(courseCode) {
+            manualChapterSel.innerHTML = '';
+            if (!courseCode) return;
+            const chapters = scannedCourseChapters[courseCode] || await scanCourseChapters(courseCode);
+            if (!chapters || chapters.length === 0) {
+                const opt = document.createElement('option');
+                opt.value = '';
+                opt.innerText = '(No Ch_##.md found)';
+                manualChapterSel.appendChild(opt);
+                return;
+            }
+            const crossMap = state.chapterCrossOffs[courseCode] || {};
+            const failMap = state.chapterFailures[courseCode] || {};
+            chapters.forEach(ch => {
+                const opt = document.createElement('option');
+                opt.value = ch.filename;
+                const tag = crossMap[ch.filename] ? ' [Refined ✓]' : (failMap[ch.filename] ? ' [Flagged ⚠]' : ' [Queued]');
+                opt.innerText = ch.filename + tag;
+                manualChapterSel.appendChild(opt);
+            });
+        }
+
+        async function refreshManualPatcherSelectors() {
+            const prevCourse = manualCourseSel.value || state.selectedCourseCode || (state.courses[0] ? state.courses[0].code : '');
+            manualCourseSel.innerHTML = '';
+            (state.courses || []).forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c.code;
+                opt.innerText = c.code;
+                manualCourseSel.appendChild(opt);
+            });
+            if (prevCourse && Array.from(manualCourseSel.options).some(o => o.value === prevCourse)) {
+                manualCourseSel.value = prevCourse;
+            }
+            await populateManualChapters(manualCourseSel.value);
+        }
+
+        manualCourseSel.onchange = function() { populateManualChapters(this.value); };
+        document.getElementById('btn-manual-refresh').onclick = async function() {
+            const c = manualCourseSel.value;
+            if (c) await scanCourseChapters(c);
+            await refreshManualPatcherSelectors();
+            Omni.toast('Refreshed chapters!');
+        };
+
+        document.getElementById('btn-manual-paste').onclick = function() {
+            const clip = Omni.getClipboard();
+            if (!clip) { Omni.toast('Clipboard is empty'); return; }
+            manualXmlInput.value = clip;
+            Omni.toast('Pasted ' + (clip.length / 1024).toFixed(1) + ' KB');
+        };
+
+        document.getElementById('btn-manual-clear').onclick = function() {
+            manualXmlInput.value = '';
+            setManualResult('Cleared XML editor.', false);
+        };
+
+        async function getSelectedManualChapter() {
+            const courseCode = manualCourseSel.value;
+            const filename = manualChapterSel.value;
+            if (!courseCode || !filename) throw new Error('Select both a Course and a Chapter first.');
+            const chapters = scannedCourseChapters[courseCode] || await scanCourseChapters(courseCode);
+            const chapter = (chapters || []).find(ch => ch.filename === filename);
+            if (!chapter) throw new Error('Chapter "' + filename + '" not found in ' + courseCode);
+            return { courseCode: courseCode, chapter: chapter, paths: getCoursePaths(courseCode) };
+        }
+
+        document.getElementById('btn-manual-load-disk-xml').onclick = async function() {
+            try {
+                const sel = await getSelectedManualChapter();
+                const okPath = sel.paths.outputDir + '/Ch_' + sel.chapter.padNum + '_Turn_2_Ops.xml';
+                const failPath = sel.paths.outputDir + '/Ch_' + sel.chapter.padNum + '_Turn_2_Ops_FAILED.xml';
+                let loadedPath = '';
+                let txt = '';
+                try {
+                    txt = await Omni.fs.read(okPath);
+                    if (txt && txt.trim()) loadedPath = okPath;
+                } catch(_) {}
+                if (!loadedPath) {
+                    try {
+                        txt = await Omni.fs.read(failPath);
+                        if (txt && txt.trim()) loadedPath = failPath;
+                    } catch(_) {}
+                }
+                if (!loadedPath) {
+                    setManualResult('No saved Turn_2_Ops.xml or _FAILED.xml found on disk for ' + sel.courseCode + ' ' + sel.chapter.filename, true);
+                    return;
+                }
+                manualXmlInput.value = txt;
+                setManualResult('📂 Loaded ' + (txt.length / 1024).toFixed(1) + ' KB from:\n' + loadedPath, false);
+                Omni.toast('Loaded saved XML!');
+            } catch (e) {
+                setManualResult('Error: ' + e.message, true);
+            }
+        };
+
+        document.getElementById('btn-manual-lookup').onclick = async function() {
+            try {
+                const targetId = document.getElementById('manual-lookup-id').value.trim();
+                if (!targetId) { Omni.toast('Enter a Block ID (B###) or Quiz ID (q...)'); return; }
+                const sel = await getSelectedManualChapter();
+                const rawMd = await Omni.fs.read(sel.chapter.sourcePath);
+                const ast = parseScriptToAST(rawMd, sel.courseCode, sel.chapter.number);
+                const info = formatBlockForInspection(ast, targetId);
+                setManualResult(info, info.startsWith('(ID'));
+            } catch (e) {
+                setManualResult('Lookup Error: ' + e.message, true);
+            }
+        };
+
+        async function runManualPatch(commitToDisk) {
+            try {
+                const xmlText = manualXmlInput.value;
+                if (!xmlText || !xmlText.trim()) throw new Error('XML input is empty. Paste <ops>...</ops> or load saved XML first.');
+                const sel = await getSelectedManualChapter();
+                const rawMd = await Omni.fs.read(sel.chapter.sourcePath);
+                if (!rawMd || !rawMd.trim()) throw new Error('Source file is empty: ' + sel.chapter.sourcePath);
+
+                const ast = parseScriptToAST(rawMd, sel.courseCode, sel.chapter.number);
+                const parsedBundle = extractXmlOps(xmlText);
+
+                let patchedAst = ast;
+                let refinedMd = rawMd;
+                if (parsedBundle.ops.length > 0) {
+                    try {
+                        patchedAst = applyOpsToAst(ast, parsedBundle.ops);
+                        refinedMd = compileAstToMarkdown(patchedAst);
+                        validateCompiledScript(patchedAst, refinedMd);
+                    } catch (applyErr) {
+                        let extra = '';
+                        if (applyErr.targetId) {
+                            extra = '\n\n--- EXACT TARGET BLOCK (' + applyErr.targetId + ') ---\n' + formatBlockForInspection(ast, applyErr.targetId);
+                        }
+                        throw new Error(applyErr.message + extra);
+                    }
+                }
+
+                const counts = {};
+                parsedBundle.ops.forEach(o => { counts[o.action] = (counts[o.action] || 0) + 1; });
+                const summaryStr = Object.keys(counts).map(k => k + ':' + counts[k]).join(', ') || 'clean (0 ops)';
+
+                if (!commitToDisk) {
+                    setManualResult(
+                        '✅ DRY-RUN PASSED!\n' +
+                        'Target      : ' + sel.courseCode + ' ' + sel.chapter.filename + '\n' +
+                        'Ops Parsed  : ' + parsedBundle.ops.length + ' (' + summaryStr + ')\n' +
+                        'Output Size : ' + (refinedMd.length / 1024).toFixed(1) + ' KB (' + refinedMd.split('\n').length + ' lines)\n' +
+                        'Validation  : All JSON cards, quizzes, cues, and brackets valid. Ready to save!',
+                        false
+                    );
+                    Omni.toast('Dry-run passed (' + parsedBundle.ops.length + ' ops)!');
+                    return;
+                }
+
+                await Omni.fs.write(sel.paths.outputDir + '/Ch_' + sel.chapter.padNum + '_Turn_2_Ops.xml', xmlText);
+                await Omni.fs.write(sel.chapter.outputPath, refinedMd);
+                const manualLog = '[' + new Date().toISOString() + '] MANUAL PATCH SUCCESS: ' + sel.courseCode + ' ' + sel.chapter.filename +
+                    ' | Ops: ' + parsedBundle.ops.length + ' (' + summaryStr + ') | Output: ' + (refinedMd.length / 1024).toFixed(1) + ' KB';
+                await Omni.fs.write(sel.paths.outputDir + '/Ch_' + sel.chapter.padNum + '_Manual_Patch.log', manualLog);
+
+                if (!state.chapterCrossOffs[sel.courseCode]) state.chapterCrossOffs[sel.courseCode] = {};
+                state.chapterCrossOffs[sel.courseCode][sel.chapter.filename] = true;
+                if (state.chapterFailures[sel.courseCode]) delete state.chapterFailures[sel.courseCode][sel.chapter.filename];
+                saveState();
+
+                if (parsedBundle.ops.length > 0) {
+                    totalOpsAccumulator += parsedBundle.ops.length;
+                    document.getElementById('stat-ops-applied').innerText = totalOpsAccumulator.toLocaleString() + ' Ops Applied';
+                }
+                const outKb = parseFloat((refinedMd.length / 1024).toFixed(1));
+                totalKbAccumulator += outKb;
+                document.getElementById('stat-kb-saved').innerText = totalKbAccumulator.toFixed(1) + ' KB Saved';
+
+                if (state.selectedCourseCode === sel.courseCode) renderChapterMatrix(sel.courseCode);
+                await populateManualChapters(sel.courseCode);
+                log('MANUAL', '✅ Applied ' + parsedBundle.ops.length + ' XML ops -> ' + sel.courseCode + '/' + sel.chapter.filename + ' (' + outKb + ' KB)', 'text-emerald-400 font-bold');
+
+                setManualResult(
+                    '🎉 SAVED & MARKED DONE!\n' +
+                    'Saved File : ' + sel.chapter.outputPath + '\n' +
+                    'Ops Saved  : ' + parsedBundle.ops.length + ' (' + summaryStr + ')\n' +
+                    'Output Size: ' + outKb + ' KB\n' +
+                    'Matrix     : Crossed off as Refined ✓',
+                    false
+                );
+                Omni.toast('Saved ' + sel.courseCode + ' ' + sel.chapter.filename + '!');
+            } catch (e) {
+                setManualResult('❌ FAILED:\n' + e.message, true);
+                Omni.toast('Patch failed — see details');
+            }
+        }
+
+        document.getElementById('btn-manual-dryrun').onclick = function() { runManualPatch(false); };
+        document.getElementById('btn-manual-apply').onclick = function() { runManualPatch(true); };
 
         async function init() {
             let attempts = 0;
