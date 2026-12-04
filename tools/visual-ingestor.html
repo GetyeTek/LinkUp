@@ -881,7 +881,88 @@
       gap: 8px;
     }
     .log-item.success { border-left-color: var(--green); }
+    .log-item.warn    { border-left-color: var(--amber); color: #fde68a; }
     .log-item.error   { border-left-color: var(--red); color: #fca5a5; }
+
+    /* BATCH ZIP UPLOADER UI */
+    .zip-dropzone {
+      border: 2px dashed var(--border-light);
+      border-radius: 14px;
+      background: var(--bg);
+      padding: 24px 18px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .zip-dropzone:hover, .zip-dropzone.dragover {
+      border-color: var(--blue);
+      background: rgba(56, 189, 248, 0.06);
+    }
+    .zip-stats-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      padding: 10px 14px;
+      background: var(--surface-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .zip-stat-pill {
+      padding: 3px 9px;
+      border-radius: 99px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+    }
+    .zip-flags-box {
+      background: #0d121f;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .zip-flags-box.has-errors {
+      border-color: rgba(244, 63, 94, 0.55);
+    }
+    .zip-flags-box.all-clean {
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+    .zip-flags-textarea {
+      min-height: 130px !important;
+      font-size: 11px !important;
+      line-height: 1.5 !important;
+      background: var(--bg) !important;
+      color: #fde68a !important;
+    }
+    .zip-chapter-list {
+      max-height: 240px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .zip-chapter-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--surface-card);
+      font-size: 12px;
+    }
 
     /* ========================================================
        MOBILE FIRST RESPONSIVENESS (< 768px)
@@ -1058,53 +1139,116 @@
   </div>
   <!-- TAB 2: MASTER SCRIPT QUEUE -->
   <div class="card" id="tab-panel-script" style="display: none;">
-    <div class="grid-3">
-      <div>
-        <label>Course Code (Synced)</label>
-        <input type="text" id="script-course-code" placeholder="e.g. PSYC 1011" onchange="autoResolveBookId()">
-      </div>
-      <div>
-        <label>Book ID (UUID)</label>
-        <div style="display: flex; gap: 6px;">
-          <input type="text" id="script-book-id" placeholder="Auto-resolved or paste UUID">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="autoResolveBookId()" title="Lookup Book UUID in Supabase">🔍</button>
-        </div>
-      </div>
-      <div>
-        <label>Start Page</label>
-        <input type="number" id="script-page-num" placeholder="Auto or 1" value="1">
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div>
-        <label>Chapter Title</label>
-        <input type="text" id="script-chapter-title" placeholder="e.g. Chapter ONE: ESSENCE OF PSYCHOLOGY">
-      </div>
-      <div>
-        <label>Section Title (or Batch Queue Label)</label>
-        <input type="text" id="script-section-title" placeholder="Auto-populated from section cue">
-      </div>
-    </div>
-
-    <div>
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-        <label style="margin: 0;">Audio Script (Paste single section or full chapter)</label>
-        <span id="script-parse-status" style="font-size: 11px; font-weight: 700; color: var(--blue);"></span>
-      </div>
-      <textarea id="script-text-input" placeholder="Paste lecture script here (with [[cue:meta:...]] or [[cue:section:...]] tags)..." oninput="handleScriptTextChange()"></textarea>
-    </div>
-
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-      <button class="btn btn-green" id="btn-queue-script" onclick="handleQueueScript()">
-        ⚡ Queue Audio Lesson(s) for Processing
-      </button>
+      <div class="segmented-control">
+        <button class="segment-btn active" id="subtab-btn-script-single" onclick="switchScriptSubTab('single')">
+          📝 Single Chapter
+        </button>
+        <button class="segment-btn" id="subtab-btn-script-zip" onclick="switchScriptSubTab('zip')">
+          📦 Batch ZIP Upload
+        </button>
+      </div>
       <span id="queue-mode-indicator" style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Mode: Ready</span>
     </div>
+
+    <!-- SCRIPT SUBVIEW A: SINGLE CHAPTER -->
+    <div id="script-subview-single" style="display: flex; flex-direction: column; gap: 14px;">
+      <div class="grid-3">
+        <div>
+          <label>Course Code (Synced)</label>
+          <input type="text" id="script-course-code" placeholder="e.g. PSYC 1011" onchange="autoResolveBookId()">
+        </div>
+        <div>
+          <label>Book ID (UUID)</label>
+          <div style="display: flex; gap: 6px;">
+            <input type="text" id="script-book-id" placeholder="Auto-resolved or paste UUID">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="autoResolveBookId()" title="Lookup Book UUID in Supabase">🔍</button>
+          </div>
+        </div>
+        <div>
+          <label>Start Page</label>
+          <input type="number" id="script-page-num" placeholder="Auto or 1" value="1">
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label>Chapter Title</label>
+          <input type="text" id="script-chapter-title" placeholder="e.g. Chapter ONE: ESSENCE OF PSYCHOLOGY">
+        </div>
+        <div>
+          <label>Section Title (or Batch Queue Label)</label>
+          <input type="text" id="script-section-title" placeholder="Auto-populated from section cue">
+        </div>
+      </div>
+
+      <div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <label style="margin: 0;">Audio Script (Paste single section or full chapter)</label>
+          <span id="script-parse-status" style="font-size: 11px; font-weight: 700; color: var(--blue);"></span>
+        </div>
+        <textarea id="script-text-input" placeholder="Paste lecture script here (with [[cue:meta:...]] or [[cue:section:...]] tags)..." oninput="handleScriptTextChange()"></textarea>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <button class="btn btn-green" id="btn-queue-script" onclick="handleQueueScript()">
+          ⚡ Queue Audio Lesson(s) for Processing
+        </button>
+      </div>
+    </div>
+
+    <!-- SCRIPT SUBVIEW B: BATCH ZIP UPLOAD -->
+    <div id="script-subview-zip" style="display: none; flex-direction: column; gap: 14px;">
+      <input type="file" id="zip-file-input" accept=".zip,application/zip" style="display: none;" onchange="handleZipFileSelected(this)">
+
+      <div class="zip-dropzone" id="zip-dropzone" onclick="document.getElementById('zip-file-input').click()">
+        <div style="font-size: 28px;">📦</div>
+        <div style="font-size: 14px; font-weight: 800; color: #fff;">Tap to Select Courses ZIP File (or Drag & Drop)</div>
+        <div style="font-size: 12px; color: var(--text-muted);">
+          Supports <code>Course/Ch_01.md</code> or nested <code>Script/Course/Ch_01.md</code> across all 13 courses.
+        </div>
+      </div>
+
+      <div id="zip-summary-bar" class="zip-stats-row" style="display: none;">
+        <span id="zip-filename-label" style="color: #fff;"></span>
+        <span class="zip-stat-pill" style="background: var(--blue-glow); color: var(--blue);" id="zip-courses-count">0 courses</span>
+        <span class="zip-stat-pill" style="background: rgba(148,163,184,0.15); color: var(--text);" id="zip-chapters-count">0 chapters</span>
+        <span class="zip-stat-pill" style="background: var(--green-dim); color: var(--green);" id="zip-tracks-count">0 tracks</span>
+        <span class="zip-stat-pill" style="background: rgba(245,158,11,0.15); color: var(--amber); display: none;" id="zip-flags-count">0 flagged</span>
+      </div>
+
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+        <button class="btn btn-green" id="btn-start-zip-batch" onclick="startZipBatchUpload(false)" disabled>
+          🚀 Start Sequential Batch Upload
+        </button>
+        <button class="btn btn-secondary" id="btn-retry-zip-failed" onclick="startZipBatchUpload(true)" style="display: none;">
+          🔄 Retry Failed Chapters Only
+        </button>
+        <button class="btn btn-secondary" id="btn-stop-zip-batch" onclick="stopZipBatchUpload()" style="display: none; border-color: var(--red); color: #fca5a5;">
+          ⏹️ Stop After Current
+        </button>
+        <span id="zip-live-status" style="font-size: 12px; font-weight: 700; color: var(--blue);"></span>
+      </div>
+
+      <div class="progress-bar-container" id="zip-progress-container">
+        <div class="progress-bar" id="zip-progress-bar"></div>
+      </div>
+
+      <div id="zip-chapter-list" class="zip-chapter-list" style="display: none;"></div>
+
+      <div id="zip-flags-box" class="zip-flags-box" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <label id="zip-flags-label" style="margin: 0; color: var(--amber);">⚠️ Flagged Issues & Errors (Copy & Share to Fix)</label>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-zip-flags" onclick="copyZipFlags()">
+              📋 Copy Flagged Issues
+            </button>
+          </div>
+        </div>
+        <textarea id="zip-flags-textarea" class="zip-flags-textarea" readonly></textarea>
+      </div>
+    </div>
   </div>
-
-
-
   <!-- TAB 4: FLUX AI IMAGE STUDIO -->
   <div class="card" id="tab-panel-flux" style="display: none;">
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
@@ -1990,7 +2134,613 @@
       btn.disabled = false;
     }
   }
+    // ========================================================
+  // TAB 2B: SEQUENTIAL MULTI-COURSE ZIP BATCH ENGINE
   // ========================================================
+  let zipBatchChapters = [];
+  let zipBatchFlags = [];
+  let zipBatchFailedIndices = new Set();
+  let zipBatchAbort = false;
+  let zipBatchRunning = false;
+
+  const IGNORED_ZIP_FILENAMES = new Set([
+    'courses_digest.md',
+    'audit_report.md',
+    'final_rigorous_audit.md',
+    'readme.md',
+  ]);
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const dz = document.getElementById('zip-dropzone');
+    if (dz) {
+      dz.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dz.classList.add('dragover');
+      });
+      dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dz.classList.remove('dragover');
+        if (e.dataTransfer?.files?.length) {
+          processZipBlob(e.dataTransfer.files[0]);
+        }
+      });
+    }
+  });
+
+  function switchScriptSubTab(subTab) {
+    document.getElementById('subtab-btn-script-single').className = `segment-btn ${subTab === 'single' ? 'active' : ''}`;
+    document.getElementById('subtab-btn-script-zip').className = `segment-btn ${subTab === 'zip' ? 'active' : ''}`;
+
+    document.getElementById('script-subview-single').style.display = subTab === 'single' ? 'flex' : 'none';
+    document.getElementById('script-subview-zip').style.display = subTab === 'zip' ? 'flex' : 'none';
+
+    const modeEl = document.getElementById('queue-mode-indicator');
+    if (modeEl) {
+      modeEl.textContent = subTab === 'zip' ? 'Mode: Sequential ZIP Batch' : 'Mode: Single Chapter';
+    }
+  }
+
+  function validateRepairedCues(scriptText, label) {
+    const issues = [];
+    const lines = scriptText.split('\n');
+
+    lines.forEach((line, idx) => {
+      const lineNum = idx + 1;
+      const trimmed = line.trim();
+      if (!/^\[\[(?:cue|call):/i.test(trimmed)) return;
+
+      if (!trimmed.endsWith(']]')) {
+        issues.push(`[${label} Line ${lineNum}] Cue tag missing closing "]]": ${trimmed.slice(0, 80)}...`);
+        return;
+      }
+
+      const jsonMatch = trimmed.match(/^\[\[(?:cue|call):(?:meta|card:[^:\]]+|quiz):([\s\S]*)\]\]$/i);
+      if (jsonMatch) {
+        const payload = jsonMatch[1].trim();
+        if (payload.startsWith('{')) {
+          try {
+            JSON.parse(payload);
+          } catch (e) {
+            issues.push(`[${label} Line ${lineNum}] Malformed cue JSON (${e.message}): ${trimmed.slice(0, 90)}...`);
+          }
+        }
+      }
+    });
+
+    // Check spoken lines for residual TTS hazards
+    const spokenOnly = scriptText.replace(/^\[\[(?:cue|call):[^\n]*$/gm, '');
+    if (/ማይሮን/.test(spokenOnly)) {
+      issues.push(`[${label}] Legacy 3rd-person spelling "ማይሮን" detected in spoken text`);
+    }
+    if (/ሚሮንን/.test(spokenOnly)) {
+      issues.push(`[${label}] 3rd-person "ሚሮንን" detected in spoken text`);
+    }
+    if (/\bMiron\b/i.test(spokenOnly)) {
+      issues.push(`[${label}] English word "Miron" detected in spoken text`);
+    }
+
+    return issues;
+  }
+
+  function addZipFlag(msg) {
+    zipBatchFlags.push(msg);
+    const box = document.getElementById('zip-flags-box');
+    const ta = document.getElementById('zip-flags-textarea');
+    const label = document.getElementById('zip-flags-label');
+    const countPill = document.getElementById('zip-flags-count');
+
+    if (box && ta) {
+      box.style.display = 'flex';
+      box.className = 'zip-flags-box has-errors';
+      ta.value = zipBatchFlags.join('\n');
+      ta.scrollTop = ta.scrollHeight;
+    }
+    if (label) {
+      label.textContent = `⚠️ Flagged Issues & Errors (${zipBatchFlags.length}) — Copy & Share to Fix`;
+      label.style.color = '#fca5a5';
+    }
+    if (countPill) {
+      countPill.style.display = 'inline-block';
+      countPill.textContent = `${zipBatchFlags.length} flagged`;
+    }
+  }
+
+  function resetZipFlagsBox() {
+    zipBatchFlags = [];
+    const box = document.getElementById('zip-flags-box');
+    const ta = document.getElementById('zip-flags-textarea');
+    const countPill = document.getElementById('zip-flags-count');
+    if (box) {
+      box.style.display = 'none';
+      box.className = 'zip-flags-box';
+    }
+    if (ta) ta.value = '';
+    if (countPill) {
+      countPill.style.display = 'none';
+      countPill.textContent = '0 flagged';
+    }
+  }
+
+  function handleZipFileSelected(input) {
+    if (input?.files?.length) {
+      processZipBlob(input.files[0]);
+      input.value = '';
+    }
+  }
+
+  async function processZipBlob(file) {
+    if (typeof JSZip === 'undefined') {
+      return alert('JSZip library is still loading. Please check your internet connection.');
+    }
+    if (zipBatchRunning) {
+      return alert('A batch upload is currently running. Stop it before loading a new ZIP.');
+    }
+
+    zipBatchChapters = [];
+    zipBatchFailedIndices = new Set();
+    resetZipFlagsBox();
+
+    const summaryBar = document.getElementById('zip-summary-bar');
+    const listEl = document.getElementById('zip-chapter-list');
+    const liveStatus = document.getElementById('zip-live-status');
+    const startBtn = document.getElementById('btn-start-zip-batch');
+    const retryBtn = document.getElementById('btn-retry-zip-failed');
+
+    startBtn.disabled = true;
+    retryBtn.style.display = 'none';
+    summaryBar.style.display = 'flex';
+    document.getElementById('zip-filename-label').textContent = `📦 ${file.name}`;
+    liveStatus.textContent = 'Unpacking & scanning ZIP...';
+
+    try {
+      const zip = await JSZip.loadAsync(file);
+      const entries = [];
+
+      zip.forEach((relativePath, zipEntry) => {
+        if (zipEntry.dir) return;
+        const normPath = relativePath.replace(/\\/g, '/');
+        if (normPath.startsWith('__MACOSX/') || normPath.includes('/__MACOSX/')) return;
+        const baseName = normPath.split('/').pop() || '';
+        if (!baseName.toLowerCase().endsWith('.md') || baseName.startsWith('.')) return;
+        if (IGNORED_ZIP_FILENAMES.has(baseName.toLowerCase())) return;
+
+        const parts = normPath.split('/').filter(Boolean);
+        const folderCourse = parts.length >= 2 ? parts[parts.length - 2].trim() : '';
+
+        entries.push({ normPath, baseName, folderCourse, zipEntry });
+      });
+
+      if (entries.length === 0) {
+        liveStatus.textContent = '❌ No .md chapter files found in ZIP.';
+        addZipFlag(`[ZIP: ${file.name}] No valid .md chapter files found inside archive.`);
+        return;
+      }
+
+      let totalTracksEstimate = 0;
+      const uniqueCourses = new Set();
+
+      for (const ent of entries) {
+        const rawText = await ent.zipEntry.async('string');
+        const sanitized = sanitizeScriptForTTS(rawText);
+        const scriptText = sanitized.text;
+
+        let meta = null;
+        const metaMatch = scriptText.match(/\[\[(?:cue|call):meta:([\s\S]*?)\]\]/i);
+        if (metaMatch) {
+          try {
+            meta = JSON.parse(metaMatch[1].replace(/[\r\n]+/g, ' ').trim());
+          } catch (e) {
+            addZipFlag(`[${ent.normPath}] Invalid [[cue:meta:...]] JSON: ${e.message}`);
+          }
+        }
+
+        const courseCode = (meta?.course_code || ent.folderCourse || 'GENERAL').trim();
+        const chapterTitle = (meta?.chapter_title || ent.baseName.replace(/\.md$/i, '')).replace(/\s+/g, ' ').trim();
+        const label = `${courseCode}/${ent.baseName}`;
+
+        const secMatches = Array.from(
+          scriptText.matchAll(/\[\[(?:cue|call):section:([a-zA-Z0-9_\.\-]+)?(?::([^\]]+))?\]\]/g)
+        );
+        const trackCount = Math.max(1, secMatches.length);
+        totalTracksEstimate += trackCount;
+        uniqueCourses.add(courseCode);
+
+        if (secMatches.length === 0) {
+          addZipFlag(`[${label}] Warning: No [[cue:section:...]] tags found — will queue as single track.`);
+        }
+
+        const cueIssues = validateRepairedCues(scriptText, label);
+        cueIssues.forEach(addZipFlag);
+
+        zipBatchChapters.push({
+          courseCode,
+          fileName: ent.baseName,
+          relPath: ent.normPath,
+          label,
+          chapterTitle,
+          meta,
+          scriptText,
+          trackCount,
+          repairedCues: sanitized.repairedCues,
+          separatedLines: sanitized.separatedLines,
+          status: cueIssues.length > 0 ? 'warn' : 'pending',
+          statusText: cueIssues.length > 0 ? `${cueIssues.length} flag(s)` : `${trackCount} tracks`
+        });
+      }
+
+      // Natural sort by courseCode then fileName
+      zipBatchChapters.sort((a, b) => {
+        const cCmp = a.courseCode.localeCompare(b.courseCode, undefined, { numeric: true });
+        if (cCmp !== 0) return cCmp;
+        return a.fileName.localeCompare(b.fileName, undefined, { numeric: true });
+      });
+
+      document.getElementById('zip-courses-count').textContent = `${uniqueCourses.size} course(s)`;
+      document.getElementById('zip-chapters-count').textContent = `${zipBatchChapters.length} chapter(s)`;
+      document.getElementById('zip-tracks-count').textContent = `${totalTracksEstimate} track(s)`;
+
+      renderZipBatchList();
+      listEl.style.display = 'flex';
+      startBtn.disabled = false;
+      liveStatus.textContent = zipBatchFlags.length > 0
+        ? `Ready with ${zipBatchFlags.length} pre-flight flag(s)`
+        : 'Ready for sequential upload';
+    } catch (err) {
+      liveStatus.textContent = `❌ Failed to read ZIP`;
+      addZipFlag(`[ZIP Error: ${file.name}] ${err.message}`);
+    }
+  }
+
+  function renderZipBatchList() {
+    const listEl = document.getElementById('zip-chapter-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    zipBatchChapters.forEach((chap, idx) => {
+      const row = document.createElement('div');
+      row.className = 'zip-chapter-row';
+      row.id = `zip-row-${idx}`;
+
+      const badgeClass = chap.status === 'success'
+        ? 'status-success'
+        : chap.status === 'error'
+          ? 'status-error'
+          : chap.status === 'running'
+            ? 'status-running'
+            : 'status-pending';
+
+      row.innerHTML = `
+        <div style="min-width: 0; flex: 1;">
+          <strong style="color: #fff;">${escapeHtml(chap.label)}</strong>
+          <span style="color: var(--text-muted); margin-left: 8px; font-size: 11px;">${escapeHtml(chap.chapterTitle.slice(0, 48))}</span>
+        </div>
+        <span class="item-status ${badgeClass}" id="zip-row-status-${idx}">${escapeHtml(chap.statusText)}</span>
+      `;
+      listEl.appendChild(row);
+    });
+  }
+
+  function updateZipRowStatus(idx, status, text) {
+    if (zipBatchChapters[idx]) {
+      zipBatchChapters[idx].status = status;
+      zipBatchChapters[idx].statusText = text;
+    }
+    const el = document.getElementById(`zip-row-status-${idx}`);
+    if (el) {
+      el.className = `item-status ${
+        status === 'success' ? 'status-success'
+        : status === 'error' ? 'status-error'
+        : status === 'running' ? 'status-running'
+        : 'status-pending'
+      }`;
+      el.textContent = text;
+    }
+  }
+
+  async function resolveBookIdCached(creds, courseCode, bookCache) {
+    if (bookCache.has(courseCode)) return bookCache.get(courseCode);
+
+    const codeWithSpace = courseCode.replace(/_/g, ' ');
+    const codeWithUnderscore = courseCode.replace(/\s+/g, '_');
+    const endpoint = `${creds.supaUrl}/rest/v1/books?or=(course_code.eq."${encodeURIComponent(codeWithSpace)}",course_code.eq."${encodeURIComponent(codeWithUnderscore)}")&select=id,title&limit=1`;
+
+    try {
+      const res = await fetch(endpoint, {
+        headers: {
+          'Authorization': `Bearer ${creds.supaKey}`,
+          'apikey': creds.supaKey
+        }
+      });
+      if (!res.ok) {
+        const errTxt = await res.text();
+        const failRes = { id: null, error: `HTTP ${res.status}: ${errTxt}` };
+        bookCache.set(courseCode, failRes);
+        return failRes;
+      }
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        const okRes = { id: data[0].id, title: data[0].title, error: null };
+        bookCache.set(courseCode, okRes);
+        return okRes;
+      }
+      const missRes = { id: null, error: `No matching book row in "books" table for course "${courseCode}"` };
+      bookCache.set(courseCode, missRes);
+      return missRes;
+    } catch (e) {
+      const netRes = { id: null, error: e.message };
+      bookCache.set(courseCode, netRes);
+      return netRes;
+    }
+  }
+
+  function stopZipBatchUpload() {
+    if (zipBatchRunning) {
+      zipBatchAbort = true;
+      document.getElementById('zip-live-status').textContent = '⏹️ Stopping after current track...';
+    }
+  }
+
+  async function startZipBatchUpload(retryOnlyFailed = false) {
+    const creds = ensureSupabaseReady();
+    if (!creds) return;
+    if (zipBatchChapters.length === 0) return alert('Please select a ZIP file first.');
+
+    const targetIndices = retryOnlyFailed
+      ? Array.from(zipBatchFailedIndices).sort((a, b) => a - b)
+      : zipBatchChapters.map((_, idx) => idx);
+
+    if (targetIndices.length === 0) return alert('No failed chapters to retry!');
+
+    zipBatchRunning = true;
+    zipBatchAbort = false;
+    if (!retryOnlyFailed) {
+      zipBatchFailedIndices = new Set();
+      resetZipFlagsBox();
+    } else {
+      zipBatchFlags = [];
+      document.getElementById('zip-flags-textarea').value = '';
+    }
+
+    const startBtn = document.getElementById('btn-start-zip-batch');
+    const retryBtn = document.getElementById('btn-retry-zip-failed');
+    const stopBtn = document.getElementById('btn-stop-zip-batch');
+    const pContainer = document.getElementById('zip-progress-container');
+    const pBar = document.getElementById('zip-progress-bar');
+    const liveStatus = document.getElementById('zip-live-status');
+    const logSummary = document.getElementById('log-summary');
+
+    document.getElementById('log-container').innerHTML = '';
+    pContainer.style.display = 'block';
+    pBar.style.width = '0%';
+    startBtn.disabled = true;
+    retryBtn.style.display = 'none';
+    stopBtn.style.display = 'inline-flex';
+
+    const bookCache = new Map();
+    const courseUsedTitles = new Map();
+    let chaptersOk = 0;
+    let chaptersFailed = 0;
+    let totalTracksUploaded = 0;
+
+    try {
+      for (let step = 0; step < targetIndices.length; step++) {
+        if (zipBatchAbort) {
+          addZipFlag(`[BATCH ABORTED] Stopped manually at chapter ${step + 1} of ${targetIndices.length}.`);
+          break;
+        }
+
+        const chapIdx = targetIndices[step];
+        const chap = zipBatchChapters[chapIdx];
+        updateZipRowStatus(chapIdx, 'running', 'Uploading...');
+        liveStatus.textContent = `Uploading ${step + 1}/${targetIndices.length}: ${chap.label}`;
+        logSummary.textContent = `Sequential ZIP Upload: ${step + 1} / ${targetIndices.length} chapters...`;
+
+        // 1. Resolve Book UUID (cached per course)
+        const bookInfo = await resolveBookIdCached(creds, chap.courseCode, bookCache);
+        if (!bookInfo.id) {
+          chaptersFailed++;
+          zipBatchFailedIndices.add(chapIdx);
+          updateZipRowStatus(chapIdx, 'error', 'No Book ID');
+          const msg = `[${chap.label}] Book lookup failed: ${bookInfo.error}`;
+          addZipFlag(msg);
+          appendLog(escapeHtml(chap.label), escapeHtml(bookInfo.error), 'error');
+          pBar.style.width = `${Math.round(((step + 1) / targetIndices.length) * 100)}%`;
+          continue;
+        }
+
+        // 2. Re-validate cues & log any pre-existing cue issues
+        const cueIssues = validateRepairedCues(chap.scriptText, chap.label);
+        cueIssues.forEach(addZipFlag);
+
+        // 3. Slice into modular section tracks
+        const scriptRaw = chap.scriptText;
+        const metaMatch = scriptRaw.match(/\[\[(?:cue|call):meta:([\s\S]*?)\]\]/i);
+        const cleanMetaHeader = metaMatch ? `${metaMatch[0].replace(/[\r\n]+/g, ' ').trim()}\n\n` : '';
+
+        const sectionIndices = [];
+        const sectionRegex = /\[\[(?:cue|call):section:([a-zA-Z0-9_\.\-]+)?(?::([^\]]+))?\]\]/g;
+        let match;
+        while ((match = sectionRegex.exec(scriptRaw)) !== null) {
+          sectionIndices.push({
+            index: match.index,
+            tag: (match[1] || '').trim(),
+            title: (match[2] || match[1] || '').trim()
+          });
+        }
+
+        if (!courseUsedTitles.has(chap.courseCode)) {
+          courseUsedTitles.set(chap.courseCode, new Map());
+        }
+        const usedMap = courseUsedTitles.get(chap.courseCode);
+        const ensureCourseUniqueTitle = (baseTitle) => {
+          const count = (usedMap.get(baseTitle) || 0) + 1;
+          usedMap.set(baseTitle, count);
+          if (count > 1) {
+            addZipFlag(`[${chap.label}] Duplicate section_title "${baseTitle}" in ${chap.courseCode} — suffixed as "${baseTitle} (${count})"`);
+            return `${baseTitle} (${count})`;
+          }
+          return baseTitle;
+        };
+
+        const lessonsToQueue = [];
+        const firstPageMatch = scriptRaw.match(/\[\[(?:cue|call):(show_page|page|highlight|page_block):(\d+)/i);
+        let carryPage = firstPageMatch ? parseInt(firstPageMatch[2], 10) : 1;
+
+        if (sectionIndices.length > 1) {
+          const preSectionSpoken = scriptRaw
+            .slice(0, sectionIndices[0].index)
+            .replace(/\[\[(?:cue|call):meta:[\s\S]*?\]\]/gi, '')
+            .trim();
+
+          for (let i = 0; i < sectionIndices.length; i++) {
+            const current = sectionIndices[i];
+            const next = sectionIndices[i + 1];
+            let rawSlice = scriptRaw.slice(current.index, next ? next.index : scriptRaw.length).trim();
+            if (i === 0 && preSectionSpoken) rawSlice = `${rawSlice}\n\n${preSectionSpoken}`;
+
+            const sectionScript = cleanMetaHeader ? `${cleanMetaHeader}${rawSlice}` : rawSlice;
+            const pMatch = rawSlice.match(/\[\[(?:cue|call):(show_page|page|highlight|page_block):(\d+)/i);
+            const pageNum = pMatch ? parseInt(pMatch[2], 10) : carryPage;
+            carryPage = pageNum;
+
+            const secTitle = ensureCourseUniqueTitle(buildUniqueSectionTitle(current.tag, current.title));
+            lessonsToQueue.push({
+              book_id: bookInfo.id,
+              course_code: chap.courseCode,
+              chapter_title: chap.chapterTitle,
+              section_title: secTitle,
+              page_number: pageNum,
+              script_raw: sectionScript,
+              status: 'pending',
+              error_message: null,
+              updated_at: new Date().toISOString()
+            });
+          }
+        } else {
+          const secTitle = ensureCourseUniqueTitle(
+            sectionIndices.length === 1
+              ? buildUniqueSectionTitle(sectionIndices[0].tag, sectionIndices[0].title, chap.chapterTitle)
+              : chap.chapterTitle
+          );
+          lessonsToQueue.push({
+            book_id: bookInfo.id,
+            course_code: chap.courseCode,
+            chapter_title: chap.chapterTitle,
+            section_title: secTitle,
+            page_number: carryPage,
+            script_raw: scriptRaw,
+            status: 'pending',
+            error_message: null,
+            updated_at: new Date().toISOString()
+          });
+        }
+
+        // 4. Sequentially upload every track of this chapter
+        const endpoint = `${creds.supaUrl}/rest/v1/book_audio_lessons?on_conflict=book_id,section_title`;
+        let chapOkCount = 0;
+        let chapErrCount = 0;
+
+        for (let t = 0; t < lessonsToQueue.length; t++) {
+          if (zipBatchAbort) break;
+          const item = lessonsToQueue[t];
+          liveStatus.textContent = `Uploading ${step + 1}/${targetIndices.length}: ${chap.label} (${t + 1}/${lessonsToQueue.length})`;
+
+          try {
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${creds.supaKey}`,
+                'apikey': creds.supaKey,
+                'Content-Type': 'application/json',
+                'Prefer': 'resolution=merge-duplicates'
+              },
+              body: JSON.stringify(item)
+            });
+
+            if (!res.ok) {
+              const errTxt = await res.text();
+              chapErrCount++;
+              addZipFlag(`[${chap.label} | ${item.section_title}] HTTP ${res.status}: ${errTxt}`);
+              appendLog(`${escapeHtml(chap.label)} • ${escapeHtml(item.section_title)}`, `HTTP ${res.status}`, 'error');
+            } else {
+              chapOkCount++;
+              totalTracksUploaded++;
+            }
+          } catch (netErr) {
+            chapErrCount++;
+            addZipFlag(`[${chap.label} | ${item.section_title}] Network Error: ${netErr.message}`);
+            appendLog(`${escapeHtml(chap.label)} • ${escapeHtml(item.section_title)}`, escapeHtml(netErr.message), 'error');
+          }
+        }
+
+        if (chapErrCount === 0 && !zipBatchAbort) {
+          chaptersOk++;
+          zipBatchFailedIndices.delete(chapIdx);
+          updateZipRowStatus(chapIdx, 'success', `✔ ${chapOkCount}/${lessonsToQueue.length}`);
+          appendLog(escapeHtml(chap.label), `Queued ${chapOkCount} track(s) cleanly`, 'success');
+        } else {
+          chaptersFailed++;
+          zipBatchFailedIndices.add(chapIdx);
+          updateZipRowStatus(chapIdx, 'error', `${chapErrCount} err`);
+        }
+
+        pBar.style.width = `${Math.round(((step + 1) / targetIndices.length) * 100)}%`;
+      }
+
+      // Final Batch Summary
+      if (zipBatchFlags.length === 0 && chaptersFailed === 0 && !zipBatchAbort) {
+        const box = document.getElementById('zip-flags-box');
+        const ta = document.getElementById('zip-flags-textarea');
+        const label = document.getElementById('zip-flags-label');
+        box.style.display = 'flex';
+        box.className = 'zip-flags-box all-clean';
+        label.textContent = '✅ Batch Diagnostics — Zero Issues Found';
+        label.style.color = 'var(--green)';
+        ta.style.color = '#6ee7b7';
+        ta.value = `SUCCESS: Uploaded ${chaptersOk} chapter(s) (${totalTracksUploaded} total TTS tracks) with 0 errors and 0 flagged cues.`;
+      }
+
+      liveStatus.textContent = zipBatchAbort
+        ? `⏹️ Stopped (${chaptersOk} chapters uploaded)`
+        : `🎉 Done: ${chaptersOk} OK, ${chaptersFailed} Failed (${totalTracksUploaded} tracks)`;
+      logSummary.textContent = `Batch Complete: ${chaptersOk} chapter(s) succeeded, ${chaptersFailed} failed, ${totalTracksUploaded} tracks queued.`;
+    } finally {
+      zipBatchRunning = false;
+      startBtn.disabled = false;
+      stopBtn.style.display = 'none';
+      if (zipBatchFailedIndices.size > 0) {
+        retryBtn.style.display = 'inline-flex';
+        retryBtn.textContent = `🔄 Retry Failed Chapters Only (${zipBatchFailedIndices.size})`;
+      }
+    }
+  }
+
+  function copyZipFlags() {
+    const ta = document.getElementById('zip-flags-textarea');
+    const btn = document.getElementById('btn-copy-zip-flags');
+    if (!ta || !ta.value) return;
+
+    const showCopied = () => {
+      if (!btn) return;
+      const orig = btn.textContent;
+      btn.textContent = '✔ Copied!';
+      setTimeout(() => { btn.textContent = orig; }, 2000);
+    };
+
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(ta.value).then(showCopied).catch(() => {
+        ta.select();
+        document.execCommand('copy');
+        showCopied();
+      });
+    } else {
+      ta.select();
+      document.execCommand('copy');
+      showCopied();
+    }
+  }
+// ========================================================
   // TAB 3: VISUAL GALLERY & 60FPS CINEMA ENGINE
   // ========================================================
   let activePreviewTopology = 'desktop';
