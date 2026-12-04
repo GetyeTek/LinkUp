@@ -1273,17 +1273,36 @@
       handleGlobalCourseChange(savedCourse);
     }
 
-    const badge = document.getElementById('config-status-badge');
+    updateConfigBadge(savedUrl, savedKey);
     if (!savedUrl || !savedKey) {
-      if (badge) {
-        badge.textContent = 'Setup Needed';
-        badge.style.color = 'var(--amber)';
-        badge.style.borderColor = 'var(--amber)';
-        badge.style.background = 'rgba(245, 158, 11, 0.12)';
-      }
       toggleConfigPanel();
     }
   });
+
+  function updateConfigBadge(supaUrl, supaKey) {
+    const badge = document.getElementById('config-status-badge');
+    if (!badge) return;
+    if (supaUrl && supaKey) {
+      badge.textContent = 'Ready';
+      badge.style.color = 'var(--green)';
+      badge.style.borderColor = 'var(--green)';
+      badge.style.background = 'var(--green-dim)';
+    } else {
+      badge.textContent = 'Setup Needed';
+      badge.style.color = 'var(--amber)';
+      badge.style.borderColor = 'var(--amber)';
+      badge.style.background = 'rgba(245, 158, 11, 0.12)';
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&')
+      .replace(/</g, '<')
+      .replace(/>/g, '>')
+      .replace(/"/g, '"')
+      .replace(/'/g, ''');
+  }
 
   function saveCredentials() {
     const supaUrl = (document.getElementById('supa-url').value || '').trim().replace(/\/$/, '');
@@ -1295,6 +1314,7 @@
     localStorage.setItem(STORAGE_KEY_KEY, supaKey);
     localStorage.setItem(STORAGE_KEY_WORKER, workerUrl);
     localStorage.setItem(STORAGE_KEY_COURSE, courseCode);
+    updateConfigBadge(supaUrl, supaKey);
   }
 
   function getCredentials() {
@@ -1305,6 +1325,17 @@
 
     saveCredentials();
     return { supaUrl, supaKey, workerUrl, courseCode };
+  }
+
+  function ensureSupabaseReady() {
+    const creds = getCredentials();
+    if (!creds.supaUrl || !creds.supaKey) {
+      const grid = document.getElementById('config-inputs-grid');
+      if (grid && grid.style.display === 'none') toggleConfigPanel();
+      alert('Please fill in Supabase URL and Service Role Key in the Pipeline Credentials bar.');
+      return null;
+    }
+    return creds;
   }
 
   function handleGlobalCourseChange(val) {
@@ -1384,6 +1415,10 @@
   // ========================================================
   // TAB 1: COURSE VISUALS XML INGESTION
   // ========================================================
+  function sanitizeXmlString(rawXml) {
+    return rawXml.replace(/&(?!(amp|lt|gt|quot|apos|#\d+|#x[a-f\d]+);)/gi, '&');
+  }
+
   function extractPayload(payloadNode) {
     if (!payloadNode) return '';
     if (payloadNode.children && payloadNode.children.length > 0) {
@@ -1394,7 +1429,7 @@
         .trim();
     }
     let content = payloadNode.textContent.trim();
-    if (content.startsWith('<') && (content.includes('>') || content.endsWith('>'))) {
+    if (content.startsWith('<') || (content.startsWith('<') && (content.includes('>') || content.endsWith('>')))) {
       const txt = document.createElement('textarea');
       txt.innerHTML = content;
       content = txt.value;
@@ -1403,11 +1438,8 @@
   }
 
   async function handleIngestXml() {
-    const creds = getCredentials();
-    if (!creds.supaUrl || !creds.supaKey) {
-      alert('Please fill in Supabase URL and Service Role Key.');
-      return;
-    }
+    const creds = ensureSupabaseReady();
+    if (!creds) return;
 
     const rawXml = (document.getElementById('xml-input').value || '').trim();
     if (!rawXml) return alert('Please paste the course visuals XML content.');
@@ -1418,12 +1450,13 @@
     btn.disabled = true;
 
     try {
-      const sanitizedXml = rawXml.replace(/&(?!(amp|lt|gt|quot|apos|#\d+|#x[a-f\d]+);)/gi, '&');
+      const sanitizedXml = sanitizeXmlString(rawXml);
       const parser = new DOMParser();
       const xmlDoc = parser.parseFromString(sanitizedXml, 'application/xml');
 
-      if (xmlDoc.querySelector('parsererror')) {
-        throw new Error('XML parsing failed. Verify that syntax is well-formed.');
+      const parseErr = xmlDoc.querySelector('parsererror');
+      if (parseErr) {
+        throw new Error(`XML parsing failed: ${parseErr.textContent.trim().slice(0, 180)}`);
       }
 
       const courseCode = (xmlDoc.querySelector('course_code')?.textContent || creds.courseCode || 'GENERAL').trim();
@@ -1502,34 +1535,172 @@
 
         if (!res.ok) {
           const err = await res.text();
-          appendLog(`[${i + 1}/${infographics.length}] ${id}`, `Error: ${err}`, 'error');
+          appendLog(`[${i + 1}/${infographics.length}] ${escapeHtml(id)}`, `Error: ${escapeHtml(err)}`, 'error');
         } else {
           count++;
-          appendLog(`[${i + 1}/${infographics.length}] ${id}`, `Section ${sectionTag || 'N/A'} • Saved`, 'success');
+          appendLog(`[${i + 1}/${infographics.length}] ${escapeHtml(id)}`, `Section ${escapeHtml(sectionTag || 'N/A')} • Saved`, 'success');
         }
       }
 
       logSummary.textContent = `Completed: ${count} of ${infographics.length} visuals ingested.`;
     } catch (err) {
-      appendLog('Fatal Ingest Error', err.message, 'error');
+      appendLog('Fatal Ingest Error', escapeHtml(err.message), 'error');
     } finally {
       btn.disabled = false;
     }
   }
 
   // ========================================================
-  // TAB 2: MASTER SCRIPT QUEUE & DYNAMIC PARSER
+  // TAB 2: MASTER SCRIPT QUEUE & ROBUST TTS SANITIZER
   // ========================================================
-  let lastParsedMetaRaw = '';
+  let bookResolveSeq = 0;
+
+  function sanitizeScriptForTTS(raw) {
+    let text = (raw || '').replace(/\r\n/g, '\n');
+    let repairedCues = 0;
+    let separatedLines = 0;
+
+    // 1. Brace-depth repair for JSON-bearing cues ([[cue:meta:...]], [[cue:card:...]], [[cue:quiz:...]])
+    const cueStartRe = /\[\[(?:cue|call):(?:meta|card:[^:\]]+|quiz):/gi;
+    let out = '';
+    let cursor = 0;
+    let m;
+
+    while ((m = cueStartRe.exec(text)) !== null) {
+      const startIdx = m.index;
+      const prefixEnd = startIdx + m[0].length;
+      out += text.slice(cursor, prefixEnd);
+
+      let j = prefixEnd;
+      while (j < text.length && (text[j] === ' ' || text[j] === '\t')) {
+        out += text[j];
+        j++;
+      }
+
+      if (j < text.length && text[j] === '{') {
+        let depth = 0;
+        let inStr = false;
+        let esc = false;
+        let jsonEnd = -1;
+
+        for (let k = j; k < text.length; k++) {
+          const ch = text[k];
+          if (esc) {
+            esc = false;
+            continue;
+          }
+          if (ch === '\\' && inStr) {
+            esc = true;
+            continue;
+          }
+          if (ch === '"') {
+            inStr = !inStr;
+            continue;
+          }
+          if (!inStr) {
+            if (ch === '{') depth++;
+            else if (ch === '}') {
+              depth--;
+              if (depth === 0) {
+                jsonEnd = k + 1;
+                break;
+              }
+            }
+          }
+        }
+
+        if (jsonEnd !== -1) {
+          out += text.slice(j, jsonEnd);
+          const after = text.slice(jsonEnd);
+          if (after.startsWith(']]}')) {
+            out += ']]';
+            cursor = jsonEnd + 3;
+            repairedCues++;
+          } else if (after.startsWith(']]')) {
+            out += ']]';
+            cursor = jsonEnd + 2;
+          } else if (after.startsWith(']')) {
+            out += ']]';
+            cursor = jsonEnd + 1;
+            repairedCues++;
+          } else {
+            out += ']]';
+            cursor = jsonEnd;
+            repairedCues++;
+          }
+          cueStartRe.lastIndex = cursor;
+          continue;
+        }
+      }
+      cursor = prefixEnd;
+    }
+    out += text.slice(cursor);
+    text = out;
+
+    // 2. Separate any spoken text glued right after a cue's closing ']]' on the same line
+    const lines = text.split('\n');
+    const fixedLines = [];
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (/^\[\[(?:cue|call):/i.test(trimmed)) {
+        const lastClose = line.lastIndexOf(']]');
+        if (lastClose !== -1) {
+          const tail = line.slice(lastClose + 2).trim();
+          if (tail.length > 0) {
+            fixedLines.push(line.slice(0, lastClose + 2));
+            fixedLines.push('');
+            fixedLines.push(tail);
+            separatedLines++;
+            continue;
+          }
+        }
+      }
+      fixedLines.push(line);
+    }
+    text = fixedLines.join('\n');
+
+    // 3. Strip any legacy '(Miron)' / '[Miron]' TTS bracket hazards if present
+    let ttsCleaned = 0;
+    const legacyBracketRe = /\s*[\(\[]\s*Miron\s*[\)\]]/gi;
+    if (legacyBracketRe.test(text)) {
+      text = text.replace(legacyBracketRe, '');
+      ttsCleaned++;
+    }
+
+    return {
+      text: text.trim(),
+      repairedCues,
+      separatedLines,
+      ttsCleaned
+    };
+  }
+
+  function buildUniqueSectionTitle(tag, title, fallbackTitle) {
+    const cleanTag = (tag || '').trim();
+    const cleanTitle = (title || '').trim();
+    if (cleanTag && cleanTitle) {
+      return cleanTitle.startsWith(cleanTag) ? cleanTitle : `${cleanTag} ${cleanTitle}`;
+    }
+    if (cleanTitle) return cleanTitle;
+    if (cleanTag) return `${cleanTag} Section`;
+    return fallbackTitle || 'Core Lecture';
+  }
 
   function handleScriptTextChange() {
-    const raw = (document.getElementById('script-text-input').value || '').trim();
-    if (!raw) return;
-
+    const rawInput = (document.getElementById('script-text-input').value || '').trim();
     const statusEl = document.getElementById('script-parse-status');
     const queueModeEl = document.getElementById('queue-mode-indicator');
 
-    // 1. Extract [[cue:meta:{...}]] with multiline newline tolerance
+    if (!rawInput) {
+      if (statusEl) statusEl.textContent = '';
+      if (queueModeEl) queueModeEl.textContent = 'Mode: Ready';
+      return;
+    }
+
+    const sanitized = sanitizeScriptForTTS(rawInput);
+    const raw = sanitized.text;
+
+    // 1. Extract [[cue:meta:{...}]]
     const metaMatch = raw.match(/\[\[(?:cue|call):meta:([\s\S]*?)\]\]/i);
     let parsedMeta = null;
     if (metaMatch) {
@@ -1559,7 +1730,7 @@
     const pageMatch = raw.match(/\[\[(?:cue|call):(show_page|page|highlight|page_block):(\d+)/i);
     const inferredStartPage = pageMatch ? parseInt(pageMatch[2], 10) : null;
 
-    // 4. Resolve chapter title from meta or fallback cues
+    // 4. Resolve chapter title
     let detectedChapterTitle = parsedMeta?.chapter_title?.replace(/\s+/g, ' ').trim() || '';
     if (!detectedChapterTitle) {
       const chapterCueMatch = raw.match(/\[\[(?:cue|call):chapter:([^\]]+)\]\]/i);
@@ -1569,12 +1740,15 @@
     }
 
     // 5. Sync UI metadata cleanly
+    let courseChanged = false;
     if (parsedMeta) {
       if (parsedMeta.course_code) {
         const prevCourse = document.getElementById('script-course-code').value.trim();
-        if (prevCourse !== parsedMeta.course_code.trim()) {
-          document.getElementById('script-course-code').value = parsedMeta.course_code;
-          handleGlobalCourseChange(parsedMeta.course_code);
+        const nextCourse = parsedMeta.course_code.trim();
+        if (prevCourse !== nextCourse) {
+          courseChanged = true;
+          document.getElementById('script-course-code').value = nextCourse;
+          handleGlobalCourseChange(nextCourse);
           document.getElementById('script-book-id').value = parsedMeta.book_id || '';
         }
       }
@@ -1597,27 +1771,35 @@
     }
 
     if (detectedSections.length === 1) {
-      document.getElementById('script-section-title').value = detectedSections[0].title;
+      document.getElementById('script-section-title').value = buildUniqueSectionTitle(
+        detectedSections[0].tag,
+        detectedSections[0].title
+      );
     } else if (detectedSections.length > 1) {
       document.getElementById('script-section-title').value = `Batch (${detectedSections.length} TTS tracks)`;
     }
 
+    // Repair diagnostics note
+    const repairNotes = [];
+    if (sanitized.repairedCues > 0) repairNotes.push(`${sanitized.repairedCues} cue(s) auto-repaired`);
+    if (sanitized.separatedLines > 0) repairNotes.push(`${sanitized.separatedLines} glued line(s) split`);
+    const repairBadge = repairNotes.length > 0 ? ` • 🛠️ ${repairNotes.join(', ')}` : '';
+
     const subLabel = subSectionMatches.length > 0 ? ` (${totalSectionsCount} scrubber sections)` : '';
     if (detectedSections.length > 1) {
-      statusEl.textContent = `✔ Multi-Track: ${detectedSections.length} TTS tracks${subLabel}`;
+      statusEl.textContent = `✔ Multi-Track: ${detectedSections.length} TTS tracks${subLabel}${repairBadge}`;
       queueModeEl.textContent = `Mode: Modular Batch (${detectedSections.length} independent MP3 tracks)`;
     } else if (detectedSections.length === 1) {
-      statusEl.textContent = `✔ Single Track${subLabel}: ${detectedSections[0].title.slice(0, 30)}...`;
+      statusEl.textContent = `✔ Single Track${subLabel}: ${detectedSections[0].title.slice(0, 28)}...${repairBadge}`;
       queueModeEl.textContent = subSectionMatches.length > 0
         ? `Mode: Bundled Track (1 MP3 • ${totalSectionsCount} scrubber markers)`
         : `Mode: Single Section Lesson`;
     } else {
-      statusEl.textContent = parsedMeta ? `✔ Metadata Parsed` : '';
+      statusEl.textContent = (parsedMeta ? `✔ Metadata Parsed` : `✔ Script Ready`) + repairBadge;
       queueModeEl.textContent = `Mode: Standard Queue`;
     }
 
-    // Auto-resolve Book UUID only if empty (never touches chapter title)
-    if (!document.getElementById('script-book-id').value.trim()) {
+    if (courseChanged || !document.getElementById('script-book-id').value.trim()) {
       autoResolveBookId();
     }
   }
@@ -1626,6 +1808,8 @@
     const creds = getCredentials();
     const courseCode = (document.getElementById('script-course-code').value || creds.courseCode || '').trim();
     if (!creds.supaUrl || !creds.supaKey || !courseCode) return;
+
+    const mySeq = ++bookResolveSeq;
 
     try {
       const codeWithSpace = courseCode.replace(/_/g, ' ');
@@ -1638,32 +1822,38 @@
           'apikey': creds.supaKey
         }
       });
-      if (!res.ok) return;
+      if (!res.ok || mySeq !== bookResolveSeq) return;
       const data = await res.json();
+      if (mySeq !== bookResolveSeq) return;
+
       if (Array.isArray(data) && data.length > 0) {
         const book = data[0];
         document.getElementById('script-book-id').value = book.id;
-        appendLog('Book Resolved', `${book.title} (${book.id.slice(0, 8)}...)`, 'success');
+        appendLog('Book Resolved', `${escapeHtml(book.title)} (${book.id.slice(0, 8)}...)`, 'success');
+      } else {
+        appendLog('Book Lookup', `No matching book row found for "${escapeHtml(courseCode)}"`, 'error');
       }
     } catch (e) {}
   }
 
   async function handleQueueScript() {
-    const creds = getCredentials();
-    if (!creds.supaUrl || !creds.supaKey) {
-      alert('Please fill in Supabase URL and Service Role Key.');
-      return;
-    }
+    const creds = ensureSupabaseReady();
+    if (!creds) return;
 
     const courseCode = (document.getElementById('script-course-code').value || creds.courseCode || '').trim();
     const bookId = (document.getElementById('script-book-id').value || '').trim();
-    const defaultPageNum = parseInt(document.getElementById('script-page-num').value || '1', 10);
+    const defaultPageNum = parseInt(document.getElementById('script-page-num').value || '1', 10) || 1;
     const defaultChapterTitle = (document.getElementById('script-chapter-title').value || '').trim() || 'Core Chapter';
     const defaultSectionTitle = (document.getElementById('script-section-title').value || '').trim();
-    const scriptRaw = (document.getElementById('script-text-input').value || '').trim();
+    const rawInput = (document.getElementById('script-text-input').value || '').trim();
 
-    if (!bookId || !scriptRaw) {
+    if (!bookId || !rawInput) {
       alert('Please fill in Book ID and paste the script.');
+      return;
+    }
+
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(bookId)) {
+      alert('Book ID does not look like a valid UUID. Click 🔍 to resolve it from Supabase.');
       return;
     }
 
@@ -1673,10 +1863,21 @@
     btn.disabled = true;
 
     try {
+      // Sanitize & repair all cue syntax before splitting/queuing for TTS
+      const sanitized = sanitizeScriptForTTS(rawInput);
+      const scriptRaw = sanitized.text;
+      if (sanitized.repairedCues > 0 || sanitized.separatedLines > 0) {
+        appendLog(
+          'Auto-Sanitized Cues',
+          `Fixed ${sanitized.repairedCues} malformed cue(s), split ${sanitized.separatedLines} glued line(s)`,
+          'success'
+        );
+      }
+
       const metaMatch = scriptRaw.match(/\[\[(?:cue|call):meta:([\s\S]*?)\]\]/i);
       const cleanMetaHeader = metaMatch ? `${metaMatch[0].replace(/[\r\n]+/g, ' ').trim()}\n\n` : '';
 
-      // 1. Detect if script contains multiple sections
+      // 1. Detect all [[cue:section:...]] markers
       const sectionIndices = [];
       const sectionRegex = /\[\[(?:cue|call):section:([a-zA-Z0-9_\.\-]+)?(?::([^\]]+))?\]\]/g;
       let match;
@@ -1691,24 +1892,47 @@
       }
 
       const lessonsToQueue = [];
+      const usedTitles = new Map();
+      const ensureUniqueTitle = (baseTitle) => {
+        const count = (usedTitles.get(baseTitle) || 0) + 1;
+        usedTitles.set(baseTitle, count);
+        return count === 1 ? baseTitle : `${baseTitle} (${count})`;
+      };
 
       if (sectionIndices.length > 1) {
         logSummary.textContent = `Splitting script into ${sectionIndices.length} modular section lessons...`;
 
+        // Preserve any non-meta spoken text sitting before section 0
+        const preSectionSpoken = scriptRaw
+          .slice(0, sectionIndices[0].index)
+          .replace(/\[\[(?:cue|call):meta:[\s\S]*?\]\]/gi, '')
+          .trim();
+
+        let carryForwardPage = defaultPageNum;
+
         for (let i = 0; i < sectionIndices.length; i++) {
           const current = sectionIndices[i];
           const next = sectionIndices[i + 1];
-          const rawSlice = scriptRaw.slice(current.index, next ? next.index : scriptRaw.length).trim();
-          const sectionScript = cleanMetaHeader ? `${cleanMetaHeader}${rawSlice}` : rawSlice;
+          let rawSlice = scriptRaw.slice(current.index, next ? next.index : scriptRaw.length).trim();
 
+          if (i === 0 && preSectionSpoken) {
+            rawSlice = `${rawSlice}\n\n${preSectionSpoken}`;
+          }
+
+          const sectionScript = cleanMetaHeader ? `${cleanMetaHeader}${rawSlice}` : rawSlice;
           const pageMatch = rawSlice.match(/\[\[(?:cue|call):(show_page|page|highlight|page_block):(\d+)/i);
-          const pageNum = pageMatch ? parseInt(pageMatch[2], 10) : defaultPageNum;
+          const pageNum = pageMatch ? parseInt(pageMatch[2], 10) : carryForwardPage;
+          carryForwardPage = pageNum;
+
+          const secTitle = ensureUniqueTitle(
+            buildUniqueSectionTitle(current.tag, current.title)
+          );
 
           lessonsToQueue.push({
             book_id: bookId,
             course_code: courseCode,
             chapter_title: defaultChapterTitle,
-            section_title: current.title || `${current.tag} Section`,
+            section_title: secTitle,
             page_number: pageNum,
             script_raw: sectionScript,
             status: 'pending',
@@ -1717,7 +1941,10 @@
           });
         }
       } else {
-        const secTitle = (sectionIndices[0]?.title) || defaultSectionTitle || 'Core Lecture';
+        const secTitle = sectionIndices.length === 1
+          ? buildUniqueSectionTitle(sectionIndices[0].tag, sectionIndices[0].title, defaultSectionTitle)
+          : (defaultSectionTitle || 'Core Lecture');
+
         lessonsToQueue.push({
           book_id: bookId,
           course_code: courseCode,
@@ -1749,16 +1976,16 @@
 
         if (!res.ok) {
           const err = await res.text();
-          appendLog(`[${j + 1}/${lessonsToQueue.length}] ${item.section_title}`, `Error: ${err}`, 'error');
+          appendLog(`[${j + 1}/${lessonsToQueue.length}] ${escapeHtml(item.section_title)}`, `Error: ${escapeHtml(err)}`, 'error');
         } else {
           queuedCount++;
-          appendLog(`[${j + 1}/${lessonsToQueue.length}] ${item.section_title}`, `Queued (p.${item.page_number})`, 'success');
+          appendLog(`[${j + 1}/${lessonsToQueue.length}] ${escapeHtml(item.section_title)}`, `Queued (p.${item.page_number})`, 'success');
         }
       }
 
       logSummary.textContent = `Success! Queued ${queuedCount} of ${lessonsToQueue.length} modular lesson(s).`;
     } catch (err) {
-      appendLog('Queue Failed', err.message, 'error');
+      appendLog('Queue Failed', escapeHtml(err.message), 'error');
     } finally {
       btn.disabled = false;
     }
@@ -1785,11 +2012,12 @@
     }
 
     try {
-      const sanitizedXml = rawXml.replace(/&(?!(amp|lt|gt|quot|apos|#\d+|#x[a-f\d]+);)/gi, '&');
+      const sanitizedXml = sanitizeXmlString(rawXml);
       const parser = new DOMParser();
       const xmlDoc = parser.parseFromString(sanitizedXml, 'application/xml');
 
-      if (xmlDoc.querySelector('parsererror')) throw new Error('XML parsing failed. Verify XML syntax in Tab 1.');
+      const parseErr = xmlDoc.querySelector('parsererror');
+      if (parseErr) throw new Error(`XML parsing failed: ${parseErr.textContent.trim().slice(0, 180)}`);
 
       const infographics = Array.from(xmlDoc.querySelectorAll('infographic'));
       if (infographics.length === 0) throw new Error('No <infographic> tags found in XML.');
@@ -1812,25 +2040,28 @@
       container.innerHTML = '';
 
       cachedParsedVisuals.forEach(v => {
+        const safeId = escapeHtml(v.id);
+        const safeTitle = escapeHtml(v.title);
+        const safeTag = escapeHtml(v.sectionTag ? 'SEC ' + v.sectionTag : (v.unitNumber ? 'UNIT ' + v.unitNumber : 'VIS'));
         const card = document.createElement('div');
         card.className = 'preview-card';
         card.innerHTML = `
           <div class="preview-card-header">
             <div class="preview-card-meta">
-              <span class="preview-tag">${v.sectionTag ? 'SEC ' + v.sectionTag : (v.unitNumber ? 'UNIT ' + v.unitNumber : 'VIS')}</span>
+              <span class="preview-tag">${safeTag}</span>
               <span class="format-tag ${v.isSvg ? 'svg' : 'html'}">${v.isSvg ? 'SVG' : 'HTML'}</span>
-              <span class="preview-title" title="${v.title}">${v.title}</span>
+              <span class="preview-title" title="${safeTitle}">${safeTitle}</span>
             </div>
-            <button class="preview-expand-btn" onclick="openFullscreenPreview('${v.id}')" title="Full Screen Cinema Preview">
+            <button class="preview-expand-btn" onclick="openFullscreenPreview('${safeId}')" title="Full Screen Cinema Preview">
               ⛶
             </button>
           </div>
-          <div class="preview-viewport-frame" id="frame-${v.id}" data-topo="${activePreviewTopology}">
+          <div class="preview-viewport-frame" id="frame-${safeId}" data-topo="${activePreviewTopology}">
             ${v.payload}
           </div>
           <div class="preview-card-footer">
             <span style="font-size:10px; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Nodes:</span>
-            ${v.nodes.map(n => `<span class="node-pill" onclick="testNodeZoom('${v.id}', '${n}')">${n}</span>`).join('')}
+            ${v.nodes.map(n => `<span class="node-pill" onclick="testNodeZoom('${safeId}', '${escapeHtml(n)}')">${escapeHtml(n)}</span>`).join('')}
           </div>
         `;
 
