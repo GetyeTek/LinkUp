@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@linkup-platform/sdk-core';
 import { usePhoneCheck } from './hooks/usePhoneCheck.js';
+import { startTelegramOidc, completeTelegramOidc, extractTelegramOidcCallback, TG_OIDC_CTX_KEY } from './utils/telegramOidc.js';
 import './Auth.css';
 
 const Auth = () => {
@@ -15,6 +16,7 @@ const Auth = () => {
     const [notice, setNotice] = useState(null); // { title, message, type, actionLabel }
     const [showMoeDisclaimer, setShowMoeDisclaimer] = useState(false);
     const [verifyingToken, setVerifyingToken] = useState(false);
+    const [tgLoading, setTgLoading] = useState(false);
     const [referrerSlug, setReferrerSlug] = useState(null);
 
     // Theme & Language State (Synced with localStorage)
@@ -59,7 +61,68 @@ const Auth = () => {
             window.history.replaceState({path: cleanUrl}, '', cleanUrl);
         }
 
-        // Handle Telegram Token
+                // Handle Official Telegram OIDC Callback
+        const oidcCallback = extractTelegramOidcCallback(params);
+        if (oidcCallback) {
+            const cleanUrl = window.location.protocol + "//" + window.location.host + window.location.pathname;
+            window.history.replaceState({ path: cleanUrl }, '', cleanUrl);
+            sessionStorage.removeItem(TG_OIDC_CTX_KEY);
+
+            if (oidcCallback.error) {
+                setNotice({
+                    title: "Telegram Login Cancelled",
+                    message: oidcCallback.errorDescription || "Telegram authorization was cancelled. Tap 'Log in with Telegram' whenever you're ready.",
+                    type: "telegram",
+                    actionLabel: "Okay"
+                });
+                return;
+            }
+
+            setVerifyingToken(true);
+            completeTelegramOidc({ code: oidcCallback.code, state: oidcCallback.state })
+                .then(async (data) => {
+                    if (data.token_hash) {
+                        const { error: otpError } = await supabase.auth.verifyOtp({
+                            token_hash: data.token_hash,
+                            type: 'magiclink'
+                        });
+                        if (!otpError) return;
+                    }
+                    if (data.action_link) {
+                        window.location.href = data.action_link;
+                        return;
+                    }
+                    throw new Error("Could not establish session.");
+                })
+                .catch((err) => {
+                    setVerifyingToken(false);
+                    const msg = err?.message || "";
+                    if (msg.includes('PHONE_ALREADY_TAKEN')) {
+                        setNotice({
+                            title: "Phone Number Already Linked",
+                            message: "This phone number is already registered to an existing account. Please sign in with your email and password instead.",
+                            type: "exists",
+                            actionLabel: "Okay"
+                        });
+                    } else if (msg.includes('PHONE_PERMISSION_REQUIRED')) {
+                        setNotice({
+                            title: "Phone Sharing Required",
+                            message: "Please allow sharing your phone number on Telegram's confirmation screen so we can verify your student identity.",
+                            type: "telegram",
+                            actionLabel: "Okay"
+                        });
+                    } else {
+                        setNotice({
+                            title: "Telegram Login Failed",
+                            message: msg || "Could not complete Telegram login. Please try again.",
+                            type: "error",
+                            actionLabel: "Okay"
+                        });
+                    }
+                });
+            return;
+        }
+// Handle Telegram Token
         const token = params.get('auth_token');
         if (token) {
             // Guard: Never consume single-use token inside Telegram In-App WebView.
@@ -653,10 +716,26 @@ const Auth = () => {
                             Google
                         </button>
 
-                        <button className="telegram-btn" type="button" onClick={() => {
-                            window.open('https://t.me/linkupregistrationbot', '_blank', 'noopener,noreferrer');
+                        <button className="telegram-btn" type="button" disabled={tgLoading} onClick={async () => {
+                            setTgLoading(true);
+                            setError(null);
+                            try {
+                                await startTelegramOidc({ mode: 'login' });
+                            } catch (err) {
+                                setTgLoading(false);
+                                if (err?.message === 'PREVIEW_UNSUPPORTED') {
+                                    setNotice({
+                                        title: "Live Domain Required",
+                                        message: "Telegram login requires a registered HTTPS domain (or localhost) and cannot run inside an IDE preview frame. Open your live LinkUp URL to test it.",
+                                        type: "telegram",
+                                        actionLabel: "Got it"
+                                    });
+                                } else {
+                                    setError(err?.message || "Could not start Telegram login.");
+                                }
+                            }
                         }}>
-                            <i className="fab fa-telegram"></i> {isAm ? 'በTelegram ይግቡ' : 'Log in with Telegram'}
+                            {tgLoading ? <i className="fas fa-circle-notch fa-spin"></i> : <i className="fab fa-telegram"></i>} {isAm ? 'በTelegram ይግቡ' : 'Log in with Telegram'}
                         </button>
                     </>
                 ) : (
