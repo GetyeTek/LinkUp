@@ -5,6 +5,7 @@ import ProfileAvatarPicker from './ProfileAvatarPicker.jsx';
 import UsernameField from './UsernameField.jsx';
 import { useUsernameCheck } from '../hooks/useUsernameCheck.js';
 import { usePhoneCheck } from '../hooks/usePhoneCheck.js';
+import { startTelegramOidc } from '../utils/telegramOidc.js';
 import './OnboardingGate.css';
 
 const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
@@ -30,6 +31,30 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
     useEffect(() => {
         setLocalTelegramVerified(!!((userProfile?.registered_with_telegram || sessionUser?.user_metadata?.registered_with_telegram) && (userProfile?.phone || sessionUser?.user_metadata?.phone)));
     }, [userProfile, sessionUser]);
+    // Sync phone/name/avatar when verified via Telegram OIDC return and restore draft inputs
+    useEffect(() => {
+        if (userProfile?.registered_with_telegram && userProfile?.phone) {
+            setPhone(userProfile.phone);
+            setLocalTelegramVerified(true);
+            if (userProfile.avatar_url) {
+                setSyncedAvatar(userProfile.avatar_url);
+            }
+        }
+    }, [userProfile?.registered_with_telegram, userProfile?.phone, userProfile?.avatar_url]);
+
+    useEffect(() => {
+        try {
+            const rawDraft = sessionStorage.getItem('linkup_onboarding_draft');
+            if (rawDraft) {
+                const draft = JSON.parse(rawDraft);
+                sessionStorage.removeItem('linkup_onboarding_draft');
+                if (draft.sureName) setSureName(draft.sureName);
+                if (draft.fatherName) setFatherName(draft.fatherName);
+                if (draft.username) setUsername(draft.username);
+                if (draft.sex) setSex(draft.sex);
+            }
+        } catch (e) {}
+    }, []);
 
     // Realtime Listener for Auto-Magic Migration
     useEffect(() => {
@@ -380,14 +405,20 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                                               onClick={async (e) => {
                                                   e.preventDefault();
                                                   setIsLinking(true);
+                                                  setClaimError(null);
                                                   try {
-                                                      const { data, error } = await supabase.rpc('generate_telegram_link_token');
-                                                      if (error || !data) throw new Error("Could not generate secure link.");
-                                                      window.open(`https://t.me/linkupregistrationbot?start=link_${data}`, '_blank', 'noopener,noreferrer');
+                                                      sessionStorage.setItem('linkup_onboarding_draft', JSON.stringify({
+                                                          sureName,
+                                                          fatherName,
+                                                          username,
+                                                          sex
+                                                      }));
+                                                      await startTelegramOidc({ mode: 'link' });
                                                   } catch (err) {
-                                                      setClaimError(err.message);
-                                                  } finally {
                                                       setIsLinking(false);
+                                                      setClaimError(err.message === 'PREVIEW_UNSUPPORTED'
+                                                          ? "Telegram verification requires a live HTTPS domain or localhost."
+                                                          : err.message);
                                                   }
                                               }}
                                               disabled={isLinking}
