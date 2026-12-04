@@ -5,6 +5,7 @@ import ProfileAvatarPicker from './ProfileAvatarPicker.jsx';
 import UsernameField from './UsernameField.jsx';
 import { useUsernameCheck } from '../hooks/useUsernameCheck.js';
 import { usePhoneCheck } from '../hooks/usePhoneCheck.js';
+import { startTelegramOidc } from '../utils/telegramOidc.js';
 import './ProfileEditor.css';
 
 const DEPARTMENTS = ['Freshman', 'Computer Science', 'Software Engineering', 'Management', 'Economics', 'Electrical Engineering', 'Mechanical Engineering', 'Health', 'Other'];
@@ -50,13 +51,15 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
     const handleInitiateBotPhoneChange = async () => {
         setIsLinkingPhone(true);
         try {
-            const { data, error } = await supabase.rpc('generate_telegram_link_token');
-            if (error || !data) throw new Error("Could not generate verification token.");
-            window.open(`https://t.me/linkupregistrationbot?start=link_${data}`, '_blank', 'noopener,noreferrer');
+            await startTelegramOidc({ mode: 'link', returnTab: 'profile' });
         } catch (err) {
-            setAlertNotice({ title: "Transfer Failed", msg: err.message || "Could not connect to Telegram bot." });
-        } finally {
             setIsLinkingPhone(false);
+            setAlertNotice({
+                title: "Transfer Failed",
+                msg: err.message === 'PREVIEW_UNSUPPORTED'
+                    ? "Telegram phone verification requires a live HTTPS domain or localhost."
+                    : (err.message || "Could not connect to Telegram.")
+            });
         }
     };
     
