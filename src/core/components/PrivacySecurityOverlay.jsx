@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase, usePlatform } from '@linkup-platform/sdk-core';
+import { startTelegramOidc } from '../utils/telegramOidc.js';
 import './PrivacySecurityOverlay.css';
 
 const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => {
@@ -93,6 +94,7 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
     
     const [loading, setLoading] = useState(false);
     const [statusMsg, setStatusMsg] = useState(null); // { type: 'error' | 'success', text: string }
+    const [tgError, setTgError] = useState(null);
 
 
 
@@ -207,6 +209,12 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
                 </header>
 
                 <div className="pso-body">
+                    {tgError && (
+                        <div className="pso-alert-box error" style={{ marginBottom: '12px' }}>
+                            <i className="fas fa-triangle-exclamation" style={{ marginRight: '6px' }}></i>
+                            {tgError}
+                        </div>
+                    )}
                     {/* 1. Academic Privacy Section */}
                     <div className="pso-section">
                         <span className="pso-section-title">{t('academic_privacy', 'Academic Privacy')}</span>
@@ -260,14 +268,14 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
                                 <button 
                                     onClick={async () => {
                                         setIsUpdatingPrivacy(true);
+                                        setTgError(null);
                                         try {
-                                            const { data, error } = await supabase.rpc('generate_telegram_link_token');
-                                            if (error || !data) throw new Error("Could not generate secure link.");
-                                            window.open(`https://t.me/linkupregistrationbot?start=link_${data}`, '_blank', 'noopener,noreferrer');
+                                            await startTelegramOidc({ mode: 'link', returnTab: 'profile' });
                                         } catch (err) {
-                                            setStatusMsg({ type: 'error', text: err.message || "Failed to initiate verification." });
-                                        } finally {
                                             setIsUpdatingPrivacy(false);
+                                            setTgError(err.message === 'PREVIEW_UNSUPPORTED'
+                                                ? "Telegram verification requires a live HTTPS domain or localhost."
+                                                : (err.message || "Failed to initiate verification."));
                                         }
                                     }}
                                     disabled={isUpdatingPrivacy}
