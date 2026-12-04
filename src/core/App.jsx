@@ -13,6 +13,7 @@ import MironLiveSession from './components/MironLiveSession.jsx';
 import BottomNavigation from './components/BottomNavigation.jsx';
 import PremiumUpgradeOverlay from './components/PremiumUpgradeOverlay.jsx';
 import SupportAboutOverlay from './components/SupportAboutOverlay.jsx';
+import { completeTelegramOidc, extractTelegramOidcCallback, TG_OIDC_CTX_KEY } from './utils/telegramOidc.js';
 import { useGlobalSwipe, telemetry, syncDeviceSession, heartbeatDeviceLease, claimDeviceLease, getDeviceId, translations } from '@linkup-platform/sdk-core';
 
 const Discover = lazy(() => import('@linkup/gibi-news'));
@@ -41,6 +42,8 @@ const App = () => {
   const [primaryTransferPrompt, setPrimaryTransferPrompt] = useState(null);
   const [leaseConflict, setLeaseConflict] = useState(null);
   const isDeviceSeatedRef = useRef(false);
+  const [tgOidcModal, setTgOidcModal] = useState(null);
+  const handledTgStateRef = useRef(null);
 
   const handleDeviceSync = async (forceTransfer = false) => {
       try {
@@ -191,6 +194,101 @@ const App = () => {
 
   // Swipe Engine State Decoupled
   const { handleTouchStart, handleTouchMove, handleTouchEnd } = useGlobalSwipe(activeTab, setActiveTab);
+  // Handle Telegram OIDC Callback when already signed in (Verification / Linking)
+  useEffect(() => {
+    if (isCheckingAuth || !session?.user?.id) return;
+    const params = new URLSearchParams(window.location.search);
+    const oidcCallback = extractTelegramOidcCallback(params);
+    if (!oidcCallback || handledTgStateRef.current === oidcCallback.state) return;
+
+    handledTgStateRef.current = oidcCallback.state;
+    const cleanUrl = window.location.protocol + "//" + window.location.host + window.location.pathname;
+    window.history.replaceState({ path: cleanUrl }, '', cleanUrl);
+
+    let savedCtx = null;
+    try {
+      const rawCtx = sessionStorage.getItem(TG_OIDC_CTX_KEY);
+      if (rawCtx) savedCtx = JSON.parse(rawCtx);
+      sessionStorage.removeItem(TG_OIDC_CTX_KEY);
+    } catch (e) {}
+
+    if (savedCtx?.returnTab) {
+      setActiveTab(savedCtx.returnTab);
+    }
+
+    if (oidcCallback.error) {
+      setTgOidcModal({
+        loading: false,
+        isSuccess: false,
+        title: "Telegram Verification Cancelled",
+        message: oidcCallback.errorDescription || "You cancelled the Telegram confirmation prompt."
+      });
+      return;
+    }
+
+    setTgOidcModal({ loading: true, title: "Verifying Telegram...", message: "Confirming your identity and syncing your profile." });
+
+    completeTelegramOidc({ code: oidcCallback.code, state: oidcCallback.state })
+      .then(async (res) => {
+        if (res.mode === 'login') {
+          if (res.token_hash) {
+            const { error: otpErr } = await supabase.auth.verifyOtp({ token_hash: res.token_hash, type: 'magiclink' });
+            if (!otpErr) {
+              setTgOidcModal(null);
+              return;
+            }
+          }
+          if (res.action_link) {
+            window.location.href = res.action_link;
+            return;
+          }
+        }
+
+        const { data: freshProfile } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', session.user.id)
+          .maybeSingle();
+
+        if (freshProfile) {
+          setUserProfile(freshProfile);
+        }
+
+        setTgOidcModal({
+          loading: false,
+          isSuccess: true,
+          title: "Telegram Verified!",
+          message: "Your Telegram account and phone number are now securely linked to LinkUp."
+        });
+      })
+      .catch((err) => {
+        const msg = err?.message || "Failed to verify Telegram.";
+        let friendlyTitle = "Verification Failed";
+        let friendlyMsg = msg;
+
+        if (msg.includes('PHONE_ALREADY_TAKEN')) {
+          friendlyTitle = "Phone Number Already Linked";
+          friendlyMsg = "This phone number is already verified on another active LinkUp account and cannot be bound to multiple accounts.";
+        } else if (msg.includes('TARGET_ALREADY_LINKED')) {
+          friendlyTitle = "Account Already Linked";
+          friendlyMsg = "This web account is already linked to a different Telegram profile.";
+        } else if (msg.includes('PHONE_PERMISSION_REQUIRED')) {
+          friendlyTitle = "Phone Permission Needed";
+          friendlyMsg = "Please tap Allow for phone number sharing on Telegram's confirmation screen to complete verification.";
+        } else if (msg.startsWith('REAL_ACCOUNT_EXISTS:')) {
+          const masked = msg.split('REAL_ACCOUNT_EXISTS:')[1] || '';
+          friendlyTitle = "Account Already Exists";
+          friendlyMsg = `Your Telegram is already linked to an active account (${masked}). Please sign into that account directly to protect your academic records.`;
+        }
+
+        setTgOidcModal({
+          loading: false,
+          isSuccess: false,
+          title: friendlyTitle,
+          message: friendlyMsg
+        });
+      });
+  }, [isCheckingAuth, session?.user?.id]);
 
   useEffect(() => {
     // 0. Conduit OAuth Popup Interceptor
@@ -575,11 +673,88 @@ const App = () => {
     return <UpdatePasswordGate onComplete={() => setRequiresPasswordReset(false)} />;
   }
 
+  const renderTgOidcModal = () => {
+    if (!tgOidcModal) return null;
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 999999,
+          background: 'rgba(0, 0, 0, 0.78)',
+          backdropFilter: 'blur(8px)',
+          WebkitBackdropFilter: 'blur(8px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1.5rem'
+        }}
+        onClick={() => !tgOidcModal.loading && setTgOidcModal(null)}
+      >
+        <div
+          style={{
+            background: 'var(--surface-dark, #181920)',
+            border: '1px solid var(--border-color, rgba(255, 255, 255, 0.12))',
+            borderRadius: '24px',
+            width: '100%',
+            maxWidth: '380px',
+            padding: '1.75rem',
+            boxShadow: '0 25px 50px rgba(0, 0, 0, 0.6)',
+            textAlign: 'center',
+            fontFamily: 'Poppins, sans-serif'
+          }}
+          onClick={e => e.stopPropagation()}
+        >
+          <div style={{
+            width: '54px',
+            height: '54px',
+            borderRadius: '16px',
+            margin: '0 auto 1rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: '1.5rem',
+            background: tgOidcModal.loading ? 'rgba(41, 169, 234, 0.14)' : tgOidcModal.isSuccess ? 'rgba(66, 215, 184, 0.15)' : 'rgba(255, 95, 95, 0.15)',
+            color: tgOidcModal.loading ? '#29A9EA' : tgOidcModal.isSuccess ? 'var(--accent-teal, #42d7b8)' : '#ff5f5f'
+          }}>
+            {tgOidcModal.loading ? <i className="fas fa-circle-notch fa-spin"></i> : <i className={`fas ${tgOidcModal.isSuccess ? 'fa-circle-check' : 'fa-circle-exclamation'}`}></i>}
+          </div>
+          <h3 style={{ margin: '0 0 8px 0', fontSize: '1.15rem', color: '#fff', fontWeight: 700 }}>{tgOidcModal.title}</h3>
+          <p style={{ margin: '0 0 1.5rem 0', fontSize: '0.88rem', color: '#bbb', lineHeight: 1.5 }}>{tgOidcModal.message}</p>
+          {!tgOidcModal.loading && (
+            <button
+              onClick={() => setTgOidcModal(null)}
+              style={{
+                width: '100%',
+                padding: '12px',
+                borderRadius: '12px',
+                border: 'none',
+                background: 'var(--accent-teal, #42d7b8)',
+                color: '#0c0c0c',
+                fontWeight: 700,
+                fontSize: '0.92rem',
+                cursor: 'pointer',
+                fontFamily: 'Poppins, sans-serif'
+              }}
+            >
+              Got It
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   // The Onboarding Gatekeeper (Unified name and handle verification)
   if (!userProfile || !userProfile.username) {
-    return <OnboardingGate userProfile={userProfile} sessionUser={session?.user} onComplete={(newUsername, newFullName, newAvatarUrl) => {
-      setUserProfile({ id: session?.user?.id, ...userProfile, username: newUsername, full_name: newFullName, avatar_url: newAvatarUrl });
-    }} />;
+    return (
+      <>
+        <OnboardingGate userProfile={userProfile} sessionUser={session?.user} onComplete={(newUsername, newFullName, newAvatarUrl) => {
+          setUserProfile({ id: session?.user?.id, ...userProfile, username: newUsername, full_name: newFullName, avatar_url: newAvatarUrl });
+        }} />
+        {renderTgOidcModal()}
+      </>
+    );
   }
 
   return (
@@ -805,6 +980,7 @@ const App = () => {
       >
         {renderContent()}
       </main>
+      {renderTgOidcModal()}
       {isActivityOpen && <ActivityHub onClose={() => setIsActivityOpen(false)} />}
       {isPremiumOpen && <PremiumUpgradeOverlay isActive={isPremiumOpen} onClose={() => setIsPremiumOpen(false)} />}
       {isSupportOpen && <SupportAboutOverlay isActive={isSupportOpen} onClose={() => setIsSupportOpen(false)} />}
