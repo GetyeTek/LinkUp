@@ -1573,7 +1573,7 @@
         .trim();
     }
     let content = payloadNode.textContent.trim();
-    if (content.startsWith('<') || (content.startsWith('<') && (content.includes('>') || content.endsWith('>')))) {
+    if (content.startsWith('<') && (content.includes('>') || content.endsWith('>'))) {
       const txt = document.createElement('textarea');
       txt.innerHTML = content;
       content = txt.value;
