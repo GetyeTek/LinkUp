@@ -1441,11 +1441,11 @@
 
   function escapeHtml(str) {
     return String(str ?? '')
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>')
-      .replace(/"/g, '"')
-      .replace(/'/g, ''');
+      .replace(/&/g, '&' + 'amp;')
+      .replace(/</g, '&' + 'lt;')
+      .replace(/>/g, '&' + 'gt;')
+      .replace(/"/g, '&' + 'quot;')
+      .replace(/'/g, '&' + '#39;');
   }
 
   function saveCredentials() {
@@ -1560,7 +1560,7 @@
   // TAB 1: COURSE VISUALS XML INGESTION
   // ========================================================
   function sanitizeXmlString(rawXml) {
-    return rawXml.replace(/&(?!(amp|lt|gt|quot|apos|#\d+|#x[a-f\d]+);)/gi, '&');
+    return rawXml.replace(/&(?!(amp|lt|gt|quot|apos|#\d+|#x[a-f\d]+);)/gi, '&' + 'amp;');
   }
 
   function extractPayload(payloadNode) {
@@ -1573,7 +1573,9 @@
         .trim();
     }
     let content = payloadNode.textContent.trim();
-    if (content.startsWith('<') && (content.includes('>') || content.endsWith('>'))) {
+    const ltEnt = '&' + 'lt;';
+    const gtEnt = '&' + 'gt;';
+    if (content.startsWith(ltEnt) && (content.includes(gtEnt) || content.endsWith(gtEnt))) {
       const txt = document.createElement('textarea');
       txt.innerHTML = content;
       content = txt.value;
