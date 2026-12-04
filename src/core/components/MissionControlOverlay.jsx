@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { supabase, usePlatform, getAvatarFallback } from '@linkup-platform/sdk-core';
+import { startTelegramOidc } from '../utils/telegramOidc.js';
 import './MissionControlOverlay.css';
 
 const MissionControlOverlay = ({ isActive, onClose }) => {
@@ -135,16 +136,18 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
 
     const handleTgMissionClick = async () => {
         if (tgMissionState === 'unverified') {
-            // Secure Handshake (Prevents ATO)
             setIsClaiming(true);
             try {
-                const { data, error } = await supabase.rpc('generate_telegram_link_token');
-                if (error || !data) throw new Error("Could not generate secure link.");
-                window.open(`https://t.me/linkupregistrationbot?start=link_${data}`, '_blank', 'noopener,noreferrer');
+                await startTelegramOidc({ mode: 'link' });
             } catch (err) {
-                setNoticeModal({ title: "Verification Failed", msg: err.message || "Failed to initiate verification.", isSuccess: false });
-            } finally {
                 setIsClaiming(false);
+                setNoticeModal({
+                    title: "Verification Failed",
+                    msg: err.message === 'PREVIEW_UNSUPPORTED'
+                        ? "Telegram verification requires a live HTTPS domain or localhost."
+                        : (err.message || "Failed to initiate verification."),
+                    isSuccess: false
+                });
             }
         } else if (tgMissionState === 'unclaimed') {
             // Claim the reward securely!
