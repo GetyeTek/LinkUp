@@ -159,6 +159,7 @@ export const useMironLecture = ({
     setViewMode,
     setPinnedBlockIndex,
     stage,
+    isQAOpen = false,
     onLessonEnded
 }) => {
     const [isPlaying, setIsPlaying] = useState(false);
@@ -1237,7 +1238,41 @@ export const useMironLecture = ({
         }
     };
 
-    // Forensic Probing Audio Tag Handlers
+        const pauseLecture = () => {
+        if (audioRef.current && !audioRef.current.paused) {
+            audioRef.current.pause();
+        }
+        setIsPlaying(false);
+    };
+
+    const playLecture = () => {
+        if (activeQuizData) return;
+        if (!audioLesson?.audio_url) {
+            lastSimTickRef.current = performance.now();
+            setIsPlaying(true);
+            return;
+        }
+        if (audioRef.current) {
+            audioRef.current.play()
+                .then(() => setIsPlaying(true))
+                .catch((err) => {
+                    console.warn('⚠️ [Lecture Resume]:', err?.message);
+                    setIsPlaying(false);
+                });
+        }
+    };
+
+    const seekToTime = (targetSec) => {
+        const clamped = Math.max(0, Math.min(duration || audioLesson?.duration_seconds || targetSec, targetSec));
+        pendingSeekTimeRef.current = clamped;
+        if (audioRef.current && audioLesson?.audio_url) {
+            try {
+                audioRef.current.currentTime = clamped;
+            } catch (e) {}
+        }
+        setCurrentTime(clamped);
+    };
+// Forensic Probing Audio Tag Handlers
     const audioHandlers = {
         onPlay: () => setIsPlaying(true),
         onPause: () => setIsPlaying(false),
@@ -1364,12 +1399,14 @@ export const useMironLecture = ({
         togglePlay: handleTogglePlay,
         skip: handleSkip,
         toggleCc: () => setCcEnabled(prev => !prev),
-        isQuizBlocked: Boolean(activeQuizData)
+        isQuizBlocked: Boolean(activeQuizData),
+        isQAOpen: Boolean(isQAOpen)
     };
 
     useEffect(() => {
         if (stage !== 'studio') return;
         const onKeyDown = (e) => {
+            if (keyHandlersRef.current.isQAOpen) return;
             if (e.metaKey || e.ctrlKey || e.altKey) return;
             const tag = e.target?.tagName;
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
@@ -1456,6 +1493,9 @@ export const useMironLecture = ({
         handleSkip,
         handleCycleSpeed,
         handleJumpToSection,
+        pauseLecture,
+        playLecture,
+        seekToTime,
         audioHandlers
     };
 };
