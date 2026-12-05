@@ -188,6 +188,7 @@ const MironStudioStage = ({
     onSelectSectionItem,
     onStepSection,
     onReturnToToc,
+    onOpenLiveQA,
     viewMode,
     pinnedBlockIndex,
     sectionPages,
@@ -617,6 +618,22 @@ const MironStudioStage = ({
                                     <span>{stageModeBadge.label}</span>
                                 </div>
                             )}
+                            {/* Ask Miron Mid-Lecture Live Q&A Trigger */}
+                            {onOpenLiveQA && !activeQuizData && (
+                                <button
+                                    type="button"
+                                    className={`ml-ask-miron-hud-btn ${!isChromeVisible ? 'is-chrome-hidden' : ''}`}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        onOpenLiveQA();
+                                    }}
+                                    title="Pause & Ask Miron"
+                                >
+                                    <span className="ml-ask-miron-pulse"></span>
+                                    <i className="fas fa-hand-paper"></i>
+                                    <span>Ask Miron</span>
+                                </button>
+                            )}
 
                             {/* Stationary 1-Line Live Karaoke Subtitles Pill */}
                             {showKaraoke && (
@@ -754,7 +771,22 @@ const MironStudioStage = ({
                             <div className="ml-pinned-block-card">
                                 <div className="ml-pinned-block-header">
                                     <span><i className="fas fa-thumbtack"></i> Pinned Textbook Block</span>
-                                    <span className="ml-pinned-block-tag">Block #{pinnedBlockIndex}</span>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                        {onOpenLiveQA && (
+                                            <button
+                                                type="button"
+                                                className="ml-ask-miron-inline-btn"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    onOpenLiveQA();
+                                                }}
+                                            >
+                                                <i className="fas fa-hand-paper"></i>
+                                                <span>Ask Miron</span>
+                                            </button>
+                                        )}
+                                        <span className="ml-pinned-block-tag">Block #{pinnedBlockIndex}</span>
+                                    </div>
                                 </div>
                                 <div className="ml-pinned-block-content page-canvas">
                                     {sectionPages[pinnedBlockIndex] && renderBookBlock ? (
