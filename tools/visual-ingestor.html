@@ -1090,6 +1090,9 @@
         <button class="segment-btn active" id="subtab-btn-vis-xml" onclick="switchVisualsSubTab('xml')">
           🚀 Ingest XML
         </button>
+        <button class="segment-btn" id="subtab-btn-vis-zip" onclick="switchVisualsSubTab('zip')">
+          📦 Batch ZIP Upload
+        </button>
         <button class="segment-btn" id="subtab-btn-vis-cinema" onclick="switchVisualsSubTab('cinema')">
           👁️ Cinema Stage
         </button>
@@ -1110,6 +1113,57 @@
       <button class="btn" id="btn-ingest-xml" onclick="handleIngestXml()">
         🚀 Parse & Ingest Visuals to Supabase
       </button>
+    </div>
+    <!-- SUBVIEW A2: BATCH ZIP UPLOAD -->
+    <div id="vis-subview-zip" style="display: none; flex-direction: column; gap: 14px;">
+      <input type="file" id="vis-zip-file-input" accept=".zip,application/zip" style="display: none;" onchange="handleVisZipFileSelected(this)">
+
+      <div class="zip-dropzone" id="vis-zip-dropzone" onclick="document.getElementById('vis-zip-file-input').click()">
+        <div style="font-size: 28px;">📦</div>
+        <div style="font-size: 14px; font-weight: 800; color: #fff;">Tap to Select Diagrams ZIP File (or Drag & Drop)</div>
+        <div style="font-size: 12px; color: var(--text-muted);">
+          Supports <code>Course/Ch_01_Turn_2.md</code> or nested <code>Diagrams/Course/Ch_01_Turn_2.md</code> across all courses.
+        </div>
+      </div>
+
+      <div id="vis-zip-summary-bar" class="zip-stats-row" style="display: none;">
+        <span id="vis-zip-filename-label" style="color: #fff;"></span>
+        <span class="zip-stat-pill" style="background: var(--blue-glow); color: var(--blue);" id="vis-zip-courses-count">0 courses</span>
+        <span class="zip-stat-pill" style="background: rgba(148,163,184,0.15); color: var(--text);" id="vis-zip-files-count">0 files</span>
+        <span class="zip-stat-pill" style="background: var(--green-dim); color: var(--green);" id="vis-zip-visuals-count">0 visuals</span>
+        <span class="zip-stat-pill" style="background: rgba(245,158,11,0.15); color: var(--amber); display: none;" id="vis-zip-flags-count">0 flagged</span>
+      </div>
+
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+        <button class="btn btn-green" id="btn-start-vis-zip-batch" onclick="startVisZipBatchUpload(false)" disabled>
+          🚀 Start Batch Visuals Upload
+        </button>
+        <button class="btn btn-secondary" id="btn-retry-vis-zip-failed" onclick="startVisZipBatchUpload(true)" style="display: none;">
+          🔄 Retry Failed Files Only
+        </button>
+        <button class="btn btn-secondary" id="btn-stop-vis-zip-batch" onclick="stopVisZipBatchUpload()" style="display: none; border-color: var(--red); color: #fca5a5;">
+          ⏹️ Stop After Current
+        </button>
+        <span id="vis-zip-live-status" style="font-size: 12px; font-weight: 700; color: var(--blue);"></span>
+      </div>
+
+      <div class="progress-bar-container" id="vis-zip-progress-container">
+        <div class="progress-bar" id="vis-zip-progress-bar"></div>
+      </div>
+
+      <div id="vis-zip-file-list" class="zip-chapter-list" style="display: none;"></div>
+
+      <div id="vis-zip-flags-box" class="zip-flags-box" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <label id="vis-zip-flags-label" style="margin: 0; color: var(--amber);">⚠️ Flagged Issues & Errors (Copy & Share to Fix)</label>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-vis-zip-flags" onclick="copyVisZipFlags()">
+              📋 Copy Flagged Issues
+            </button>
+          </div>
+        </div>
+        <textarea id="vis-zip-flags-textarea" class="zip-flags-textarea" readonly></textarea>
+      </div>
     </div>
 
     <!-- SUBVIEW B: CINEMA STAGE -->
@@ -1546,10 +1600,15 @@
 
   function switchVisualsSubTab(subTab) {
     document.getElementById('subtab-btn-vis-xml').className = `segment-btn ${subTab === 'xml' ? 'active' : ''}`;
+    document.getElementById('subtab-btn-vis-zip').className = `segment-btn ${subTab === 'zip' ? 'active' : ''}`;
     document.getElementById('subtab-btn-vis-cinema').className = `segment-btn ${subTab === 'cinema' ? 'active' : ''}`;
 
     document.getElementById('vis-subview-xml').style.display = subTab === 'xml' ? 'flex' : 'none';
+    document.getElementById('vis-subview-zip').style.display = subTab === 'zip' ? 'flex' : 'none';
     document.getElementById('vis-subview-cinema').style.display = subTab === 'cinema' ? 'flex' : 'none';
+
+    const xmlActions = document.getElementById('vis-xml-actions');
+    if (xmlActions) xmlActions.style.display = subTab === 'xml' ? 'flex' : 'none';
 
     if (subTab === 'cinema') {
       renderPreviewFromInput();
@@ -1693,6 +1752,527 @@
       appendLog('Fatal Ingest Error', escapeHtml(err.message), 'error');
     } finally {
       btn.disabled = false;
+    }
+  }
+  // ========================================================
+  // TAB 1B: VISUALS BATCH ZIP UPLOAD ENGINE
+  // ========================================================
+  let visZipFiles = [];
+  let visZipFlags = [];
+  let visZipFailedIndices = new Set();
+  let visZipAbort = false;
+  let visZipRunning = false;
+
+  const IGNORED_VIS_ZIP_FILES = new Set([
+    'readme.md',
+    'courses_digest.md',
+    'audit_report.md',
+    'final_rigorous_audit.md',
+  ]);
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const dz = document.getElementById('vis-zip-dropzone');
+    if (dz) {
+      dz.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dz.classList.add('dragover');
+      });
+      dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dz.classList.remove('dragover');
+        if (e.dataTransfer?.files?.length) {
+          processVisZipBlob(e.dataTransfer.files[0]);
+        }
+      });
+    }
+  });
+
+  function addVisZipFlag(msg) {
+    visZipFlags.push(msg);
+    const box = document.getElementById('vis-zip-flags-box');
+    const ta = document.getElementById('vis-zip-flags-textarea');
+    const label = document.getElementById('vis-zip-flags-label');
+    const countPill = document.getElementById('vis-zip-flags-count');
+
+    if (box && ta) {
+      box.style.display = 'flex';
+      box.className = 'zip-flags-box has-errors';
+      ta.value = visZipFlags.join('\n');
+      ta.scrollTop = ta.scrollHeight;
+    }
+    if (label) {
+      label.textContent = `⚠️ Flagged Issues & Errors (${visZipFlags.length}) — Copy & Share to Fix`;
+      label.style.color = '#fca5a5';
+    }
+    if (countPill) {
+      countPill.style.display = 'inline-block';
+      countPill.textContent = `${visZipFlags.length} flagged`;
+    }
+  }
+
+  function resetVisZipFlagsBox() {
+    visZipFlags = [];
+    const box = document.getElementById('vis-zip-flags-box');
+    const ta = document.getElementById('vis-zip-flags-textarea');
+    const countPill = document.getElementById('vis-zip-flags-count');
+    if (box) {
+      box.style.display = 'none';
+      box.className = 'zip-flags-box';
+    }
+    if (ta) ta.value = '';
+    if (countPill) {
+      countPill.style.display = 'none';
+      countPill.textContent = '0 flagged';
+    }
+  }
+
+  function handleVisZipFileSelected(input) {
+    if (input?.files?.length) {
+      processVisZipBlob(input.files[0]);
+      input.value = '';
+    }
+  }
+
+  function parseVisualXmlToRecords(rawXml, fallbackCourseCode, label) {
+    const sanitizedXml = sanitizeXmlString(rawXml.replace(/^\uFEFF/, '').trim());
+    const parser = new DOMParser();
+    const xmlDoc = parser.parseFromString(sanitizedXml, 'application/xml');
+
+    const parseErr = xmlDoc.querySelector('parsererror');
+    if (parseErr) {
+      throw new Error(`XML parsing failed: ${parseErr.textContent.trim().slice(0, 180)}`);
+    }
+
+    const courseCode = (xmlDoc.querySelector('course_code')?.textContent || fallbackCourseCode || 'GENERAL').trim();
+    const infographics = Array.from(xmlDoc.querySelectorAll('infographic'));
+    if (infographics.length === 0) {
+      throw new Error('No <infographic> tags found in XML.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const records = infographics.map((el, i) => {
+      const id = (el.getAttribute('id') || '').trim() || `vis_${Date.now()}_${i}`;
+      if (!el.getAttribute('id')) {
+        addVisZipFlag(`[${label} #${i + 1}] Missing id attribute — assigned fallback "${id}"`);
+      }
+
+      const title = (el.querySelector('title')?.textContent || el.querySelector('name')?.textContent || id).trim();
+      const taxNode = el.querySelector('taxonomy');
+      let unitNumber = null;
+      let sectionTag = null;
+      let chapterTitle = null;
+      let sectionTitle = null;
+      let anchorQuery = null;
+
+      if (taxNode) {
+        const rawUnit = taxNode.querySelector('unit_number')?.textContent?.trim();
+        if (rawUnit) {
+          const parsedUnit = parseInt(rawUnit, 10);
+          unitNumber = Number.isNaN(parsedUnit) ? null : parsedUnit;
+        }
+        sectionTag = taxNode.querySelector('section_tag')?.textContent?.trim() || null;
+        chapterTitle = taxNode.querySelector('chapter_title')?.textContent?.trim() || null;
+        sectionTitle = taxNode.querySelector('section_title')?.textContent?.trim() || null;
+        anchorQuery = taxNode.querySelector('anchor_query')?.textContent?.trim() || null;
+      }
+
+      if (!sectionTag) {
+        const targetQuery = (el.querySelector('routing > target_query')?.textContent || '').trim();
+        const secMatch = targetQuery.match(/^([0-9]+(?:\.[0-9]+)*)/);
+        sectionTag = secMatch ? secMatch[1] : null;
+        if (unitNumber === null && sectionTag) {
+          const parsedSecUnit = parseInt(sectionTag.split('.')[0], 10);
+          unitNumber = Number.isNaN(parsedSecUnit) ? null : parsedSecUnit;
+        }
+        anchorQuery = targetQuery || anchorQuery;
+      }
+
+      const payloadContent = extractPayload(el.querySelector('payload'));
+      if (!payloadContent) {
+        addVisZipFlag(`[${label} | ${id}] Empty <payload>`);
+      }
+
+      const nodeMatches = Array.from(payloadContent.matchAll(/data-node=["']([^"']+)["']/g)).map(m => m[1]);
+      const uniqueNodes = Array.from(new Set(nodeMatches));
+      const hasSvg = payloadContent.includes('<svg');
+      const assetType = hasSvg ? 'diagram_svg' : 'infographic_html';
+
+      return {
+        id,
+        course_code: courseCode,
+        asset_type: assetType,
+        unit_number: unitNumber,
+        section_tag: sectionTag,
+        title,
+        content_payload: payloadContent,
+        storage_path: null,
+        image_url: null,
+        metadata: {
+          chapter_title: chapterTitle,
+          section_title: sectionTitle,
+          anchor_query: anchorQuery,
+          camera_nodes: uniqueNodes,
+          format: assetType
+        },
+        updated_at: nowIso
+      };
+    });
+
+    return { courseCode, records };
+  }
+
+  async function processVisZipBlob(file) {
+    if (typeof JSZip === 'undefined') {
+      return alert('JSZip library is still loading. Please check your internet connection.');
+    }
+    if (visZipRunning) {
+      return alert('A visuals batch upload is currently running. Stop it before loading a new ZIP.');
+    }
+
+    visZipFiles = [];
+    visZipFailedIndices = new Set();
+    resetVisZipFlagsBox();
+
+    const summaryBar = document.getElementById('vis-zip-summary-bar');
+    const listEl = document.getElementById('vis-zip-file-list');
+    const liveStatus = document.getElementById('vis-zip-live-status');
+    const startBtn = document.getElementById('btn-start-vis-zip-batch');
+    const retryBtn = document.getElementById('btn-retry-vis-zip-failed');
+
+    startBtn.disabled = true;
+    retryBtn.style.display = 'none';
+    summaryBar.style.display = 'flex';
+    document.getElementById('vis-zip-filename-label').textContent = `📦 ${file.name}`;
+    liveStatus.textContent = 'Unpacking & auditing visuals ZIP...';
+
+    try {
+      const zip = await JSZip.loadAsync(file);
+      const entries = [];
+
+      zip.forEach((relativePath, zipEntry) => {
+        if (zipEntry.dir) return;
+        const normPath = relativePath.replace(/\\/g, '/');
+        if (normPath.startsWith('__MACOSX/') || normPath.includes('/__MACOSX/')) return;
+        const baseName = normPath.split('/').pop() || '';
+        const lowerName = baseName.toLowerCase();
+        if (baseName.startsWith('.') || IGNORED_VIS_ZIP_FILES.has(lowerName)) return;
+        if (!lowerName.endsWith('.md') && !lowerName.endsWith('.xml')) return;
+
+        const parts = normPath.split('/').filter(Boolean);
+        const rawFolder = parts.length >= 2 ? parts[parts.length - 2].trim() : '';
+        const folderCourse = rawFolder.replace(/_Results$/i, '').replace(/_/g, ' ').trim();
+
+        entries.push({ normPath, baseName, folderCourse, zipEntry });
+      });
+
+      if (entries.length === 0) {
+        liveStatus.textContent = '❌ No .md or .xml visual files found in ZIP.';
+        addVisZipFlag(`[ZIP: ${file.name}] No valid .md or .xml files found inside archive.`);
+        return;
+      }
+
+      entries.sort((a, b) => a.normPath.localeCompare(b.normPath, undefined, { numeric: true }));
+
+      const uniqueCourses = new Set();
+      const globalSeenIds = new Map();
+      let totalVisuals = 0;
+
+      for (const ent of entries) {
+        const rawText = await ent.zipEntry.async('string');
+        const shortFolder = ent.folderCourse || 'GENERAL';
+        const label = `${shortFolder}/${ent.baseName}`;
+
+        try {
+          const { courseCode, records } = parseVisualXmlToRecords(rawText, ent.folderCourse, label);
+          uniqueCourses.add(courseCode);
+          totalVisuals += records.length;
+
+          records.forEach(rec => {
+            if (globalSeenIds.has(rec.id)) {
+              addVisZipFlag(`[${label}] Duplicate ID "${rec.id}" (already seen in ${globalSeenIds.get(rec.id)})`);
+            } else {
+              globalSeenIds.set(rec.id, label);
+            }
+          });
+
+          visZipFiles.push({
+            courseCode,
+            fileName: ent.baseName,
+            relPath: ent.normPath,
+            label: `${courseCode}/${ent.baseName}`,
+            records,
+            status: 'pending',
+            statusText: `${records.length} vis`
+          });
+        } catch (parseErr) {
+          addVisZipFlag(`[${label}] ${parseErr.message}`);
+          visZipFiles.push({
+            courseCode: ent.folderCourse || 'UNKNOWN',
+            fileName: ent.baseName,
+            relPath: ent.normPath,
+            label,
+            records: [],
+            status: 'error',
+            statusText: 'Parse Err'
+          });
+        }
+      }
+
+      document.getElementById('vis-zip-courses-count').textContent = `${uniqueCourses.size} course(s)`;
+      document.getElementById('vis-zip-files-count').textContent = `${visZipFiles.length} file(s)`;
+      document.getElementById('vis-zip-visuals-count').textContent = `${totalVisuals} visual(s)`;
+
+      renderVisZipFileList();
+      listEl.style.display = 'flex';
+      startBtn.disabled = totalVisuals === 0;
+      liveStatus.textContent = visZipFlags.length > 0
+        ? `Ready with ${visZipFlags.length} pre-flight flag(s)`
+        : `Ready to upload ${totalVisuals} visuals across ${visZipFiles.length} files`;
+    } catch (err) {
+      liveStatus.textContent = '❌ Failed to read ZIP';
+      addVisZipFlag(`[ZIP Error: ${file.name}] ${err.message}`);
+    }
+  }
+
+  function renderVisZipFileList() {
+    const listEl = document.getElementById('vis-zip-file-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    visZipFiles.forEach((vf, idx) => {
+      const row = document.createElement('div');
+      row.className = 'zip-chapter-row';
+      row.id = `vis-zip-row-${idx}`;
+
+      const badgeClass = vf.status === 'success'
+        ? 'status-success'
+        : vf.status === 'error'
+          ? 'status-error'
+          : vf.status === 'running'
+            ? 'status-running'
+            : 'status-pending';
+
+      row.innerHTML = `
+        <div style="min-width: 0; flex: 1;">
+          <strong style="color: #fff;">${escapeHtml(vf.label)}</strong>
+          <span style="color: var(--text-muted); margin-left: 8px; font-size: 11px;">${escapeHtml(vf.relPath)}</span>
+        </div>
+        <span class="item-status ${badgeClass}" id="vis-zip-row-status-${idx}">${escapeHtml(vf.statusText)}</span>
+      `;
+      listEl.appendChild(row);
+    });
+  }
+
+  function updateVisZipRowStatus(idx, status, text) {
+    if (visZipFiles[idx]) {
+      visZipFiles[idx].status = status;
+      visZipFiles[idx].statusText = text;
+    }
+    const el = document.getElementById(`vis-zip-row-status-${idx}`);
+    if (el) {
+      el.className = `item-status ${
+        status === 'success' ? 'status-success'
+        : status === 'error' ? 'status-error'
+        : status === 'running' ? 'status-running'
+        : 'status-pending'
+      }`;
+      el.textContent = text;
+    }
+  }
+
+  function stopVisZipBatchUpload() {
+    if (visZipRunning) {
+      visZipAbort = true;
+      document.getElementById('vis-zip-live-status').textContent = '⏹️ Stopping after current file...';
+    }
+  }
+
+  async function startVisZipBatchUpload(retryOnlyFailed = false) {
+    const creds = ensureSupabaseReady();
+    if (!creds) return;
+    if (visZipFiles.length === 0) return alert('Please select a ZIP file first.');
+
+    const targetIndices = retryOnlyFailed
+      ? Array.from(visZipFailedIndices).sort((a, b) => a - b)
+      : visZipFiles.map((_, idx) => idx);
+
+    if (targetIndices.length === 0) return alert('No failed files to retry!');
+
+    visZipRunning = true;
+    visZipAbort = false;
+    if (!retryOnlyFailed) {
+      visZipFailedIndices = new Set();
+      resetVisZipFlagsBox();
+    } else {
+      visZipFlags = [];
+      document.getElementById('vis-zip-flags-textarea').value = '';
+    }
+
+    const startBtn = document.getElementById('btn-start-vis-zip-batch');
+    const retryBtn = document.getElementById('btn-retry-vis-zip-failed');
+    const stopBtn = document.getElementById('btn-stop-vis-zip-batch');
+    const pContainer = document.getElementById('vis-zip-progress-container');
+    const pBar = document.getElementById('vis-zip-progress-bar');
+    const liveStatus = document.getElementById('vis-zip-live-status');
+    const logSummary = document.getElementById('log-summary');
+
+    document.getElementById('log-container').innerHTML = '';
+    pContainer.style.display = 'block';
+    pBar.style.width = '0%';
+    startBtn.disabled = true;
+    retryBtn.style.display = 'none';
+    stopBtn.style.display = 'inline-flex';
+
+    const endpoint = `${creds.supaUrl}/rest/v1/course_visual_assets`;
+    const headers = {
+      'Authorization': `Bearer ${creds.supaKey}`,
+      'apikey': creds.supaKey,
+      'Content-Type': 'application/json',
+      'Prefer': 'resolution=merge-duplicates'
+    };
+
+    let filesOk = 0;
+    let filesFailed = 0;
+    let totalVisualsUploaded = 0;
+
+    try {
+      for (let step = 0; step < targetIndices.length; step++) {
+        if (visZipAbort) {
+          addVisZipFlag(`[BATCH ABORTED] Stopped manually at file ${step + 1} of ${targetIndices.length}.`);
+          break;
+        }
+
+        const fileIdx = targetIndices[step];
+        const vf = visZipFiles[fileIdx];
+
+        if (!vf.records || vf.records.length === 0) {
+          filesFailed++;
+          visZipFailedIndices.add(fileIdx);
+          updateVisZipRowStatus(fileIdx, 'error', 'Empty/Err');
+          addVisZipFlag(`[${vf.label}] Skipped: 0 valid visual records.`);
+          pBar.style.width = `${Math.round(((step + 1) / targetIndices.length) * 100)}%`;
+          continue;
+        }
+
+        updateVisZipRowStatus(fileIdx, 'running', 'Uploading...');
+        liveStatus.textContent = `Uploading ${step + 1}/${targetIndices.length}: ${vf.label} (${vf.records.length} visuals)`;
+        logSummary.textContent = `Visuals ZIP Upload: ${step + 1} / ${targetIndices.length} files...`;
+
+        let fileSuccess = false;
+        let fileUploadedCount = 0;
+
+        try {
+          // Fast bulk upsert per chapter file
+          const bulkRes = await fetch(endpoint, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(vf.records)
+          });
+
+          if (bulkRes.ok) {
+            fileSuccess = true;
+            fileUploadedCount = vf.records.length;
+            totalVisualsUploaded += fileUploadedCount;
+          } else {
+            // Fallback to individual upserts so valid items save & exact failing ID is isolated
+            const bulkErr = await bulkRes.text();
+            let errCount = 0;
+            for (const rec of vf.records) {
+              if (visZipAbort) break;
+              try {
+                const itemRes = await fetch(endpoint, {
+                  method: 'POST',
+                  headers,
+                  body: JSON.stringify(rec)
+                });
+                if (itemRes.ok) {
+                  fileUploadedCount++;
+                  totalVisualsUploaded++;
+                } else {
+                  errCount++;
+                  const itemErr = await itemRes.text();
+                  addVisZipFlag(`[${vf.label} | ${rec.id}] HTTP ${itemRes.status}: ${itemErr}`);
+                }
+              } catch (itemNetErr) {
+                errCount++;
+                addVisZipFlag(`[${vf.label} | ${rec.id}] Network Error: ${itemNetErr.message}`);
+              }
+            }
+            if (errCount === 0 && !visZipAbort) {
+              fileSuccess = true;
+            } else if (fileUploadedCount === 0) {
+              addVisZipFlag(`[${vf.label}] Bulk HTTP ${bulkRes.status}: ${bulkErr}`);
+            }
+          }
+        } catch (netErr) {
+          addVisZipFlag(`[${vf.label}] Network Error: ${netErr.message}`);
+        }
+
+        if (fileSuccess) {
+          filesOk++;
+          visZipFailedIndices.delete(fileIdx);
+          updateVisZipRowStatus(fileIdx, 'success', `✔ ${fileUploadedCount}/${vf.records.length}`);
+          appendLog(escapeHtml(vf.label), `Upserted ${fileUploadedCount} visual(s)`, 'success');
+        } else {
+          filesFailed++;
+          visZipFailedIndices.add(fileIdx);
+          updateVisZipRowStatus(fileIdx, 'error', `${fileUploadedCount}/${vf.records.length}`);
+          appendLog(escapeHtml(vf.label), `Failed (${fileUploadedCount}/${vf.records.length} saved)`, 'error');
+        }
+
+        pBar.style.width = `${Math.round(((step + 1) / targetIndices.length) * 100)}%`;
+      }
+
+      if (visZipFlags.length === 0 && filesFailed === 0 && !visZipAbort) {
+        const box = document.getElementById('vis-zip-flags-box');
+        const ta = document.getElementById('vis-zip-flags-textarea');
+        const label = document.getElementById('vis-zip-flags-label');
+        box.style.display = 'flex';
+        box.className = 'zip-flags-box all-clean';
+        label.textContent = '✅ Batch Visuals Upload — Zero Errors';
+        label.style.color = 'var(--green)';
+        ta.style.color = '#6ee7b7';
+        ta.value = `SUCCESS: Uploaded ${filesOk} file(s) (${totalVisualsUploaded} total visuals) to course_visual_assets with 0 errors.`;
+      }
+
+      liveStatus.textContent = visZipAbort
+        ? `⏹️ Stopped (${filesOk} files uploaded, ${totalVisualsUploaded} visuals)`
+        : `🎉 Done: ${filesOk} OK, ${filesFailed} Failed (${totalVisualsUploaded} visuals)`;
+      logSummary.textContent = `Visuals Batch Complete: ${filesOk} file(s) succeeded, ${filesFailed} failed, ${totalVisualsUploaded} visuals saved.`;
+    } finally {
+      visZipRunning = false;
+      startBtn.disabled = false;
+      stopBtn.style.display = 'none';
+      if (visZipFailedIndices.size > 0) {
+        retryBtn.style.display = 'inline-flex';
+        retryBtn.textContent = `🔄 Retry Failed Files Only (${visZipFailedIndices.size})`;
+      }
+    }
+  }
+
+  function copyVisZipFlags() {
+    const ta = document.getElementById('vis-zip-flags-textarea');
+    const btn = document.getElementById('btn-copy-vis-zip-flags');
+    if (!ta || !ta.value) return;
+
+    const showCopied = () => {
+      if (!btn) return;
+      const orig = btn.textContent;
+      btn.textContent = '✔ Copied!';
+      setTimeout(() => { btn.textContent = orig; }, 2000);
+    };
+
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(ta.value).then(showCopied).catch(() => {
+        ta.select();
+        document.execCommand('copy');
+        showCopied();
+      });
+    } else {
+      ta.select();
+      document.execCommand('copy');
+      showCopied();
     }
   }
 
