@@ -245,7 +245,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
 
             const resumeCursor = Math.max(0, pausedSec - 1.5);
             const upcomingWords = words.filter(w => (w.end ?? w.start ?? 0) >= resumeCursor);
-            const upcomingContext = upcomingWords.slice(0, 45).map(w => w.word).join(' ').trim();
+            const upcomingContext = upcomingWords.slice(0, 18).map(w => w.word).join(' ').trim();
 
             return { contextBefore, upcomingContext };
         }
@@ -262,7 +262,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         const splitIdx = Math.floor(allWords.length * pct);
         return {
             contextBefore: allWords.slice(Math.max(0, splitIdx - 130), splitIdx).join(' '),
-            upcomingContext: allWords.slice(Math.max(0, splitIdx - 3), splitIdx + 45).join(' ')
+            upcomingContext: allWords.slice(Math.max(0, splitIdx - 2), splitIdx + 18).join(' ')
         };
     };
 
@@ -288,11 +288,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
     };
 
     const handleSkipLiveQABridge = () => {
-        const pausedAt = qaPausedTimeRef.current || 0;
         liveQA.skipBridgeAndResume();
-        const rewindTime = Math.max(0, pausedAt - 1.5);
-        lectureEngine.seekToTime(rewindTime);
-        lectureEngine.playLecture();
     };
 
     // Determine currently active section item across unified chapterSections
@@ -853,9 +849,9 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                         <img 
                             src={mironAvatarUrl} 
                             alt="Miron" 
-                            className={`ml-avatar ${lectureEngine.isPlaying ? 'is-speaking' : ''}`} 
+                            className={`ml-avatar ${(lectureEngine.isPlaying || liveQA.isStudioBridging) ? 'is-speaking' : ''}`} 
                         />
-                        {lectureEngine.isPlaying && (
+                        {(lectureEngine.isPlaying || liveQA.isStudioBridging) && (
                             <div className="ml-speaking-eq-pill" title="Miron Speaking">
                                 <span className="ml-eq-bar b1"></span>
                                 <span className="ml-eq-bar b2"></span>
@@ -1018,6 +1014,9 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                         onStepSection={handleStepSection}
                         onReturnToToc={() => setStage('toc_select')}
                         onOpenLiveQA={handleOpenLiveQA}
+                        isStudioBridging={liveQA.isStudioBridging}
+                        bridgeCaption={liveQA.bridgeCaption}
+                        onSkipBridge={handleSkipLiveQABridge}
                         viewMode={viewMode}
                         pinnedBlockIndex={pinnedBlockIndex}
                         sectionPages={sectionPages}
@@ -1050,6 +1049,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 errorMsg={liveQA.errorMsg}
                 hasAskedQuestion={liveQA.hasAskedQuestion}
                 onAskQuestion={liveQA.askQuestion}
+                onRetryConnection={liveQA.retryConnection}
                 onDoneResume={handleFinishLiveQA}
                 onSkipBridge={handleSkipLiveQABridge}
             />
