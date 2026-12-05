@@ -7,6 +7,8 @@ import MironCatalogView from './miron/MironCatalogView.jsx';
 import MironStudioStage from './miron/MironStudioStage.jsx';
 import MironSimulatorModal from './miron/MironSimulatorModal.jsx';
 import { useMironLecture, proxyUrl, ensureBlockArray } from './miron/useMironLecture.js';
+import { useMironLiveQA } from './miron/useMironLiveQA.js';
+import MironLiveQAOverlay from './miron/MironLiveQAOverlay.jsx';
 import './MironLiveSession.css';
 
 let mironMotionBrokenSession = false;
@@ -97,6 +99,8 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
     const cinemaContainerRef = useRef(null);
     const notesDeckRef = useRef(null);
     const overlayRef = useRef(null);
+    const qaPausedTimeRef = useRef(0);
+    const liveQA = useMironLiveQA();
 
     useEffect(() => {
         console.info('🎬 [MironNotePipeline] Library probe:', {
@@ -229,8 +233,67 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         setViewMode,
         setPinnedBlockIndex,
         stage,
+        isQAOpen: liveQA.isOpen,
         onLessonEnded: handleAdvanceToNextLesson
     });
+
+    const extractSurroundingContext = (pausedSec) => {
+        const words = Array.isArray(audioLesson?.word_timestamps) ? audioLesson.word_timestamps : [];
+        if (words.length > 0) {
+            const beforeWords = words.filter(w => (w.start ?? 0) <= pausedSec);
+            const contextBefore = beforeWords.slice(-130).map(w => w.word).join(' ').trim();
+
+            const resumeCursor = Math.max(0, pausedSec - 1.5);
+            const upcomingWords = words.filter(w => (w.end ?? w.start ?? 0) >= resumeCursor);
+            const upcomingContext = upcomingWords.slice(0, 45).map(w => w.word).join(' ').trim();
+
+            return { contextBefore, upcomingContext };
+        }
+
+        const rawClean = String(audioLesson?.script_raw || '')
+            .replace(/\[\[(?:cue|call):[^\]]*\]\]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!rawClean) return { contextBefore: '', upcomingContext: '' };
+
+        const allWords = rawClean.split(/\s+/).filter(Boolean);
+        const totalDur = lectureEngine.duration || audioLesson?.duration_seconds || 1;
+        const pct = Math.max(0, Math.min(1, pausedSec / totalDur));
+        const splitIdx = Math.floor(allWords.length * pct);
+        return {
+            contextBefore: allWords.slice(Math.max(0, splitIdx - 130), splitIdx).join(' '),
+            upcomingContext: allWords.slice(Math.max(0, splitIdx - 3), splitIdx + 45).join(' ')
+        };
+    };
+
+    const handleOpenLiveQA = () => {
+        const pausedAt = lectureEngine.currentTime || 0;
+        qaPausedTimeRef.current = pausedAt;
+        lectureEngine.pauseLecture();
+        const { contextBefore } = extractSurroundingContext(pausedAt);
+        liveQA.openSession({ contextBefore });
+    };
+
+    const handleFinishLiveQA = () => {
+        const pausedAt = qaPausedTimeRef.current || 0;
+        const { upcomingContext } = extractSurroundingContext(pausedAt);
+        liveQA.finishAndResume({
+            upcomingContext,
+            onResume: () => {
+                const rewindTime = Math.max(0, pausedAt - 1.5);
+                lectureEngine.seekToTime(rewindTime);
+                lectureEngine.playLecture();
+            }
+        });
+    };
+
+    const handleSkipLiveQABridge = () => {
+        const pausedAt = qaPausedTimeRef.current || 0;
+        liveQA.skipBridgeAndResume();
+        const rewindTime = Math.max(0, pausedAt - 1.5);
+        lectureEngine.seekToTime(rewindTime);
+        lectureEngine.playLecture();
+    };
 
     // Determine currently active section item across unified chapterSections
     const activeSectionIndex = React.useMemo(() => {
@@ -729,6 +792,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
     };
 
     const handleClose = () => {
+        liveQA.closeImmediately();
         if (lectureEngine.audioRef.current) {
             lectureEngine.audioRef.current.pause();
             lectureEngine.audioRef.current.src = '';
@@ -953,6 +1017,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                         onSelectSectionItem={handleSelectSectionItem}
                         onStepSection={handleStepSection}
                         onReturnToToc={() => setStage('toc_select')}
+                        onOpenLiveQA={handleOpenLiveQA}
                         viewMode={viewMode}
                         pinnedBlockIndex={pinnedBlockIndex}
                         sectionPages={sectionPages}
@@ -972,6 +1037,21 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 isOpen={isDebugOpen}
                 onClose={() => setIsDebugOpen(false)}
                 onStartSimulation={handleStartSimulation}
+            />
+            {/* MID-LECTURE LIVE Q&A OVERLAY */}
+            <MironLiveQAOverlay
+                isOpen={liveQA.isOpen}
+                mironAvatarUrl={mironAvatarUrl}
+                connectionState={liveQA.connectionState}
+                qaPhase={liveQA.qaPhase}
+                messages={liveQA.messages}
+                liveTranscript={liveQA.liveTranscript}
+                activeVisual={liveQA.activeVisual}
+                errorMsg={liveQA.errorMsg}
+                hasAskedQuestion={liveQA.hasAskedQuestion}
+                onAskQuestion={liveQA.askQuestion}
+                onDoneResume={handleFinishLiveQA}
+                onSkipBridge={handleSkipLiveQABridge}
             />
         </div>
     );
