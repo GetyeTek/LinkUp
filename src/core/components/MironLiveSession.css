@@ -736,6 +736,88 @@ svg.vis-mobile,
     padding: 4px 11px; font-size: 0.68rem; font-weight: 700; color: #38bdf8;
     display: inline-flex; align-items: center; gap: 6px; pointer-events: none;
 }
+/* Ask Miron Floating HUD Button on Studio Canvas */
+.ml-ask-miron-hud-btn {
+    position: absolute;
+    top: 56px;
+    right: 16px;
+    z-index: 27;
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.92) 0%, rgba(17, 24, 39, 0.96) 100%);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(56, 189, 248, 0.5);
+    color: #f8fafc;
+    border-radius: 99px;
+    padding: 6px 13px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), 0 0 16px rgba(56, 189, 248, 0.25);
+    transition: transform 0.2s ease, opacity 0.28s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.ml-ask-miron-hud-btn:hover {
+    border-color: #38bdf8;
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 22px rgba(56, 189, 248, 0.42);
+}
+.ml-ask-miron-hud-btn:active {
+    transform: scale(0.96);
+}
+.ml-ask-miron-hud-btn i {
+    color: #38bdf8;
+    font-size: 0.78rem;
+}
+.ml-ask-miron-pulse {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px #10b981;
+}
+.ml-ask-miron-hud-btn.is-chrome-hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-6px);
+}
+.ml-ask-miron-inline-btn {
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #38bdf8;
+    border-radius: 99px;
+    padding: 3px 10px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.theme-light .ml-ask-miron-hud-btn {
+    background: rgba(255, 255, 255, 0.94);
+    border-color: rgba(2, 132, 199, 0.45);
+    color: #0f172a;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+.theme-light .ml-ask-miron-btn i,
+.theme-light .ml-ask-miron-hud-btn i {
+    color: #0284c7;
+}
+@media (min-width: 1024px) {
+    .ml-ask-miron-hud-btn {
+        top: 14px;
+        right: 18px;
+        padding: 7px 15px;
+        font-size: 0.78rem;
+    }
+    .ml-ask-miron-hud-btn.is-chrome-hidden {
+        opacity: 1;
+        pointer-events: auto;
+        transform: none;
+    }
+}
 
 .ml-karaoke-float {
     position: relative; left: auto; transform: none; bottom: auto;
