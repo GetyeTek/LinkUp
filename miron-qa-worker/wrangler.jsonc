@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "miron-qa-worker",
+  "main": "src/index.js",
+  "compatibility_date": "2026-05-20",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "vars": {
+    "SUPABASE_URL": "https://ryaxynjczfwqyqvpmorl.supabase.co"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  }
+}
