@@ -12,9 +12,11 @@ if (typeof globalThis.WebSocket === 'undefined') {
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const BATCH_SIZE = parseInt(process.env.BATCH_SIZE || '5', 10);
+const BATCH_SIZE = parseInt(process.env.BATCH_SIZE || '20', 10);
 const FORCE_REGENERATE = process.env.FORCE_REGENERATE === 'true';
 const TARGET_LESSON_ID = (process.env.TARGET_LESSON_ID || '').trim();
+const MAX_RUN_MINUTES = parseInt(process.env.MAX_RUN_MINUTES || '260', 10);
+const START_TIME = Date.now();
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     console.error('❌ Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in environment.');
@@ -408,7 +410,6 @@ async function main() {
     console.log(`⚙️ Config: Batch Size: ${BATCH_SIZE} | Force Regenerate: ${FORCE_REGENERATE}`);
 
     let lessons = [];
-
     if (TARGET_LESSON_ID) {
         const { data, error } = await supabase
             .from('book_audio_lessons')
@@ -419,13 +420,35 @@ async function main() {
             console.error(`❌ Failed to fetch targeted lesson:`, error.message);
             process.exit(1);
         }
-        lessons = data || [];
-    } else {
+        if (!data || data.length === 0) {
+            console.log(`✨ Lesson #${TARGET_LESSON_ID} not found.`);
+            return;
+        }
+
+        await processSynthesis(data[0]);
+        console.log(`\n🏁 Single lesson synthesis completed.`);
+        return;
+    }
+
+    let totalProcessed = 0;
+    let totalErrors = 0;
+    let iteration = 0;
+
+    console.log(`🔄 Marathon Loop Activated (Max Budget: ${MAX_RUN_MINUTES} min • Batch Size: ${BATCH_SIZE})`);
+
+    while (true) {
+        iteration++;
+        const elapsedMinutes = (Date.now() - START_TIME) / (60 * 1000);
+        if (elapsedMinutes >= MAX_RUN_MINUTES) {
+            console.log(`\n⏳ [Time Budget] Approaching runner time limit (${elapsedMinutes.toFixed(1)} / ${MAX_RUN_MINUTES} min). Gracefully completing run.`);
+            break;
+        }
+
         const statusList = FORCE_REGENERATE
             ? ['pending', 'audio_ready', 'failed', 'ready']
             : ['pending', 'failed'];
 
-        // Course-locked sequential batching: lock onto the earliest unfinished course until completely finished
+        // 1. Lock onto earliest unfinished course
         const { data: nextCourseData, error: courseErr } = await supabase
             .from('book_audio_lessons')
             .select('course_code')
@@ -439,44 +462,64 @@ async function main() {
         }
 
         if (!nextCourseData || nextCourseData.length === 0) {
-            console.log('✨ No lessons requiring audio synthesis found. Everything up to date.');
-            return;
+            console.log('\n🎉 [Queue Completed] Zero pending lessons remain across all courses! Everything is up to date.');
+            break;
         }
 
         const activeCourse = nextCourseData[0].course_code;
-        console.log(`🔒 [Course-Sequential Lock] Active Course: "${activeCourse}"`);
+        console.log(`\n======================================================`);
+        console.log(`🔒 [Course Lock] Iteration #${iteration} • Active: "${activeCourse}"`);
+        console.log(`⏱️ Elapsed: ${elapsedMinutes.toFixed(1)}m / ${MAX_RUN_MINUTES}m budget | Total Completed: ${totalProcessed} | Errors: ${totalErrors}`);
+        console.log(`======================================================`);
 
-        const { data, error } = await supabase
+        // 2. Fetch batch for locked course
+        const { data: lessons, error } = await supabase
             .from('book_audio_lessons')
             .select('*')
             .eq('course_code', activeCourse)
             .in('status', statusList)
             .order('created_at', { ascending: true })
             .limit(BATCH_SIZE);
+
         if (error) {
-            console.error('❌ Failed to fetch queue from database:', error.message);
+            console.error(`❌ Failed to fetch queue for course "${activeCourse}":`, error.message);
             process.exit(1);
         }
-        lessons = data || [];
-    }
 
-    if (lessons.length === 0) {
-        console.log('✨ No lessons requiring audio synthesis found. Everything up to date.');
-        return;
-    }
+        if (!lessons || lessons.length === 0) {
+            console.log(`✨ Course "${activeCourse}" has no more pending lessons in this pass. Checking next course...`);
+            await sleep(2000);
+            continue;
+        }
 
-    console.log(`📋 Found ${lessons.length} lesson(s) to synthesize.`);
+        console.log(`📋 Processing batch of ${lessons.length} lesson(s) for "${activeCourse}"...`);
 
-    let hasErrors = false;
-    for (const lesson of lessons) {
-        try {
-            await processSynthesis(lesson);
-            await sleep(1500);
-        } catch (e) {
-            hasErrors = true;
+        let batchErrors = 0;
+        for (const lesson of lessons) {
+            const currentElapsed = (Date.now() - START_TIME) / (60 * 1000);
+            if (currentElapsed >= MAX_RUN_MINUTES) {
+                console.log(`⏳ Marathon budget limit reached before lesson #${lesson.id}. Stopping batch gracefully.`);
+                break;
+            }
+
+            try {
+                await processSynthesis(lesson);
+                totalProcessed++;
+                await sleep(1500);
+            } catch (err) {
+                batchErrors++;
+                totalErrors++;
+                console.warn(`⚠️ Lesson #${lesson.id} failed, continuing with remaining batch...`);
+            }
+        }
+
+        if (batchErrors === lessons.length && lessons.length > 0) {
+            console.warn(`⚠️ Entire batch encountered issues. Cooling down 6s before next iteration...`);
+            await sleep(6000);
         }
     }
 
+    console.log(`\n🏁 Marathon runner finished: ${totalProcessed} lesson(s) processed, ${totalErrors} error(s).`);
     if (hasErrors) {
         console.error('\n💥 One or more lessons failed audio synthesis. Failing runner.');
         process.exit(1);
