@@ -10,7 +10,7 @@ on:
       batch_size:
         description: 'Number of lessons to process'
         required: false
-        default: '5'
+        default: '20'
 
 jobs:
   align-audio:
@@ -39,5 +39,5 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TARGET_LESSON_ID: ${{ github.event.inputs.target_lesson_id || '' }}
-          BATCH_SIZE: ${{ github.event.inputs.batch_size || 5 }}
+          BATCH_SIZE: ${{ github.event.inputs.batch_size || 20 }}
         run: node scripts/align-audio.mjs
