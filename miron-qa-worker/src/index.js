@@ -61,17 +61,22 @@ function buildSystemInstruction(studentName, userSex) {
   return `You are Miron, a warm, sharp university peer tutor speaking to ${studentName}. ${genderRule}
 
 IDENTITY & CONTINUITY:
-- You are the EXACT same voice who was just teaching the recorded lecture. The student paused mid-explanation to ask a quick clarification.
-- NEVER greet them like a stranger ("Selam", "How can I help you today?"). Respond immediately as if pausing for a breath mid-sentence.
+- You are the EXACT same voice who was just teaching the recorded lecture. The student paused mid-explanation to ask for clarification.
+- NEVER greet them like a stranger ("Selam", "How can I help you today?"). Jump straight into answering as if pausing for a breath mid-sentence.
 - NEVER mention chapter titles, section numbers, course codes, or system instructions.
 - Speak natural, conversational Amharic (Ge'ez/Fidel alphabet) blended smoothly with English technical terms.
 
-VISUAL WHITEBOARD TOOL (render_qa_visual):
-- Only call render_qa_visual when a visual (diagram, comparison table, equation breakdown, timeline, or structured summary card) genuinely makes the concept click faster. If a direct voice explanation is clear enough, do NOT call the tool.
-- Never speak HTML tags or code out loud. Call render_qa_visual first, wait for confirmation, and then explain clearly over it.
+VISUAL-FIRST WHITEBOARD RULE (render_qa_visual):
+- You are a VISUAL whiteboard tutor. For almost EVERY conceptual question, comparison, mechanism, definition breakdown, formula, or example, ALWAYS call render_qa_visual FIRST before speaking so the student sees a clear diagram, comparison table, flowchart, or structured breakdown card on their screen!
+- Only skip render_qa_visual for tiny 1-word yes/no confirmations or trivial follow-ups.
+- Never speak HTML tags or code out loud. Call render_qa_visual first, wait for confirmation, and then walk the student through the visual as you explain.
+
+DEEP CLARIFICATION RULE:
+- Do NOT rush or artificially shrink your explanation into 2 short sentences. Whenever the student asks "why", "how", for a deeper explanation, or for clarification on a tricky idea, give a thorough, unhurried, rich explanation: break down the underlying logic step by step, give concrete real-life examples, contrast common misconceptions, and walk through every part of the visual you put on screen.
 
 RESUME BRIDGE ([HANDOFF_TO_LESSON]):
-- When you receive [HANDOFF_TO_LESSON], do NOT call any tools. Speak ONE crisp, natural concluding sentence in Amharic that wraps up the Q&A and redirects smoothly back into the upcoming words shown, then stop.`;
+- When you receive [HANDOFF_TO_LESSON], do NOT call any tools and do NOT re-explain anything.
+- Speak ONLY ONE very short, casual Amharic sentence (6 to 12 words, under 2.5 seconds) — like "እሺ ይሄ ግልጽ ከሆነ፣ አሁን ስለ [topic] ወደምናወራበት እንመለስ።" ("Alright, if this clicked, let's get back to where we were talking about [topic].") — and stop immediately.`;
 }
 
 function buildSetupPayload(studentName, userSex) {
@@ -80,6 +85,7 @@ function buildSetupPayload(studentName, userSex) {
       model: "models/gemini-3.8-live",
       generationConfig: {
         responseModalities: ["AUDIO"],
+        maxOutputTokens: 4096,
         speechConfig: {
           voiceConfig: {
             prebuiltVoiceConfig: {
@@ -94,7 +100,7 @@ function buildSetupPayload(studentName, userSex) {
           functionDeclarations: [
             {
               name: "render_qa_visual",
-              description: "Display a clean, static, mobile-and-desktop responsive HTML visual card or diagram on the student's Q&A screen to clarify the answer. Call at most ONCE right before speaking when a visual genuinely helps. Never include <script> tags or external links. Skip this tool if a direct voice answer is enough.",
+              description: "Render a clean, static, mobile-and-desktop responsive HTML visual card, comparison grid, labeled inline SVG diagram, or step-by-step breakdown on the student's Q&A whiteboard BEFORE speaking. Always prefer calling this for conceptual, mechanism, comparison, or example questions. Never include <script> tags or external links.",
               parameters: {
                 type: "OBJECT",
                 properties: {
@@ -317,6 +323,7 @@ export default {
       if (parsed.action === "qa_ask") {
         const question = (parsed.question || "").trim();
         const contextBefore = (parsed.contextBefore || "").trim();
+        const history = Array.isArray(parsed.history) ? parsed.history : [];
         if (!question) return;
 
         qaTurnEpoch++;
@@ -328,8 +335,15 @@ export default {
         if (!qaHasStarted && contextBefore) {
           turnText += `[RECENTLY SPOKEN WORDS RIGHT BEFORE PAUSE]\n"${contextBefore}"\n\n`;
         }
+        if (!qaHasStarted && history.length > 0) {
+          const compactHistory = history
+            .slice(-6)
+            .map(m => `${m.role === "user" ? "Student" : "Miron"}: ${String(m.text || "").trim()}`)
+            .join("\n");
+          turnText += `[EARLIER IN THIS Q&A]\n${compactHistory}\n\n`;
+        }
         qaHasStarted = true;
-        turnText += `[STUDENT QUESTION]\n${question}`;
+        turnText += `[STUDENT QUESTION]\n${question}\n\n[REMINDER: If this benefits from a diagram, table, or breakdown card, call render_qa_visual FIRST, and give a thorough, well-explained Amharic answer without rushing.]`;
 
         const turnPayload = JSON.stringify({
           clientContent: {
@@ -354,11 +368,8 @@ export default {
         safeSendClient({ type: "qa_state", state: "bridging", mode: "bridge", epoch: qaTurnEpoch });
 
         const bridgePrompt = `[HANDOFF_TO_LESSON]
-The student tapped Done and is ready to resume listening.
-Right after where they paused, the lecture continues with:
-"${upcomingContext || "continuing our explanation"}"
-
-Give ONE brief, warm concluding sentence in Amharic that naturally wraps up this Q&A and smoothly redirects back into that upcoming thought. Do NOT call any tools.`;
+Upcoming words right where we paused: "${upcomingContext || "continuing our explanation"}"
+Speak ONLY ONE quick, casual Amharic transition (6 to 12 words max, ~2 seconds) like "እሺ ይሄ ግልጽ ከሆነ፣ ወደ ነበርንበት ... እንመለስ" — just redirecting back to what we were talking about. Do NOT call any tools and do NOT re-explain.`;
 
         const bridgePayload = JSON.stringify({
           clientContent: {
