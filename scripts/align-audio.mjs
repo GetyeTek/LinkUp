@@ -643,6 +643,7 @@ function reconcileDualPassTranscripts(pass1Tokens, pass2Tokens, scriptWords, har
 }
 
 const FLASH_RACE_MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash'];
+const FLASH_WORKERS_PER_MODEL = parseInt(process.env.FLASH_WORKERS_PER_MODEL || '2', 10);
 
 function parseTimestampToSeconds(ts) {
     if (typeof ts === 'number' && !isNaN(ts)) return Math.max(0, ts);
@@ -767,6 +768,40 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
             const onRaceAbort = () => attemptCtrl.abort(new Error('Race winner found'));
             raceController.signal.addEventListener('abort', onRaceAbort, { once: true });
             const timerId = setTimeout(() => attemptCtrl.abort(new Error(`Timeout after ${racerTimeoutMs / 1000}s`)), racerTimeoutMs);
+    const raceLanes = [];
+    for (const model of FLASH_RACE_MODELS) {
+        for (let w = 1; w <= FLASH_WORKERS_PER_MODEL; w++) {
+            raceLanes.push({ model, workerId: w });
+        }
+    }
+
+    const initialKeys = await leaseDistinctGeminiKeys(raceLanes.length);
+    const raceController = new AbortController();
+
+    console.log(`🏁 [Pass 1 Flash Race] Launching ${raceLanes.length} concurrent lanes (${FLASH_WORKERS_PER_MODEL} workers x ${FLASH_RACE_MODELS.length} models) with up to ${maxAttemptsPerModel} retries each (timeout: ${Math.round(racerTimeoutMs / 1000)}s)...`);
+
+    const laneTasks = raceLanes.map(async ({ model, workerId }, idx) => {
+        let lastLaneErr = null;
+        const laneTag = `${model}#W${workerId}`;
+
+        for (let attempt = 1; attempt <= maxAttemptsPerModel; attempt++) {
+            if (raceController.signal.aborted) {
+                throw new Error(`[${laneTag}] Race already settled.`);
+            }
+
+            let keyObj = initialKeys[idx % initialKeys.length];
+            if (attempt > 1) {
+                try {
+                    keyObj = await getLeasedGeminiKey();
+                } catch (leaseErr) {
+                    keyObj = initialKeys[idx % initialKeys.length];
+                }
+            }
+
+            const attemptCtrl = new AbortController();
+            const onRaceAbort = () => attemptCtrl.abort(new Error('Race winner found'));
+            raceController.signal.addEventListener('abort', onRaceAbort, { once: true });
+            const timerId = setTimeout(() => attemptCtrl.abort(new Error(`Timeout after ${racerTimeoutMs / 1000}s`)), racerTimeoutMs);
 
             try {
                 const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${keyObj.api_key}`;
@@ -782,9 +817,8 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
                     if (res.status === 429) {
                         await cooldownKey(keyObj.id, 300);
                     }
-                    throw new Error(`[${model} | Key #${keyObj.id} | Try ${attempt}/${maxAttemptsPerModel}] HTTP ${res.status}: ${errText.slice(0, 200)}`);
+                    throw new Error(`[${laneTag} | Key #${keyObj.id} | Try ${attempt}/${maxAttemptsPerModel}] HTTP ${res.status}: ${errText.slice(0, 200)}`);
                 }
-
                 const json = await res.json();
                 const candidate = json.candidates?.[0];
                 const parts = candidate?.content?.parts || [];
@@ -827,7 +861,8 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
                 console.warn(`⚡ [Pass 1 Lane Retry] ${msg}`);
 
                 if (attempt < maxAttemptsPerModel && !raceController.signal.aborted) {
-                    const jitter = msg.includes('503') ? (400 + Math.floor(Math.random() * 600)) : 150;
+                    const is503 = msg.includes('503') || msg.includes('500');
+                    const jitter = is503 ? (600 + Math.floor(Math.random() * 1200)) : 200;
                     await sleep(jitter);
                 }
             } finally {
@@ -836,7 +871,7 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
             }
         }
 
-        throw lastLaneErr || new Error(`[${model}] Exhausted all ${maxAttemptsPerModel} attempts.`);
+        throw lastLaneErr || new Error(`[${laneTag}] Exhausted all ${maxAttemptsPerModel} attempts.`);
     });
 
     try {
@@ -1332,9 +1367,14 @@ function auditCueOrchestration(timeline) {
         const c = timeline[i];
 
         if (c.type === 'show_diagram') hasDiagram = true;
-        if (['clear_diagram', 'diagram:clear', 'hide_diagram', 'sub_section', 'section', 'clear_all', 'reset_stage', 'card', 'intro', 'summary'].includes(c.type)) {
+        if (['clear_diagram', 'diagram:clear', 'hide_diagram', 'clear_all', 'reset_stage', 'card', 'intro', 'summary'].includes(c.type)) {
             hasDiagram = false;
             lastZoomTime = null;
+        }
+        if (c.type === 'sub_section' || c.type === 'section') {
+            hasDiagram = false;
+            lastZoomTime = null;
+            lastQuizTime = null; // Reset quiz gate for new subsection/section
         }
         if (c.type === 'zoom' || c.type === 'focus' || c.type === 'spotlight' || c.type === 'overview' || c.type === 'zoom_reset') {
             if (!hasDiagram) {
@@ -1929,13 +1969,37 @@ async function main() {
         }
         lessons = data || [];
     } else {
+        const RETRY_FAILED = process.env.RETRY_FAILED === 'true';
+        const statusList = RETRY_FAILED ? ['audio_ready', 'failed'] : ['audio_ready'];
+
+        // Course-locked sequential batching: finish one course completely before touching the next
+        const { data: nextCourseData, error: courseErr } = await supabase
+            .from('book_audio_lessons')
+            .select('course_code')
+            .in('status', statusList)
+            .order('created_at', { ascending: true })
+            .limit(1);
+
+        if (courseErr) {
+            console.error('❌ Failed to determine active course from database:', courseErr.message);
+            process.exit(1);
+        }
+
+        if (!nextCourseData || nextCourseData.length === 0) {
+            console.log('✨ No lessons requiring alignment found. Everything up to date.');
+            return;
+        }
+
+        const activeCourse = nextCourseData[0].course_code;
+        console.log(`🔒 [Course-Sequential Lock] Active Course: "${activeCourse}"`);
+
         const { data, error } = await supabase
             .from('book_audio_lessons')
             .select('*')
-            .in('status', ['audio_ready', 'ready', 'failed'])
+            .eq('course_code', activeCourse)
+            .in('status', statusList)
             .order('created_at', { ascending: true })
             .limit(BATCH_SIZE);
-
         if (error) {
             console.error('❌ Failed to fetch queue from database:', error.message);
             process.exit(1);
