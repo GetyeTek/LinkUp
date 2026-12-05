@@ -644,6 +644,42 @@ function reconcileDualPassTranscripts(pass1Tokens, pass2Tokens, scriptWords, har
 
 const FLASH_RACE_MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash'];
 const FLASH_WORKERS_PER_MODEL = parseInt(process.env.FLASH_WORKERS_PER_MODEL || '2', 10);
+const PROBE_HEAD_START_MS = parseInt(process.env.PROBE_HEAD_START_MS || '5000', 10);
+
+// In-Memory Adaptive Scoreboard: tracks health, speed, and 503 penalties across the marathon run
+const MODEL_SCOREBOARD = new Map([
+    ['gemini-3.8-flash', { successes: 6, failures503: 0, avgLatencyMs: 2200, penaltyScore: 0 }],
+    ['gemini-3.7-flash', { successes: 5, failures503: 0, avgLatencyMs: 2400, penaltyScore: 0 }],
+    ['gemini-3.6-flash', { successes: 4, failures503: 0, avgLatencyMs: 2600, penaltyScore: 0 }],
+    ['gemini-3.5-flash', { successes: 3, failures503: 0, avgLatencyMs: 2900, penaltyScore: 0 }],
+]);
+
+function getRankedModels() {
+    return [...MODEL_SCOREBOARD.entries()]
+        .sort((a, b) => {
+            const effLatencyA = a[1].avgLatencyMs + (a[1].penaltyScore * 2500);
+            const effLatencyB = b[1].avgLatencyMs + (b[1].penaltyScore * 2500);
+            return effLatencyA - effLatencyB;
+        })
+        .map(entry => entry[0]);
+}
+
+function recordModelOutcome(model, success, latencyMs, is503 = false) {
+    const stats = MODEL_SCOREBOARD.get(model);
+    if (!stats) return;
+    if (success) {
+        stats.successes += 1;
+        stats.avgLatencyMs = Math.round(stats.avgLatencyMs * 0.7 + latencyMs * 0.3);
+        stats.penaltyScore = Math.max(0, stats.penaltyScore - 2);
+    } else {
+        if (is503) {
+            stats.failures503 += 1;
+            stats.penaltyScore += 4; // Temporarily demote overloaded models
+        } else {
+            stats.penaltyScore += 1;
+        }
+    }
+}
 
 function parseTimestampToSeconds(ts) {
     if (typeof ts === 'number' && !isNaN(ts)) return Math.max(0, ts);
@@ -742,59 +778,43 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
 
     const maxAttemptsPerModel = 3;
     const racerTimeoutMs = Math.max(150000, Math.min(270000, Math.round((hardwareDuration || 600) * 350)));
-    const initialKeys = await leaseDistinctGeminiKeys(FLASH_RACE_MODELS.length);
     const raceController = new AbortController();
 
-    console.log(`🏁 [Pass 1 Flash Race] Launching ${FLASH_RACE_MODELS.length} independent lanes (${FLASH_RACE_MODELS.join(' vs ')}) with up to ${maxAttemptsPerModel} immediate retries each (timeout: ${Math.round(racerTimeoutMs / 1000)}s)...`);
+    // 1. Identify current #1 favorite model and prepare backup burst lanes
+    const rankedModels = getRankedModels();
+    const leadModel = rankedModels[0];
 
-    const laneTasks = FLASH_RACE_MODELS.map(async (model, idx) => {
-        let lastLaneErr = null;
-
-        for (let attempt = 1; attempt <= maxAttemptsPerModel; attempt++) {
-            if (raceController.signal.aborted) {
-                throw new Error(`[${model}] Race already settled.`);
-            }
-
-            let keyObj = initialKeys[idx % initialKeys.length];
-            if (attempt > 1) {
-                try {
-                    keyObj = await getLeasedGeminiKey();
-                } catch (leaseErr) {
-                    keyObj = initialKeys[idx % initialKeys.length];
-                }
-            }
-
-            const attemptCtrl = new AbortController();
-            const onRaceAbort = () => attemptCtrl.abort(new Error('Race winner found'));
-            raceController.signal.addEventListener('abort', onRaceAbort, { once: true });
-            const timerId = setTimeout(() => attemptCtrl.abort(new Error(`Timeout after ${racerTimeoutMs / 1000}s`)), racerTimeoutMs);
-    const raceLanes = [];
-    for (const model of FLASH_RACE_MODELS) {
+    const backupLanes = [];
+    // Secondary worker for the lead model
+    for (let w = 2; w <= FLASH_WORKERS_PER_MODEL; w++) {
+        backupLanes.push({ model: leadModel, workerId: w });
+    }
+    // Workers for all lower-ranked models
+    for (let i = 1; i < rankedModels.length; i++) {
+        const m = rankedModels[i];
         for (let w = 1; w <= FLASH_WORKERS_PER_MODEL; w++) {
-            raceLanes.push({ model, workerId: w });
+            backupLanes.push({ model: m, workerId: w });
         }
     }
 
-    const initialKeys = await leaseDistinctGeminiKeys(raceLanes.length);
-    const raceController = new AbortController();
+    const initialProbeKeys = await leaseDistinctGeminiKeys(1);
+    const probeKey = initialProbeKeys[0];
 
-    console.log(`🏁 [Pass 1 Flash Race] Launching ${raceLanes.length} concurrent lanes (${FLASH_WORKERS_PER_MODEL} workers x ${FLASH_RACE_MODELS.length} models) with up to ${maxAttemptsPerModel} retries each (timeout: ${Math.round(racerTimeoutMs / 1000)}s)...`);
-
-    const laneTasks = raceLanes.map(async ({ model, workerId }, idx) => {
-        let lastLaneErr = null;
+    const executeLane = async (model, workerId, keyObj) => {
         const laneTag = `${model}#W${workerId}`;
+        const startTime = Date.now();
+        let currentKey = keyObj;
 
         for (let attempt = 1; attempt <= maxAttemptsPerModel; attempt++) {
             if (raceController.signal.aborted) {
-                throw new Error(`[${laneTag}] Race already settled.`);
+                throw new Error(`[${laneTag}] Race settled.`);
             }
 
-            let keyObj = initialKeys[idx % initialKeys.length];
             if (attempt > 1) {
                 try {
-                    keyObj = await getLeasedGeminiKey();
-                } catch (leaseErr) {
-                    keyObj = initialKeys[idx % initialKeys.length];
+                    currentKey = await getLeasedGeminiKey();
+                } catch (e) {
+                    currentKey = keyObj;
                 }
             }
 
@@ -804,7 +824,7 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
             const timerId = setTimeout(() => attemptCtrl.abort(new Error(`Timeout after ${racerTimeoutMs / 1000}s`)), racerTimeoutMs);
 
             try {
-                const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${keyObj.api_key}`;
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${currentKey.api_key}`;
                 const res = await fetch(url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -814,11 +834,14 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
 
                 if (!res.ok) {
                     const errText = await res.text();
+                    const is503 = res.status === 503 || res.status === 500;
                     if (res.status === 429) {
-                        await cooldownKey(keyObj.id, 300);
+                        await cooldownKey(currentKey.id, 300);
                     }
-                    throw new Error(`[${laneTag} | Key #${keyObj.id} | Try ${attempt}/${maxAttemptsPerModel}] HTTP ${res.status}: ${errText.slice(0, 200)}`);
+                    recordModelOutcome(model, false, Date.now() - startTime, is503);
+                    throw new Error(`[${laneTag} | Key #${currentKey.id} | Try ${attempt}/${maxAttemptsPerModel}] HTTP ${res.status}: ${errText.slice(0, 200)}`);
                 }
+
                 const json = await res.json();
                 const candidate = json.candidates?.[0];
                 const parts = candidate?.content?.parts || [];
@@ -830,7 +853,8 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
 
                 if (!rawText) {
                     const finishReason = candidate?.finishReason || json.promptFeedback?.blockReason || 'unknown';
-                    throw new Error(`[${model} | Key #${keyObj.id} | Try ${attempt}/${maxAttemptsPerModel}] Empty content (finishReason=${finishReason}).`);
+                    recordModelOutcome(model, false, Date.now() - startTime, false);
+                    throw new Error(`[${laneTag} | Key #${currentKey.id} | Try ${attempt}/${maxAttemptsPerModel}] Empty content (finishReason=${finishReason}).`);
                 }
 
                 const cleanedJson = rawText
@@ -840,25 +864,25 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
 
                 const chunks = JSON.parse(cleanedJson);
                 if (!Array.isArray(chunks) || chunks.length === 0) {
-                    throw new Error(`[${model} | Key #${keyObj.id} | Try ${attempt}/${maxAttemptsPerModel}] Parsed JSON was not a non-empty array.`);
+                    recordModelOutcome(model, false, Date.now() - startTime, false);
+                    throw new Error(`[${laneTag} | Key #${currentKey.id} | Try ${attempt}/${maxAttemptsPerModel}] Parsed JSON was not a non-empty array.`);
                 }
 
                 const tokens = expandFlashChunksToWordTokens(chunks, hardwareDuration);
                 if (tokens.length === 0) {
-                    throw new Error(`[${model} | Key #${keyObj.id} | Try ${attempt}/${maxAttemptsPerModel}] Chunks contained 0 valid words.`);
+                    recordModelOutcome(model, false, Date.now() - startTime, false);
+                    throw new Error(`[${laneTag} | Key #${currentKey.id} | Try ${attempt}/${maxAttemptsPerModel}] Chunks contained 0 valid words.`);
                 }
 
-                return { model, keyId: keyObj.id, attempt, chunks, tokens };
+                const latencyMs = Date.now() - startTime;
+                recordModelOutcome(model, true, latencyMs, false);
+                return { model, keyId: currentKey.id, attempt, chunks, tokens, latencyMs };
             } catch (err) {
-                if (raceController.signal.aborted) {
-                    throw err;
-                }
+                if (raceController.signal.aborted) throw err;
                 const isTimeout = attemptCtrl.signal.aborted && !raceController.signal.aborted;
                 const msg = isTimeout
-                    ? `[${model} | Key #${keyObj.id} | Try ${attempt}/${maxAttemptsPerModel}] Timeout after ${racerTimeoutMs / 1000}s`
+                    ? `[${laneTag} | Key #${currentKey.id} | Try ${attempt}/${maxAttemptsPerModel}] Timeout after ${racerTimeoutMs / 1000}s`
                     : (err?.message || String(err));
-                lastLaneErr = new Error(msg);
-                console.warn(`⚡ [Pass 1 Lane Retry] ${msg}`);
 
                 if (attempt < maxAttemptsPerModel && !raceController.signal.aborted) {
                     const is503 = msg.includes('503') || msg.includes('500');
@@ -870,28 +894,81 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
                 raceController.signal.removeEventListener('abort', onRaceAbort);
             }
         }
+        throw new Error(`[${laneTag}] Exhausted all ${maxAttemptsPerModel} attempts.`);
+    };
 
-        throw lastLaneErr || new Error(`[${laneTag}] Exhausted all ${maxAttemptsPerModel} attempts.`);
+    // 2. Adaptive Hedged Coordinator: Solo probe gets 5.0s head start
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        let activeCount = 0;
+        let backupsStarted = false;
+        const allErrors = [];
+
+        const registerLane = (lanePromise, isLead = false) => {
+            activeCount++;
+            lanePromise.then(winner => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(headStartTimer);
+                raceController.abort();
+
+                if (isLead && !backupsStarted) {
+                    console.log(`✨ [Adaptive Hedger] Solo Lead Probe (${winner.model}) won in ${(winner.latencyMs / 1000).toFixed(2)}s! Saved ${backupLanes.length} redundant API calls.`);
+                } else {
+                    console.log(`🏆 [Pass 1 Flash Winner] ${winner.model} won in ${(winner.latencyMs / 1000).toFixed(2)}s (${winner.chunks.length} chunks).`);
+                }
+                resolve(winner);
+            }).catch(err => {
+                allErrors.push(err);
+                activeCount--;
+
+                if (isLead && !backupsStarted && !settled) {
+                    clearTimeout(headStartTimer);
+                    triggerBackups('Lead probe error/503');
+                } else if (activeCount === 0 && backupsStarted && !settled) {
+                    settled = true;
+                    raceController.abort();
+                    const errDetails = allErrors.map(e => e.message).join(' || ');
+                    issuesLog.push({
+                        severity: 'warning',
+                        code: 'FLASH_RACE_FAILED',
+                        message: `Pass 1 Flash Race failed across all lanes: ${errDetails}`
+                    });
+                    reject(new Error(`All Flash Pass 1 lanes failed: ${errDetails}`));
+                }
+            });
+        };
+
+        const triggerBackups = async (reason) => {
+            if (backupsStarted || settled) return;
+            backupsStarted = true;
+            console.warn(`⚡ [Adaptive Hedger] Unleashing ${backupLanes.length} backup burst lanes (${reason})...`);
+            try {
+                const backupKeys = await leaseDistinctGeminiKeys(backupLanes.length);
+                for (let i = 0; i < backupLanes.length; i++) {
+                    if (settled) break;
+                    const lane = backupLanes[i];
+                    const k = backupKeys[i % backupKeys.length];
+                    registerLane(executeLane(lane.model, lane.workerId, k), false);
+                }
+            } catch (leaseErr) {
+                console.warn(`⚠️ Failed to lease backup keys: ${leaseErr.message}`);
+                if (activeCount === 0 && !settled) {
+                    settled = true;
+                    reject(new Error(`Backup lease failed after probe error: ${leaseErr.message}`));
+                }
+            }
+        };
+
+        const headStartTimer = setTimeout(() => {
+            if (!settled && !backupsStarted) {
+                triggerBackups(`Probe exceeded ${PROBE_HEAD_START_MS / 1000}s head start`);
+            }
+        }, PROBE_HEAD_START_MS);
+
+        console.log(`🎯 [Adaptive Hedger] Dispatching solo Lead Probe: "${leadModel}" (Scoreboard #1, 5.0s window)...`);
+        registerLane(executeLane(leadModel, 1, probeKey), true);
     });
-
-    try {
-        const winner = await Promise.any(laneTasks);
-        raceController.abort();
-        console.log(`🏆 [Pass 1 Flash Winner] ${winner.model} (Key #${winner.keyId}, Try #${winner.attempt}) finished first with ${winner.chunks.length} phrase chunks (${winner.tokens.length} words).`);
-        return winner;
-    } catch (aggErr) {
-        raceController.abort();
-        const errDetails = Array.isArray(aggErr.errors)
-            ? aggErr.errors.map(e => e.message).join(' || ')
-            : aggErr.message;
-        issuesLog.push({
-            severity: 'warning',
-            code: 'FLASH_RACE_FAILED',
-            message: `Pass 1 Flash Race failed across all ${FLASH_RACE_MODELS.length} independent lanes (${maxAttemptsPerModel} attempts each): ${errDetails}`
-        });
-        console.warn(`⚠️ [Pass 1 Flash Race] All ${FLASH_RACE_MODELS.length} lanes exhausted: ${errDetails}`);
-        throw new Error(`All Flash Pass 1 lanes failed: ${errDetails}`);
-    }
 }
 async function callGeminiTranscribe(mp3Base64, apiKeyObj, withTimestamps, maxSpotRetries = 3) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-transcribe:generateContent?key=${apiKeyObj.api_key}`;
