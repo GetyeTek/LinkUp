@@ -189,6 +189,9 @@ const MironStudioStage = ({
     onStepSection,
     onReturnToToc,
     onOpenLiveQA,
+    isStudioBridging = false,
+    bridgeCaption = '',
+    onSkipBridge,
     viewMode,
     pinnedBlockIndex,
     sectionPages,
@@ -389,7 +392,8 @@ const MironStudioStage = ({
                             : null;
 
     const scrubPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
-    const showKaraoke = ccEnabled && viewMode === 'cinema' && !activeQuizData && !activeCardData && karaokeData?.sentenceSnippet?.length > 0;
+    const showBridgeCaption = Boolean(isStudioBridging && ccEnabled && viewMode === 'cinema' && bridgeCaption);
+    const showKaraoke = showBridgeCaption || (ccEnabled && viewMode === 'cinema' && !activeQuizData && !activeCardData && karaokeData?.sentenceSnippet?.length > 0);
 
     const activeAsset = activeDiagramAsset || activeImageAsset;
     const showQuiz = Boolean(activeQuizData);
@@ -641,14 +645,18 @@ const MironStudioStage = ({
                                     className={`ml-karaoke-float ${!isChromeVisible ? 'is-docked-low' : ''} ${(activeBullets?.length || 0) > 0 && !isNotesCollapsed ? 'above-notes' : ''}`}
                                 >
                                     <div className="ml-karaoke-stream">
-                                        {karaokeData.sentenceSnippet.map((wObj) => {
-                                            const isActiveWord = wObj.globalIdx === karaokeData.activeWordIdx;
-                                            return (
-                                                <span key={wObj.globalIdx} className={`ml-karaoke-word ${isActiveWord ? 'active' : ''}`}>
-                                                    {wObj.word}{' '}
-                                                </span>
-                                            );
-                                        })}
+                                        {showBridgeCaption ? (
+                                            <span className="ml-karaoke-word active">{bridgeCaption}</span>
+                                        ) : (
+                                            karaokeData.sentenceSnippet.map((wObj) => {
+                                                const isActiveWord = wObj.globalIdx === karaokeData.activeWordIdx;
+                                                return (
+                                                    <span key={wObj.globalIdx} className={`ml-karaoke-word ${isActiveWord ? 'active' : ''}`}>
+                                                        {wObj.word}{' '}
+                                                    </span>
+                                                );
+                                            })
+                                        )}
                                     </div>
                                 </div>
                             )}
@@ -913,7 +921,14 @@ const MironStudioStage = ({
                                     <span className="ml-skip-label">10</span>
                                 </button>
 
-                                <button className="ml-main-play-btn" onClick={handleTogglePlay} title="Play / Pause (Space)">
+                                <button
+                                    className="ml-main-play-btn"
+                                    onClick={() => {
+                                        if (isStudioBridging && onSkipBridge) onSkipBridge();
+                                        else handleTogglePlay();
+                                    }}
+                                    title={isStudioBridging ? 'Resume Lesson Immediately' : 'Play / Pause (Space)'}
+                                >
                                     <i className={`fas fa-${isPlaying ? 'pause' : 'play'}`}></i>
                                 </button>
 
