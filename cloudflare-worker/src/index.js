@@ -134,6 +134,59 @@ export default {
       // Ensure webhook HTTP POSTs also pass through transparently
       return env.GEMINI_WORKER.fetch(request);
     }
+    // B2. Route dedicated Mid-Lecture Q&A WebSockets to MIRON_QA_WORKER
+    if (url.pathname === '/miron-qa') {
+      if (!env.MIRON_QA_WORKER) {
+        return new Response(JSON.stringify({ error: "Miron QA Worker unlinked" }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
+        });
+      }
+
+      if (request.headers.get("Upgrade") === "websocket") {
+        const incomingOrigin = request.headers.get('Origin');
+        if (incomingOrigin && !ALLOWED_ORIGINS.includes(incomingOrigin)) {
+          return new Response(JSON.stringify({ error: "Unauthorized Origin" }), { status: 403 });
+        }
+
+        let token = url.searchParams.get("token");
+        const protocols = request.headers.get("Sec-WebSocket-Protocol");
+        if (!token && protocols && protocols.includes("access_token")) {
+          const parts = protocols.split(',').map(p => p.trim());
+          const idx = parts.indexOf("access_token");
+          if (idx !== -1 && parts.length > idx + 1) {
+            token = parts[idx + 1];
+          }
+        }
+
+        if (!token) {
+          return new Response(JSON.stringify({ error: "Missing Authentication Token" }), { status: 401 });
+        }
+
+        const authCheckRes = await fetch(`${REAL_SUPABASE_URL}/auth/v1/user`, {
+          headers: { 'Authorization': `Bearer ${token}`, 'apikey': REAL_ANON_KEY }
+        });
+        if (!authCheckRes.ok) {
+          return new Response(JSON.stringify({ error: "Invalid Authentication Token" }), { status: 401 });
+        }
+
+        const authData = await authCheckRes.json();
+        const internalGatewaySecret = env.INTERNAL_GATEWAY_SECRET || 'linkup-internal-worker-secret-2026';
+        const modifiedReqHeaders = new Headers(request.headers);
+        modifiedReqHeaders.set('X-Verified-User-Id', authData.id);
+        modifiedReqHeaders.set('X-Internal-Gateway-Secret', internalGatewaySecret);
+
+        const qaReq = new Request(request.url, {
+          method: request.method,
+          headers: modifiedReqHeaders,
+          body: request.body
+        });
+
+        return env.MIRON_QA_WORKER.fetch(qaReq);
+      }
+
+      return env.MIRON_QA_WORKER.fetch(request);
+    }
 
     // B. Clean Reverse Proxy to Supabase
     const incomingOrigin = request.headers.get('Origin');
