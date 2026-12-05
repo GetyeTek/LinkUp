@@ -15,11 +15,21 @@ on:
         description: 'Number of pending lessons to process'
         required: false
         default: '5'
+  schedule:
+    - cron: '0 */3 * * *'
+
+concurrency:
+  group: miron-audio-pipeline
+  cancel-in-progress: false
 
 jobs:
   synthesize-audio:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 300
+
+    permissions:
+      actions: write
+      contents: read
 
     steps:
       - name: Checkout Repository
@@ -38,6 +48,34 @@ jobs:
       - name: Install Dependencies
         run: npm install @supabase/supabase-js ws
 
+      - name: Execute Speech Synthesis Pipeline (Continuous Marathon)
+        id: synthesis_runner
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TARGET_LESSON_ID: ${{ github.event.inputs.target_lesson_id || '' }}
+          FORCE_REGENERATE: ${{ github.event.inputs.force_regenerate || 'false' }}
+          BATCH_SIZE: ${{ github.event.inputs.batch_size || 20 }}
+          MAX_RUN_MINUTES: 260
+        run: node scripts/synthesize-audio.mjs
+
+      - name: Auto-Relay Next Marathon Run
+        if: always() && !cancelled() && (github.event.inputs.target_lesson_id == '' || !github.event.inputs.target_lesson_id)
+        env:
+          GH_TOKEN: ${{ secrets.PAT || secrets.GITHUB_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          REMAINING=$(curl -s "${SUPABASE_URL}/rest/v1/book_audio_lessons?status=in.(pending,failed)&select=id&limit=1" \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}")
+
+          if [[ "$REMAINING" =~ "\"id\"" ]]; then
+            echo "🔄 Remaining lessons detected in queue! Dispatching next marathon sprint..."
+            gh workflow run "1. Synthesize Audio Lessons (TTS)" -f batch_size="20" || echo "Note: Relay dispatch triggered (or scheduled heartbeat will continue)."
+          else
+            echo "🎉 [Queue Finished] All courses and lessons are complete!"
+          fi
       - name: Execute Speech Synthesis Pipeline
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
