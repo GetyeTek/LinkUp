@@ -208,6 +208,28 @@ async function processSynthesis(lesson) {
         .replace(/[^a-z0-9_\-]/g, '');
     const storagePath = `${sanitizedFolder}/${lesson.id}.mp3`;
 
+    // Audio-preservation check: if MP3 already exists, skip TTS synthesis and execute alignment directly
+    const hasExistingAudio = !FORCE_REGENERATE && lesson.audio_url && typeof lesson.duration_seconds === 'number' && lesson.duration_seconds > 0;
+    if (hasExistingAudio && (lesson.status === 'audio_ready' || (lesson.status === 'failed' && lesson.error_message?.includes('Alignment')))) {
+        console.log(`⏩ Audio already synthesized for #${lesson.id} (${lesson.audio_url}, ${lesson.duration_seconds}s). Skipping TTS synthesis, executing Acoustic Alignment...`);
+        try {
+            execSync(`node scripts/align-audio.mjs`, {
+                stdio: 'inherit',
+                env: {
+                    ...process.env,
+                    TARGET_LESSON_ID: lesson.id
+                }
+            });
+            console.log(`✅ [Auto-Pipeline] Acoustic Alignment completed successfully for #${lesson.id}!`);
+            return;
+        } catch (alignErr) {
+            console.error(`⚠️ [Auto-Pipeline] Alignment failed for #${lesson.id}:`, alignErr.message);
+            const alignWrapperErr = new Error(`[Alignment Step Failed] ${alignErr.message}`);
+            alignWrapperErr.isAlignmentError = true;
+            throw alignWrapperErr;
+        }
+    }
+
     try {
         const cleanText = cleanScriptForTTS(lesson.script_raw);
         console.log(`📝 Narration clean text: ${cleanText.length} characters`);
@@ -340,10 +362,17 @@ async function processSynthesis(lesson) {
             });
             console.log(`✅ [Auto-Pipeline] Acoustic Alignment completed successfully for #${lesson.id}!`);
         } catch (alignErr) {
-            console.error(`⚠️ [Auto-Pipeline] Alignment failed for #${lesson.id}:`, alignErr.message);
-            throw alignErr;
+            console.error(`⚠️ [Auto-Pipeline] Alignment failed for #${lesson.id} (Audio preserved at ${storagePath}):`, alignErr.message);
+            const alignWrapperErr = new Error(`[Alignment Step Failed] Audio synthesized successfully, but alignment failed: ${alignErr.message}`);
+            alignWrapperErr.isAlignmentError = true;
+            throw alignWrapperErr;
         }
     } catch (err) {
+        if (err.isAlignmentError) {
+            // align-audio.mjs already recorded the exact alignment failure payload in Supabase.
+            // Do not overwrite DB status with [TTS Failure]!
+            throw err;
+        }
         console.error(`❌ Synthesis failed for #${lesson.id}:`, err.message);
         const failPayload = {
             status: 'failed',
@@ -396,13 +425,34 @@ async function main() {
             ? ['pending', 'audio_ready', 'failed', 'ready']
             : ['pending', 'failed'];
 
+        // Course-locked sequential batching: lock onto the earliest unfinished course until completely finished
+        const { data: nextCourseData, error: courseErr } = await supabase
+            .from('book_audio_lessons')
+            .select('course_code')
+            .in('status', statusList)
+            .order('created_at', { ascending: true })
+            .limit(1);
+
+        if (courseErr) {
+            console.error('❌ Failed to determine active course from database:', courseErr.message);
+            process.exit(1);
+        }
+
+        if (!nextCourseData || nextCourseData.length === 0) {
+            console.log('✨ No lessons requiring audio synthesis found. Everything up to date.');
+            return;
+        }
+
+        const activeCourse = nextCourseData[0].course_code;
+        console.log(`🔒 [Course-Sequential Lock] Active Course: "${activeCourse}"`);
+
         const { data, error } = await supabase
             .from('book_audio_lessons')
             .select('*')
+            .eq('course_code', activeCourse)
             .in('status', statusList)
             .order('created_at', { ascending: true })
             .limit(BATCH_SIZE);
-
         if (error) {
             console.error('❌ Failed to fetch queue from database:', error.message);
             process.exit(1);
