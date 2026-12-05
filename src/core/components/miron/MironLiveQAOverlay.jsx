@@ -82,6 +82,7 @@ const MironLiveQAOverlay = ({
     errorMsg,
     hasAskedQuestion,
     onAskQuestion,
+    onRetryConnection,
     onDoneResume,
     onSkipBridge
 }) => {
@@ -125,9 +126,11 @@ const MironLiveQAOverlay = ({
             ? 'Miron is thinking...'
             : isSpeaking
                 ? 'Miron is explaining...'
-                : connectionState === 'connecting'
-                    ? 'Connecting to Miron...'
-                    : 'Ask anything — lecture paused';
+                : connectionState === 'reconnecting'
+                    ? 'Reconnecting to Miron...'
+                    : connectionState === 'connecting'
+                        ? 'Connecting to Miron...'
+                        : 'Ask anything — lecture paused';
 
     const handleSubmit = (e) => {
         e.preventDefault();
@@ -188,7 +191,16 @@ const MironLiveQAOverlay = ({
                 {errorMsg && (
                     <div className="ml-qa-error-banner">
                         <i className="fas fa-triangle-exclamation"></i>
-                        <span>{errorMsg}</span>
+                        <span style={{ flex: 1 }}>{errorMsg}</span>
+                        {onRetryConnection && (
+                            <button
+                                type="button"
+                                className="ml-qa-retry-btn"
+                                onClick={onRetryConnection}
+                            >
+                                <i className="fas fa-rotate-right"></i> Retry
+                            </button>
+                        )}
                     </div>
                 )}
 
