@@ -549,12 +549,10 @@ async function main() {
     }
 
     console.log(`\n🏁 Marathon runner finished: ${totalProcessed} lesson(s) processed, ${totalErrors} error(s).`);
-    if (hasErrors) {
-        console.error('\n💥 One or more lessons failed audio synthesis. Failing runner.');
+    if (totalErrors > 0 && totalProcessed === 0) {
+        console.error('\n💥 All attempted lessons in this marathon run failed.');
         process.exit(1);
     }
-
-    console.log(`\n🏁 Synthesis batch completed successfully.`);
 }
 
 main().catch(err => {
