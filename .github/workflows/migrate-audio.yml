@@ -1,0 +1,38 @@
+name: Migrate Audio to GitHub Releases (CDN)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_course:
+        description: 'Target Course Code (leave empty to migrate all courses, e.g. biol_1012)'
+        required: false
+        default: ''
+
+jobs:
+  migrate-audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Dependencies
+        run: npm install @supabase/supabase-js
+
+      - name: Execute Migration to GitHub Releases
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GATEWAY_URL: 'https://linkup.linkupdigitaltech.workers.dev'
+          TARGET_COURSE: ${{ github.event.inputs.target_course || '' }}
+        run: node scripts/migrate-audio-to-github.mjs
