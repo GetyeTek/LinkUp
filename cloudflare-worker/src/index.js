@@ -10,8 +10,6 @@ export default {
     // Security: Strict Origin Whitelist
     const ALLOWED_ORIGINS = [
       'https://linkup-one.pages.dev',
-      'https://linkup.one',
-      'https://www.linkup.one',
       'https://linkup.linkupdigitaltech.workers.dev',
       'https://getyetek.github.io',
       'https://getyeteklu2.github.io',
