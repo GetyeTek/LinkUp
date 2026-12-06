@@ -61,6 +61,74 @@ export default {
         return new Response(`Error crawling Telegram: ${err.message}`, { status: 500 });
       }
     }
+    // Audio Masking Reverse Proxy (GitHub Releases CDN Streamer)
+    if (url.pathname.startsWith('/audio/')) {
+      const parts = url.pathname.replace(/^\/audio\//, '').split('/');
+      const courseTag = (parts[0] || '').trim().toLowerCase();
+      const filename = parts.slice(1).join('/').trim();
+
+      if (!courseTag || !filename) {
+        return new Response("Missing course or filename in /audio/<course>/<filename>", { status: 400 });
+      }
+
+      if (request.method === 'OPTIONS') {
+        return new Response(null, {
+          headers: {
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+            'Access-Control-Allow-Headers': 'range, content-type',
+            'Access-Control-Max-Age': '86400',
+          }
+        });
+      }
+
+      const ghReleaseTag = `audio-${courseTag}`;
+      const targetGhUrl = `https://github.com/GetyeTek/LinkUp/releases/download/${ghReleaseTag}/${filename}`;
+
+      const forwardHeaders = new Headers();
+      const rangeHeader = request.headers.get('range') || request.headers.get('Range');
+      if (rangeHeader) {
+        forwardHeaders.set('Range', rangeHeader);
+      }
+      if (env.GITHUB_TOKEN) {
+        forwardHeaders.set('Authorization', `Bearer ${env.GITHUB_TOKEN}`);
+      }
+      forwardHeaders.set('User-Agent', 'LinkUp-Audio-Gateway');
+
+      try {
+        const upstreamRes = await fetch(targetGhUrl, {
+          method: request.method,
+          headers: forwardHeaders,
+          redirect: 'follow'
+        });
+
+        if (!upstreamRes.ok && upstreamRes.status !== 206) {
+          return new Response(`Audio asset not found on CDN (${upstreamRes.status})`, {
+            status: upstreamRes.status,
+            headers: { 'Access-Control-Allow-Origin': '*' }
+          });
+        }
+
+        const resHeaders = new Headers(upstreamRes.headers);
+        resHeaders.set('Access-Control-Allow-Origin', '*');
+        resHeaders.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+        resHeaders.set('Access-Control-Allow-Headers', 'range, content-type');
+        resHeaders.set('Access-Control-Expose-Headers', 'content-range, content-length, accept-ranges');
+        resHeaders.set('Cache-Control', 'public, max-age=31536000, immutable');
+
+        return new Response(upstreamRes.body, {
+          status: upstreamRes.status,
+          statusText: upstreamRes.statusText,
+          headers: resHeaders
+        });
+      } catch (err) {
+        console.error(`[AudioGateway] Error fetching audio: ${err.message}`);
+        return new Response(`Audio streaming error: ${err.message}`, {
+          status: 502,
+          headers: { 'Access-Control-Allow-Origin': '*' }
+        });
+      }
+    }
 
     // A. Route Mission Control Inspector directly to Gemini Live worker
     if (url.pathname === '/inspect') {
