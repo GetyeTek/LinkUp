@@ -17,6 +17,20 @@ const FORCE_REGENERATE = process.env.FORCE_REGENERATE === 'true';
 const TARGET_LESSON_ID = (process.env.TARGET_LESSON_ID || '').trim();
 const MAX_RUN_MINUTES = parseInt(process.env.MAX_RUN_MINUTES || '260', 10);
 const START_TIME = Date.now();
+const GATEWAY_URL = (process.env.GATEWAY_URL || 'https://linkup-gateway.getyeteklu2.workers.dev').replace(/\/$/, '');
+const createdReleaseTags = new Set();
+
+function ensureReleaseExists(tag, courseName) {
+    if (createdReleaseTags.has(tag)) return;
+    try {
+        execSync(`gh release view "${tag}"`, { stdio: 'pipe' });
+        createdReleaseTags.add(tag);
+    } catch (e) {
+        console.log(`📦 Creating new GitHub Release tag: ${tag}...`);
+        execSync(`gh release create "${tag}" --title "Audio Lectures: ${courseName}" --notes "Automated CDN audio assets for ${courseName}"`, { stdio: 'inherit' });
+        createdReleaseTags.add(tag);
+    }
+}
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     console.error('❌ Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in environment.');
@@ -228,14 +242,15 @@ async function processSynthesis(lesson) {
     if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
 
     const rawAudioFile = path.join(tempDir, `${lesson.id}_raw.pcm`);
-    const finalMp3File = path.join(tempDir, `${lesson.id}_final.mp3`);
+    const finalMp3File = path.join(tempDir, `${lesson.id}.mp3`);
 
     const sanitizedFolder = (lesson.course_code || 'misc')
         .toLowerCase()
         .trim()
         .replace(/\s+/g, '_')
         .replace(/[^a-z0-9_\-]/g, '');
-    const storagePath = `${sanitizedFolder}/${lesson.id}.mp3`;
+    const releaseTag = `audio-${sanitizedFolder}`;
+    const assetFilename = `${lesson.id}.mp3`;
 
     // Audio-preservation check: if MP3 already exists, skip TTS synthesis and execute alignment directly
     const hasExistingAudio = !FORCE_REGENERATE && lesson.audio_url && typeof lesson.duration_seconds === 'number' && lesson.duration_seconds > 0;
@@ -342,16 +357,12 @@ async function processSynthesis(lesson) {
             }
         };
 
-        console.log(`☁️ Uploading to storage bucket: book-audio-lectures/${storagePath}`);
-        const { error: uploadError } = await supabase.storage
-            .from('book-audio-lectures')
-            .upload(storagePath, mp3Buffer, { contentType: 'audio/mpeg', upsert: true });
+        console.log(`☁️ Uploading MP3 to GitHub Release: ${releaseTag}/${assetFilename}`);
+        ensureReleaseExists(releaseTag, lesson.course_code || sanitizedFolder);
+        execSync(`gh release upload "${releaseTag}" "${finalMp3File}" --clobber`, { stdio: 'pipe' });
 
-        if (uploadError) throw new Error(`Supabase storage upload failed: ${uploadError.message}`);
-
-        const { data } = supabase.storage.from('book-audio-lectures').getPublicUrl(storagePath);
-        const publicUrl = data?.publicUrl;
-        const versionedUrl = publicUrl ? `${publicUrl}?v=${Date.now()}` : publicUrl;
+        const publicUrl = `${GATEWAY_URL}/audio/${sanitizedFolder}/${assetFilename}`;
+        const versionedUrl = `${publicUrl}?v=${Date.now()}`;
 
         const updatePayload = {
             audio_url: versionedUrl,
@@ -393,7 +404,7 @@ async function processSynthesis(lesson) {
             });
             console.log(`✅ [Auto-Pipeline] Acoustic Alignment completed successfully for #${lesson.id}!`);
         } catch (alignErr) {
-            console.error(`⚠️ [Auto-Pipeline] Alignment failed for #${lesson.id} (Audio preserved at ${storagePath}):`, alignErr.message);
+            console.error(`⚠️ [Auto-Pipeline] Alignment failed for #${lesson.id} (Audio preserved at ${releaseTag}/${assetFilename}):`, alignErr.message);
             const alignWrapperErr = new Error(`[Alignment Step Failed] Audio synthesized successfully, but alignment failed: ${alignErr.message}`);
             alignWrapperErr.isAlignmentError = true;
             throw alignWrapperErr;
