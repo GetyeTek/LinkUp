@@ -6,7 +6,7 @@ import path from 'path';
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const TARGET_COURSE = (process.env.TARGET_COURSE || '').trim().toLowerCase();
-const GATEWAY_URL = (process.env.GATEWAY_URL || 'https://linkup.linkupdigitaltech.workers.dev').replace(/\/$/, '');
+const GATEWAY_URL = (process.env.GATEWAY_URL || 'https://linkup-gateway.getyeteklu2.workers.dev').replace(/\/$/, '');
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     console.error('❌ Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.');
