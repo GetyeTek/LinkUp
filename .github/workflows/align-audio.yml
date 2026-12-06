@@ -40,4 +40,5 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TARGET_LESSON_ID: ${{ github.event.inputs.target_lesson_id || '' }}
           BATCH_SIZE: ${{ github.event.inputs.batch_size || 20 }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/align-audio.mjs
