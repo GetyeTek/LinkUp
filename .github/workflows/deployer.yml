@@ -6,7 +6,6 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/conduit-dev'
     name: Deploy to Cloudflare Workers
     steps:
       - name: Checkout
