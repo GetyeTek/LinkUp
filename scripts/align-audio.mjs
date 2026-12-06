@@ -1830,17 +1830,45 @@ async function processAlignment(lesson) {
         const { scriptWords, visualCues, sectionCues } = parseScriptCues(lesson.script_raw);
         console.log(`🎯 Cues detected: ${visualCues.length} visual/camera/bullet events | ${sectionCues.length} section markers | Script words: ${scriptWords.length}`);
 
-        console.log(`📥 Downloading audio asset from storage: ${storagePath}`);
-        const { data: dlBlob, error: dlErr } = await supabase.storage
-            .from('book-audio-lectures')
-            .download(storagePath);
+        const releaseTag = `audio-${sanitizedFolder}`;
+        let audioBuffer = null;
 
-        if (dlErr || !dlBlob) {
-            throw new Error(`Audio asset not found in bucket. Run synthesis workflow first: ${dlErr?.message}`);
+        if (lesson.audio_url && !lesson.audio_url.includes('supabase.co')) {
+            console.log(`📥 Downloading audio asset from Gateway/CDN: ${lesson.audio_url}`);
+            try {
+                const dlRes = await fetch(lesson.audio_url);
+                if (dlRes.ok) {
+                    audioBuffer = Buffer.from(await dlRes.arrayBuffer());
+                } else {
+                    console.warn(`⚠️ Gateway fetch returned HTTP ${dlRes.status}, trying gh release download...`);
+                }
+            } catch (fetchErr) {
+                console.warn(`⚠️ Gateway fetch failed (${fetchErr.message}), trying gh release download...`);
+            }
+
+            if (!audioBuffer) {
+                try {
+                    execSync(`gh release download "${releaseTag}" -p "${lesson.id}.mp3" -O "${finalMp3File}" --clobber`, { stdio: 'pipe' });
+                    audioBuffer = fs.readFileSync(finalMp3File);
+                } catch (ghErr) {
+                    console.warn(`⚠️ gh release download fallback failed: ${ghErr.message}`);
+                }
+            }
         }
 
-        const arrayBuffer = await dlBlob.arrayBuffer();
-        fs.writeFileSync(finalMp3File, Buffer.from(arrayBuffer));
+        if (!audioBuffer) {
+            console.log(`📥 Downloading audio asset from Supabase storage: ${storagePath}`);
+            const { data: dlBlob, error: dlErr } = await supabase.storage
+                .from('book-audio-lectures')
+                .download(storagePath);
+
+            if (dlErr || !dlBlob) {
+                throw new Error(`Audio asset not found on CDN or bucket. Run synthesis workflow first: ${dlErr?.message}`);
+            }
+            audioBuffer = Buffer.from(await dlBlob.arrayBuffer());
+        }
+
+        fs.writeFileSync(finalMp3File, audioBuffer);
 
         const trueDuration = getAudioDurationSeconds(finalMp3File);
         console.log(`⏱️ Verified hardware duration: ${trueDuration}s`);
