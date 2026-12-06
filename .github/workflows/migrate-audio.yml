@@ -33,6 +33,6 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GATEWAY_URL: 'https://linkup.linkupdigitaltech.workers.dev'
+          GATEWAY_URL: 'https://linkup-gateway.getyeteklu2.workers.dev'
           TARGET_COURSE: ${{ github.event.inputs.target_course || '' }}
         run: node scripts/migrate-audio-to-github.mjs
