@@ -1090,6 +1090,14 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 messages={liveQA.messages}
                 liveTranscript={liveQA.liveTranscript}
                 activeVisual={liveQA.activeVisual}
+                diagramAsset={qaDiagramAsset}
+                focusedNodeId={liveQA.focusedNodeId}
+                onSelectDiagramNode={liveQA.setFocusedNodeId}
+                visualMode={liveQA.visualMode}
+                setVisualMode={liveQA.setVisualMode}
+                tourBeat={liveQA.tourBeat}
+                isTourActive={liveQA.isTourActive}
+                onStopTour={liveQA.stopTour}
                 errorMsg={liveQA.errorMsg}
                 hasAskedQuestion={liveQA.hasAskedQuestion}
                 onAskQuestion={liveQA.askQuestion}
