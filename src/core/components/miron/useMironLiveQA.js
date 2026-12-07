@@ -356,7 +356,7 @@ export const useMironLiveQA = () => {
             drawnNodeId: beatDrawnNodeIdRef.current || '',
             coveredNodes: coveredNodesRef.current,
             coveredQuestions: coveredQuizQuestionsRef.current,
-            missedQuestions: quizQuestionsRef.current,</find>
+            missedQuestions: quizQuestionsRef.current,
             contextBefore: initialContextRef.current || '',
             history: historySnapshot
         }));
@@ -891,7 +891,7 @@ export const useMironLiveQA = () => {
         tourTopicRef.current = '';
         coveredNodesRef.current = [];
         coveredQuizQuestionsRef.current = [];
-        quizQuestionsRef.current = [];</find>
+        quizQuestionsRef.current = [];
         syncQueueRef.current = [];
         pendingTurnsRef.current = [];
         pendingHandoverModeRef.current = null;
@@ -950,7 +950,7 @@ export const useMironLiveQA = () => {
         tourTopicRef.current = 'Quiz Mistake Review';
         coveredNodesRef.current = [];
         coveredQuizQuestionsRef.current = [];
-        quizQuestionsRef.current = missedQuestions;</find>
+        quizQuestionsRef.current = missedQuestions;
         syncQueueRef.current = [];
         pendingTurnsRef.current = [];
         pendingHandoverModeRef.current = null;
@@ -981,7 +981,7 @@ export const useMironLiveQA = () => {
         setFocusedQuizStep({ questionId: missedQuestions[0].id, optionId: null });
         setTourBeat(1);
         setIsTourActive(shouldAutoTour);
-        setErrorMsg(null);</find>
+        setErrorMsg(null);
         setHasAskedQuestion(true);
 
         pendingTurnsRef.current.push({
