@@ -283,6 +283,32 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 : Array.from(new Set(Array.from(String(activeDiag.content_payload || '').matchAll(/data-node=["']([^"']+)["']/g)).map(m => m[1]))).length)
             : 0;
 
+        console.group('🎙️ [AskMiron] Button Tapped -> Launch Signal');
+        console.log('pausedAt:', pausedAt);
+        console.log('activeDiagramAsset:', lectureEngine.activeDiagramAsset ? {
+            id: lectureEngine.activeDiagramAsset.id,
+            asset_type: lectureEngine.activeDiagramAsset.asset_type,
+            title: lectureEngine.activeDiagramAsset.title,
+            payloadLen: lectureEngine.activeDiagramAsset.content_payload?.length || 0
+        } : null);
+        console.log('activeImageAsset:', lectureEngine.activeImageAsset ? {
+            id: lectureEngine.activeImageAsset.id,
+            asset_type: lectureEngine.activeImageAsset.asset_type,
+            image_url: lectureEngine.activeImageAsset.image_url
+        } : null);
+        console.log('activeBlockData:', lectureEngine.activeBlockData ? {
+            page: lectureEngine.activeBlockData.page,
+            blockIndex: lectureEngine.activeBlockData.blockIndex
+        } : null);
+        console.log('Signal -> openSession:', {
+            diagramId: activeDiag?.id || '',
+            deviceType,
+            diagramNodeCount: nodeCount,
+            contextBeforeChars: contextBefore.length,
+            contextBeforePreview: contextBefore.slice(-160)
+        });
+        console.groupEnd();
+
         setQaDiagramAsset(activeDiag);
         liveQA.openSession({
             contextBefore,
