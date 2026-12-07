@@ -53,7 +53,7 @@ export const useMironLiveQA = () => {
     const tourBeatRef = useRef(0);
     const tourTopicRef = useRef('');
     const coveredNodesRef = useRef([]);
-    const coveredQuizStepsRef = useRef([]);
+    const coveredQuizQuestionsRef = useRef([]);
     const quizQuestionsRef = useRef([]);
     const currentTurnEndedRef = useRef(false);
     const currentTurnFinishedTourRef = useRef(false);
@@ -185,10 +185,10 @@ export const useMironLiveQA = () => {
             });
             setVisualMode('card');
         } else if (task.type === 'quiz_focus') {
-            setFocusedQuizStep({ questionId: task.questionId, optionId: task.optionId });
-            const stepKey = `${task.questionId}::${task.optionId}`;
-            if (!coveredQuizStepsRef.current.includes(stepKey)) {
-                coveredQuizStepsRef.current.push(stepKey);
+            const normalizedOpt = task.optionId === 'overview' ? null : task.optionId;
+            setFocusedQuizStep({ questionId: task.questionId, optionId: normalizedOpt });
+            if (task.questionId && !coveredQuizQuestionsRef.current.includes(String(task.questionId))) {
+                coveredQuizQuestionsRef.current.push(String(task.questionId));
             }
         } else if (task.type === 'quiz_finish') {
             setFocusedQuizStep((prev) => prev ? { ...prev, optionId: null } : null);
@@ -265,8 +265,8 @@ export const useMironLiveQA = () => {
         syncQueueRef.current = [];
         pendingTurnsRef.current = [];
         coveredNodesRef.current = [];
-        coveredQuizStepsRef.current = [];
-        quizQuestionsRef.current = [];
+        coveredQuizQuestionsRef.current = [];
+        quizQuestionsRef.current = [];</find>
         resumeCallbackRef.current = null;
         transcriptAccRef.current = '';
 
@@ -355,8 +355,8 @@ export const useMironLiveQA = () => {
             question: tourTopicRef.current || '',
             drawnNodeId: beatDrawnNodeIdRef.current || '',
             coveredNodes: coveredNodesRef.current,
-            coveredSteps: coveredQuizStepsRef.current,
-            missedQuestions: quizQuestionsRef.current,
+            coveredQuestions: coveredQuizQuestionsRef.current,
+            missedQuestions: quizQuestionsRef.current,</find>
             contextBefore: initialContextRef.current || '',
             history: historySnapshot
         }));
@@ -796,9 +796,8 @@ export const useMironLiveQA = () => {
         if (!slot || slot.closed || !slot.ready || !tourActiveRef.current || isBridgingRef.current) return;
 
         const isQuiz = qaModeRef.current === 'quiz_review';
-        const maxQuizSteps = quizQuestionsRef.current.reduce((acc, q) => acc + (q.options?.length || 4) + 2, 0);
         const maxAllowedBeats = isQuiz
-            ? Math.max(6, maxQuizSteps + 2)
+            ? Math.max(2, (quizQuestionsRef.current.length || 1) + 2)
             : Math.max(4, (diagramMetaRef.current.nodeCount || 3) + 2);
 
         if (tourBeatRef.current >= maxAllowedBeats) {
@@ -819,7 +818,7 @@ export const useMironLiveQA = () => {
             ? {
                 action: 'qa_next_beat',
                 beat: tourBeatRef.current,
-                coveredSteps: coveredQuizStepsRef.current,
+                coveredQuestions: coveredQuizQuestionsRef.current,
                 missedQuestions: quizQuestionsRef.current
             }
             : {
@@ -891,8 +890,8 @@ export const useMironLiveQA = () => {
         tourBeatRef.current = 0;
         tourTopicRef.current = '';
         coveredNodesRef.current = [];
-        coveredQuizStepsRef.current = [];
-        quizQuestionsRef.current = [];
+        coveredQuizQuestionsRef.current = [];
+        quizQuestionsRef.current = [];</find>
         syncQueueRef.current = [];
         pendingTurnsRef.current = [];
         pendingHandoverModeRef.current = null;
@@ -945,12 +944,13 @@ export const useMironLiveQA = () => {
         isSessionActiveRef.current = true;
         isOpenRef.current = true;
         isBridgingRef.current = false;
-        tourActiveRef.current = true;
+        const shouldAutoTour = missedQuestions.length > 1;
+        tourActiveRef.current = shouldAutoTour;
         tourBeatRef.current = 1;
         tourTopicRef.current = 'Quiz Mistake Review';
         coveredNodesRef.current = [];
-        coveredQuizStepsRef.current = [];
-        quizQuestionsRef.current = missedQuestions;
+        coveredQuizQuestionsRef.current = [];
+        quizQuestionsRef.current = missedQuestions;</find>
         syncQueueRef.current = [];
         pendingTurnsRef.current = [];
         pendingHandoverModeRef.current = null;
@@ -980,8 +980,8 @@ export const useMironLiveQA = () => {
         setQuizQuestions(missedQuestions);
         setFocusedQuizStep({ questionId: missedQuestions[0].id, optionId: null });
         setTourBeat(1);
-        setIsTourActive(true);
-        setErrorMsg(null);
+        setIsTourActive(shouldAutoTour);
+        setErrorMsg(null);</find>
         setHasAskedQuestion(true);
 
         pendingTurnsRef.current.push({
@@ -1056,6 +1056,7 @@ export const useMironLiveQA = () => {
             question: clean,
             contextBefore: initialContextRef.current || '',
             isDiagramTour: startTour,
+            ...(qaModeRef.current === 'quiz_review' ? { missedQuestions: quizQuestionsRef.current } : {}),
             ...(historySnapshot.length > 0 ? { history: historySnapshot } : {})
         };
 
@@ -1086,6 +1087,51 @@ export const useMironLiveQA = () => {
             activeSlotRef.current.ws.send(JSON.stringify({ action: 'qa_interrupt' }));
         }
     }, [stopAudio]);
+    const jumpToQuizQuestion = useCallback((questionId) => {
+        if (qaModeRef.current !== 'quiz_review' || isBridgingRef.current) return;
+        const targetId = String(questionId || '').trim();
+        if (!targetId) return;
+
+        ensureAudioContext();
+        stopAudio();
+        syncQueueRef.current = [];
+        transcriptAccRef.current = '';
+        setLiveTranscript('');
+        setErrorMsg(null);
+
+        tourActiveRef.current = false;
+        setIsTourActive(false);
+        currentTurnEndedRef.current = false;
+        currentTurnFinishedTourRef.current = false;
+        tickleDispatchedForBeatRef.current = false;
+        turnAudioChunksRef.current = 0;
+        beatDrawnNodeIdRef.current = targetId;
+        turnAutoNudgedRef.current = false;
+        awaitingAudioSinceRef.current = performance.now();
+
+        setFocusedQuizStep({ questionId: targetId, optionId: null });
+        setQaPhase('thinking');
+
+        const payload = {
+            action: 'qa_jump_quiz_question',
+            questionId: targetId,
+            missedQuestions: quizQuestionsRef.current,
+            history: messagesRef.current.slice(-4)
+        };
+
+        ensureWarmStandbyRef.current?.();
+
+        const slot = activeSlotRef.current;
+        if (slot && !slot.closed && slot.ws.readyState === WebSocket.OPEN) {
+            console.log(`🎯 [MironQA|QuizScrub #${slot.id}]`, payload);
+            slot.ws.send(JSON.stringify(payload));
+        } else {
+            pendingTurnsRef.current.push(payload);
+            if (connectionState === 'error') {
+                retryConnection();
+            }
+        }
+    }, [connectionState, ensureAudioContext, retryConnection, stopAudio]);
 
     const finishAndResume = useCallback(({ upcomingContext = '', onResume } = {}) => {
         resumeCallbackRef.current = onResume || null;
@@ -1169,6 +1215,7 @@ export const useMironLiveQA = () => {
         hasAskedQuestion,
         openSession,
         openQuizReview,
+        jumpToQuizQuestion,
         retryConnection,
         askQuestion,
         stopTour,
