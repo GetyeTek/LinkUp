@@ -47,6 +47,54 @@ const MironQuizCard = ({ quizData, onComplete }) => {
     const selectedIsCorrect = selectedOpt?.correct === true || String(selectedOpt?.correct).toLowerCase() === 'true';
     const activeDescription = selectedOpt?.description || selectedOpt?.explanation || currentQ.explanation;
 
+    const handleFinishQuiz = () => {
+        const missedQuestions = [];
+        questions.forEach((q, qIdx) => {
+            const qKey = String(q.id || `q_${qIdx}`);
+            const ans = userAnswers[q.id || qIdx];
+            if (ans === undefined) return;
+
+            const qIsTF = q.type === 'tf' ||
+                (Array.isArray(q.options) && q.options.length === 2 &&
+                 q.options.some(o => String(o.id).toLowerCase() === 'true' || String(o.text).toLowerCase() === 'true'));
+
+            const opts = (q.options || []).map((opt, oIdx) => {
+                const oid = String(opt.id ?? oIdx);
+                const letter = qIsTF
+                    ? (String(opt.id).toLowerCase() === 'true' || String(opt.text).toLowerCase() === 'true' ? 'T' : 'F')
+                    : (['A', 'B', 'C', 'D', 'E'][oIdx] || String.fromCharCode(65 + oIdx));
+                const correctFlag = opt.correct === true || String(opt.correct).toLowerCase() === 'true';
+                return {
+                    id: oid,
+                    letter,
+                    text: opt.text || '',
+                    isCorrect: correctFlag,
+                    isUserChoice: oid === String(ans),
+                    description: opt.description || opt.explanation || ''
+                };
+            });
+
+            const picked = opts.find(o => o.isUserChoice);
+            const rightOpt = opts.find(o => o.isCorrect);
+            if (picked && !picked.isCorrect) {
+                missedQuestions.push({
+                    id: qKey,
+                    questionIndex: qIdx,
+                    type: qIsTF ? 'tf' : 'mc',
+                    prompt: q.prompt || '',
+                    selectedOptionId: picked.id,
+                    selectedOptionText: picked.text,
+                    correctOptionId: rightOpt?.id || '',
+                    correctOptionText: rightOpt?.text || '',
+                    explanation: q.explanation || '',
+                    options: opts
+                });
+            }
+        });
+
+        onComplete?.({ missedQuestions });
+    };
+
     return (
         <div className="ml-quiz-card-wrapper">
             <div className="ml-quiz-card">
