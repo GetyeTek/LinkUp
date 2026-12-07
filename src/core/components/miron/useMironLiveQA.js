@@ -8,12 +8,6 @@ const PRE_TICKLE_LEAD_MS = 1100;
 const STANDBY_REFRESH_MS = 450000;
 const MAX_CONSECUTIVE_FAILOVERS = 4;
 
-const isWalkthroughRequest = (text) => {
-    const lower = String(text || '').toLowerCase();
-    return /\b(walk\s*through|walkthrough|entire|whole|all\s+nodes?|step\s*by\s*step|full\s+diagram|break\s*this\s*down|explain\s+(this|the)\s+diagram)\b/.test(lower)
-        || /(ሙሉ|በዝርዝር|ሁሉንም|አንድ በአንድ)/.test(text || '');
-};
-
 export const useMironLiveQA = () => {
     const [isOpen, setIsOpen] = useState(false);
     const [isStudioBridging, setIsStudioBridging] = useState(false);
@@ -521,8 +515,6 @@ export const useMironLiveQA = () => {
                     pendingHandoverModeRef.current = null;
                     dispatchHandoverOnSlot(slot, mode);
                 }
-
-                ensureWarmStandbyRef.current?.();
                 return;
             }
 
@@ -562,6 +554,14 @@ export const useMironLiveQA = () => {
             if (msg.type === 'qa_focus_node') {
                 if (typeof msg.epoch === 'number' && msg.epoch < activeEpochRef.current) return;
                 beatDrawnNodeIdRef.current = msg.nodeId;
+                if (typeof msg.continueTour === 'boolean' && !currentTurnFinishedTourRef.current) {
+                    tourActiveRef.current = msg.continueTour;
+                    setIsTourActive(msg.continueTour);
+                    if (msg.continueTour && tourBeatRef.current === 0) {
+                        tourBeatRef.current = 1;
+                        setTourBeat(1);
+                    }
+                }
                 scheduleToolForTurn({ type: 'focus_node', nodeId: msg.nodeId });
                 if (turnAudioChunksRef.current === 0) {
                     awaitingAudioSinceRef.current = performance.now();
@@ -698,7 +698,7 @@ export const useMironLiveQA = () => {
 
             if (slot === standbySlotRef.current) {
                 standbySlotRef.current = null;
-                if (isSessionActiveRef.current && !isBridgingRef.current) {
+                if (isSessionActiveRef.current && !isBridgingRef.current && (tourActiveRef.current || awaitingAudioSinceRef.current !== null)) {
                     setTimeout(() => ensureWarmStandbyRef.current?.(), 700);
                 }
                 return;
@@ -865,7 +865,7 @@ export const useMironLiveQA = () => {
         setQaPhase('thinking');
 
         const hasDiagram = Boolean(diagramMetaRef.current.diagramId);
-        const startTour = hasDiagram && (Boolean(opts.forceTour) || isWalkthroughRequest(clean));
+        const startTour = Boolean(hasDiagram && opts.forceTour);
 
         tourActiveRef.current = startTour;
         setIsTourActive(startTour);
@@ -895,6 +895,8 @@ export const useMironLiveQA = () => {
             isDiagramTour: startTour,
             ...(historySnapshot.length > 0 ? { history: historySnapshot } : {})
         };
+
+        ensureWarmStandbyRef.current?.();
 
         const slot = activeSlotRef.current;
         if (slot && !slot.closed && slot.ws.readyState === WebSocket.OPEN) {
