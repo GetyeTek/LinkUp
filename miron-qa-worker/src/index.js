@@ -524,14 +524,14 @@ ${diagramContext.prunedSvg}
 
 DIAGRAM NAVIGATION & BEAT PROTOCOL (CRITICAL):
 - You have direct camera control over the diagram on screen via focus_diagram_node(nodeId) and finish_diagram_tour().
-- CASE A — FULL DIAGRAM WALKTHROUGH (when the student asks to walk through, explain, or break down the whole diagram, or when you receive [NEXT_NODE]):
+- CASE A — FULL DIAGRAM WALKTHROUGH (when the student asks in any language to walk through, explain, or break down the diagram, or when you receive [NEXT_NODE]):
   1. Walk through the diagram ONE NODE PER TURN across separate turns.
-  2. In a SINGLE turn: call focus_diagram_node(nodeId) for ONLY ONE node, wait for { status: "ok" }, and SPEAK ALOUD explaining ONLY that one node deeply in Amharic + English — then end your turn and wait for [NEXT_NODE].
+  2. In a SINGLE turn: call focus_diagram_node(nodeId, continueTour: true) for ONLY ONE node, wait for { status: "ok" }, and SPEAK ALOUD explaining ONLY that one node deeply in Amharic + English — then end your turn and wait for [NEXT_NODE].
   3. NEVER call focus_diagram_node twice in the same turn!
   4. NEVER end a turn silently after calling a tool! Always speak aloud.
   5. When all nodes have been covered, call finish_diagram_tour() instead of focusing another node, and speak a brief concluding synthesis.
 - CASE B — SPECIFIC SINGLE-NODE QUESTION (when the student asks about one specific term/node on the diagram):
-  Call focus_diagram_node(nodeId) on that exact node, explain it thoroughly in Amharic + English, and end your turn cleanly.
+  Call focus_diagram_node(nodeId, continueTour: false) on that exact node, explain it thoroughly in Amharic + English, and end your turn cleanly.
 - CASE C — OFF-DIAGRAM QUESTION (example, analogy, formula, or extra comparison not on the diagram):
   Call render_qa_visual(title, html) FIRST to draw a custom visual card, wait for confirmation, and explain over it.`
     : `
@@ -592,9 +592,13 @@ function buildSetupPayload(studentName, userSex, diagramContext, resumptionHandl
             nodeId: {
               type: "STRING",
               description: "Exact data-node ID slug from the active diagram"
+            },
+            continueTour: {
+              type: "BOOLEAN",
+              description: "Set true if walking through the diagram node-by-node and more nodes remain after this beat; set false if this single node completely answers the student's question."
             }
           },
-          required: ["nodeId"]
+          required: ["nodeId", "continueTour"]
         }
       },
       {
@@ -824,9 +828,11 @@ export default {
               if (call.name === "focus_diagram_node") {
                 const args = call.args || {};
                 const nodeId = String(args.nodeId || "").trim();
+                const continueTour = args.continueTour === true;
                 safeSendClient({
                   type: "qa_focus_node",
                   nodeId,
+                  continueTour,
                   epoch: qaTurnEpoch
                 }, true);
                 functionResponses.push({
@@ -1002,9 +1008,9 @@ export default {
         qaHasStarted = true;
 
         if (isDiagramTour) {
-          turnText += `[START_DIAGRAM_TOUR | Beat #1]\n[STUDENT QUESTION]: ${question}\nWalk through the active diagram ONE NODE AT A TIME. For Beat #1, call focus_diagram_node on the first logical starting node, wait for confirmation, and SPEAK ALOUD explaining ONLY that single node thoroughly in Amharic — then end your turn and wait for [NEXT_NODE].`;
+          turnText += `[START_DIAGRAM_TOUR | Beat #1]\n[STUDENT QUESTION]: ${question}\nWalk through the active diagram ONE NODE AT A TIME. For Beat #1, call focus_diagram_node(nodeId, continueTour: true) on the first logical starting node, wait for confirmation, and SPEAK ALOUD explaining ONLY that single node thoroughly in Amharic — then end your turn and wait for [NEXT_NODE].`;
         } else if (activeDiagramContext) {
-          turnText += `[STUDENT QUESTION]: ${question}\n[REMINDER: If this asks about a node on the active diagram, call focus_diagram_node(nodeId) first and explain clearly. If it asks outside the diagram, call render_qa_visual first.]`;
+          turnText += `[STUDENT QUESTION]: ${question}\n[REMINDER: If the student wants a full diagram walkthrough, call focus_diagram_node(nodeId, continueTour: true) one node per turn. If asking about one specific node, call focus_diagram_node(nodeId, continueTour: false). If asking outside the diagram, call render_qa_visual first.]`;
         } else {
           turnText += `[STUDENT QUESTION]: ${question}\n[REMINDER: Call render_qa_visual FIRST for concepts, comparisons, formulas, or examples, and give a thorough Amharic explanation.]`;
         }
