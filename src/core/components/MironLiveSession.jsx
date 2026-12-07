@@ -1119,7 +1119,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 setVisualMode={liveQA.setVisualMode}
                 quizQuestions={liveQA.quizQuestions}
                 focusedQuizStep={liveQA.focusedQuizStep}
-                onSelectQuizQuestion={(qId) => liveQA.setFocusedQuizStep({ questionId: qId, optionId: null })}
+                onSelectQuizQuestion={liveQA.jumpToQuizQuestion}
                 tourBeat={liveQA.tourBeat}
                 isTourActive={liveQA.isTourActive}
                 onStopTour={liveQA.stopTour}
