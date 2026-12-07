@@ -100,6 +100,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
     const notesDeckRef = useRef(null);
     const overlayRef = useRef(null);
     const qaPausedTimeRef = useRef(0);
+    const [qaDiagramAsset, setQaDiagramAsset] = useState(null);
     const liveQA = useMironLiveQA();
 
     useEffect(() => {
@@ -271,7 +272,24 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         qaPausedTimeRef.current = pausedAt;
         lectureEngine.pauseLecture();
         const { contextBefore } = extractSurroundingContext(pausedAt);
-        liveQA.openSession({ contextBefore });
+
+        const activeDiag = lectureEngine.activeDiagramAsset?.asset_type === 'diagram_svg'
+            ? lectureEngine.activeDiagramAsset
+            : null;
+        const deviceType = (typeof window !== 'undefined' && window.innerWidth <= 768) ? 'mobile' : 'desktop';
+        const nodeCount = activeDiag
+            ? (Array.isArray(activeDiag.metadata?.camera_nodes) && activeDiag.metadata.camera_nodes.length > 0
+                ? activeDiag.metadata.camera_nodes.length
+                : Array.from(new Set(Array.from(String(activeDiag.content_payload || '').matchAll(/data-node=["']([^"']+)["']/g)).map(m => m[1]))).length)
+            : 0;
+
+        setQaDiagramAsset(activeDiag);
+        liveQA.openSession({
+            contextBefore,
+            diagramId: activeDiag?.id || '',
+            deviceType,
+            diagramNodeCount: nodeCount
+        });
     };
 
     const handleFinishLiveQA = () => {
