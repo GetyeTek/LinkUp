@@ -92,6 +92,7 @@ const MironQuizCard = ({ quizData, onComplete }) => {
             }
         });
 
+        console.log('🧪 [MironQuizCard] Quiz submitted -> missedQuestions:', missedQuestions.length, missedQuestions);
         onComplete?.({ missedQuestions });
     };
 
