@@ -10,6 +10,22 @@
   "vars": {
     "SUPABASE_URL": "https://ryaxynjczfwqyqvpmorl.supabase.co"
   },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QA_INSPECTOR",
+        "class_name": "QaInspectorHub"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "QaInspectorHub"
+      ]
+    }
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1
