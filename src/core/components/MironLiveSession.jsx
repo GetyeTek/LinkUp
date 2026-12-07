@@ -335,6 +335,26 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         liveQA.skipBridgeAndResume();
     };
 
+    const handleQuizComplete = (quizTime, result) => {
+        const missed = Array.isArray(result?.missedQuestions) ? result.missedQuestions : [];
+        if (missed.length === 0) {
+            lectureEngine.resumeFromQuiz(quizTime);
+            return;
+        }
+
+        lectureEngine.markQuizCompleted(quizTime);
+        const pausedAt = lectureEngine.currentTime || quizTime || 0;
+        qaPausedTimeRef.current = pausedAt;
+        lectureEngine.pauseLecture();
+
+        const { contextBefore } = extractSurroundingContext(pausedAt);
+        setQaDiagramAsset(null);
+        liveQA.openQuizReview({
+            missedQuestions: missed,
+            contextBefore
+        });
+    };
+
     // Determine currently active section item across unified chapterSections
     const activeSectionIndex = React.useMemo(() => {
         if (chapterSections.length === 0 || !audioLesson) return 0;
@@ -1058,6 +1078,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                         onStepSection={handleStepSection}
                         onReturnToToc={() => setStage('toc_select')}
                         onOpenLiveQA={handleOpenLiveQA}
+                        onQuizComplete={handleQuizComplete}
                         isStudioBridging={liveQA.isStudioBridging}
                         bridgeCaption={liveQA.bridgeCaption}
                         onSkipBridge={handleSkipLiveQABridge}
@@ -1084,6 +1105,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
             {/* MID-LECTURE LIVE Q&A OVERLAY */}
             <MironLiveQAOverlay
                 isOpen={liveQA.isOpen}
+                qaMode={liveQA.qaMode}
                 mironAvatarUrl={mironAvatarUrl}
                 connectionState={liveQA.connectionState}
                 qaPhase={liveQA.qaPhase}
@@ -1095,6 +1117,9 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 onSelectDiagramNode={liveQA.setFocusedNodeId}
                 visualMode={liveQA.visualMode}
                 setVisualMode={liveQA.setVisualMode}
+                quizQuestions={liveQA.quizQuestions}
+                focusedQuizStep={liveQA.focusedQuizStep}
+                onSelectQuizQuestion={(qId) => liveQA.setFocusedQuizStep({ questionId: qId, optionId: null })}
                 tourBeat={liveQA.tourBeat}
                 isTourActive={liveQA.isTourActive}
                 onStopTour={liveQA.stopTour}
