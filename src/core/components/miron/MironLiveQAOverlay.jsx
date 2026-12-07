@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import MironConnectionRing from '../MironConnectionRing.jsx';
+import MironQuizReviewStage from './MironQuizReviewStage.jsx';
 import './MironLiveQAOverlay.css';
 
 const buildSandboxedVisualDoc = (rawHtml, isLightTheme) => {
@@ -73,6 +74,7 @@ const buildSandboxedVisualDoc = (rawHtml, isLightTheme) => {
 
 const MironLiveQAOverlay = ({
     isOpen,
+    qaMode = 'lecture_qa',
     mironAvatarUrl,
     connectionState,
     qaPhase,
@@ -84,6 +86,9 @@ const MironLiveQAOverlay = ({
     onSelectDiagramNode,
     visualMode,
     setVisualMode,
+    quizQuestions = [],
+    focusedQuizStep = null,
+    onSelectQuizQuestion,
     tourBeat,
     isTourActive,
     onStopTour,
@@ -252,8 +257,19 @@ const MironLiveQAOverlay = ({
     const lastUserMessage = [...messages].reverse().find(m => m.role === 'user');
     const latestMironBubble = liveTranscript || [...messages].reverse().find(m => m.role === 'miron')?.text || '';
 
-    const showDiagramStage = Boolean(diagramAsset && (visualMode === 'diagram' || !activeVisual));
-    const showHtmlCardStage = Boolean(activeVisual && visualMode === 'card');
+    const showQuizReviewStage = qaMode === 'quiz_review' && Array.isArray(quizQuestions) && quizQuestions.length > 0;
+    const showDiagramStage = !showQuizReviewStage && Boolean(diagramAsset && (visualMode === 'diagram' || !activeVisual));
+    const showHtmlCardStage = !showQuizReviewStage && Boolean(activeVisual && visualMode === 'card');
+
+    const speakingFallbackCaption = showQuizReviewStage
+        ? (focusedQuizStep?.optionId === 'question'
+            ? 'Analyzing the True/False statement...'
+            : focusedQuizStep?.optionId
+                ? `Explaining choice ${focusedQuizStep.optionId}...`
+                : 'Reviewing your missed quiz...')
+        : (showDiagramStage && focusedNodeId
+            ? `Explaining ${focusedNodeId.replace(/[-_]/g, ' ')}...`
+            : 'Miron is explaining...');
 
     return (
         <div className="ml-qa-overlay" onClick={(e) => e.stopPropagation()}>
@@ -269,7 +285,7 @@ const MironLiveQAOverlay = ({
                     </div>
                     <div className="ml-qa-title-col">
                         <div className="ml-qa-title-row">
-                            <span className="ml-qa-name">Miron Live</span>
+                            <span className="ml-qa-name">{showQuizReviewStage ? 'Quiz Review' : 'Miron Live'}</span>
                             {isTourActive ? (
                                 <span className="ml-qa-beat-tag">BEAT #{tourBeat}</span>
                             ) : (
@@ -330,7 +346,14 @@ const MironLiveQAOverlay = ({
                     </div>
                 )}
 
-                {showDiagramStage ? (
+                {showQuizReviewStage ? (
+                    <MironQuizReviewStage
+                        questions={quizQuestions}
+                        focusedStep={focusedQuizStep}
+                        onSelectQuestion={onSelectQuizQuestion}
+                        isSpeaking={isSpeaking}
+                    />
+                ) : showDiagramStage ? (
                     <div className="ml-qa-visual-shell">
                         <div className="ml-qa-visual-bar">
                             <span className="ml-qa-visual-pill">
@@ -476,7 +499,7 @@ const MironLiveQAOverlay = ({
                     </div>
                 )}
 
-                {(showDiagramStage || showHtmlCardStage) && (lastUserMessage || latestMironBubble || isThinking || isBridging) && (
+                {(showQuizReviewStage || showDiagramStage || showHtmlCardStage) && (lastUserMessage || latestMironBubble || isThinking || isBridging || isSpeaking) && (
                     <div className="ml-qa-visual-caption-bar">
                         {lastUserMessage && (
                             <div className="ml-qa-caption-q">
@@ -486,12 +509,16 @@ const MironLiveQAOverlay = ({
                         <div className="ml-qa-caption-a">
                             {isThinking && !liveTranscript ? (
                                 <span className="ml-qa-caption-pulse">
-                                    {showDiagramStage ? 'Miron is preparing explanation...' : 'Miron is sketching & preparing explanation...'}
+                                    {showQuizReviewStage
+                                        ? 'Miron is reviewing your missed question...'
+                                        : showDiagramStage
+                                            ? 'Miron is preparing explanation...'
+                                            : 'Miron is sketching & preparing explanation...'}
                                 </span>
                             ) : isBridging && !liveTranscript ? (
                                 <span className="ml-qa-caption-pulse">Returning to the lecture...</span>
                             ) : (
-                                <span>{latestMironBubble}</span>
+                                <span>{latestMironBubble || speakingFallbackCaption}</span>
                             )}
                         </div>
                     </div>
