@@ -142,6 +142,16 @@ export default {
       }
       return env.GEMINI_WORKER.fetch(request);
     }
+    // A2. Route Miron QA Live Inspector directly to Miron QA worker
+    if (url.pathname === '/qa-inspect') {
+      if (!env.MIRON_QA_WORKER) {
+        return new Response(JSON.stringify({ error: "Miron QA Worker unlinked" }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
+        });
+      }
+      return env.MIRON_QA_WORKER.fetch(request);
+    }
 
     // B. Route AI Stage WebSocket connections directly to the Gemini Live edge worker service binding
     if (url.pathname === '/realtime-ai') {
