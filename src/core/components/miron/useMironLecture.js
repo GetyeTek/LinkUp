@@ -803,16 +803,19 @@ export const useMironLecture = ({
         }
     }, [activeQuizCue, activeQuizData, completedQuizTimes, isPlaying]);
 
+    const markQuizCompleted = (quizTime) => {
+        if (quizTime === undefined) return;
+        setCompletedQuizTimes(prev => {
+            const next = new Set(prev);
+            next.add(quizTime);
+            next.add(Number(quizTime));
+            next.add(Number(Number(quizTime).toFixed(2)));
+            return next;
+        });
+    };
+
     const resumeFromQuiz = (quizTime) => {
-        if (quizTime !== undefined) {
-            setCompletedQuizTimes(prev => {
-                const next = new Set(prev);
-                next.add(quizTime);
-                next.add(Number(quizTime));
-                next.add(Number(Number(quizTime).toFixed(2)));
-                return next;
-            });
-        }
+        markQuizCompleted(quizTime);
         if (audioRef.current && audioLesson?.audio_url) {
             audioRef.current.play()
                 .then(() => setIsPlaying(true))
@@ -1469,6 +1472,7 @@ export const useMironLecture = ({
         activeBlockData,
         activeQuizCue,
         activeQuizData,
+        markQuizCompleted,
         resumeFromQuiz,
         activeCardCue,
         activeCardData,
