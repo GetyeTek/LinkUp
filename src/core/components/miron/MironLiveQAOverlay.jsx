@@ -1,0 +1,531 @@
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import MironConnectionRing from '../MironConnectionRing.jsx';
+import './MironLiveQAOverlay.css';
+
+const buildSandboxedVisualDoc = (rawHtml, isLightTheme) => {
+    const stripped = String(rawHtml || '')
+        .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+        .replace(/\son[a-z]+\s*=\s*(['"])[\s\S]*?\1/gi, '');
+
+    const bg = isLightTheme ? '#f8fafc' : '#0b1220';
+    const cardBg = isLightTheme ? '#ffffff' : '#111827';
+    const text = isLightTheme ? '#0f172a' : '#f8fafc';
+    const muted = isLightTheme ? '#475569' : '#94a3b8';
+    const border = isLightTheme ? '#e2e8f0' : '#1e293b';
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    background: ${bg};
+    color: ${text};
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .qa-vis-root {
+    width: 100%;
+    max-width: 740px;
+    margin: 0 auto;
+    line-height: 1.5;
+  }
+  svg, img, table, pre, code {
+    max-width: 100% !important;
+    height: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  th, td {
+    border: 1px solid ${border};
+    padding: 8px 10px;
+    text-align: left;
+  }
+  th {
+    background: ${cardBg};
+  }
+  p, li { color: ${muted}; }
+  h1, h2, h3, h4, strong, b { color: ${text}; }
+</style>
+</head>
+<body>
+  <div class="qa-vis-root">${stripped}</div>
+</body>
+</html>`;
+};
+
+const MironLiveQAOverlay = ({
+    isOpen,
+    mironAvatarUrl,
+    connectionState,
+    qaPhase,
+    messages,
+    liveTranscript,
+    activeVisual,
+    diagramAsset,
+    focusedNodeId,
+    onSelectDiagramNode,
+    visualMode,
+    setVisualMode,
+    tourBeat,
+    isTourActive,
+    onStopTour,
+    errorMsg,
+    hasAskedQuestion,
+    onAskQuestion,
+    onRetryConnection,
+    onDoneResume,
+    onSkipBridge
+}) => {
+    const [inputText, setInputText] = useState('');
+    const [isLightTheme, setIsLightTheme] = useState(false);
+    const inputRef = useRef(null);
+    const chatEndRef = useRef(null);
+    const diagramStageRef = useRef(null);
+    const cameraAnimRef = useRef(null);
+
+    const diagramNodes = useMemo(() => {
+        if (!diagramAsset?.content_payload) return [];
+        const metaNodes = diagramAsset?.metadata?.camera_nodes;
+        if (Array.isArray(metaNodes) && metaNodes.length > 0) return metaNodes;
+        const matches = Array.from(diagramAsset.content_payload.matchAll(/data-node=["']([^"']+)["']/g)).map(m => m[1]);
+        return Array.from(new Set(matches));
+    }, [diagramAsset]);
+
+    useEffect(() => {
+        if (!isOpen) {
+            setInputText('');
+            return;
+        }
+        const light = Boolean(
+            typeof document !== 'undefined' &&
+            (document.body.classList.contains('theme-light') || document.querySelector('.theme-light'))
+        );
+        setIsLightTheme(light);
+
+        const focusTimer = setTimeout(() => {
+            if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+                inputRef.current?.focus();
+            }
+        }, 180);
+        return () => clearTimeout(focusTimer);
+    }, [isOpen]);
+
+    useEffect(() => {
+        chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, [messages.length, liveTranscript, qaPhase]);
+
+    // 60fps SVG Camera Director inside Q&A Diagram Stage
+    useEffect(() => {
+        if (!isOpen || !diagramAsset || visualMode !== 'diagram') return;
+        const container = diagramStageRef.current;
+        if (!container) return;
+
+        const cardEl = container.querySelector('.vis-card');
+        if (!cardEl) return;
+
+        const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
+        const activeSvg = isMobile
+            ? (container.querySelector('svg.vis-mobile') || container.querySelector('svg'))
+            : (container.querySelector('svg.vis-desktop') || container.querySelector('svg'));
+        if (!activeSvg) return;
+
+        if (!activeSvg.getAttribute('data-default-view')) {
+            activeSvg.setAttribute('data-default-view', activeSvg.getAttribute('viewBox') || (isMobile ? '0 0 360 480' : '0 0 780 320'));
+        }
+        const defaultViewStr = activeSvg.getAttribute('data-default-view');
+
+        const animateViewBox = (targetBoxStr) => {
+            const target = String(targetBoxStr || '').trim().split(/\s+/).map(Number);
+            if (target.length !== 4 || target.some(isNaN)) return;
+
+            cancelAnimationFrame(cameraAnimRef.current);
+            const curStr = activeSvg.getAttribute('viewBox') || targetBoxStr;
+            const start = curStr.trim().split(/\s+/).map(Number);
+            if (start.length !== 4 || start.some(isNaN)) {
+                activeSvg.setAttribute('viewBox', targetBoxStr);
+                return;
+            }
+
+            const startTime = performance.now();
+            const duration = 620;
+            const step = (now) => {
+                const progress = Math.min(1, (now - startTime) / duration);
+                const ease = 1 - Math.pow(1 - progress, 3);
+                const cur = [
+                    start[0] + (target[0] - start[0]) * ease,
+                    start[1] + (target[1] - start[1]) * ease,
+                    start[2] + (target[2] - start[2]) * ease,
+                    start[3] + (target[3] - start[3]) * ease
+                ];
+                activeSvg.setAttribute('viewBox', `${cur[0].toFixed(2)} ${cur[1].toFixed(2)} ${cur[2].toFixed(2)} ${cur[3].toFixed(2)}`);
+                if (progress < 1) cameraAnimRef.current = requestAnimationFrame(step);
+            };
+            cameraAnimRef.current = requestAnimationFrame(step);
+        };
+
+        if (!focusedNodeId || focusedNodeId === 'overview') {
+            cardEl.removeAttribute('data-active-node');
+            cardEl.querySelectorAll('.vis-node').forEach(n => {
+                n.classList.remove('is-focused');
+                n.removeAttribute('data-is-active');
+            });
+            animateViewBox(defaultViewStr);
+            return;
+        }
+
+        const normTarget = String(focusedNodeId).trim().toLowerCase();
+        cardEl.setAttribute('data-active-node', focusedNodeId);
+        let targetEl = null;
+        cardEl.querySelectorAll('.vis-node').forEach(n => {
+            const attr = (n.getAttribute('data-node') || '').trim().toLowerCase();
+            const isMatch = attr === normTarget || attr === `node-${normTarget}` || `node-${attr}` === normTarget;
+            n.classList.toggle('is-focused', isMatch);
+            if (isMatch) {
+                n.setAttribute('data-is-active', 'true');
+                if (activeSvg.contains(n)) targetEl = n;
+            } else {
+                n.removeAttribute('data-is-active');
+            }
+        });
+
+        if (targetEl) {
+            let boxStr = targetEl.getAttribute('data-focus-box');
+            if (!boxStr && typeof targetEl.getBBox === 'function') {
+                try {
+                    const b = targetEl.getBBox();
+                    if (b && b.width > 0 && b.height > 0) {
+                        const pad = isMobile ? 12 : 28;
+                        boxStr = `${(b.x - pad).toFixed(2)} ${(b.y - pad).toFixed(2)} ${(b.width + pad * 2).toFixed(2)} ${(b.height + pad * 2).toFixed(2)}`;
+                    }
+                } catch (e) {}
+            }
+            if (boxStr) animateViewBox(boxStr);
+        }
+
+        return () => cancelAnimationFrame(cameraAnimRef.current);
+    }, [isOpen, diagramAsset, visualMode, focusedNodeId]);
+
+    if (!isOpen) return null;
+
+    const isBridging = qaPhase === 'bridging';
+    const isThinking = qaPhase === 'thinking';
+    const isSpeaking = qaPhase === 'speaking';
+
+    const statusLabel = isBridging
+        ? 'Returning to lesson...'
+        : isThinking
+            ? (isTourActive ? `Preparing Beat #${tourBeat}...` : 'Miron is thinking...')
+            : isSpeaking
+                ? (isTourActive ? `Explaining Beat #${tourBeat}...` : 'Miron is explaining...')
+                : connectionState === 'reconnecting'
+                    ? 'Reconnecting to Miron...'
+                    : connectionState === 'connecting'
+                        ? 'Connecting to Miron...'
+                        : 'Ask anything — lecture paused';
+
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        const trimmed = inputText.trim();
+        if (!trimmed || isBridging) return;
+        setInputText('');
+        onAskQuestion(trimmed);
+    };
+
+    const lastUserMessage = [...messages].reverse().find(m => m.role === 'user');
+    const latestMironBubble = liveTranscript || [...messages].reverse().find(m => m.role === 'miron')?.text || '';
+
+    const showDiagramStage = Boolean(diagramAsset && (visualMode === 'diagram' || !activeVisual));
+    const showHtmlCardStage = Boolean(activeVisual && visualMode === 'card');
+
+    return (
+        <div className="ml-qa-overlay" onClick={(e) => e.stopPropagation()}>
+            <header className="ml-qa-header">
+                <div className="ml-qa-identity">
+                    <div className="ml-qa-avatar-wrap">
+                        <MironConnectionRing isConnected={connectionState === 'ready' || isSpeaking} />
+                        <img
+                            src={mironAvatarUrl}
+                            alt="Miron"
+                            className={`ml-qa-avatar ${isSpeaking ? 'is-speaking' : ''} ${isThinking ? 'is-thinking' : ''}`}
+                        />
+                    </div>
+                    <div className="ml-qa-title-col">
+                        <div className="ml-qa-title-row">
+                            <span className="ml-qa-name">Miron Live</span>
+                            {isTourActive ? (
+                                <span className="ml-qa-beat-tag">BEAT #{tourBeat}</span>
+                            ) : (
+                                <span className="ml-qa-paused-tag">LECTURE PAUSED</span>
+                            )}
+                        </div>
+                        <span className="ml-qa-status-text">{statusLabel}</span>
+                    </div>
+                </div>
+
+                <div className="ml-qa-header-actions">
+                    {isTourActive && (
+                        <button
+                            type="button"
+                            className="ml-qa-stop-tour-btn"
+                            onClick={onStopTour}
+                            title="Pause walkthrough"
+                        >
+                            Stop Tour
+                        </button>
+                    )}
+                    {isBridging ? (
+                        <button
+                            type="button"
+                            className="ml-qa-skip-btn"
+                            onClick={onSkipBridge}
+                        >
+                            <span>Skip to Lesson</span>
+                            <i className="fas fa-forward"></i>
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            className="ml-qa-done-btn"
+                            onClick={onDoneResume}
+                        >
+                            <i className="fas fa-play"></i>
+                            <span>{hasAskedQuestion ? 'Done • Back to Lesson' : 'Back to Lesson'}</span>
+                        </button>
+                    )}
+                </div>
+            </header>
+
+            <div className="ml-qa-stage">
+                {errorMsg && (
+                    <div className="ml-qa-error-banner">
+                        <i className="fas fa-triangle-exclamation"></i>
+                        <span style={{ flex: 1 }}>{errorMsg}</span>
+                        {onRetryConnection && (
+                            <button
+                                type="button"
+                                className="ml-qa-retry-btn"
+                                onClick={onRetryConnection}
+                            >
+                                <i className="fas fa-rotate-right"></i> Retry
+                            </button>
+                        )}
+                    </div>
+                )}
+
+                {showDiagramStage ? (
+                    <div className="ml-qa-visual-shell">
+                        <div className="ml-qa-visual-bar">
+                            <span className="ml-qa-visual-pill">
+                                <i className="fas fa-diagram-project"></i>
+                                {diagramAsset.title || 'Interactive Diagram'}
+                            </span>
+                            <div className="ml-qa-visual-bar-right">
+                                {activeVisual && (
+                                    <button
+                                        type="button"
+                                        className="ml-qa-switch-vis-btn"
+                                        onClick={() => setVisualMode('card')}
+                                    >
+                                        <i className="fas fa-wand-magic-sparkles"></i> View Card
+                                    </button>
+                                )}
+                                {isSpeaking && (
+                                    <span className="ml-qa-voice-wave">
+                                        <span></span><span></span><span></span><span></span>
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        <div
+                            className="ml-qa-diagram-stage"
+                            ref={diagramStageRef}
+                            dangerouslySetInnerHTML={{ __html: diagramAsset.content_payload }}
+                        />
+
+                        {!hasAskedQuestion && diagramNodes.length > 0 && (
+                            <div className="ml-qa-diagram-chips">
+                                <button
+                                    type="button"
+                                    className="ml-qa-starter-chip is-primary"
+                                    onClick={() => onAskQuestion('Walk me through this entire diagram step by step.', { forceTour: true })}
+                                >
+                                    <i className="fas fa-route"></i> Walk me through this diagram
+                                </button>
+                                <button
+                                    type="button"
+                                    className="ml-qa-starter-chip"
+                                    onClick={() => onAskQuestion('Summarize the main relationship shown here.')}
+                                >
+                                    <i className="fas fa-lightbulb"></i> Key takeaway here
+                                </button>
+                            </div>
+                        )}
+
+                        {diagramNodes.length > 0 && (
+                            <div className="ml-qa-node-rail">
+                                <button
+                                    type="button"
+                                    className={`ml-qa-node-pill ${!focusedNodeId ? 'active' : ''}`}
+                                    onClick={() => onSelectDiagramNode?.(null)}
+                                >
+                                    ↺ Overview
+                                </button>
+                                {diagramNodes.map((nSlug) => (
+                                    <button
+                                        key={nSlug}
+                                        type="button"
+                                        className={`ml-qa-node-pill ${focusedNodeId === nSlug ? 'active' : ''}`}
+                                        onClick={() => onSelectDiagramNode?.(nSlug)}
+                                    >
+                                        {nSlug.replace(/[-_]/g, ' ')}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                ) : showHtmlCardStage ? (
+                    <div className="ml-qa-visual-shell">
+                        <div className="ml-qa-visual-bar">
+                            <span className="ml-qa-visual-pill">
+                                <i className="fas fa-wand-magic-sparkles"></i>
+                                {activeVisual.title || 'Visual Whiteboard'}
+                            </span>
+                            <div className="ml-qa-visual-bar-right">
+                                {diagramAsset && (
+                                    <button
+                                        type="button"
+                                        className="ml-qa-switch-vis-btn"
+                                        onClick={() => setVisualMode('diagram')}
+                                    >
+                                        <i className="fas fa-diagram-project"></i> Back to Diagram
+                                    </button>
+                                )}
+                                {isSpeaking && (
+                                    <span className="ml-qa-voice-wave">
+                                        <span></span><span></span><span></span><span></span>
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                        <iframe
+                            key={activeVisual.key}
+                            className="ml-qa-visual-iframe"
+                            title={activeVisual.title || 'Miron Visual Explanation'}
+                            sandbox=""
+                            srcDoc={buildSandboxedVisualDoc(activeVisual.html, isLightTheme)}
+                        />
+                    </div>
+                ) : (
+                    <div className="ml-qa-conversation-stage">
+                        {!hasAskedQuestion ? (
+                            <div className="ml-qa-empty-hero">
+                                <div className="ml-qa-hero-ring">
+                                    <img src={mironAvatarUrl} alt="Miron" />
+                                </div>
+                                <h3>What would you like clarified?</h3>
+                                <p>Type a quick question below — Miron remembers what was just explained and will pick right back up when you’re done.</p>
+                            </div>
+                        ) : (
+                            <div className="ml-qa-feed">
+                                {messages.map((m) => (
+                                    <div key={m.id} className={`ml-qa-bubble-row ${m.role}`}>
+                                        <div className={`ml-qa-bubble ${m.role}`}>
+                                            {m.text}
+                                        </div>
+                                    </div>
+                                ))}
+                                {(isThinking || isBridging) && !liveTranscript && (
+                                    <div className="ml-qa-bubble-row miron">
+                                        <div className="ml-qa-bubble miron is-loading">
+                                            <span className="ml-qa-dots">
+                                                <i></i><i></i><i></i>
+                                            </span>
+                                            <span>{isBridging ? 'Wrapping up and returning...' : 'Thinking...'}</span>
+                                        </div>
+                                    </div>
+                                )}
+                                {liveTranscript && (
+                                    <div className="ml-qa-bubble-row miron">
+                                        <div className="ml-qa-bubble miron is-streaming">
+                                            {liveTranscript}
+                                        </div>
+                                    </div>
+                                )}
+                                <div ref={chatEndRef} />
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {(showDiagramStage || showHtmlCardStage) && (lastUserMessage || latestMironBubble || isThinking || isBridging) && (
+                    <div className="ml-qa-visual-caption-bar">
+                        {lastUserMessage && (
+                            <div className="ml-qa-caption-q">
+                                <span>You:</span> {lastUserMessage.text}
+                            </div>
+                        )}
+                        <div className="ml-qa-caption-a">
+                            {isThinking && !liveTranscript ? (
+                                <span className="ml-qa-caption-pulse">
+                                    {showDiagramStage ? 'Miron is preparing explanation...' : 'Miron is sketching & preparing explanation...'}
+                                </span>
+                            ) : isBridging && !liveTranscript ? (
+                                <span className="ml-qa-caption-pulse">Returning to the lecture...</span>
+                            ) : (
+                                <span>{latestMironBubble}</span>
+                            )}
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            <form className="ml-qa-input-dock" onSubmit={handleSubmit}>
+                <input
+                    ref={inputRef}
+                    type="text"
+                    className="ml-qa-input"
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    placeholder={
+                        isBridging
+                            ? 'Returning to lecture...'
+                            : diagramAsset
+                                ? 'Ask about this diagram or any concept...'
+                                : 'Type your question for Miron...'
+                    }
+                    disabled={isBridging}
+                    maxLength={600}
+                />
+                <button
+                    type="submit"
+                    className="ml-qa-send-btn"
+                    disabled={!inputText.trim() || isBridging}
+                    title="Send Question"
+                >
+                    <i className="fas fa-paper-plane"></i>
+                </button>
+            </form>
+        </div>
+    );
+};
+
+export default MironLiveQAOverlay;
