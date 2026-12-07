@@ -189,6 +189,7 @@ const MironStudioStage = ({
     onStepSection,
     onReturnToToc,
     onOpenLiveQA,
+    onQuizComplete,
     isStudioBridging = false,
     bridgeCaption = '',
     onSkipBridge,
@@ -451,7 +452,10 @@ const MironStudioStage = ({
                                     <MironQuizCard
                                         key={activeQuizCue?.time ?? 'quiz'}
                                         quizData={activeQuizData}
-                                        onComplete={() => resumeFromQuiz(activeQuizCue?.time)}
+                                        onComplete={(result) => {
+                                            if (onQuizComplete) onQuizComplete(activeQuizCue?.time, result);
+                                            else resumeFromQuiz(activeQuizCue?.time);
+                                        }}
                                     />
                                 )}
 
