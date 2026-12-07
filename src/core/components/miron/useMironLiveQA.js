@@ -457,7 +457,9 @@ export const useMironLiveQA = () => {
             connectTimer: null
         };
 
-        const ws = new WebSocket(`${QA_WS_URL}?${params.toString()}`, ['access_token', session.access_token]);
+        const fullWsUrl = `${QA_WS_URL}?${params.toString()}`;
+        console.log(`🌐 [MironQA|WS] Dialing slot #${slot.id} (${role}):`, fullWsUrl);
+        const ws = new WebSocket(fullWsUrl, ['access_token', session.access_token]);
         slot.ws = ws;
 
         // 5-second handshake watchdog
@@ -474,9 +476,12 @@ export const useMironLiveQA = () => {
 
         ws.onopen = () => {
             if (slot.closed || !isSessionActiveRef.current) return;
+            console.log(`🟢 [MironQA|WS] Slot #${slot.id} (${role}) OPEN in ${Math.round(performance.now() - slot.openedAt)}ms`);
             if (slot === activeSlotRef.current) {
                 while (pendingTurnsRef.current.length > 0 && ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify(pendingTurnsRef.current.shift()));
+                    const queued = pendingTurnsRef.current.shift();
+                    console.log(`📤 [MironQA|SendQueued #${slot.id}]`, queued);
+                    ws.send(JSON.stringify(queued));
                 }
             }
         };
@@ -488,6 +493,9 @@ export const useMironLiveQA = () => {
                 msg = JSON.parse(event.data);
             } catch (e) {
                 return;
+            }
+            if (msg.type !== 'qa_audio' && msg.type !== 'qa_transcript') {
+                console.log(`📥 [MironQA|Recv #${slot.id} (${role})]`, msg);
             }
 
             if (msg.type === 'qa_ready') {
@@ -890,8 +898,10 @@ export const useMironLiveQA = () => {
 
         const slot = activeSlotRef.current;
         if (slot && !slot.closed && slot.ws.readyState === WebSocket.OPEN) {
+            console.log(`📤 [MironQA|Send #${slot.id}]`, payload);
             slot.ws.send(JSON.stringify(payload));
         } else {
+            console.log('⏳ [MironQA|Queued] Socket not open yet:', payload);
             pendingTurnsRef.current.push(payload);
             if (connectionState === 'error') {
                 retryConnection();
