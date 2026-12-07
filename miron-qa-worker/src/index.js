@@ -79,13 +79,15 @@ RESUME BRIDGE ([HANDOFF_TO_LESSON]):
 - Speak ONLY ONE very short, casual Amharic sentence (6 to 12 words, under 2.5 seconds) — like "እሺ ይሄ ግልጽ ከሆነ፣ አሁን ስለ [topic] ወደምናወራበት እንመለስ።" ("Alright, if this clicked, let's get back to where we were talking about [topic].") — and stop immediately.`;
 }
 
-function buildSetupPayload(studentName, userSex) {
+function buildSetupPayload(studentName, userSex, resumptionHandle = null) {
   return {
     setup: {
-      model: "models/gemini-3.8-live",
+      model: "models/gemini-4-live",
       generationConfig: {
         responseModalities: ["AUDIO"],
-        maxOutputTokens: 4096,
+        thinkingConfig: {
+          thinkingLevel: "MINIMAL"
+        },
         speechConfig: {
           voiceConfig: {
             prebuiltVoiceConfig: {
@@ -95,11 +97,16 @@ function buildSetupPayload(studentName, userSex) {
         }
       },
       outputAudioTranscription: {},
+      contextWindowCompression: {
+        slidingWindow: {}
+      },
+      sessionResumption: resumptionHandle ? { handle: resumptionHandle } : {},
       tools: [
         {
           functionDeclarations: [
             {
               name: "render_qa_visual",
+              behavior: "BLOCKING",
               description: "Render a clean, static, mobile-and-desktop responsive HTML visual card, comparison grid, labeled inline SVG diagram, or step-by-step breakdown on the student's Q&A whiteboard BEFORE speaking. Always prefer calling this for conceptual, mechanism, comparison, or example questions. Never include <script> tags or external links.",
               parameters: {
                 type: "OBJECT",
@@ -159,6 +166,7 @@ export default {
     let qaTurnMode = "answer";
     let qaHasStarted = false;
     let isClosed = false;
+    let resumptionHandle = null;
     const pendingTurns = [];
 
     const closeBoth = (code = 1000, reason = "Session closed") => {
@@ -217,6 +225,9 @@ export default {
               ws.send(pendingTurns.shift());
             }
             return;
+          }
+          if (parsed.sessionResumptionUpdate?.resumable && parsed.sessionResumptionUpdate?.newHandle) {
+            resumptionHandle = parsed.sessionResumptionUpdate.newHandle;
           }
 
           if (parsed.error) {
@@ -301,7 +312,7 @@ export default {
           }
         });
 
-        ws.send(JSON.stringify(buildSetupPayload(name, sex)));
+        ws.send(JSON.stringify(buildSetupPayload(name, sex, resumptionHandle)));
       } catch (err) {
         console.error("[MironQA] Init error:", err.message);
         safeSendClient({
