@@ -266,7 +266,7 @@ export const useMironLiveQA = () => {
         pendingTurnsRef.current = [];
         coveredNodesRef.current = [];
         coveredQuizQuestionsRef.current = [];
-        quizQuestionsRef.current = [];</find>
+        quizQuestionsRef.current = [];
         resumeCallbackRef.current = null;
         transcriptAccRef.current = '';
 
