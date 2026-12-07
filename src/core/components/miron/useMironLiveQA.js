@@ -818,8 +818,7 @@ export const useMironLiveQA = () => {
             ? {
                 action: 'qa_next_beat',
                 beat: tourBeatRef.current,
-                coveredQuestions: coveredQuizQuestionsRef.current,
-                missedQuestions: quizQuestionsRef.current
+                coveredQuestions: coveredQuizQuestionsRef.current
             }
             : {
                 action: 'qa_next_beat',
