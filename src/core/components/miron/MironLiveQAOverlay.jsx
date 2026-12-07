@@ -264,9 +264,9 @@ const MironLiveQAOverlay = ({
     const speakingFallbackCaption = showQuizReviewStage
         ? (focusedQuizStep?.optionId === 'question'
             ? 'Analyzing the True/False statement...'
-            : focusedQuizStep?.optionId
+            : (focusedQuizStep?.optionId && focusedQuizStep?.optionId !== 'overview')
                 ? `Explaining choice ${focusedQuizStep.optionId}...`
-                : 'Reviewing your missed quiz...')
+                : 'Explaining this missed question...')
         : (showDiagramStage && focusedNodeId
             ? `Explaining ${focusedNodeId.replace(/[-_]/g, ' ')}...`
             : 'Miron is explaining...');
