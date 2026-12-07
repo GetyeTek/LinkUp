@@ -204,7 +204,7 @@ const MironQuizCard = ({ quizData, onComplete }) => {
                     {isLastQuestion ? (
                         <button 
                             className={`ml-quiz-continue-btn ${isAnswered ? 'is-ready' : ''}`}
-                            onClick={onComplete}
+                            onClick={handleFinishQuiz}
                             title="Continue Lecture"
                         >
                             <span>Continue Lecture</span>
