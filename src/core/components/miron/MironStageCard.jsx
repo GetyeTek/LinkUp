@@ -1,19 +1,21 @@
 import React from 'react';
+import { usePlatform } from '@linkup-platform/sdk-core';
 
 const MironStageCard = ({ cardData, isPlaying = false }) => {
+    const { t } = usePlatform();
     if (!cardData) return null;
 
     const mode = (cardData.mode || 'intro').toLowerCase();
 
     const renderVoiceBadge = () => (
-        <span className={`ml-card-voice-pill ${isPlaying ? 'is-speaking' : ''}`} title={isPlaying ? 'Miron Narrating' : 'Paused'}>
+        <span className={`ml-card-voice-pill ${isPlaying ? 'is-speaking' : ''}`} title={isPlaying ? t('ml_card_speaking', 'Speaking') : t('ml_card_paused', 'Paused')}>
             <span className="ml-card-eq">
                 <span className="ml-card-eq-bar b1"></span>
                 <span className="ml-card-eq-bar b2"></span>
                 <span className="ml-card-eq-bar b3"></span>
                 <span className="ml-card-eq-bar b4"></span>
             </span>
-            <span className="ml-card-voice-label">{isPlaying ? 'Speaking' : 'Paused'}</span>
+            <span className="ml-card-voice-label">{isPlaying ? t('ml_card_speaking', 'Speaking') : t('ml_card_paused', 'Paused')}</span>
         </span>
     );
 
@@ -26,7 +28,7 @@ const MironStageCard = ({ cardData, isPlaying = false }) => {
                         <div className="ml-card-head">
                             <span className="ml-card-mode-pill intro">
                                 <i className="fas fa-compass"></i>
-                                {cardData.badge || 'SECTION ROADMAP'}
+                                {cardData.badge || t('ml_section_roadmap', 'SECTION ROADMAP')}
                             </span>
                             <div className="ml-card-head-right">
                                 {cardData.subtitle && <span className="ml-card-meta">{cardData.subtitle}</span>}
@@ -54,13 +56,13 @@ const MironStageCard = ({ cardData, isPlaying = false }) => {
                         <div className="ml-card-head">
                             <span className="ml-card-mode-pill summary">
                                 <i className="fas fa-bookmark"></i>
-                                {cardData.badge || 'KEY TAKEAWAYS RECAP'}
+                                {cardData.badge || t('ml_recap_badge', 'KEY TAKEAWAYS RECAP')}
                             </span>
                             <div className="ml-card-head-right">
                                 {renderVoiceBadge()}
                             </div>
                         </div>
-                        <h3 className="ml-card-title">{cardData.title || 'Summary & Core Synthesis'}</h3>
+                        <h3 className="ml-card-title">{cardData.title || t('ml_summary_title', 'Summary & Core Synthesis')}</h3>
                         {cardData.body && <p className="ml-card-body-text">{cardData.body}</p>}
                         {Array.isArray(cardData.items) && cardData.items.length > 0 && (
                             <div className="ml-card-summary-stream">
