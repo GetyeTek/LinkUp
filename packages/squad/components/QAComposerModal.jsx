@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { supabase, getAvailableCourseTags } from '@linkup-platform/sdk-core';
+import { supabase, getAvailableCourseTags, usePlatform } from '@linkup-platform/sdk-core';
 import './QAComposerModal.css';
 
 const QAComposerModal = ({ currentUser, onClose, onSuccess, onError }) => {
+    const { t } = usePlatform();
     const [qForm, setQForm] = useState({ title: '', body: '', course: '' });
     const [isSubmittingQA, setIsSubmittingQA] = useState(false);
     const [courseTags, setCourseTags] = useState(() => getAvailableCourseTags());
@@ -40,7 +41,7 @@ const QAComposerModal = ({ currentUser, onClose, onSuccess, onError }) => {
         if (error) {
             onError("Failed to post question: " + error.message);
         } else {
-            onSuccess("Question posted securely.");
+            onSuccess(t('sq_qa_posted', 'Question posted securely.'));
             onClose();
         }
     };
@@ -52,13 +53,13 @@ const QAComposerModal = ({ currentUser, onClose, onSuccess, onError }) => {
                     <button className="icon-button" onClick={onClose} style={{ color: 'var(--text-primary-dark)' }}>
                         <i className="fas fa-chevron-left"></i>
                     </button>
-                    <h2 style={{ fontSize: '1.1rem' }}>Ask a Question</h2>
+                    <h2 style={{ fontSize: '1.1rem' }}>{t('sq_qa_ask_title', 'Ask a Question')}</h2>
                 </header>
                 <div className="qa-composer-body">
                     <input 
                         type="text" 
                         className="qa-input-main" 
-                        placeholder="What's your main question?" 
+                        placeholder={t('sq_qa_main_ph', "What's your main question?")} 
                         value={qForm.title}
                         onChange={e => setQForm({...qForm, title: e.target.value})}
                         maxLength={100}
@@ -66,12 +67,12 @@ const QAComposerModal = ({ currentUser, onClose, onSuccess, onError }) => {
                     />
                     <textarea 
                         className="qa-input-details" 
-                        placeholder="Add context, formulas, or what you're struggling with (optional)..."
+                        placeholder={t('sq_qa_details_ph', "Add context, formulas, or what you're struggling with (optional)...")}
                         value={qForm.body}
                         onChange={e => setQForm({...qForm, body: e.target.value})}
                     ></textarea>
                     <div>
-                        <span style={{fontSize: '0.8rem', color: '#888', fontWeight: 600, textTransform: 'uppercase'}}>Select Course Tag</span>
+                        <span style={{fontSize: '0.8rem', color: '#888', fontWeight: 600, textTransform: 'uppercase'}}>{t('sq_qa_select_tag', 'Select Course Tag')}</span>
                         <div className="qa-pills-wrap">
                             {courseTags.map(c => (
                                 <div key={c.name} className={`qa-pill ${qForm.course === c.name ? 'active' : ''}`} onClick={() => setQForm({...qForm, course: c.name})}>
@@ -80,7 +81,7 @@ const QAComposerModal = ({ currentUser, onClose, onSuccess, onError }) => {
                                 </div>
                             ))}
                             <div className={`qa-pill ${qForm.course === 'General' ? 'active' : ''}`} onClick={() => setQForm({...qForm, course: 'General'})}>
-                                General
+                                {t('sq_qa_general', 'General')}
                             </div>
                         </div>
                     </div>
@@ -90,7 +91,7 @@ const QAComposerModal = ({ currentUser, onClose, onSuccess, onError }) => {
                         onClick={handlePostQuestion}
                         style={{marginTop: '0.5rem'}}
                     >
-                        {isSubmittingQA ? <i className="fas fa-circle-notch fa-spin"></i> : 'Post Question'}
+                        {isSubmittingQA ? <i className="fas fa-circle-notch fa-spin"></i> : t('sq_qa_post_btn', 'Post Question')}
                     </button>
                 </div>
             </div>
