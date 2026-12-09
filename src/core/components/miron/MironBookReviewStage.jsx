@@ -33,7 +33,9 @@ const MironBookReviewStage = ({
     isSpeaking = false,
     hasDiagram = false,
     hasActiveVisual = false,
-    onSwitchVisualMode
+    onSwitchVisualMode,
+    ccEnabled = false,
+    onToggleCc
 }) => {
     const stageRef = useRef(null);
 
@@ -115,6 +117,14 @@ const MironBookReviewStage = ({
                             <i className="fas fa-wand-magic-sparkles"></i> View Card
                         </button>
                     )}
+                    <button
+                        type="button"
+                        className={`ml-qa-cc-btn ${ccEnabled ? 'active' : ''}`}
+                        onClick={() => onToggleCc?.()}
+                        title="Toggle Live Captions"
+                    >
+                        CC
+                    </button>
                     {isSpeaking && (
                         <span className="ml-qa-voice-wave">
                             <span></span><span></span><span></span><span></span>
