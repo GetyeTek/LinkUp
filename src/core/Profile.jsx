@@ -14,6 +14,8 @@ const Profile = () => {
     const [overlays, setOverlays] = useState({ observatory: false, mission: false, privacy: false, appearance: false });
     const [isEditingProfile, setIsEditingProfile] = useState(false);
     const [isAvatarFullscreen, setIsAvatarFullscreen] = useState(false);
+    const [quickAvatarFile, setQuickAvatarFile] = useState(null);
+    const quickAvatarInputRef = useRef(null);
     const [observatoryStats, setObservatoryStats] = useState(null);
     const [hasPassword, setHasPassword] = useState(true);
     const [privacyTarget, setPrivacyTarget] = useState(null);
@@ -272,6 +274,8 @@ const Profile = () => {
                 sessionUser={sessionUser} 
                 onProfileUpdated={updateUserProfile}
                 highlightTarget={editorHighlightTarget}
+                initialSelectedFile={quickAvatarFile}
+                onInitialFileConsumed={() => setQuickAvatarFile(null)}
             />
 
             <MissionControlOverlay isActive={overlays.mission} onClose={() => toggleOverlay('mission', false)} />
@@ -283,18 +287,47 @@ const Profile = () => {
             />
             <AppearanceOverlay isActive={overlays.appearance} onClose={() => toggleOverlay('appearance', false)} />
 
+            <input
+                type="file"
+                ref={quickAvatarInputRef}
+                style={{ display: 'none' }}
+                accept="image/*"
+                onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                        setQuickAvatarFile(file);
+                        setIsAvatarFullscreen(false);
+                        setIsEditingProfile(true);
+                    }
+                    e.target.value = null;
+                }}
+            />
+
             {isAvatarFullscreen && createPortal(
                 <div
                     style={{ position: 'fixed', inset: 0, zIndex: 99999, background: 'rgba(0, 0, 0, 0.92)', backdropFilter: 'blur(14px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}
                     onClick={() => setIsAvatarFullscreen(false)}
                 >
-                    <button
-                        type="button"
-                        onClick={() => setIsAvatarFullscreen(false)}
-                        style={{ position: 'absolute', top: '20px', right: '20px', width: '42px', height: '42px', borderRadius: '50%', border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.1)', color: '#fff', fontSize: '1.1rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                    >
-                        <i className="fas fa-times"></i>
-                    </button>
+                    <div style={{ position: 'absolute', top: '20px', right: '20px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                quickAvatarInputRef.current?.click();
+                            }}
+                            title={t('common_edit', userProfile?.sex, 'Edit Photo')}
+                            style={{ height: '42px', padding: '0 14px', borderRadius: '99px', border: '1px solid rgba(66,215,184,0.45)', background: 'rgba(66,215,184,0.18)', color: '#42d7b8', fontSize: '0.9rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
+                        >
+                            <i className="fas fa-pencil"></i>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setIsAvatarFullscreen(false)}
+                            style={{ width: '42px', height: '42px', borderRadius: '50%', border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.1)', color: '#fff', fontSize: '1.1rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        >
+                            <i className="fas fa-times"></i>
+                        </button>
+                    </div>
                     <img
                         src={userProfile?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(userProfile?.full_name || 'Scholar')}&background=1e1e1e&color=42d7b8&size=512`}
                         alt="Profile Fullscreen"
