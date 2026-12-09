@@ -122,7 +122,7 @@ const GroupSettingsTab = ({ chatInfo, conversationId, onUpdateInfo, onDisband, i
                         <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '10px', minHeight: '30px' }}>
                             {editTitle !== chatInfo.title && (
                                 <button className="si-save-slug-btn" onClick={updateSquadName} disabled={nameStatus === 'saving' || !editTitle.trim()}>
-                                    {nameStatus === 'saving' ? 'Saving...' : t('gs_save_name', 'Save Name')}
+                                    {nameStatus === 'saving' ? t('common_saving', 'Saving...') : t('gs_save_name', 'Save Name')}
                                 </button>
                             )}
                             {nameStatus === 'error' && <span style={{ color: '#ff5f5f', fontSize: '0.8rem' }}><i className="fas fa-exclamation-triangle"></i> {nameError}</span>}
@@ -147,7 +147,7 @@ const GroupSettingsTab = ({ chatInfo, conversationId, onUpdateInfo, onDisband, i
                         <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '10px', minHeight: '30px' }}>
                             {editBio !== (chatInfo.metadata?.bio || '') && (
                                 <button className="si-save-slug-btn" onClick={updateSquadBio} disabled={bioStatus === 'saving' || editBio.trim() === (chatInfo.metadata?.bio || '')}>
-                                    {bioStatus === 'saving' ? 'Saving...' : t('gs_save_desc', 'Save Description')}
+                                    {bioStatus === 'saving' ? t('common_saving', 'Saving...') : t('gs_save_desc', 'Save Description')}
                                 </button>
                             )}
                             {bioStatus === 'error' && <span style={{ color: '#ff5f5f', fontSize: '0.8rem' }}><i className="fas fa-exclamation-triangle"></i> Failed</span>}
@@ -173,7 +173,7 @@ const GroupSettingsTab = ({ chatInfo, conversationId, onUpdateInfo, onDisband, i
                         <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '10px', minHeight: '30px' }}>
                             {editSlug !== (chatInfo.metadata?.slug || '') && (
                                 <button className="si-save-slug-btn" onClick={updateSquadSlug} disabled={slugStatus === 'saving' || !editSlug.trim()}>
-                                    {slugStatus === 'saving' ? 'Saving...' : t('gs_save_handle', 'Save Handle')}
+                                    {slugStatus === 'saving' ? t('common_saving', 'Saving...') : t('gs_save_handle', 'Save Handle')}
                                 </button>
                             )}
                             {slugStatus === 'error' && <span style={{ color: '#ff5f5f', fontSize: '0.8rem' }}><i className="fas fa-exclamation-triangle"></i> {slugError}</span>}
@@ -206,28 +206,28 @@ const GroupSettingsTab = ({ chatInfo, conversationId, onUpdateInfo, onDisband, i
             {privacyModal && (
                 <div className="custom-modal-overlay">
                     <div className="custom-modal-card">
-                        <h3>Squad Privacy</h3>
-                        <p>Configure how others discover and join this group.</p>
+                        <h3>{t('sq_privacy_modal_title', 'Squad Privacy')}</h3>
+                        <p>{t('sq_privacy_modal_sub', 'Configure how others discover and join this group.')}</p>
                         <div className="cm-privacy-options">
                             <div className={`cm-privacy-card ${tempPrivacy === 'public' ? 'active' : ''}`} onClick={() => setTempPrivacy('public')}>
                                 <i className="fas fa-globe"></i>
                                 <div>
-                                    <h4>Public</h4>
-                                    <p>Searchable and accessible via Invite Link.</p>
+                                    <h4>{t('sq_public', 'Public')}</h4>
+                                    <p>{t('sq_public_invite_sub', 'Searchable and accessible via Invite Link.')}</p>
                                 </div>
                             </div>
                             <div className={`cm-privacy-card ${tempPrivacy === 'private' ? 'active' : ''}`} onClick={() => setTempPrivacy('private')}>
                                 <i className="fas fa-lock"></i>
                                 <div>
-                                    <h4>Private</h4>
-                                    <p>Hidden. Members must be added by Admin.</p>
+                                    <h4>{t('sq_private', 'Private')}</h4>
+                                    <p>{t('sq_private_invite_sub', 'Hidden. Members must be added by Admin.')}</p>
                                 </div>
                             </div>
                         </div>
                         <div className="cm-footer" style={{marginTop: '1rem'}}>
-                            <button className="cm-btn-cancel" onClick={() => { setTempPrivacy(chatInfo.metadata?.privacy || 'public'); setPrivacyModal(false); }} disabled={isProcessing}>Cancel</button>
+                            <button className="cm-btn-cancel" onClick={() => { setTempPrivacy(chatInfo.metadata?.privacy || 'public'); setPrivacyModal(false); }} disabled={isProcessing}>{t('common_cancel', 'Cancel')}</button>
                             <button className="cm-btn-primary" onClick={() => updateSquadPrivacy(tempPrivacy)} disabled={isProcessing}>
-                                {isProcessing ? <i className="fas fa-circle-notch fa-spin"></i> : 'Confirm Status'}
+                                {isProcessing ? <i className="fas fa-circle-notch fa-spin"></i> : t('sq_confirm_status', 'Confirm Status')}
                             </button>
                         </div>
                     </div>
@@ -238,9 +238,9 @@ const GroupSettingsTab = ({ chatInfo, conversationId, onUpdateInfo, onDisband, i
             {disbandModal && (
                 <div className="custom-modal-overlay">
                     <div className="custom-modal-card">
-                        <h3 style={{color: '#ff5f5f'}}>Delete Group</h3>
-                        <p>This action is irreversible. All messages, files, and links will be permanently deleted.</p>
-                        <p style={{fontSize: '0.8rem', color: '#aaa', marginTop: '10px'}}>Type <strong>{chatInfo.title}</strong> to confirm:</p>
+                        <h3 style={{color: '#ff5f5f'}}>{t('gs_delete_group_btn', 'Delete Group')}</h3>
+                        <p>{t('gs_delete_warning', 'This action is irreversible. All messages, files, and links will be permanently deleted.')}</p>
+                        <p style={{fontSize: '0.8rem', color: '#aaa', marginTop: '10px'}}>{t('sq_type_to_confirm', 'Type {title} to confirm:').replace('{title}', chatInfo.title)}</p>
                         <input 
                             type="text" 
                             className="cm-text-input" 
@@ -249,9 +249,9 @@ const GroupSettingsTab = ({ chatInfo, conversationId, onUpdateInfo, onDisband, i
                             onChange={e => setDisbandInput(e.target.value)}
                         />
                         <div className="cm-footer" style={{marginTop: '1rem'}}>
-                            <button className="cm-btn-cancel" onClick={() => { setDisbandModal(false); setDisbandInput(''); }} disabled={isProcessing}>Cancel</button>
+                            <button className="cm-btn-cancel" onClick={() => { setDisbandModal(false); setDisbandInput(''); }} disabled={isProcessing}>{t('common_cancel', 'Cancel')}</button>
                             <button className="cm-btn-danger" onClick={executeDisband} disabled={disbandInput !== chatInfo.title || isProcessing}>
-                                {isProcessing ? <i className="fas fa-circle-notch fa-spin"></i> : 'Delete Group'}
+                                {isProcessing ? <i className="fas fa-circle-notch fa-spin"></i> : t('gs_delete_group_btn', 'Delete Group')}
                             </button>
                         </div>
                     </div>
