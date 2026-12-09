@@ -284,7 +284,7 @@ const MironStudioStage = ({
             }
         }, 80);
         return () => clearTimeout(timer);
-    }, [activeBlockData?.page, activeBlockData?.blockIndex, lectureEngine.activeBlockCue?.time, viewMode, activeQuizData, activeCardData, cinemaContainerRef]);
+    }, [activeBlockData?.page, activeBlockData?.blockIndex, lectureEngine.activeBlockCue?.time, activeQuizData, activeCardData, cinemaContainerRef]);
 
     React.useEffect(() => {
         if (!railRef.current) return;
