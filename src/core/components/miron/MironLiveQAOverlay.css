@@ -247,6 +247,36 @@
     align-items: center;
     gap: 5px;
 }
+.ml-qa-cc-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid #24324a;
+    color: #94a3b8;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.64rem;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 99px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.ml-qa-cc-btn.active {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: #38bdf8;
+    color: #38bdf8;
+}
+
+.theme-light .ml-qa-cc-btn {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+
+.theme-light .ml-qa-cc-btn.active {
+    background: rgba(2, 132, 199, 0.12);
+    border-color: #0284c7;
+    color: #0284c7;
+}
 
 .ml-qa-diagram-stage {
     flex: 1;
