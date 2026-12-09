@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { supabase } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform } from '@linkup-platform/sdk-core';
 import './ReplyFullScreen.css';
 
 const ReplyFullScreen = ({ replyTarget, onClose, onSuccess, onError }) => {
+    const { t } = usePlatform();
     const [replyText, setReplyText] = useState('');
     const [isSubmittingQA, setIsSubmittingQA] = useState(false);
 
@@ -17,7 +18,7 @@ const ReplyFullScreen = ({ replyTarget, onClose, onSuccess, onError }) => {
         if (error) {
             onError("Failed to route reply: " + error.message);
         } else {
-            onSuccess("Reply sent to their DMs!");
+            onSuccess(t('sq_reply_sent', 'Reply sent to their DMs!'));
             onClose();
         }
     };
@@ -29,20 +30,20 @@ const ReplyFullScreen = ({ replyTarget, onClose, onSuccess, onError }) => {
                     <button className="icon-button" onClick={onClose}>
                         <i className="fas fa-times"></i>
                     </button>
-                    <h2 style={{color: '#fff', fontSize: '1.1rem', margin: 0}}>Reply to {replyTarget.asker_name}</h2>
+                    <h2 style={{color: '#fff', fontSize: '1.1rem', margin: 0}}>{t('sq_reply_to', 'Reply to {name}').replace('{name}', replyTarget.asker_name)}</h2>
                     <button className="icon-button" style={{color: 'var(--accent-teal)'}} onClick={handleSendReply} disabled={isSubmittingQA || !replyText.trim()}>
                         {isSubmittingQA ? <i className="fas fa-circle-notch fa-spin"></i> : <i className="fas fa-paper-plane"></i>}
                     </button>
                 </header>
                 <div className="reply-fs-body">
                     <div className="reply-ref-card">
-                        <div className="reply-ref-asker">{replyTarget.course_tag} • Asked by {replyTarget.asker_name}</div>
+                        <div className="reply-ref-asker">{t('sq_asked_by', '{tag} • Asked by {name}').replace('{tag}', replyTarget.course_tag).replace('{name}', replyTarget.asker_name)}</div>
                         <div className="reply-ref-title">{replyTarget.title}</div>
                         {replyTarget.body && <div className="reply-ref-body">{replyTarget.body}</div>}
                     </div>
                     <textarea 
                         className="reply-textarea" 
-                        placeholder="Write your explanation or answer here..."
+                        placeholder={t('sq_reply_ph', 'Write your explanation or answer here...')}
                         value={replyText}
                         onChange={e => setReplyText(e.target.value)}
                         autoFocus
