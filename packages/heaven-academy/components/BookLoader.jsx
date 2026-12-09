@@ -1,6 +1,8 @@
 import React from 'react';
+import { usePlatform } from '@linkup-platform/sdk-core';
 
 const BookLoader = () => {
+  const { t } = usePlatform();
   return (
     <div className="book-loader-wrap">
       <div className="loader">
@@ -38,7 +40,7 @@ const BookLoader = () => {
             </li>
           </ul>
         </div>
-        <span>Loading</span>
+        <span>{t('common_loading', 'Loading')}</span>
       </div>
     </div>
   );
