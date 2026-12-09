@@ -65,22 +65,44 @@
 }
 
 .variant-toggle-btn.audio-launch-btn {
-    padding: 3px 9px 3px 5px;
+    padding: 2px 9px 2px 4px;
 }
 
 .variant-toggle-btn.audio-launch-btn:hover {
-    background: rgba(56, 189, 248, 0.16);
+    background: rgba(30, 58, 138, 0.22);
     color: #ffffff;
 }
 
 .variant-audio-icon {
     border-radius: 50%;
-    box-shadow: 0 1px 6px rgba(27, 42, 107, 0.45);
+    box-shadow: 0 1px 6px rgba(30, 58, 138, 0.35);
+}
+
+.theme-light .header-variant-toggle {
+    background: rgba(15, 23, 42, 0.06);
+    border-color: rgba(15, 23, 42, 0.14);
+}
+
+.theme-light .variant-toggle-btn {
+    color: #334155;
+}
+
+.theme-light .variant-toggle-btn:hover {
+    color: #0f172a;
+}
+
+.theme-light .variant-toggle-btn.active {
+    color: #0c0c0c;
+}
+
+.theme-light .variant-toggle-btn.audio-launch-btn:hover {
+    background: rgba(30, 58, 138, 0.12);
+    color: #1e3a8a;
 }
 
 @media (max-width: 580px) {
     .variant-toggle-btn.audio-launch-btn {
-        padding: 3px 6px;
+        padding: 2px 4px;
     }
 }
 
