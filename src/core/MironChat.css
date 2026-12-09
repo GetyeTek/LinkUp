@@ -218,8 +218,8 @@
 }
 
 .athena-live-btn {
-    box-shadow: 0 4px 15px rgba(0,0,0,0.6);
-    border-radius: 10px;
+    box-shadow: 0 4px 14px rgba(30, 58, 138, 0.35);
+    border-radius: 50%;
     position: relative;
 }
 
