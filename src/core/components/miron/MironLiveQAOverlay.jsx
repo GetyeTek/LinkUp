@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import MironConnectionRing from '../MironConnectionRing.jsx';
 import MironQuizReviewStage from './MironQuizReviewStage.jsx';
+import MironBookReviewStage from './MironBookReviewStage.jsx';
 import './MironLiveQAOverlay.css';
 
 const buildSandboxedVisualDoc = (rawHtml, isLightTheme) => {
@@ -84,6 +85,10 @@ const MironLiveQAOverlay = ({
     diagramAsset,
     focusedNodeId,
     onSelectDiagramNode,
+    bookAsset = null,
+    focusedBookStep = null,
+    onSelectBookBlock,
+    renderBookBlock,
     visualMode,
     setVisualMode,
     quizQuestions = [],
@@ -258,8 +263,9 @@ const MironLiveQAOverlay = ({
     const latestMironBubble = liveTranscript || [...messages].reverse().find(m => m.role === 'miron')?.text || '';
 
     const showQuizReviewStage = qaMode === 'quiz_review' && Array.isArray(quizQuestions) && quizQuestions.length > 0;
-    const showDiagramStage = !showQuizReviewStage && Boolean(diagramAsset && (visualMode === 'diagram' || !activeVisual));
-    const showHtmlCardStage = !showQuizReviewStage && Boolean(activeVisual && visualMode === 'card');
+    const showBookStage = !showQuizReviewStage && Boolean(bookAsset) && (visualMode === 'book' || (!diagramAsset && !activeVisual));
+    const showDiagramStage = !showQuizReviewStage && !showBookStage && Boolean(diagramAsset) && (visualMode === 'diagram' || !activeVisual);
+    const showHtmlCardStage = !showQuizReviewStage && !showBookStage && !showDiagramStage && Boolean(activeVisual && visualMode === 'card');
 
     const speakingFallbackCaption = showQuizReviewStage
         ? (focusedQuizStep?.optionId === 'question'
@@ -267,9 +273,13 @@ const MironLiveQAOverlay = ({
             : (focusedQuizStep?.optionId && focusedQuizStep?.optionId !== 'overview')
                 ? `Explaining choice ${focusedQuizStep.optionId}...`
                 : 'Explaining this missed question...')
-        : (showDiagramStage && focusedNodeId
-            ? `Explaining ${focusedNodeId.replace(/[-_]/g, ' ')}...`
-            : 'Miron is explaining...');
+        : showBookStage
+            ? (focusedBookStep?.blockIndex !== null && focusedBookStep?.blockIndex !== undefined
+                ? `Explaining Block #${focusedBookStep.blockIndex + 1} on Page ${bookAsset.pageNumber}...`
+                : `Explaining Page ${bookAsset.pageNumber}...`)
+            : (showDiagramStage && focusedNodeId
+                ? `Explaining ${focusedNodeId.replace(/[-_]/g, ' ')}...`
+                : 'Miron is explaining...');
 
     return (
         <div className="ml-qa-overlay" onClick={(e) => e.stopPropagation()}>
@@ -347,11 +357,18 @@ const MironLiveQAOverlay = ({
                 )}
 
                 {showQuizReviewStage ? (
-                    <MironQuizReviewStage
-                        questions={quizQuestions}
-                        focusedStep={focusedQuizStep}
-                        onSelectQuestion={onSelectQuizQuestion}
+                ) : showBookStage ? (
+                    <MironBookReviewStage
+                        bookAsset={bookAsset}
+                        focusedStep={focusedBookStep}
+                        renderBookBlock={renderBookBlock}
+                        onSelectBlock={onSelectBookBlock}
+                        onAskQuestion={onAskQuestion}
+                        hasAskedQuestion={hasAskedQuestion}
                         isSpeaking={isSpeaking}
+                        hasDiagram={Boolean(diagramAsset)}
+                        hasActiveVisual={Boolean(activeVisual)}
+                        onSwitchVisualMode={setVisualMode}
                     />
                 ) : showDiagramStage ? (
                     <div className="ml-qa-visual-shell">
@@ -368,6 +385,15 @@ const MironLiveQAOverlay = ({
                                         onClick={() => setVisualMode('card')}
                                     >
                                         <i className="fas fa-wand-magic-sparkles"></i> View Card
+                                    </button>
+                                )}
+                                {bookAsset && (
+                                    <button
+                                        type="button"
+                                        className="ml-qa-switch-vis-btn"
+                                        onClick={() => setVisualMode('book')}
+                                    >
+                                        <i className="fas fa-book-open"></i> Page {bookAsset.pageNumber}
                                     </button>
                                 )}
                                 {isSpeaking && (
@@ -442,6 +468,15 @@ const MironLiveQAOverlay = ({
                                         <i className="fas fa-diagram-project"></i> Back to Diagram
                                     </button>
                                 )}
+                                {bookAsset && (
+                                    <button
+                                        type="button"
+                                        className="ml-qa-switch-vis-btn"
+                                        onClick={() => setVisualMode('book')}
+                                    >
+                                        <i className="fas fa-book-open"></i> Page {bookAsset.pageNumber}
+                                    </button>
+                                )}
                                 {isSpeaking && (
                                     <span className="ml-qa-voice-wave">
                                         <span></span><span></span><span></span><span></span>
@@ -499,7 +534,7 @@ const MironLiveQAOverlay = ({
                     </div>
                 )}
 
-                {(showQuizReviewStage || showDiagramStage || showHtmlCardStage) && (lastUserMessage || latestMironBubble || isThinking || isBridging || isSpeaking) && (
+                {(showQuizReviewStage || showBookStage || showDiagramStage || showHtmlCardStage) && (lastUserMessage || latestMironBubble || isThinking || isBridging || isSpeaking) && (
                     <div className="ml-qa-visual-caption-bar">
                         {lastUserMessage && (
                             <div className="ml-qa-caption-q">
@@ -511,9 +546,11 @@ const MironLiveQAOverlay = ({
                                 <span className="ml-qa-caption-pulse">
                                     {showQuizReviewStage
                                         ? 'Miron is reviewing your missed question...'
-                                        : showDiagramStage
-                                            ? 'Miron is preparing explanation...'
-                                            : 'Miron is sketching & preparing explanation...'}
+                                        : showBookStage
+                                            ? 'Miron is reading this page...'
+                                            : showDiagramStage
+                                                ? 'Miron is preparing explanation...'
+                                                : 'Miron is sketching & preparing explanation...'}
                                 </span>
                             ) : isBridging && !liveTranscript ? (
                                 <span className="ml-qa-caption-pulse">Returning to the lecture...</span>
@@ -535,9 +572,13 @@ const MironLiveQAOverlay = ({
                     placeholder={
                         isBridging
                             ? 'Returning to lecture...'
-                            : diagramAsset
-                                ? 'Ask about this diagram or any concept...'
-                                : 'Type your question for Miron...'
+                            : (diagramAsset && bookAsset)
+                                ? 'Ask about this diagram, page, or any concept...'
+                                : bookAsset
+                                    ? 'Ask about this page or any paragraph...'
+                                    : diagramAsset
+                                        ? 'Ask about this diagram or any concept...'
+                                        : 'Type your question for Miron...'
                     }
                     disabled={isBridging}
                     maxLength={600}
