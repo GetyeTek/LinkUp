@@ -439,8 +439,7 @@ const MironStudioStage = ({
                             data-dual-stage={isDualStage ? "true" : "false"}
                             data-has-book={Boolean(activeBlockData && !isDualStage && !(activeDiagramAsset && activeImageAsset)) ? "true" : "false"}
                             onClick={(e) => {
-                                if (activeQuizData) return;
-                                if (e.target.closest('button, a, input, select, textarea, [role="button"]')) return;
+                                if (e.target.closest('.ml-quiz-card-wrapper, button, a, input, select, textarea, [role="button"]')) return;
                                 if (stage === 'studio') {
                                     setIsChromeVisible(prev => {
                                         const next = !prev;
