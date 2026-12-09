@@ -145,13 +145,11 @@ const ChatBubble = ({
                                     }));
                                 }}
                             >
-                                >
-                                    <span>{t('read_in_book', 'Read in Book')}</span>
-                                    <i className="fas fa-arrow-right"></i>
-                                </div>
-                            )}
-                        </div>
-                    )}
+                                <span>{t('read_in_book', 'Read in Book')}</span>
+                                <i className="fas fa-arrow-right"></i>
+                            </div>
+                        )}
+                    </div>
                     {msg.text && !msg.text.startsWith('📖 Quote:') && !msg.text.startsWith('[Quote:') && (
                         <div className="bubble-text-content" style={{ marginTop: '8px' }}>{msg.text}</div>
                     )}
