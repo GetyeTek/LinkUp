@@ -5,6 +5,15 @@ import './PrivacySecurityOverlay.css';
 
 const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => {
     const { sessionUser, user: userProfile, t } = usePlatform();
+
+    const maskEmail = (emailStr) => {
+        if (!emailStr || !emailStr.includes('@')) return emailStr || '';
+        const [local, domain] = emailStr.split('@');
+        if (local.length <= 1) return `*@${domain}`;
+        if (local.length === 2) return `${local[0]}*@${domain}`;
+        if (local.length <= 4) return `${local[0]}${'*'.repeat(local.length - 2)}${local.slice(-1)}@${domain}`;
+        return `${local.slice(0, 2)}${'*'.repeat(Math.min(6, local.length - 4))}${local.slice(-2)}@${domain}`;
+    };
     const isInitialPassword = initialTarget === 'password';
     
     // Check Telegram Identity Status
@@ -328,12 +337,10 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
                             </button>
                         </div>
 
-                        {!hasPassword && (
-                            <div className="pso-badge-oauth">
-                                <i className={`fas ${isSyntheticEmail ? 'fa-paper-plane' : 'fa-link'}`}></i>
-                                <span>{isSyntheticEmail ? t('pso_tg_no_email_badge', 'Telegram Session • No Email Linked') : t('pso_linked_to', 'Linked to {email}').replace('{email}', sessionUser?.email || '')}</span>
-                            </div>
-                        )}
+                        <div className="pso-badge-oauth">
+                            <i className={`fas ${isSyntheticEmail ? 'fa-paper-plane' : (hasPassword ? 'fa-shield-halved' : 'fa-link')}`}></i>
+                            <span>{isSyntheticEmail ? t('pso_tg_no_email_badge', 'Telegram Session • No Email Linked') : t('pso_linked_to', 'Linked to {email}').replace('{email}', maskEmail(sessionUser?.email))}</span>
+                        </div>
 
                         <div className="pso-alert-box info" style={{ background: 'rgba(66, 215, 184, 0.08)', border: '1px solid rgba(66, 215, 184, 0.25)', color: 'var(--accent-teal)', marginBottom: '4px' }}>
                             <i className="fas fa-lightbulb" style={{ marginRight: '6px' }}></i>
