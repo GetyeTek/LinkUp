@@ -441,17 +441,28 @@ export default {
     const edgeCache = caches.default;
     const hasBypassParam = url.searchParams.has('nocache') || url.searchParams.has('cb') || url.searchParams.has('purge');
 
-    // 1. Synthetic Cache Key Resolver for Idempotent POST Book Payloads
+    // 1. Synthetic Cache Key Resolver for Idempotent POST Book & Lecture Page Payloads
     let postCacheKey = null;
     const isBookReaderPost = request.method === 'POST' && url.pathname === '/functions/v1/book-reader';
+    const isBookPageRpcPost = request.method === 'POST' && url.pathname === '/rest/v1/rpc/get_book_page_blocks';
 
-    if (isBookReaderPost && !hasBypassParam) {
+    if ((isBookReaderPost || isBookPageRpcPost) && !hasBypassParam) {
       try {
         const bodyClone = await request.clone().json();
-        const cacheableActions = ['get_book_pages', 'list_books', 'list_universities', 'get_book_mapped_questions', 'get_question_hint'];
-        if (bodyClone.action && cacheableActions.includes(bodyClone.action)) {
-          const sortedParams = Object.keys(bodyClone).sort().map(k => `${k}=${encodeURIComponent(String(bodyClone[k]))}`).join('&');
-          postCacheKey = new Request(`https://cache.linkup.internal/book-reader-cache?${sortedParams}`, { method: 'GET' });
+        if (isBookReaderPost) {
+          const cacheableActions = ['get_book_pages', 'list_books', 'list_universities', 'get_book_mapped_questions', 'get_question_hint'];
+          if (bodyClone.action && cacheableActions.includes(bodyClone.action)) {
+            const sortedParams = Object.keys(bodyClone).sort().map(k => `${k}=${encodeURIComponent(String(bodyClone[k]))}`).join('&');
+            postCacheKey = new Request(`https://cache.linkup.internal/book-reader-cache?${sortedParams}`, { method: 'GET' });
+          }
+        } else if (isBookPageRpcPost) {
+          const pagesKey = Array.isArray(bodyClone.p_page_numbers)
+            ? [...bodyClone.p_page_numbers].map(Number).filter(n => !isNaN(n)).sort((a, b) => a - b).join(',')
+            : '';
+          if (pagesKey) {
+            const rpcKey = `book=${encodeURIComponent(String(bodyClone.p_book_id || ''))}&course=${encodeURIComponent(String(bodyClone.p_course_code || ''))}&pages=${pagesKey}`;
+            postCacheKey = new Request(`https://cache.linkup.internal/book-page-rpc?${rpcKey}`, { method: 'GET' });
+          }
         }
       } catch (e) {}
     }
@@ -476,12 +487,17 @@ export default {
       }
     }
 
-    // 2. Identify Public Cacheable GET Endpoints (Storage Assets & News Feed)
+    // 2. Identify Public Cacheable GET Endpoints (Storage Assets, News Feed & Public Curriculum REST)
     const isPublicNewsFeed = request.method === 'GET' && url.pathname === '/functions/v1/news-feed';
-    
-    // 🚨 AUDIO STREAMING FIX: Exempt byte-range requests from aggressive edge caching. Browsers rely on 206 Partial Content to seek MP3s.
+    const isPublicCurriculumRest = request.method === 'GET' && (
+      url.pathname === '/rest/v1/books' ||
+      url.pathname === '/rest/v1/book_audio_lessons' ||
+      url.pathname === '/rest/v1/course_visual_assets'
+    );
+
     const hasRange = request.headers.has('range') || request.headers.has('Range');
-    const isCacheableGet = !hasBypassParam && !hasRange && request.method === 'GET' && (isPublicStorage || isPublicNewsFeed);
+    const isCacheableGet = !hasBypassParam && !hasRange && request.method === 'GET' && (isPublicStorage || isPublicNewsFeed || isPublicCurriculumRest);
+    const isCfPopCacheableGet = !hasBypassParam && request.method === 'GET' && (isPublicStorage || isPublicNewsFeed || isPublicCurriculumRest);
     let getCacheKey = null;
 
     // B. Intercept & Serve Cached GET Assets
@@ -523,9 +539,9 @@ export default {
       init.body = request.body;
     }
 
-    // Direct Cloudflare edge cache directives for subrequests
-    if (isCacheableGet) {
-      const getTtl = isPublicStorage ? 2592000 : 90;
+    // Direct Cloudflare edge cache directives (handles 206 byte-range audio slicing natively at POP)
+    if (isCfPopCacheableGet) {
+      const getTtl = isPublicStorage ? 2592000 : isPublicCurriculumRest ? 300 : 90;
       init.cf = {
         cacheEverything: true,
         cacheTtl: getTtl,
@@ -587,17 +603,30 @@ export default {
           ctx.waitUntil(edgeCache.put(getCacheKey, toStore));
           console.log(`[Gateway] 💾 Edge Cached News Feed: ${url.pathname}`);
         }
+        // Caching for Public Curriculum REST Reads (5-minute edge shield)
+        if (isPublicCurriculumRest && getCacheKey && !hasBypassParam) {
+          responseHeaders.set('Cache-Control', 'public, max-age=60, s-maxage=300');
+          const toStore = new Response(response.clone().body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: responseHeaders
+          });
+          ctx.waitUntil(edgeCache.put(getCacheKey, toStore));
+          console.log(`[Gateway] 💾 Edge Cached Curriculum REST: ${url.pathname}`);
+        }
 
-        // Caching for Idempotent POST Book Payloads (7 days edge shield)
+        // Caching for Idempotent POST Book & Lecture Page Payloads
         if (postCacheKey && !hasBypassParam) {
-          responseHeaders.set('Cache-Control', 'public, max-age=86400, s-maxage=604800, immutable');
+          const maxAge = isBookPageRpcPost ? 3600 : 86400;
+          const sMaxAge = isBookPageRpcPost ? 86400 : 604800;
+          responseHeaders.set('Cache-Control', `public, max-age=${maxAge}, s-maxage=${sMaxAge}`);
           const toStore = new Response(response.clone().body, {
             status: response.status,
             statusText: response.statusText,
             headers: responseHeaders
           });
           ctx.waitUntil(edgeCache.put(postCacheKey, toStore));
-          console.log(`[Gateway] 💾 Edge Cached POST Book Payload: ${url.pathname}`);
+          console.log(`[Gateway] 💾 Edge Cached POST Payload: ${url.pathname}`);
         }
       }
 
