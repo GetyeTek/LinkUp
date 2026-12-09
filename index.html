@@ -45,7 +45,10 @@
             console.error('[Platform:Boot] Asset load failure:', e.target.src || e.target.href);
             renderBootstrapFailure('Failed to Load App Assets', 'The application bundle could not be downloaded (404 or network error). Tap below to refresh.');
           } else if (!window.__LINKUP_MOUNTED__) {
-            renderBootstrapFailure('Initialization Error', e.message || 'An error occurred during bootstrap.');
+            const loc = e.filename ? (' | File: ' + e.filename + (e.lineno ? ':' + e.lineno + ':' + (e.colno || 0) : '')) : '';
+            const stack = (e.error && e.error.stack) ? (' | Stack: ' + String(e.error.stack).split('\n').slice(0, 3).join(' <- ')) : '';
+            console.error('[Platform:Boot] Uncaught error:', e.message, e.filename, e.lineno, e.colno, e.error);
+            renderBootstrapFailure('Initialization Error', (e.message || 'An error occurred during bootstrap.') + loc + stack);
           }
         }, true);
 
