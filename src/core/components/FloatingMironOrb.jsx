@@ -5,9 +5,12 @@ const FloatingMironOrb = ({ mironAvatarUrl, isConnected, onClick }) => {
     const orbRef = useRef(null);
     const [pos, setPos] = useState({ x: window.innerWidth - 96, y: window.innerHeight - 240 });
     const dragStart = useRef(null);
+    const suppressNextClickRef = useRef(false);
 
     const handlePointerDown = (e) => {
-        e.target.setPointerCapture(e.pointerId);
+        e.stopPropagation();
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+        suppressNextClickRef.current = false;
         dragStart.current = { 
             offsetX: e.clientX - pos.x, 
             offsetY: e.clientY - pos.y, 
@@ -35,8 +38,19 @@ const FloatingMironOrb = ({ mironAvatarUrl, isConnected, onClick }) => {
     };
 
     const handlePointerUp = (e) => {
-        if (dragStart.current && !dragStart.current.isDragging) onClick();
+        e.stopPropagation();
+        suppressNextClickRef.current = Boolean(dragStart.current?.isDragging);
         dragStart.current = null;
+    };
+
+    const handleOrbClick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (suppressNextClickRef.current) {
+            suppressNextClickRef.current = false;
+            return;
+        }
+        onClick?.();
     };
 
     return (
@@ -47,6 +61,7 @@ const FloatingMironOrb = ({ mironAvatarUrl, isConnected, onClick }) => {
             onPointerDown={handlePointerDown} 
             onPointerMove={handlePointerMove} 
             onPointerUp={handlePointerUp}
+            onClick={handleOrbClick}
         >
             {isConnected && <div className="orb-pulse-ring"></div>}
             <img src={mironAvatarUrl} className="floating-orb-host" alt="Live Host" />
