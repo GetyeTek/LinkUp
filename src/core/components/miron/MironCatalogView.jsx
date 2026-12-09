@@ -64,7 +64,7 @@ const MironCatalogView = ({
                     <div className="ml-catalog-header-bar">
                         <div className="ml-stage-header ml-catalog-header-text">
                             <h2>{t('miron_what_studying_today', 'What are we studying today?')}</h2>
-                            <p>{t('miron_select_course_desc', 'Select a curriculum textbook to launch synchronized visual audio chapters.')}</p>
+                            <p>{t('ml_catalog_sub', 'Select a curriculum textbook to launch synchronized visual audio chapters.')}</p>
                         </div>
 
                         <button
@@ -78,10 +78,10 @@ const MironCatalogView = ({
                                     setIsSearchOpen(true);
                                 }
                             }}
-                            title={isSearchOpen ? 'Close Search' : 'Search Courses'}
+                            title={isSearchOpen ? t('common_close', 'Close') : t('ml_search_courses', 'Search Courses')}
                         >
                             <i className={`fas ${isSearchOpen ? 'fa-times' : 'fa-search'}`}></i>
-                            <span>{isSearchOpen ? 'Close' : 'Search'}</span>
+                            <span>{isSearchOpen ? t('common_close', 'Close') : t('ml_search_btn', 'Search')}</span>
                         </button>
                     </div>
 
@@ -100,7 +100,7 @@ const MironCatalogView = ({
                                         setSearchQuery('');
                                     }
                                 }}
-                                placeholder="Search by course title or code (e.g. ANTH, Logic)..."
+                                placeholder={t('ml_search_ph', 'Search by course title or code (e.g. ANTH, Logic)...')}
                             />
                             {searchQuery && (
                                 <button
@@ -110,7 +110,7 @@ const MironCatalogView = ({
                                         setSearchQuery('');
                                         searchInputRef.current?.focus();
                                     }}
-                                    title="Clear search"
+                                    title={t('ml_clear_search', 'Clear search')}
                                 >
                                     <i className="fas fa-times-circle"></i>
                                 </button>
@@ -123,7 +123,7 @@ const MironCatalogView = ({
                         <div className="ml-resume-banner" onClick={onResumeLastSession}>
                             <div className="ml-resume-left">
                                 <span className="ml-resume-eyebrow">
-                                    <i className="fas fa-bolt"></i> CONTINUE STUDYING
+                                    <i className="fas fa-bolt"></i> {t('ml_continue_studying', 'CONTINUE STUDYING')}
                                 </span>
                                 <h3 className="ml-resume-title">
                                     {resumeProgress.courseCode ? `${resumeProgress.courseCode} • ` : ''}
@@ -134,7 +134,7 @@ const MironCatalogView = ({
                             </div>
                             <div className="ml-resume-play-pill">
                                 <i className="fas fa-play"></i>
-                                <span>Resume</span>
+                                <span>{t('live_resume', 'Resume')}</span>
                             </div>
                         </div>
                     )}
@@ -142,13 +142,13 @@ const MironCatalogView = ({
                     {matchedCount === 0 && (
                         <div className="ml-catalog-empty-search">
                             <i className="fas fa-book-open"></i>
-                            <p>No courses matched "{searchQuery.trim()}".</p>
+                            <p>{t('ml_no_courses_match', 'No courses matched "{query}".').replace('{query}', searchQuery.trim())}</p>
                             <button
                                 type="button"
                                 className="ml-catalog-reset-btn"
                                 onClick={() => setSearchQuery('')}
                             >
-                                Clear Search
+                                {t('ml_clear_search_btn', 'Clear Search')}
                             </button>
                         </div>
                     )}
@@ -173,7 +173,7 @@ const MironCatalogView = ({
                                         </div>
                                         <div className="ml-card-top-tags">
                                             {readySections > 0 && (
-                                                <span className="ml-voice-cue-chip" title="Audio Studio Ready">
+                                                <span className="ml-voice-cue-chip" title={t('ml_audio_ready_tip', 'Audio Studio Ready')}>
                                                     <i className="fas fa-headphones"></i> {readySections}
                                                 </span>
                                             )}
@@ -183,7 +183,7 @@ const MironCatalogView = ({
                                     <h3 className="ml-card-name">{b.title}</h3>
                                     <div className="ml-card-footer">
                                         <span className="ml-card-count">
-                                            {b.toc?.length ? `${b.toc.length} Chapters` : 'Curriculum Book'}
+                                            {b.toc?.length ? t('ml_chapters_count', '{count} Chapters').replace('{count}', String(b.toc.length)) : t('ml_curriculum_book', 'Curriculum Book')}
                                         </span>
                                         <span className="ml-card-arrow"><i className="fas fa-arrow-right"></i></span>
                                     </div>
@@ -213,11 +213,11 @@ const MironCatalogView = ({
                                 <span className="ml-card-code-tag">{selectedBook.course_code || 'CURRICULUM'}</span>
                                 <h2 className="ml-showcase-title">{selectedBook.title}</h2>
                                 <p className="ml-showcase-meta">
-                                    {chaptersForBook.filter(c => c.isReady).length} Ready Chapter(s)
+                                    {t('ml_ready_chapters', '{count} Ready Chapter(s)').replace('{count}', String(chaptersForBook.filter(c => c.isReady).length))}
                                 </p>
                                 <div className="ml-showcase-prompt-tip">
                                     <i className="fas fa-headphones"></i>
-                                    <span>Tap any chapter to launch the lecture studio & scrub across sections.</span>
+                                    <span>{t('ml_toc_tip', 'Tap any chapter to launch the lecture studio & scrub across sections.')}</span>
                                 </div>
                             </div>
                         </div>
@@ -241,15 +241,15 @@ const MironCatalogView = ({
                                                     <span className="ml-chapter-index-pill">CH {idx + 1}</span>
                                                     {ch.isReady ? (
                                                         <span className="ml-lesson-ready-badge">
-                                                            <i className="fas fa-circle-play"></i> {ch.sections.length} {ch.sections.length === 1 ? 'Section' : 'Sections'} • {formatDurationBadge(ch.totalDuration)}
+                                                            <i className="fas fa-circle-play"></i> {ch.sections.length} {ch.sections.length === 1 ? t('ml_section_single', 'Section') : t('ml_section_plural', 'Sections')} • {formatDurationBadge(ch.totalDuration)}
                                                         </span>
                                                     ) : (
-                                                        <span className="ml-chapter-upcoming-badge">In Production</span>
+                                                        <span className="ml-chapter-upcoming-badge">{t('ml_in_production', 'In Production')}</span>
                                                     )}
                                                 </div>
                                                 {ch.isReady && (
                                                     <span className="ml-chapter-launch-btn">
-                                                        {isResumableChapter ? 'Resume' : 'Play'} <i className="fas fa-play"></i>
+                                                        {isResumableChapter ? t('live_resume', 'Resume') : t('ml_play', 'Play')} <i className="fas fa-play"></i>
                                                     </span>
                                                 )}
                                             </div>
@@ -260,11 +260,11 @@ const MironCatalogView = ({
                                                 <div className="ml-chapter-preview-tags">
                                                     {ch.sections.slice(0, 4).map((s, sIdx) => (
                                                         <span key={sIdx} className="ml-chapter-sec-chip">
-                                                            {s.sectionTag || `Part ${sIdx + 1}`}
+                                                            {s.sectionTag || t('ml_part_n', 'Part {n}').replace('{n}', String(sIdx + 1))}
                                                         </span>
                                                     ))}
                                                     {ch.sections.length > 4 && (
-                                                        <span className="ml-chapter-sec-chip is-more">+{ch.sections.length - 4} more</span>
+                                                        <span className="ml-chapter-sec-chip is-more">{t('ml_more_count', '+{n} more').replace('{n}', String(ch.sections.length - 4))}</span>
                                                     )}
                                                 </div>
                                             )}
@@ -274,7 +274,7 @@ const MironCatalogView = ({
                                                     <div className="ml-chapter-progress-track">
                                                         <div className="ml-chapter-progress-fill" style={{ width: `${pct}%` }}></div>
                                                     </div>
-                                                    <span className="ml-chapter-progress-label">{completedCount}/{uniqueRowIds.length} done</span>
+                                                    <span className="ml-chapter-progress-label">{t('ml_done_ratio', '{done}/{total} done').replace('{done}', String(completedCount)).replace('{total}', String(uniqueRowIds.length))}</span>
                                                 </div>
                                             )}
                                         </div>
