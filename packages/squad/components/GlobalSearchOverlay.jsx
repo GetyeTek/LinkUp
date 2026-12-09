@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { supabase, getAvatarFallback } from '@linkup-platform/sdk-core';
+import { supabase, getAvatarFallback, usePlatform } from '@linkup-platform/sdk-core';
 import './GlobalSearchOverlay.css';
 
 const GlobalSearchOverlay = ({ currentUser, onClose, onSelectUser, onSelectGroup }) => {
+    const { t } = usePlatform();
     const [query, setQuery] = useState('');
     const [results, setResults] = useState([]);
     const [isSearching, setIsSearching] = useState(false);
@@ -31,7 +32,7 @@ const GlobalSearchOverlay = ({ currentUser, onClose, onSelectUser, onSelectGroup
                     <input 
                         type="text" 
                         className="gs-input" 
-                        placeholder="Search names, usernames, or groups..." 
+                        placeholder={t('sq_global_search_ph', 'Search names, usernames, or groups...')} 
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         autoFocus
@@ -43,7 +44,7 @@ const GlobalSearchOverlay = ({ currentUser, onClose, onSelectUser, onSelectGroup
                 {query.trim() && results.length === 0 && !isSearching && (
                     <div className="not-found-state">
                         <i className="fas fa-search-minus" style={{fontSize: '2rem', display: 'block', marginBottom: '10px'}}></i>
-                        No users or groups found matching "{query}".
+                        {t('sq_global_not_found', 'No users or groups found matching "{query}".').replace('{query}', query)}
                     </div>
                 )}
                 {results.map(res => (
@@ -62,7 +63,7 @@ const GlobalSearchOverlay = ({ currentUser, onClose, onSelectUser, onSelectGroup
                             <div className="gs-meta">{res.type === 'user' ? `@${res.subtitle}` : res.subtitle}</div>
                         </div>
                         <div className={`gs-status ${!res.is_member ? 'unjoined' : ''}`}>
-                            {res.type === 'user' ? (res.is_member ? 'Connected' : 'Connect') : (res.is_member ? 'Joined' : 'Join')}
+                            {res.type === 'user' ? (res.is_member ? t('sq_connected', 'Connected') : t('sq_connect', 'Connect')) : (res.is_member ? t('joined', 'Joined') : t('join', 'Join'))}
                         </div>
                     </div>
                 ))}
