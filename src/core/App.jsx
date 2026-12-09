@@ -33,6 +33,7 @@ const App = () => {
         const [unreadCount, setUnreadCount] = useState(0);
   const [routePayload, setRoutePayload] = useState(null);
   const [isMironLive, setIsMironLive] = useState(false);
+  const [mironLiveBook, setMironLiveBook] = useState(null);
   const [hasActiveLive, setHasActiveLive] = useState(false);
   const [theme, setThemeState] = useState(localStorage.getItem('linkup_theme') || 'dark');
   const [language, setLanguageState] = useState(localStorage.getItem('linkup_language') || 'en');
@@ -127,7 +128,10 @@ const App = () => {
       };
 
         useEffect(() => {
-    const handleOpenLive = () => setIsMironLive(true);
+    const handleOpenLive = (e) => {
+      setMironLiveBook(e?.detail?.book || null);
+      setIsMironLive(true);
+    };
     window.addEventListener('miron:open-live-session', handleOpenLive);
     return () => window.removeEventListener('miron:open-live-session', handleOpenLive);
   }, []);
@@ -997,7 +1001,11 @@ const App = () => {
 
                   {isMironLive && (
                       <MironLiveSession 
-                        onClose={() => setIsMironLive(false)} 
+                        initialBook={mironLiveBook}
+                        onClose={() => {
+                          setIsMironLive(false);
+                          setMironLiveBook(null);
+                        }} 
                         mironAvatarUrl={mironAvatarUrl} 
                       />
                   )}
