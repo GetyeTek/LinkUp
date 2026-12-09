@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useDeferredValue } from 'react';
-import { getCachedBook } from '@linkup-platform/sdk-core';
+import { getCachedBook, MironVoiceIcon } from '@linkup-platform/sdk-core';
 import { proxyUrl } from './useMironLecture.js';
 
 const formatDurationBadge = (totalSecs) => {
@@ -173,8 +173,8 @@ const MironCatalogView = ({
                                         </div>
                                         <div className="ml-card-top-tags">
                                             {readySections > 0 && (
-                                                <span className="ml-voice-cue-chip" title={t('ml_audio_ready_tip', 'Audio Studio Ready')}>
-                                                    <i className="fas fa-headphones"></i> {readySections}
+                                                <span className="ml-voice-cue-chip" title={t('ml_audio_ready_tip', 'Audio Studio Ready')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                    <MironVoiceIcon variant="glyph" size={13} /> {readySections}
                                                 </span>
                                             )}
                                             <span className="ml-card-code-tag">{b.course_code || 'COURSE'}</span>
@@ -216,7 +216,7 @@ const MironCatalogView = ({
                                     {t('ml_ready_chapters', '{count} Ready Chapter(s)').replace('{count}', String(chaptersForBook.filter(c => c.isReady).length))}
                                 </p>
                                 <div className="ml-showcase-prompt-tip">
-                                    <i className="fas fa-headphones"></i>
+                                    <MironVoiceIcon size={18} />
                                     <span>{t('ml_toc_tip', 'Tap any chapter to launch the lecture studio & scrub across sections.')}</span>
                                 </div>
                             </div>
