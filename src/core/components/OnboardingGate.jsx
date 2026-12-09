@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@linkup-platform/sdk-core';
+import { supabase, translateText } from '@linkup-platform/sdk-core';
 import AvatarCropperModal from './AvatarCropperModal.jsx';
 import ProfileAvatarPicker from './ProfileAvatarPicker.jsx';
 import UsernameField from './UsernameField.jsx';
@@ -9,6 +9,7 @@ import { startTelegramOidc } from '../utils/telegramOidc.js';
 import './OnboardingGate.css';
 
 const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
+    const t = (key, fb) => translateText(null, key, fb);
     // Phase 1 State (Identity)
     const [phase, setPhase] = useState(1);
     const [sureName, setSureName] = useState('');
@@ -302,8 +303,8 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
   
         {phase === 1 && (
             <div className="onboarding-card">
-              <h2 className="onboarding-title">Set up your profile</h2>
-              <p className="onboarding-subtitle">Review your details and secure your unique handle.</p>
+              <h2 className="onboarding-title">{t('onboarding_set_up_profile', 'Set up your profile')}</h2>
+              <p className="onboarding-subtitle">{t('onboarding_review_details', 'Review your details and secure your unique handle.')}</p>
   
               <ProfileAvatarPicker 
                   displayAvatar={displayAvatar}
@@ -316,12 +317,12 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
               <div className="onboarding-form">
                 <div className="input-row">
                   <div className="input-group-sm">
-                    <label>Sure Name</label>
-                    <input type="text" placeholder="First name" value={sureName} onChange={e => setSureName(e.target.value)} disabled={loading} />
+                    <label>{t('auth_sure_name', 'Sure Name')}</label>
+                    <input type="text" placeholder={t('onb_first_name_ph', 'First name')} value={sureName} onChange={e => setSureName(e.target.value)} disabled={loading} />
                   </div>
                   <div className="input-group-sm">
-                    <label>Father Name <span className="optional-tag">(Opt)</span></label>
-                    <input type="text" placeholder="Last name" value={fatherName} onChange={e => setFatherName(e.target.value)} disabled={loading} />
+                    <label>{t('auth_father_name', 'Father Name')} <span className="optional-tag">({t('common_optional', 'Opt')})</span></label>
+                    <input type="text" placeholder={t('onb_last_name_ph', 'Last name')} value={fatherName} onChange={e => setFatherName(e.target.value)} disabled={loading} />
                   </div>
                 </div>
   
@@ -333,7 +334,7 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                 />
 
                 <div className="input-group-sm">
-                    <label>Gender / ጾታ</label>
+                    <label>{t('auth_gender', 'Gender / ጾታ')}</label>
                     <div className="sex-selector-row">
                         <button
                             type="button"
@@ -363,12 +364,12 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                 </div>
 
                 <div className="input-group-sm">
-                  <label>Phone Number</label>
+                  <label>{t('editor_phone_number', 'Phone Number')}</label>
                   <div className={`handle-input-wrapper status-${localTelegramVerified ? 'available' : phoneStatus}`}>
                     <span className="handle-prefix" style={{fontSize: '0.9rem'}}><i className="fas fa-phone"></i></span>
                     <input 
                       type="tel" 
-                      placeholder="09... or +251..."
+                      placeholder={t('onb_phone_ph', '09... or +251...')}
                       value={phone}
                       onChange={e => setPhone(e.target.value)}
                       disabled={loading || localTelegramVerified}
@@ -453,18 +454,18 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                       <>
                           {!localTelegramVerified && phoneStatus !== 'idle' && (
                               <div className="handle-hint" style={{marginTop: '4px', fontSize: '0.75rem', fontWeight: 500, color: phoneStatus === 'invalid' ? '#ff5f5f' : 'var(--accent-teal)', paddingLeft: '4px'}}>
-                                  {phoneStatus === 'invalid' && "Enter a valid Ethiopian phone number (e.g. 09... or +251...)."}
-                                  {phoneStatus === 'error' && "Connection error. Try again."}
-                                  {phoneStatus === 'available' && "Looks great! Phone number is available."}
+                                  {phoneStatus === 'invalid' && t('editor_phone_invalid', 'Enter a valid Ethiopian phone number (e.g. 09... or +251...).')}
+                                  {phoneStatus === 'error' && t('usr_error', 'Connection error. Try again.')}
+                                  {phoneStatus === 'available' && t('editor_phone_avail', 'Looks great! Phone number is available.')}
                               </div>
                           )}
                           <div className="commitment-note" style={{marginTop: '10px', marginBottom: '0'}}>
                               <i className={localTelegramVerified ? "fas fa-shield-halved" : "fas fa-circle-info"}></i>
                               <p>
                                 {localTelegramVerified ? (
-                                  <span>Verified and locked via Telegram login.</span>
+                                  <span>{t('onb_phone_locked_note', 'Verified and locked via Telegram login.')}</span>
                                 ) : (
-                                  <span>Used for <strong>rewards</strong> and secure account access.</span>
+                                  <span dangerouslySetInnerHTML={{ __html: t('onb_phone_rewards_note', 'Used for <strong>rewards</strong> and secure account access.') }} />
                                 )}
                               </p>
                           </div>
@@ -475,7 +476,7 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                 {phase === 1 && claimError && <div className="onboarding-error-alert">{claimError}</div>}
   
                 <button className="onboarding-submit-btn" disabled={status !== 'available' || sureName.trim().length < 2 || (!localTelegramVerified && phoneStatus !== 'available')} onClick={handleNextPhase}>
-                  Continue <i className="fas fa-arrow-right" style={{marginLeft: '8px'}}></i>
+                  {t('common_continue', 'Continue')} <i className="fas fa-arrow-right" style={{marginLeft: '8px'}}></i>
                 </button>
               </div>
             </div>
@@ -489,40 +490,40 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
   
                 {currentWizardId === 'intro' && (
                     <div className="wizard-step">
-                        <h2 className="onboarding-title">Curate Your Space</h2>
-                        <p className="onboarding-subtitle" style={{marginTop:'1rem'}}>To personalize your study materials, exams, and Miron AI tutor, we need a few details about your academic journey.</p>
+                        <h2 className="onboarding-title">{t('onb_curate_title', 'Curate Your Space')}</h2>
+                        <p className="onboarding-subtitle" style={{marginTop:'1rem'}}>{t('onb_curate_sub', 'To personalize your study materials, exams, and Miron AI tutor, we need a few details about your academic journey.')}</p>
                         <div style={{textAlign:'center', marginTop:'2rem', marginBottom: '1rem'}}>
                             <i className="fas fa-graduation-cap" style={{fontSize:'5rem', color:'var(--accent-teal)', filter: 'drop-shadow(0 0 20px rgba(66, 215, 184, 0.3))'}}></i>
                         </div>
                         <div className="wizard-nav-row">
                             <button className="btn-wizard-back" onClick={backWizard}><i className="fas fa-arrow-left"></i></button>
-                            <button className="btn-wizard-next" onClick={advanceWizard}>Let's Go</button>
+                            <button className="btn-wizard-next" onClick={advanceWizard}>{t('onb_lets_go', "Let's Go")}</button>
                         </div>
                     </div>
                 )}
   
                 {currentWizardId === 'university' && (
                     <div className="wizard-step">
-                        <h2 className="onboarding-title">Select University</h2>
-                        <p className="onboarding-subtitle">Where are you studying?</p>
+                        <h2 className="onboarding-title">{t('onboarding_select_university', 'Select University')}</h2>
+                        <p className="onboarding-subtitle">{t('onboarding_where_studying', 'Where are you studying?')}</p>
                         <select 
                             className="wizard-select" 
                             value={academicData.university_id} 
                             onChange={e => setAcademicData(p => ({...p, university_id: e.target.value}))}
                         >
-                            <option value="" disabled>Choose your university...</option>
+                            <option value="" disabled>{t('onb_choose_uni', 'Choose your university...')}</option>
                             {universities.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                         </select>
                         <div className="wizard-nav-row">
                             <button className="btn-wizard-back" onClick={backWizard}><i className="fas fa-arrow-left"></i></button>
-                            <button className="btn-wizard-next" onClick={advanceWizard} disabled={!academicData.university_id}>Next</button>
+                            <button className="btn-wizard-next" onClick={advanceWizard} disabled={!academicData.university_id}>{t('common_next', 'Next')}</button>
                         </div>
                     </div>
                 )}
   
                 {currentWizardId === 'program' && (
                     <div className="wizard-step">
-                        <h2 className="onboarding-title">Program Type</h2>
+                        <h2 className="onboarding-title">{t('onboarding_program_type', 'Program Type')}</h2>
                         <div className="wizard-options-grid single-col">
                             {['Regular', 'Extension'].map(o => (
                                 <div key={o} className={`wizard-option-card ${academicData.program === o ? 'active' : ''}`} onClick={() => selectDataAndAdvance('program', o)}>{o}</div>
@@ -530,14 +531,14 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                         </div>
                         <div className="wizard-nav-row">
                             <button className="btn-wizard-back" onClick={backWizard}><i className="fas fa-arrow-left"></i></button>
-                            <button className="btn-wizard-next" onClick={advanceWizard} disabled={!academicData.program}>Next</button>
+                            <button className="btn-wizard-next" onClick={advanceWizard} disabled={!academicData.program}>{t('common_next', 'Next')}</button>
                         </div>
                     </div>
                 )}
   
                 {currentWizardId === 'department' && (
                     <div className="wizard-step">
-                        <h2 className="onboarding-title">Department</h2>
+                        <h2 className="onboarding-title">{t('onboarding_department', 'Department')}</h2>
                         <div className="wizard-options-grid">
                             {DEPARTMENTS.map(o => (
                                 <div key={o} className={`wizard-option-card ${academicData.department === o ? 'active' : ''}`} onClick={() => selectDataAndAdvance('department', o)}>{o}</div>
@@ -545,14 +546,14 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                         </div>
                         <div className="wizard-nav-row">
                             <button className="btn-wizard-back" onClick={backWizard}><i className="fas fa-arrow-left"></i></button>
-                            <button className="btn-wizard-next" onClick={advanceWizard} disabled={!academicData.department}>Next</button>
+                            <button className="btn-wizard-next" onClick={advanceWizard} disabled={!academicData.department}>{t('common_next', 'Next')}</button>
                         </div>
                     </div>
                 )}
   
                 {currentWizardId === 'stream' && (
                     <div className="wizard-step">
-                        <h2 className="onboarding-title">Freshman Stream</h2>
+                        <h2 className="onboarding-title">{t('onboarding_freshman_stream', 'Freshman Stream')}</h2>
                         <div className="wizard-options-grid single-col">
                             {['Natural Science', 'Social Science'].map(o => (
                                 <div key={o} className={`wizard-option-card ${academicData.stream === o ? 'active' : ''}`} onClick={() => selectDataAndAdvance('stream', o)}>{o}</div>
@@ -560,15 +561,15 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                         </div>
                         <div className="wizard-nav-row">
                             <button className="btn-wizard-back" onClick={backWizard}><i className="fas fa-arrow-left"></i></button>
-                            <button className="btn-wizard-next" onClick={advanceWizard} disabled={!academicData.stream}>Next</button>
+                            <button className="btn-wizard-next" onClick={advanceWizard} disabled={!academicData.stream}>{t('common_next', 'Next')}</button>
                         </div>
                     </div>
                 )}
   
                 {currentWizardId === 'target_department' && (
                     <div className="wizard-step">
-                        <h2 className="onboarding-title">Target Department</h2>
-                        <p className="onboarding-subtitle">What do you want to join next year?</p>
+                        <h2 className="onboarding-title">{t('onboarding_target_department', 'Target Department')}</h2>
+                        <p className="onboarding-subtitle">{t('onb_target_dept_sub', 'What do you want to join next year?')}</p>
                         <div className="wizard-options-grid">
                             {DEPARTMENTS.filter(d => d !== 'Freshman').map(o => (
                                 <div key={o} className={`wizard-option-card ${academicData.target_department === o ? 'active' : ''}`} onClick={() => selectDataAndAdvance('target_department', o)}>{o}</div>
@@ -576,14 +577,14 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                         </div>
                         <div className="wizard-nav-row">
                             <button className="btn-wizard-back" onClick={backWizard}><i className="fas fa-arrow-left"></i></button>
-                            <button className="btn-wizard-next" onClick={advanceWizard} disabled={!academicData.target_department}>Next</button>
+                            <button className="btn-wizard-next" onClick={advanceWizard} disabled={!academicData.target_department}>{t('common_next', 'Next')}</button>
                         </div>
                     </div>
                 )}
   
                 {currentWizardId === 'year' && (
                     <div className="wizard-step">
-                        <h2 className="onboarding-title">Current Year</h2>
+                        <h2 className="onboarding-title">{t('onboarding_current_year', 'Current Year')}</h2>
                         <div className="wizard-options-grid">
                             {YEARS.map(o => (
                                 <div key={o} className={`wizard-option-card ${academicData.year === o ? 'active' : ''}`} onClick={() => selectDataAndAdvance('year', o)}>{o}</div>
@@ -591,7 +592,7 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                         </div>
                         <div className="wizard-nav-row">
                             <button className="btn-wizard-back" onClick={backWizard}><i className="fas fa-arrow-left"></i></button>
-                            <button className="btn-wizard-next" onClick={advanceWizard} disabled={!academicData.year}>Next</button>
+                            <button className="btn-wizard-next" onClick={advanceWizard} disabled={!academicData.year}>{t('common_next', 'Next')}</button>
                         </div>
                     </div>
                 )}
@@ -602,14 +603,14 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                             {academicData.department === 'Freshman' ? (
                                 <>
                                     <i className="fas fa-rocket wizard-finish-icon"></i>
-                                    <h2 className="onboarding-title">You're all set!</h2>
-                                    <p>Miron has prepared your Freshman {academicData.stream} resources. Your academic hub is ready.</p>
+                                    <h2 className="onboarding-title">{t('onboarding_all_set', "You're all set!")}</h2>
+                                    <p>{t('onb_ready_freshman', 'Miron has prepared your Freshman {stream} resources. Your academic hub is ready.').replace('{stream}', academicData.stream || '')}</p>
                                 </>
                             ) : (
                                 <>
                                     <i className="fas fa-compass wizard-finish-icon" style={{color: '#ffab40', filter: 'drop-shadow(0 0 15px rgba(255, 171, 64, 0.4))'}}></i>
-                                    <h2 className="onboarding-title">Welcome to LinkUp!</h2>
-                                    <p>Curated resources for <strong style={{color:'#fff'}}>{academicData.department}</strong> are currently in development.<br/><br/>In the meantime, you have full access to Global Chat, Personal Notes, and Miron AI.</p>
+                                    <h2 className="onboarding-title">{t('onb_welcome_title', 'Welcome to LinkUp!')}</h2>
+                                    <p dangerouslySetInnerHTML={{ __html: t('onb_ready_dept', 'Curated resources for <strong>{dept}</strong> are currently in development.<br/><br/>In the meantime, you have full access to Global Chat, Personal Notes, and Miron AI.').replace('{dept}', academicData.department || '') }} />
                                 </>
                             )}
                         </div>
@@ -619,7 +620,7 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                         <div className="wizard-nav-row">
                             <button className="btn-wizard-back" onClick={backWizard} disabled={loading}><i className="fas fa-arrow-left"></i></button>
                             <button className="btn-wizard-next" onClick={handleFinalSubmit} disabled={loading}>
-                                {loading ? <i className="fas fa-circle-notch fa-spin"></i> : "Enter Dashboard"}
+                                {loading ? <i className="fas fa-circle-notch fa-spin"></i> : t('onboarding_enter_dashboard', 'Enter Dashboard')}
                             </button>
                         </div>
                     </div>
