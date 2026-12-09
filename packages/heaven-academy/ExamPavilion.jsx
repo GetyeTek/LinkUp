@@ -462,10 +462,10 @@ const ExamPavilion = ({
                                                     <div className="pcf-title-col">
                                                         <div className="pcf-uni-name-row">
                                                             <h4 className="pcf-uni-name">{group.university_name}</h4>
-                                                            {group.is_home && <span className="pcf-home-pill">Your Campus</span>}
+                                                            {group.is_home && <span className="pcf-home-pill">{t('ac_your_campus', 'Your Campus')}</span>}
                                                         </div>
                                                         <span className="pcf-paper-count">
-                                                            {group.exams.length} {group.exams.length === 1 ? 'Exam Paper' : 'Exam Papers'}
+                                                            {group.exams.length === 1 ? t('exam_paper_single', '1 Paper') : t('exam_paper_plural', '{count} Papers').replace('{count}', String(group.exams.length))}
                                                         </span>
                                                     </div>
                                                 </div>
@@ -480,11 +480,11 @@ const ExamPavilion = ({
                                             {isExpanded && (
                                                 <div className="pcf-paper-rows">
                                                     {group.exams.map(exam => {
-                                                        const displayDate = exam.date || 'Past Paper';
+                                                        const displayDate = exam.date || '';
                                                         const isFinal = (exam.exam_type || '').toLowerCase().includes('final');
-                                                        const displayType = isFinal ? 'FINAL' : 'MIDTERM';
+                                                        const displayType = isFinal ? t('exam_term_final', 'Final') : t('exam_term_midterm', 'Midterm');
                                                         const displayTime = exam.time_allowed_minutes ? `${exam.time_allowed_minutes}m` : '60m';
-                                                        const displayMarks = exam.total_marks ? `${exam.total_marks} Marks` : '50 Marks';
+                                                        const displayMarks = t('ac_marks', '{m} Marks').replace('{m}', String(exam.total_marks || 50));
 
                                                         const isLocked = exam.is_pro_gated && !isProUser;
 
@@ -506,12 +506,12 @@ const ExamPavilion = ({
                                                                     </div>
                                                                     <div className="ppr-title-group">
                                                                         <div className="ppr-headline">
-                                                                            <span className="ppr-exam-title">{displayType} Examination</span>
+                                                                            <span className="ppr-exam-title">{t('ac_exam_paper_title', '{type} Examination').replace('{type}', displayType)}</span>
                                                                             <span className={`ppr-term-badge ${isLocked ? 'pro-locked' : (isFinal ? 'final' : 'midterm')}`}>
-                                                                                {isLocked ? 'PRO ARCHIVE' : displayType}
+                                                                                {isLocked ? t('exam_pro_archive', 'PRO ARCHIVE') : displayType}
                                                                             </span>
                                                                         </div>
-                                                                        <span className="ppr-date-sub"><i className="far fa-calendar-alt"></i> {displayDate}</span>
+                                                                        {displayDate && <span className="ppr-date-sub"><i className="far fa-calendar-alt"></i> {displayDate}</span>}
                                                                     </div>
                                                                 </div>
 
