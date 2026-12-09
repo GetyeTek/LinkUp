@@ -1242,7 +1242,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
             <main
                 className={`ml-classroom-body ${stage}`}
                 onClick={(e) => {
-                    if (e.target.closest('.ml-quiz-card-wrapper, button, a, input, select, textarea, [role="button"]')) return;
+                    if (e.target.closest('.ml-quiz-card, button, a, input, select, textarea, [role="button"]')) return;
                     if (stage === 'studio' && !lectureEngine.isChromeVisible) {
                         lectureEngine.resetInactivityTimer();
                     }
