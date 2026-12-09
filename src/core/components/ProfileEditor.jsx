@@ -29,7 +29,7 @@ const SelectionField = ({ label, value, fieldKey, onOpen, placeholder }) => {
     );
 };
 
-const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpdated, highlightTarget }) => {
+const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpdated, highlightTarget, initialSelectedFile = null, onInitialFileConsumed }) => {
     const { t } = usePlatform();
     const [universities, setUniversities] = useState([]);
     const [saving, setSaving] = useState(false);
@@ -39,6 +39,12 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
     
     const [selectedFile, setSelectedFile] = useState(null);
     const [croppedAvatar, setCroppedAvatar] = useState(null);
+    useEffect(() => {
+        if (isOpen && initialSelectedFile) {
+            setSelectedFile(initialSelectedFile);
+            onInitialFileConsumed?.();
+        }
+    }, [isOpen, initialSelectedFile]);
     
     const [activeSelectionModal, setActiveSelectionModal] = useState(null); // { fieldKey, title, options }
 
