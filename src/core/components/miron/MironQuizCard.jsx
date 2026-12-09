@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import { usePlatform } from '@linkup-platform/sdk-core';
 
 const MironQuizCard = ({ quizData, onComplete }) => {
+    const { t } = usePlatform();
     // Support single question object or question array
     const questions = Array.isArray(quizData) ? quizData : (quizData?.questions || [quizData]);
     const [currentIndex, setCurrentIndex] = useState(0);
@@ -107,17 +109,17 @@ const MironQuizCard = ({ quizData, onComplete }) => {
                 <div className="ml-quiz-header">
                     <div className="ml-quiz-tag-pill">
                         <i className="fas fa-brain"></i>
-                        <span>CHECKPOINT {questions.length > 1 ? `(${currentIndex + 1}/${questions.length})` : 'QUIZ'}</span>
+                        <span>{questions.length > 1 ? t('ml_checkpoint_ratio', 'CHECKPOINT ({cur}/{tot})').replace('{cur}', String(currentIndex + 1)).replace('{tot}', String(questions.length)) : t('ml_checkpoint_quiz', 'CHECKPOINT QUIZ')}</span>
                     </div>
 
                     {currentQ.hint && (
                         <button 
                             className={`ml-quiz-lamp-btn ${showHint ? 'active' : ''}`}
                             onClick={() => setShowHint(prev => !prev)}
-                            title="Toggle Hint"
+                            title={t('ml_toggle_hint', 'Toggle Hint')}
                         >
                             <i className="fas fa-lightbulb"></i>
-                            <span>Hint</span>
+                            <span>{t('ml_hint', 'Hint')}</span>
                         </button>
                     )}
                 </div>
@@ -179,7 +181,7 @@ const MironQuizCard = ({ quizData, onComplete }) => {
                     <div className={`ml-quiz-feedback-box ${selectedIsCorrect ? 'is-correct' : 'is-wrong'}`}>
                         <div className="ml-feedback-header">
                             <i className={`fas fa-${selectedIsCorrect ? 'circle-check' : 'circle-exclamation'}`}></i>
-                            <span>{selectedIsCorrect ? 'Spot On!' : 'Not Quite!'}</span>
+                            <span>{selectedIsCorrect ? t('ml_spot_on', 'Spot On!') : t('ml_not_quite', 'Not Quite!')}</span>
                         </div>
                         <p className="ml-feedback-body">{activeDescription}</p>
                     </div>
@@ -191,7 +193,7 @@ const MironQuizCard = ({ quizData, onComplete }) => {
                         className="ml-quiz-chevron-btn" 
                         onClick={handlePrev} 
                         disabled={currentIndex === 0}
-                        title="Previous Question"
+                        title={t('ml_prev_q', 'Previous Question')}
                     >
                         <i className="fas fa-chevron-left"></i>
                     </button>
@@ -210,9 +212,9 @@ const MironQuizCard = ({ quizData, onComplete }) => {
                             className={`ml-quiz-continue-btn ${isAnswered && allAnswered ? 'is-ready' : ''}`}
                             onClick={handleFinishQuiz}
                             disabled={!isAnswered || !allAnswered}
-                            title={isAnswered && allAnswered ? 'Continue Lecture' : 'Select an answer first'}
+                            title={isAnswered && allAnswered ? t('ml_continue_lecture', 'Continue Lecture') : t('ml_select_answer_first', 'Select an answer first')}
                         >
-                            <span>Continue Lecture</span>
+                            <span>{t('ml_continue_lecture', 'Continue Lecture')}</span>
                             <i className="fas fa-play"></i>
                         </button>
                     ) : (
@@ -220,7 +222,7 @@ const MironQuizCard = ({ quizData, onComplete }) => {
                             className="ml-quiz-chevron-btn next" 
                             onClick={handleNext}
                             disabled={!isAnswered}
-                            title={isAnswered ? 'Next Question' : 'Select an answer first'}
+                            title={isAnswered ? t('ml_next_q', 'Next Question') : t('ml_select_answer_first', 'Select an answer first')}
                         >
                             <i className="fas fa-chevron-right"></i>
                         </button>
