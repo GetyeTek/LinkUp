@@ -336,31 +336,47 @@ export const useMironLecture = ({
     const lastFocusedNodeRef = useRef(null);
     const hideTimeoutRef = useRef(null);
     const lastSimTickRef = useRef(performance.now());
+    const lastUiSyncPerfRef = useRef(0);
+    const simTimeAccRef = useRef(0);
+    const nextCueTimeRef = useRef(Infinity);
     const lastReportedCueRef = useRef(null);
 
-    // Hardware GPU Pre-warming: Pre-decodes cue timeline images into VRAM ahead of time
+    // Gentle Lookahead Image Pre-warming (delayed 650ms so initial MP3 buffering gets 100% bandwidth)
     useEffect(() => {
         if (!audioLesson?.cue_timeline) return;
-        const urlsToWarm = new Set();
-        audioLesson.cue_timeline.forEach(cue => {
-            if (cue.type === 'show_image' && cue.target) {
-                const asset = visualAssets[cue.target];
-                const rawUrl = asset?.image_url || cue.target;
-                if (rawUrl) urlsToWarm.add(proxyUrl(rawUrl));
+        const timer = setTimeout(() => {
+            const urlsToWarm = [];
+            const seen = new Set();
+            for (const cue of audioLesson.cue_timeline) {
+                if (cue.type === 'show_image' && cue.target && (cue.time || 0) >= Math.max(0, currentTime - 1)) {
+                    const asset = resolveVisualAsset(cue.target, visualAssets);
+                    const rawUrl = asset?.image_url || (/^https?:\/\//i.test(cue.target) ? cue.target : '');
+                    if (rawUrl) {
+                        const proxied = proxyUrl(rawUrl);
+                        if (!seen.has(proxied)) {
+                            seen.add(proxied);
+                            urlsToWarm.push(proxied);
+                            if (urlsToWarm.length >= 3) break;
+                        }
+                    }
+                }
             }
-        });
+            urlsToWarm.forEach(url => {
+                const img = new Image();
+                img.src = url;
+                if (typeof img.decode === 'function') img.decode().catch(() => {});
+            });
+        }, 650);
+        return () => clearTimeout(timer);
+    }, [audioLesson?.id, visualAssets]);
 
-        urlsToWarm.forEach(url => {
-            const img = new Image();
-            img.src = url;
-            if (typeof img.decode === 'function') {
-                img.decode().catch(() => {});
-            }
-        });
-    }, [audioLesson, visualAssets]);
-
-    // High-Precision Audio & Simulator Sync Loop (60 FPS Locked RAF)
+    // Sync Audio/Simulator Loop: ~11fps React updates + instant sub-frame cue boundary precision
     useEffect(() => {
+        simTimeAccRef.current = currentTime;
+    }, [audioLesson?.id]);
+
+    useEffect(() => {
+        const UI_SYNC_INTERVAL_MS = 85;
         const updateTick = () => {
             const now = performance.now();
             const delta = (now - lastSimTickRef.current) / 1000;
@@ -368,27 +384,34 @@ export const useMironLecture = ({
 
             if (audioRef.current && audioLesson?.audio_url && !audioRef.current.paused) {
                 const cur = audioRef.current.currentTime;
-                setCurrentTime(cur);
-
-                if (audioRef.current.duration && !isNaN(audioRef.current.duration)) {
+                const crossedCue = cur >= nextCueTimeRef.current;
+                if (crossedCue || (now - lastUiSyncPerfRef.current) >= UI_SYNC_INTERVAL_MS) {
+                    lastUiSyncPerfRef.current = now;
+                    setCurrentTime(cur);
+                }
+                if (duration <= 0 && audioRef.current.duration && !isNaN(audioRef.current.duration)) {
                     setDuration(audioRef.current.duration);
                 }
             } else if (isPlaying && (!audioLesson?.audio_url || !audioRef.current?.src)) {
-                // Audio-free Simulator Delta Engine
-                setCurrentTime(prev => {
-                    const next = prev + delta * playbackRate;
-                    if (duration > 0 && next >= duration) {
-                        setIsPlaying(false);
-                        return duration;
-                    }
-                    return next;
-                });
+                simTimeAccRef.current += delta * playbackRate;
+                if (duration > 0 && simTimeAccRef.current >= duration) {
+                    simTimeAccRef.current = duration;
+                    setCurrentTime(duration);
+                    setIsPlaying(false);
+                    return;
+                }
+                const crossedCue = simTimeAccRef.current >= nextCueTimeRef.current;
+                if (crossedCue || (now - lastUiSyncPerfRef.current) >= UI_SYNC_INTERVAL_MS) {
+                    lastUiSyncPerfRef.current = now;
+                    setCurrentTime(simTimeAccRef.current);
+                }
             }
             rafIdRef.current = requestAnimationFrame(updateTick);
         };
 
         if (isPlaying) {
             lastSimTickRef.current = performance.now();
+            lastUiSyncPerfRef.current = 0;
             rafIdRef.current = requestAnimationFrame(updateTick);
         } else {
             cancelAnimationFrame(rafIdRef.current);
@@ -562,6 +585,8 @@ export const useMironLecture = ({
                 break;
             }
         }
+        const nextCue = timeline.find(c => c.time > currentTime);
+        nextCueTimeRef.current = nextCue ? nextCue.time : Infinity;
 
         const effectiveDiagramCue = (stageFocus === 'diagram' || (stageFocus === 'image' && latestDiagram)) ? latestDiagram : null;
         const effectiveBlockCue = (stageFocus === 'book') ? latestBlock : null;
@@ -1190,24 +1215,16 @@ export const useMironLecture = ({
             return { activeWord: '', activeWordIdx: -1, chunkIdx: -1, sentenceSnippet: [] };
         }
 
-        let activeIdx = -1;
-        for (let i = 0; i !== words.length; i++) {
-            if (currentTime >= words[i].start && currentTime <= words[i].end) {
-                activeIdx = i;
-                break;
-            }
-        }
-
-        if (activeIdx === -1) {
-            if (currentTime >= words[words.length - 1].end) {
-                activeIdx = words.length - 1;
+        let lo = 0;
+        let hi = words.length - 1;
+        let activeIdx = 0;
+        while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            if (words[mid].start <= currentTime) {
+                activeIdx = mid;
+                lo = mid + 1;
             } else {
-                for (let i = 0; i !== words.length; i++) {
-                    if (words[i].start > currentTime) {
-                        activeIdx = Math.max(0, i - 1);
-                        break;
-                    }
-                }
+                hi = mid - 1;
             }
         }
 
