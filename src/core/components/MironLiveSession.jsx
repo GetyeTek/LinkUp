@@ -331,19 +331,31 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         });
         console.groupEnd();
 
-        setQaDiagramAsset(activeDiag);
-        setQaBookAsset(bookAssetForQa);
-        liveQA.openSession({
-            contextBefore,
-            diagramId: activeDiag?.id || '',
-            deviceType,
-            diagramNodeCount: nodeCount,
-            bookId: bookAssetForQa?.bookId || '',
-            courseCode: bookAssetForQa?.courseCode || '',
-            pageNumber: bookAssetForQa?.pageNumber || null,
-            blockIndex: bookAssetForQa?.initialBlockIndex ?? null,
-            bookBlockCount: bookAssetForQa?.blocks?.length || 0
-        });
+        if (activeDiag) {
+            setQaDiagramAsset(activeDiag);
+            setQaBookAsset(null);
+            liveQA.openSession({
+                contextBefore,
+                diagramId: activeDiag.id,
+                deviceType,
+                diagramNodeCount: nodeCount
+            });
+        } else if (bookAssetForQa) {
+            setQaDiagramAsset(null);
+            setQaBookAsset(bookAssetForQa);
+            liveQA.openBookReview({
+                contextBefore,
+                bookId: bookAssetForQa.bookId,
+                courseCode: bookAssetForQa.courseCode,
+                pageNumber: bookAssetForQa.pageNumber,
+                blockIndex: bookAssetForQa.initialBlockIndex,
+                bookBlockCount: bookAssetForQa.blocks.length
+            });
+        } else {
+            setQaDiagramAsset(null);
+            setQaBookAsset(null);
+            liveQA.openSession({ contextBefore });
+        }
     };
 
     const handleFinishLiveQA = () => {
