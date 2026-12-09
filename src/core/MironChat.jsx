@@ -938,9 +938,9 @@ const MironChat = ({
                         onClick={() => {
                             window.dispatchEvent(new CustomEvent('miron:open-live-session'));
                         }}
-                        style={{ background: 'transparent', padding: 0, border: 'none', borderRadius: 0, width: '38px', height: '38px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        style={{ background: 'transparent', padding: 0, border: 'none', borderRadius: '50%', width: '38px', height: '38px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                     >
-                        <MironVoiceIcon style={{ width: '100%', height: '100%', display: 'block' }} />
+                        <MironVoiceIcon size={38} />
                         <span className="miron-live-beta-badge">BETA</span>
                     </button>
                 </div>
