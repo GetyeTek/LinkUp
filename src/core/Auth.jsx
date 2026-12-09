@@ -70,10 +70,10 @@ const Auth = () => {
 
             if (oidcCallback.error) {
                 setNotice({
-                    title: "Telegram Login Cancelled",
-                    message: oidcCallback.errorDescription || "Telegram authorization was cancelled. Tap 'Log in with Telegram' whenever you're ready.",
+                    title: isAm ? "የTelegram መግቢያ ተቋርጧል" : "Telegram Login Cancelled",
+                    message: oidcCallback.errorDescription || (isAm ? "የTelegram ፈቃድ ተሰርዟል። ዝግጁ ሲሆኑ እንደገና 'በTelegram ይግቡ' የሚለውን ይጫኑ።" : "Telegram authorization was cancelled. Tap 'Log in with Telegram' whenever you're ready."),
                     type: "telegram",
-                    actionLabel: "Okay"
+                    actionLabel: isAm ? "እሺ" : "Okay"
                 });
                 return;
             }
@@ -99,24 +99,24 @@ const Auth = () => {
                     const msg = err?.message || "";
                     if (msg.includes('PHONE_ALREADY_TAKEN')) {
                         setNotice({
-                            title: "Phone Number Already Linked",
-                            message: "This phone number is already registered to an existing account. Please sign in with your email and password instead.",
+                            title: isAm ? "ስልክ ቁጥሩ ቀድሞ ተመዝግቧል" : "Phone Number Already Linked",
+                            message: isAm ? "ይህ ስልክ ቁጥር ቀድሞውኑ በሌላ አካውንት ተመዝግቧል። እባክዎ በኢሜይልዎ እና በይለፍ ቃልዎ ይግቡ።" : "This phone number is already registered to an existing account. Please sign in with your email and password instead.",
                             type: "exists",
-                            actionLabel: "Okay"
+                            actionLabel: isAm ? "እሺ" : "Okay"
                         });
                     } else if (msg.includes('PHONE_PERMISSION_REQUIRED')) {
                         setNotice({
-                            title: "Phone Sharing Required",
-                            message: "Please allow sharing your phone number on Telegram's confirmation screen so we can verify your student identity.",
+                            title: isAm ? "የስልክ ቁጥር ፈቃድ ያስፈልጋል" : "Phone Sharing Required",
+                            message: isAm ? "ማንነትዎን ለማረጋገጥ እባክዎ በTelegram ማረጋገጫ ላይ ስልክ ቁጥርዎን ለማጋራት Allow የሚለውን ይጫኑ።" : "Please allow sharing your phone number on Telegram's confirmation screen so we can verify your student identity.",
                             type: "telegram",
-                            actionLabel: "Okay"
+                            actionLabel: isAm ? "እሺ" : "Okay"
                         });
                     } else {
                         setNotice({
-                            title: "Telegram Login Failed",
-                            message: msg || "Could not complete Telegram login. Please try again.",
+                            title: isAm ? "በTelegram መግባት አልተቻለም" : "Telegram Login Failed",
+                            message: msg || (isAm ? "የTelegram መግቢያን ማጠናቀቅ አልተቻለም። እባክዎ እንደገና ይሞክሩ።" : "Could not complete Telegram login. Please try again."),
                             type: "error",
-                            actionLabel: "Okay"
+                            actionLabel: isAm ? "እሺ" : "Okay"
                         });
                     }
                 });
@@ -306,12 +306,12 @@ const Auth = () => {
 
                     if (!phoneError && phoneCheckData?.exists) {
                         setNotice({
-                            title: 'Phone Already Linked',
+                            title: isAm ? 'ስልክ ቁጥሩ ቀድሞ ተመዝግቧል' : 'Phone Already Linked',
                             message: phoneCheckData.is_transient 
-                                ? 'This phone number is already registered via Telegram. Please use the Telegram login button below to access your account.' 
-                                : `This phone number is linked to an active account (${phoneCheckData.masked_email}). Please log in using the Telegram button or your email.`,
+                                ? (isAm ? 'ይህ ስልክ ቁጥር ቀድሞውኑ በTelegram ተመዝግቧል። እባክዎ ከታች ባለው የTelegram መግቢያ ይግቡ።' : 'This phone number is already registered via Telegram. Please use the Telegram login button below to access your account.')
+                                : (isAm ? `ይህ ስልክ ቁጥር ከ(${phoneCheckData.masked_email}) ጋር ተገናኝቷል። እባክዎ በTelegram ወይም በኢሜይልዎ ይግቡ።` : `This phone number is linked to an active account (${phoneCheckData.masked_email}). Please log in using the Telegram button or your email.`),
                             type: 'exists',
-                            actionLabel: 'Got it'
+                            actionLabel: isAm ? 'እሺ' : 'Got it'
                         });
                         setLoading(false);
                         return;
@@ -350,18 +350,18 @@ const Auth = () => {
                     if (!phoneRes.ok) {
                         if (resData.error === 'UNVERIFIED_PHONE') {
                             setNotice({
-                                title: "Phone Login Locked",
-                                message: resData.message || "This phone number is not verified with Telegram. Please sign in with your email address first, then link your phone via our Telegram bot.",
+                                title: isAm ? "በስልክ መግባት ተቆልፏል" : "Phone Login Locked",
+                                message: resData.message || (isAm ? "ይህ ስልክ ቁጥር በTelegram አልተረጋገጠም። እባክዎ መጀመሪያ በኢሜይልዎ ይግቡና በTelegram ያረጋግጡ።" : "This phone number is not verified with Telegram. Please sign in with your email address first, then link your phone via our Telegram bot."),
                                 type: "exists",
-                                actionLabel: "Okay"
+                                actionLabel: isAm ? "እሺ" : "Okay"
                             });
                             return;
                         } else if (resData.error === 'SYNTHETIC_NO_PASSWORD') {
                             setNotice({
-                                title: "Telegram Account Detected",
-                                message: resData.message || "You haven't set a password for this account yet. Please tap 'Log in with Telegram' below.",
+                                title: isAm ? "የTelegram አካውንት ተገኝቷል" : "Telegram Account Detected",
+                                message: resData.message || (isAm ? "ለዚህ አካውንት ገና የይለፍ ቃል አላዘጋጁም። እባክዎ ከታች 'በTelegram ይግቡ' የሚለውን ይጫኑ።" : "You haven't set a password for this account yet. Please tap 'Log in with Telegram' below."),
                                 type: "google",
-                                actionLabel: "Okay"
+                                actionLabel: isAm ? "እሺ" : "Okay"
                             });
                             return;
                         } else {
@@ -419,10 +419,13 @@ const Auth = () => {
                 <div className="ambient-elegant-bg"></div>
                 <div className="webview-escape-card">
                     <i className="fab fa-safari" style={{ fontSize: '3rem', color: '#42d7b8', marginBottom: '1rem' }}></i>
-                    <h2 style={{ marginBottom: '1rem', color: '#fff', fontSize: '1.4rem' }}>Open in Browser</h2>
+                    <h2 style={{ marginBottom: '1rem', color: '#fff', fontSize: '1.4rem' }}>{isAm ? "በብሮውዘር ይክፈቱ" : "Open in Browser"}</h2>
                     <p style={{ color: '#aaa', lineHeight: 1.5, fontSize: '0.9rem' }}>
-                        Telegram's built-in browser cannot save your secure session. <br/><br/>
-                        Please tap the <strong>three dots (⋮)</strong> at the top right of your screen and select <strong>"Open in Chrome"</strong> or <strong>"Open in Safari"</strong>.
+                        {isAm ? (
+                            <>የTelegram ውስጣዊ ብሮውዘር አካውንትዎን በቋሚነት ማስቀመጥ አይችልም። <br/><br/>እባክዎ ከላይ በቀኝ በኩል ያሉትን <strong>ሶስት ነጥቦች (⋮)</strong> ተጭነው <strong>"Open in Chrome"</strong> ወይም <strong>"Open in Safari"</strong> የሚለውን ይምረጡ።</>
+                        ) : (
+                            <>Telegram's built-in browser cannot save your secure session. <br/><br/>Please tap the <strong>three dots (⋮)</strong> at the top right of your screen and select <strong>"Open in Chrome"</strong> or <strong>"Open in Safari"</strong>.</>
+                        )}
                     </p>
                 </div>
             </div>
@@ -434,7 +437,7 @@ const Auth = () => {
             <div className="auth-root" style={{ flexDirection: 'column' }}>
                 <div className="ambient-elegant-bg"></div>
                 <i className="fas fa-circle-notch fa-spin" style={{ fontSize: '2.5rem', color: '#42d7b8', zIndex: 10 }}></i>
-                <h2 style={{ zIndex: 10, marginTop: '1rem', fontWeight: 600, color: '#fff' }}>Securing Connection...</h2>
+                <h2 style={{ zIndex: 10, marginTop: '1rem', fontWeight: 600, color: '#fff' }}>{isAm ? "ግንኙነቱን በማረጋገጥ ላይ..." : "Securing Connection..."}</h2>
             </div>
         );
     }
