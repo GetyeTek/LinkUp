@@ -56,7 +56,6 @@ export const useMironLiveQA = () => {
     const coveredNodesRef = useRef([]);
     const coveredQuizQuestionsRef = useRef([]);
     const coveredBlocksRef = useRef([]);
-    const tourKindRef = useRef('diagram');
     const quizQuestionsRef = useRef([]);
     const currentTurnEndedRef = useRef(false);
     const currentTurnFinishedTourRef = useRef(false);
@@ -367,11 +366,9 @@ export const useMironLiveQA = () => {
         setQaPhase('thinking');
 
         const historySnapshot = messagesRef.current.slice(-6);
-        const activeKind = qaModeRef.current === 'quiz_review' ? 'quiz' : tourKindRef.current;
         slot.ws.send(JSON.stringify({
             action: 'qa_handover',
             mode: handoverMode,
-            tourKind: activeKind,
             beat: tourBeatRef.current || 1,
             question: tourTopicRef.current || '',
             drawnNodeId: beatDrawnNodeIdRef.current || '',
@@ -495,18 +492,15 @@ export const useMironLiveQA = () => {
             role,
             mode: qaModeRef.current || 'lecture_qa'
         });
-        if (qaModeRef.current === 'lecture_qa') {
-            if (diagramId) {
-                params.set('diagramId', diagramId);
-                params.set('device', deviceType || 'desktop');
-            }
-            if (pageNumber && (bookId || courseCode)) {
-                if (bookId) params.set('bookId', bookId);
-                if (courseCode) params.set('courseCode', courseCode);
-                params.set('pageNumber', String(pageNumber));
-                if (blockIndex !== null && blockIndex !== undefined) {
-                    params.set('blockIndex', String(blockIndex));
-                }
+        if (qaModeRef.current === 'lecture_qa' && diagramId) {
+            params.set('diagramId', diagramId);
+            params.set('device', deviceType || 'desktop');
+        } else if (qaModeRef.current === 'book_review' && pageNumber && (bookId || courseCode)) {
+            if (bookId) params.set('bookId', bookId);
+            if (courseCode) params.set('courseCode', courseCode);
+            params.set('pageNumber', String(pageNumber));
+            if (blockIndex !== null && blockIndex !== undefined) {
+                params.set('blockIndex', String(blockIndex));
             }
         }
 
@@ -623,7 +617,6 @@ export const useMironLiveQA = () => {
 
             if (msg.type === 'qa_focus_node') {
                 if (typeof msg.epoch === 'number' && msg.epoch < activeEpochRef.current) return;
-                tourKindRef.current = 'diagram';
                 beatDrawnNodeIdRef.current = msg.nodeId;
                 if (typeof msg.continueTour === 'boolean' && !currentTurnFinishedTourRef.current) {
                     tourActiveRef.current = msg.continueTour;
@@ -642,7 +635,6 @@ export const useMironLiveQA = () => {
 
             if (msg.type === 'qa_book_focus') {
                 if (typeof msg.epoch === 'number' && msg.epoch < activeEpochRef.current) return;
-                tourKindRef.current = 'book';
                 beatDrawnNodeIdRef.current = `block:${msg.blockIndex}`;
                 if (typeof msg.continueTour === 'boolean' && !currentTurnFinishedTourRef.current) {
                     tourActiveRef.current = msg.continueTour;
@@ -863,10 +855,10 @@ export const useMironLiveQA = () => {
         const slot = activeSlotRef.current;
         if (!slot || slot.closed || !slot.ready || !tourActiveRef.current || isBridgingRef.current) return;
 
-        const kind = qaModeRef.current === 'quiz_review' ? 'quiz' : tourKindRef.current;
-        const maxAllowedBeats = kind === 'quiz'
+        const mode = qaModeRef.current;
+        const maxAllowedBeats = mode === 'quiz_review'
             ? Math.max(2, (quizQuestionsRef.current.length || 1) + 2)
-            : kind === 'book'
+            : mode === 'book_review'
                 ? Math.max(4, (bookMetaRef.current.blockCount || 4) + 3)
                 : Math.max(4, (diagramMetaRef.current.nodeCount || 3) + 2);
 
@@ -884,24 +876,21 @@ export const useMironLiveQA = () => {
         turnAutoNudgedRef.current = false;
         awaitingAudioSinceRef.current = performance.now();
 
-        const payload = kind === 'quiz'
+        const payload = mode === 'quiz_review'
             ? {
                 action: 'qa_next_beat',
-                tourKind: 'quiz',
                 beat: tourBeatRef.current,
                 coveredQuestions: coveredQuizQuestionsRef.current
             }
-            : kind === 'book'
+            : mode === 'book_review'
                 ? {
                     action: 'qa_next_beat',
-                    tourKind: 'book',
                     beat: tourBeatRef.current,
                     coveredBlocks: coveredBlocksRef.current,
                     topic: tourTopicRef.current
                 }
                 : {
                     action: 'qa_next_beat',
-                    tourKind: 'diagram',
                     beat: tourBeatRef.current,
                     coveredNodes: coveredNodesRef.current,
                     topic: tourTopicRef.current
@@ -950,17 +939,7 @@ export const useMironLiveQA = () => {
         rafLoopRef.current = requestAnimationFrame(tick);
     }, [executeSyncedTool]);
 
-    const openSession = useCallback(async ({
-        contextBefore = '',
-        diagramId = '',
-        deviceType = 'desktop',
-        diagramNodeCount = 0,
-        bookId = '',
-        courseCode = '',
-        pageNumber = null,
-        blockIndex = null,
-        bookBlockCount = 0
-    } = {}) => {
+    const openSession = useCallback(async ({ contextBefore = '', diagramId = '', deviceType = 'desktop', diagramNodeCount = 0 } = {}) => {
         clearBridgeTimers();
         stopAudio();
         ensureAudioContext();
@@ -970,14 +949,12 @@ export const useMironLiveQA = () => {
         closeSlot(standbySlotRef.current, 'Reset');
         standbySlotRef.current = null;
 
-        const hasBook = Boolean(pageNumber && (bookId || courseCode));
         qaModeRef.current = 'lecture_qa';
         setQaMode('lecture_qa');
         isSessionActiveRef.current = true;
         isOpenRef.current = true;
         isBridgingRef.current = false;
         tourActiveRef.current = false;
-        tourKindRef.current = diagramId ? 'diagram' : (hasBook ? 'book' : 'diagram');
         tourBeatRef.current = 0;
         tourTopicRef.current = '';
         coveredNodesRef.current = [];
@@ -991,10 +968,78 @@ export const useMironLiveQA = () => {
         awaitingAudioSinceRef.current = null;
 
         diagramMetaRef.current = { diagramId: diagramId || '', deviceType: deviceType || 'desktop', nodeCount: diagramNodeCount || 0 };
+        bookMetaRef.current = { bookId: '', courseCode: '', pageNumber: null, blockIndex: null, blockCount: 0 };
+        initialContextRef.current = contextBefore;
+        transcriptAccRef.current = '';
+
+        setIsOpen(true);
+        setIsStudioBridging(false);
+        setBridgeCaption('');
+        setConnectionState('connecting');
+        setQaPhase('idle');
+        setMessages([]);
+        setLiveTranscript('');
+        setActiveVisual(null);
+        setFocusedNodeId(null);
+        setFocusedBookStep(null);
+        setVisualMode(diagramId ? 'diagram' : 'none');
+        setQuizQuestions([]);
+        setFocusedQuizStep(null);
+        setTourBeat(0);
+        setIsTourActive(false);
+        setErrorMsg(null);
+        setHasAskedQuestion(false);
+
+        startSyncLoop();
+
+        const primary = await createSocketSlot('PRIMARY');
+        if (primary && isSessionActiveRef.current) {
+            activeSlotRef.current = primary;
+        }
+    }, [clearBridgeTimers, closeSlot, createSocketSlot, ensureAudioContext, startSyncLoop, stopAudio]);
+
+    const openBookReview = useCallback(async ({
+        contextBefore = '',
+        bookId = '',
+        courseCode = '',
+        pageNumber = null,
+        blockIndex = null,
+        bookBlockCount = 0
+    } = {}) => {
+        if (!pageNumber || (!bookId && !courseCode)) return;
+
+        clearBridgeTimers();
+        stopAudio();
+        ensureAudioContext();
+
+        closeSlot(activeSlotRef.current, 'Reset');
+        activeSlotRef.current = null;
+        closeSlot(standbySlotRef.current, 'Reset');
+        standbySlotRef.current = null;
+
+        qaModeRef.current = 'book_review';
+        setQaMode('book_review');
+        isSessionActiveRef.current = true;
+        isOpenRef.current = true;
+        isBridgingRef.current = false;
+        tourActiveRef.current = false;
+        tourBeatRef.current = 0;
+        tourTopicRef.current = '';
+        coveredNodesRef.current = [];
+        coveredBlocksRef.current = [];
+        coveredQuizQuestionsRef.current = [];
+        quizQuestionsRef.current = [];
+        syncQueueRef.current = [];
+        pendingTurnsRef.current = [];
+        pendingHandoverModeRef.current = null;
+        consecutiveFailoversRef.current = 0;
+        awaitingAudioSinceRef.current = null;
+
+        diagramMetaRef.current = { diagramId: '', deviceType: 'desktop', nodeCount: 0 };
         bookMetaRef.current = {
             bookId: bookId || '',
             courseCode: courseCode || '',
-            pageNumber: pageNumber ?? null,
+            pageNumber,
             blockIndex: blockIndex ?? null,
             blockCount: bookBlockCount || 0
         };
@@ -1010,10 +1055,10 @@ export const useMironLiveQA = () => {
         setLiveTranscript('');
         setActiveVisual(null);
         setFocusedNodeId(null);
-        setFocusedBookStep(hasBook && blockIndex !== null && blockIndex !== undefined
+        setFocusedBookStep(blockIndex !== null && blockIndex !== undefined
             ? { page: pageNumber, blockIndex, quote: '' }
             : null);
-        setVisualMode(diagramId ? 'diagram' : (hasBook ? 'book' : 'none'));
+        setVisualMode('book');
         setQuizQuestions([]);
         setFocusedQuizStep(null);
         setTourBeat(0);
@@ -1050,7 +1095,6 @@ export const useMironLiveQA = () => {
         tourActiveRef.current = shouldAutoTour;
         tourBeatRef.current = 1;
         tourTopicRef.current = 'Quiz Mistake Review';
-        tourKindRef.current = 'quiz';
         coveredNodesRef.current = [];
         coveredBlocksRef.current = [];
         coveredQuizQuestionsRef.current = [];
@@ -1133,17 +1177,15 @@ export const useMironLiveQA = () => {
         setHasAskedQuestion(true);
         setQaPhase('thinking');
 
+        const mode = qaModeRef.current;
         const hasDiagram = Boolean(diagramMetaRef.current.diagramId);
-        const hasBook = Boolean(bookMetaRef.current.pageNumber && (bookMetaRef.current.bookId || bookMetaRef.current.courseCode));
-        const startBookTour = Boolean(hasBook && qaModeRef.current === 'lecture_qa' && (opts.forceBookTour || (!hasDiagram && opts.forceTour)));
-        const startDiagramTour = Boolean(hasDiagram && qaModeRef.current === 'lecture_qa' && opts.forceTour && !startBookTour);
+        const startBookTour = Boolean(mode === 'book_review' && (opts.forceBookTour || opts.forceTour));
+        const startDiagramTour = Boolean(mode === 'lecture_qa' && hasDiagram && opts.forceTour);
         const startTour = startDiagramTour || startBookTour;
 
         if (startBookTour) {
-            tourKindRef.current = 'book';
             coveredBlocksRef.current = [];
         } else if (startDiagramTour) {
-            tourKindRef.current = 'diagram';
             coveredNodesRef.current = [];
         }
 
@@ -1160,9 +1202,10 @@ export const useMironLiveQA = () => {
         turnAutoNudgedRef.current = false;
         awaitingAudioSinceRef.current = performance.now();
 
-        if (qaModeRef.current === 'lecture_qa' && !opts.keepCard) {
-            if (startBookTour) setVisualMode('book');
-            else if (startDiagramTour) setVisualMode('diagram');
+        if (mode === 'book_review') {
+            setVisualMode('book');
+        } else if (mode === 'lecture_qa' && hasDiagram && !opts.keepCard) {
+            setVisualMode('diagram');
         }
 
         const historySnapshot = messagesRef.current.slice(-6);
@@ -1174,7 +1217,7 @@ export const useMironLiveQA = () => {
             contextBefore: initialContextRef.current || '',
             isDiagramTour: startDiagramTour,
             isBookTour: startBookTour,
-            ...(qaModeRef.current === 'quiz_review' ? { missedQuestions: quizQuestionsRef.current } : {}),
+            ...(mode === 'quiz_review' ? { missedQuestions: quizQuestionsRef.current } : {}),
             ...(historySnapshot.length > 0 ? { history: historySnapshot } : {})
         };
 
@@ -1269,7 +1312,6 @@ export const useMironLiveQA = () => {
         setErrorMsg(null);
         setHasAskedQuestion(true);
 
-        tourKindRef.current = 'diagram';
         tourActiveRef.current = false;
         setIsTourActive(false);
         currentTurnEndedRef.current = false;
@@ -1305,7 +1347,7 @@ export const useMironLiveQA = () => {
     }, [connectionState, ensureAudioContext, retryConnection, stopAudio]);
 
     const jumpToBookBlock = useCallback((blockIndex) => {
-        if (isBridgingRef.current) return;
+        if (qaModeRef.current !== 'book_review' || isBridgingRef.current) return;
         if (blockIndex === null || blockIndex === undefined || isNaN(Number(blockIndex))) {
             tourActiveRef.current = false;
             setIsTourActive(false);
@@ -1323,7 +1365,6 @@ export const useMironLiveQA = () => {
         setErrorMsg(null);
         setHasAskedQuestion(true);
 
-        tourKindRef.current = 'book';
         tourActiveRef.current = false;
         setIsTourActive(false);
         currentTurnEndedRef.current = false;
@@ -1446,6 +1487,7 @@ export const useMironLiveQA = () => {
         errorMsg,
         hasAskedQuestion,
         openSession,
+        openBookReview,
         openQuizReview,
         jumpToQuizQuestion,
         jumpToDiagramNode,
