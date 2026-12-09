@@ -39,7 +39,7 @@
 .cropper-card h3 { color: var(--text-primary-dark); margin: 0; font-size: 1.2rem; }
 .cropper-viewport { width: 256px; height: 256px; position: relative; overflow: hidden; background: #000; border-radius: 12px; cursor: grab; }
 .cropper-viewport:active { cursor: grabbing; }
-.cropper-image { position: absolute; top: 50%; left: 50%; pointer-events: none; transform-origin: center center; }
+.cropper-image { position: absolute; top: 50%; left: 50%; max-width: none !important; max-height: none !important; pointer-events: none; transform-origin: center center; }
 .cropper-mask { position: absolute; inset: 0; box-shadow: 0 0 0 200px rgba(0,0,0,0.7); border-radius: 50%; pointer-events: none; border: 2px solid var(--accent-teal); }
 .cropper-controls { display: flex; align-items: center; gap: 1rem; width: 100%; color: #888; }
 .cropper-controls input[type="range"] { flex: 1; accent-color: var(--accent-teal); }
