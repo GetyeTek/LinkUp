@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { BookPageCanvas } from '@linkup-platform/sdk-core';
+import { BookPageCanvas, usePlatform } from '@linkup-platform/sdk-core';
 import { motion } from 'motion/react';
 
 class MironMotionBoundary extends React.Component {
@@ -202,6 +202,7 @@ const MironStudioStage = ({
     notesDeckRef,
     lectureEngine
 }) => {
+    const { t } = usePlatform();
     const {
         progressBarRef,
         isPlaying,
@@ -380,17 +381,17 @@ const MironStudioStage = ({
         }));
 
     const stageModeBadge = activeQuizData
-        ? { icon: 'brain', label: 'Checkpoint' }
+        ? { icon: 'brain', label: t('ml_badge_checkpoint', 'Checkpoint') }
         : activeCardData
-            ? { icon: 'compass', label: activeCardData.mode === 'summary' ? 'Recap' : 'Roadmap' }
+            ? { icon: 'compass', label: activeCardData.mode === 'summary' ? t('ml_badge_recap', 'Recap') : t('ml_badge_roadmap', 'Roadmap') }
             : isDualStage
-                ? { icon: 'layer-group', label: 'Split View' }
+                ? { icon: 'layer-group', label: t('ml_badge_split', 'Split View') }
                 : activeBlockData
-                    ? { icon: 'book-open', label: `Page ${activeBlockData.page}` }
+                    ? { icon: 'book-open', label: t('ml_badge_page', 'Page {p}').replace('{p}', String(activeBlockData.page)) }
                     : activeImageAsset
-                        ? { icon: 'image', label: 'Specimen' }
+                        ? { icon: 'image', label: t('ml_badge_specimen', 'Specimen') }
                         : activeDiagramAsset
-                            ? { icon: 'diagram-project', label: 'Diagram' }
+                            ? { icon: 'diagram-project', label: t('ml_badge_diagram', 'Diagram') }
                             : null;
 
     const scrubPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
@@ -410,15 +411,15 @@ const MironStudioStage = ({
             {isLoadingLesson ? (
                 <div className="ml-studio-loading-screen">
                     <i className="fas fa-circle-notch fa-spin"></i>
-                    <span>Loading synchronized lecture track...</span>
+                    <span>{t('ml_loading_track', 'Loading synchronized lecture track...')}</span>
                 </div>
             ) : !audioLesson ? (
                 <div className="ml-studio-empty-card">
                     <div className="ml-empty-icon"><i className="fas fa-microphone-slash"></i></div>
-                    <h2>Audio Lecture In Production</h2>
-                    <p>This section is scheduled for audio synthesis. You can trigger batch processing or read the textbook directly.</p>
+                    <h2>{t('ml_audio_in_prod_title', 'Audio Lecture In Production')}</h2>
+                    <p>{t('ml_audio_in_prod_desc', 'This section is scheduled for audio synthesis. You can read the textbook directly in the meantime.')}</p>
                     <button className="ml-btn-back-toc" onClick={onReturnToToc}>
-                        <i className="fas fa-chevron-left"></i> Return to Syllabus
+                        <i className="fas fa-chevron-left"></i> {t('ml_return_syllabus', 'Return to Syllabus')}
                     </button>
                 </div>
             ) : (
@@ -565,7 +566,7 @@ const MironStudioStage = ({
                                         </div>
                                         <h3 className="ml-soundwave-topic">{selectedSection?.title}</h3>
                                         <p className="ml-soundwave-sub">
-                                            {isAudioBuffering ? 'Buffering Miron audio...' : 'Listening to Miron explanation...'}
+                                            {isAudioBuffering ? t('ml_buffering_audio', 'Buffering Miron audio...') : t('ml_listening', 'Listening to Miron explanation...')}
                                         </p>
                                     </div>
                                 )}
@@ -582,7 +583,7 @@ const MironStudioStage = ({
                                         >
                                             <div className="ml-spotlight-badge-row">
                                                 <span className="ml-spotlight-eyebrow">
-                                                    <i className="fas fa-bolt"></i> KEY TAKEAWAY
+                                                    <i className="fas fa-bolt"></i> {t('ml_key_takeaway', 'KEY TAKEAWAY')}
                                                 </span>
                                                 <span className="ml-spotlight-index">#{dwellingNote.index + 1}</span>
                                             </div>
@@ -605,11 +606,11 @@ const MironStudioStage = ({
                                                     e.stopPropagation();
                                                     dockDwellingNote?.();
                                                 }}
-                                                title="Tap to dock note"
+                                                title={t('ml_tap_dock_note', 'Tap to dock note')}
                                             >
                                                 <div className="ml-spotlight-badge-row">
                                                     <span className="ml-spotlight-eyebrow">
-                                                        <i className="fas fa-bolt"></i> KEY TAKEAWAY
+                                                        <i className="fas fa-bolt"></i> {t('ml_key_takeaway', 'KEY TAKEAWAY')}
                                                     </span>
                                                     <span className="ml-spotlight-index">#{dwellingNote.index + 1}</span>
                                                 </div>
@@ -640,11 +641,11 @@ const MironStudioStage = ({
                                         e.stopPropagation();
                                         onOpenLiveQA();
                                     }}
-                                    title="Pause & Ask Miron"
+                                    title={t('ml_pause_ask_miron', 'Pause & Ask Miron')}
                                 >
                                     <span className="ml-ask-miron-pulse"></span>
                                     <i className="fas fa-hand-paper"></i>
-                                    <span>Ask Miron</span>
+                                    <span>{t('ask_miron', 'Ask Miron')}</span>
                                 </button>
                             )}
 
@@ -699,7 +700,7 @@ const MironStudioStage = ({
                                                     data-note-target="mobile-chip"
                                                     className={`ml-mobile-note-chip ${justLandedNoteKey ? 'is-just-landed' : ''}`}
                                                     onClick={() => setIsNotesCollapsed(false)}
-                                                    title="Show Live Takeaway"
+                                                    title={t('ml_show_takeaway', 'Show Live Takeaway')}
                                                 >
                                                     <i className="fas fa-bolt"></i>
                                                     <span>{dockedBullets.length}</span>
@@ -711,17 +712,17 @@ const MironStudioStage = ({
                                                         onClick={() => setIsMobileNotesExpanded(false)}
                                                     >
                                                         <span className="ml-studio-notes-badge">
-                                                            <i className="fas fa-bolt"></i> CORE TAKEAWAYS ({dockedBullets.length})
+                                                            <i className="fas fa-bolt"></i> {t('ml_core_takeaways', 'CORE TAKEAWAYS ({n})').replace('{n}', String(dockedBullets.length))}
                                                         </span>
                                                         <div className="ml-mobile-note-actions">
-                                                            <span className="ml-mobile-note-count" title="Collapse Takeaways">
+                                                            <span className="ml-mobile-note-count" title={t('ml_collapse_takeaways', 'Collapse Takeaways')}>
                                                                 <i className="fas fa-chevron-down"></i>
                                                             </span>
                                                             <button
                                                                 type="button"
                                                                 className="ml-mobile-note-min-btn"
                                                                 onClick={(e) => { e.stopPropagation(); setIsMobileNotesExpanded(false); setIsNotesCollapsed(true); }}
-                                                                title="Minimize Takeaway Pill"
+                                                                title={t('ml_minimize_pill', 'Minimize Takeaway Pill')}
                                                             >
                                                                 <i className="fas fa-minus"></i>
                                                             </button>
@@ -761,7 +762,7 @@ const MironStudioStage = ({
                                                         <span className="ml-mobile-note-text">{content}</span>
                                                     </div>
                                                     <div className="ml-mobile-note-actions">
-                                                        <span className="ml-mobile-note-count" title="Expand All Takeaways">
+                                                        <span className="ml-mobile-note-count" title={t('ml_expand_takeaways', 'Expand All Takeaways')}>
                                                             <i className="fas fa-bolt"></i> {dockedBullets.length}
                                                             <i className="fas fa-chevron-up"></i>
                                                         </span>
@@ -769,7 +770,7 @@ const MironStudioStage = ({
                                                             type="button"
                                                             className="ml-mobile-note-min-btn"
                                                             onClick={(e) => { e.stopPropagation(); setIsNotesCollapsed(true); }}
-                                                            title="Minimize Takeaway Pill"
+                                                            title={t('ml_minimize_pill', 'Minimize Takeaway Pill')}
                                                         >
                                                             <i className="fas fa-minus"></i>
                                                         </button>
@@ -806,7 +807,7 @@ const MironStudioStage = ({
                                                 title={`${sec.sectionTag ? sec.sectionTag + ' • ' : ''}${sec.title}`}
                                             >
                                                 {isDone && !isActive && <i className="fas fa-check ml-sec-check"></i>}
-                                                <span className="ml-sec-pill-tag">{sec.sectionTag || `Part ${idx + 1}`}</span>
+                                                <span className="ml-sec-pill-tag">{sec.sectionTag || t('ml_part_n', 'Part {n}').replace('{n}', String(idx + 1))}</span>
                                                 <span className="ml-sec-pill-title">{sec.title}</span>
                                             </button>
                                         );
@@ -817,7 +818,7 @@ const MironStudioStage = ({
                                         type="button"
                                         className="ml-outline-trigger-btn"
                                         onClick={() => setIsOutlineOpen(true)}
-                                        title="Chapter Outline"
+                                        title={t('ml_chapter_outline', 'Chapter Outline')}
                                     >
                                         <i className="fas fa-list-ul"></i>
                                     </button>
@@ -832,7 +833,7 @@ const MironStudioStage = ({
                                 className={`ml-scrub-track ${isAudioBuffering ? 'is-buffering' : ''}`}
                                 ref={progressBarRef}
                                 onClick={handleSeek}
-                                title={isAudioBuffering ? 'Loading audio...' : 'Seek within current section'}
+                                title={isAudioBuffering ? t('common_loading', 'Loading audio...') : t('ml_seek_section', 'Seek within current section')}
                             >
                                 <div className="ml-scrub-fill" style={{ width: `${scrubPct}%` }}></div>
                                 {quizMarkers.map((qm, qIdx) => (
@@ -840,7 +841,7 @@ const MironStudioStage = ({
                                         key={qIdx}
                                         className={`ml-quiz-marker ${qm.completed ? 'is-completed' : ''}`}
                                         style={{ left: `${qm.pct}%` }}
-                                        title={`Checkpoint Quiz (${formatTime(qm.time)})`}
+                                        title={`${t('ml_checkpoint_quiz', 'Checkpoint Quiz')} (${formatTime(qm.time)})`}
                                     ></span>
                                 ))}
                             </div>
@@ -854,7 +855,7 @@ const MironStudioStage = ({
                                     type="button"
                                     className={`ml-cc-btn ${ccEnabled ? 'active' : ''}`}
                                     onClick={() => setCcEnabled(prev => !prev)}
-                                    title="Toggle Live Captions (C)"
+                                    title={t('ml_toggle_cc', 'Toggle Live Captions (C)')}
                                 >
                                     CC
                                 </button>
@@ -866,12 +867,12 @@ const MironStudioStage = ({
                                     className="ml-section-step-btn"
                                     onClick={() => onStepSection && onStepSection(-1)}
                                     disabled={activeSectionIndex <= 0}
-                                    title="Previous Section"
+                                    title={t('ml_prev_section', 'Previous Section')}
                                 >
                                     <i className="fas fa-backward-step"></i>
                                 </button>
 
-                                <button className="ml-skip-btn" onClick={() => handleSkip(-10)} title="Rewind 10s (←)">
+                                <button className="ml-skip-btn" onClick={() => handleSkip(-10)} title={t('ml_rewind_10', 'Rewind 10s (←)')}>
                                     <i className="fas fa-rotate-left"></i>
                                     <span className="ml-skip-label">10</span>
                                 </button>
@@ -882,12 +883,12 @@ const MironStudioStage = ({
                                         if (isStudioBridging && onSkipBridge) onSkipBridge();
                                         else handleTogglePlay();
                                     }}
-                                    title={isStudioBridging ? 'Resume Lesson Immediately' : 'Play / Pause (Space)'}
+                                    title={isStudioBridging ? t('ml_resume_immediately', 'Resume Lesson Immediately') : t('ml_play_pause', 'Play / Pause (Space)')}
                                 >
                                     <i className={`fas fa-${isPlaying ? 'pause' : 'play'}`}></i>
                                 </button>
 
-                                <button className="ml-skip-btn" onClick={() => handleSkip(10)} title="Forward 10s (→)">
+                                <button className="ml-skip-btn" onClick={() => handleSkip(10)} title={t('ml_forward_10', 'Forward 10s (→)')}>
                                     <i className="fas fa-rotate-right"></i>
                                     <span className="ml-skip-label">10</span>
                                 </button>
@@ -897,14 +898,14 @@ const MironStudioStage = ({
                                     className="ml-section-step-btn"
                                     onClick={() => onStepSection && onStepSection(1)}
                                     disabled={activeSectionIndex >= effectiveSections.length - 1}
-                                    title="Next Section"
+                                    title={t('ml_next_section', 'Next Section')}
                                 >
                                     <i className="fas fa-forward-step"></i>
                                 </button>
                             </div>
 
                             <div className="ml-right-actions">
-                                <button className="ml-speed-btn" onClick={handleCycleSpeed} title="Playback Speed">
+                                <button className="ml-speed-btn" onClick={handleCycleSpeed} title={t('ml_playback_speed', 'Playback Speed')}>
                                     <span>{playbackRate}x</span>
                                 </button>
                             </div>
@@ -927,7 +928,7 @@ const MironStudioStage = ({
                                         }}
                                     >
                                         <i className="fas fa-bolt"></i>
-                                        <span>Takeaways</span>
+                                        <span>{t('ml_tab_takeaways', 'Takeaways')}</span>
                                         {dockedBullets.length > 0 && (
                                             <span className="ml-sidebar-tab-badge">{dockedBullets.length}</span>
                                         )}
@@ -941,7 +942,7 @@ const MironStudioStage = ({
                                         }}
                                     >
                                         <i className="fas fa-list-ul"></i>
-                                        <span>Outline</span>
+                                        <span>{t('ml_tab_outline', 'Outline')}</span>
                                         <span className="ml-sidebar-tab-count">{effectiveSections.length}</span>
                                     </button>
                                 </div>
@@ -950,7 +951,7 @@ const MironStudioStage = ({
                                         type="button"
                                         className="ml-sidebar-collapse-btn"
                                         onClick={() => setIsSidebarOpen(false)}
-                                        title="Collapse Panel for Fullscreen Cinema"
+                                        title={t('ml_collapse_cinema', 'Collapse Panel for Fullscreen Cinema')}
                                     >
                                         <i className="fas fa-angles-right"></i>
                                     </button>
@@ -962,7 +963,7 @@ const MironStudioStage = ({
                                     <div className="ml-sidebar-now-card">
                                         <div className="ml-sidebar-now-top">
                                             <span className="ml-sidebar-now-eyebrow">
-                                                <i className="fas fa-wave-square"></i> NOW EXPLAINING
+                                                <i className="fas fa-wave-square"></i> {t('ml_now_explaining', 'NOW EXPLAINING')}
                                             </span>
                                             {activeNodeCue?.target && (
                                                 <span className="ml-sidebar-focus-chip">
@@ -1022,11 +1023,11 @@ const MironStudioStage = ({
                                             <div className="ml-sidebar-empty-icon">
                                                 <i className="fas fa-bolt"></i>
                                             </div>
-                                            <h4>{dwellingNote ? 'Takeaway On Stage' : 'Live Key Takeaways'}</h4>
+                                            <h4>{dwellingNote ? t('ml_takeaway_on_stage', 'Takeaway On Stage') : t('ml_live_takeaways', 'Live Key Takeaways')}</h4>
                                             <p>
                                                 {dwellingNote
-                                                    ? 'Watch the main stage — this takeaway will glide over and dock here momentarily.'
-                                                    : 'Core concepts, definitions, and exam-ready points will stream onto the stage and dock here as Miron teaches.'}
+                                                    ? t('ml_takeaway_gliding', 'Watch the main stage — this takeaway will glide over and dock here momentarily.')
+                                                    : t('ml_takeaways_empty', 'Core concepts, definitions, and exam-ready points will stream onto the stage and dock here as Miron teaches.')}
                                             </p>
                                             <button
                                                 type="button"
@@ -1036,7 +1037,7 @@ const MironStudioStage = ({
                                                     setDesktopSidebarTab?.('outline');
                                                 }}
                                             >
-                                                <i className="fas fa-list-ul"></i> Browse Chapter Outline
+                                                <i className="fas fa-list-ul"></i> {t('ml_browse_outline', 'Browse Chapter Outline')}
                                             </button>
                                         </div>
                                     )}
@@ -1044,7 +1045,7 @@ const MironStudioStage = ({
                             ) : (
                                 <div className="ml-sidebar-body">
                                     <div className="ml-sidebar-outline-head">
-                                        <span className="ml-outline-eyebrow">CHAPTER SYLLABUS</span>
+                                        <span className="ml-outline-eyebrow">{t('ml_chapter_syllabus', 'CHAPTER SYLLABUS')}</span>
                                         <h4 className="ml-sidebar-outline-title">{activeChapterTitle || selectedBook?.title}</h4>
                                     </div>
                                     <div className="ml-sidebar-outline-list">
@@ -1092,7 +1093,7 @@ const MironStudioStage = ({
                             <div className="ml-outline-sheet" onClick={(e) => e.stopPropagation()}>
                                 <div className="ml-outline-header">
                                     <div>
-                                        <span className="ml-outline-eyebrow">CHAPTER SECTIONS</span>
+                                        <span className="ml-outline-eyebrow">{t('ml_chapter_sections', 'CHAPTER SECTIONS')}</span>
                                         <h3 className="ml-outline-title">{activeChapterTitle || selectedBook?.title}</h3>
                                     </div>
                                     <button
