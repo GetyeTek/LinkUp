@@ -34,18 +34,43 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
     const { t } = usePlatform();
     const renderBookBlock = getComponent('book-block-renderer');
 
+    const BOOKS_CACHE_KEY = 'miron_books_catalog_v1';
+    const READY_LESSONS_CACHE_KEY = 'miron_ready_lessons_v1';
+    const CATALOG_TTL_MS = 5 * 60 * 1000;
+
     // Navigation & Data State: 'course_select' | 'toc_select' | 'studio'
     const [stage, setStage] = useState('course_select');
-    const [books, setBooks] = useState([]);
+    const [books, setBooks] = useState(() => {
+        try {
+            const cached = JSON.parse(localStorage.getItem(BOOKS_CACHE_KEY) || 'null');
+            if (Array.isArray(cached?.data) && cached.data.length > 0) return cached.data;
+            const legacy = JSON.parse(localStorage.getItem('linkup_books_catalog') || 'null');
+            if (Array.isArray(legacy) && legacy.length > 0) {
+                return legacy.filter(b => !b.isExamTrigger && !b.isFlashcardTrigger);
+            }
+        } catch (e) {}
+        return [];
+    });
     const [selectedBook, setSelectedBook] = useState(null);
     const [selectedSection, setSelectedSection] = useState(null);
 
-    // Script-Driven Chapter Catalog & Playlist State
-    const [readyLessonRows, setReadyLessonRows] = useState([]);
+    // Script-Driven Chapter Catalog & Playlist State (SWR hydrated for 0ms Continue)
+    const [readyLessonRows, setReadyLessonRows] = useState(() => {
+        try {
+            const cached = JSON.parse(localStorage.getItem(READY_LESSONS_CACHE_KEY) || 'null');
+            return Array.isArray(cached?.data) ? cached.data : [];
+        } catch (e) { return []; }
+    });
     const [chapterLessons, setChapterLessons] = useState([]);
     const [activeLessonIndex, setActiveLessonIndex] = useState(0);
     const [activeChapterTitle, setActiveChapterTitle] = useState('');
     const [isOutlineOpen, setIsOutlineOpen] = useState(false);
+
+    // Session In-Memory Caches (Eliminate duplicate Supabase queries)
+    const lessonCacheRef = useRef({});
+    const assetsCacheRef = useRef({});
+    const pageBlocksCacheRef = useRef({});
+    const activeChapterLoadRef = useRef(0);
 
     // Progress & Resume Memory (localStorage)
     const PROGRESS_STORAGE_KEY = 'miron_lecture_progress_v1';
@@ -410,9 +435,14 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         return fallbackIdx !== -1 ? fallbackIdx : 0;
     }, [chapterSections, audioLesson, lectureEngine.currentTime]);
 
-    // Persist active playback progress periodically
+    // Persist active playback progress silently without re-rendering studio every 5s
+    const lastSavedBucketRef = useRef(-1);
     useEffect(() => {
         if (stage !== 'studio' || !selectedBook || !audioLesson || String(audioLesson.id).startsWith('sim-')) return;
+        const bucket = Math.floor((lectureEngine.currentTime || 0) / 5);
+        if (bucket === lastSavedBucketRef.current && resumeProgress?.lessonId === audioLesson.id) return;
+        lastSavedBucketRef.current = bucket;
+
         const curSec = chapterSections[activeSectionIndex];
         const snapshot = {
             bookId: selectedBook.id,
@@ -427,42 +457,60 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
             updatedAt: Date.now(),
             completedLessonIds: Array.from(completedLessonIds)
         };
-        setResumeProgress(snapshot);
         try {
             localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(snapshot));
         } catch (e) {}
     }, [stage, selectedBook?.id, audioLesson?.id, Math.floor((lectureEngine.currentTime || 0) / 5)]);
 
-    // 1. Hydrate Published Curriculum Books & Script-Defined Chapter Metadata
+    // 1. SWR Hydrate Published Curriculum Books & Script-Defined Chapter Metadata (5-min TTL)
     useEffect(() => {
+        const now = Date.now();
+        let shouldFetchBooks = true;
+        let shouldFetchLessons = true;
+
         try {
-            const raw = localStorage.getItem('linkup_books_catalog');
-            if (raw) {
-                const list = JSON.parse(raw);
-                if (Array.isArray(list) && list.length > 0) {
-                    setBooks(list.filter(b => !b.isExamTrigger && !b.isFlashcardTrigger));
-                }
+            const cachedBooks = JSON.parse(localStorage.getItem(BOOKS_CACHE_KEY) || 'null');
+            if (Array.isArray(cachedBooks?.data) && cachedBooks.data.length > 0 && (now - (cachedBooks.ts || 0)) < CATALOG_TTL_MS) {
+                shouldFetchBooks = false;
+            }
+            const cachedLessons = JSON.parse(localStorage.getItem(READY_LESSONS_CACHE_KEY) || 'null');
+            if (Array.isArray(cachedLessons?.data) && cachedLessons.data.length > 0 && (now - (cachedLessons.ts || 0)) < CATALOG_TTL_MS) {
+                shouldFetchLessons = false;
             }
         } catch (e) {}
 
-        supabase
-            .from('books')
-            .select('id, title, course_code, toc, cover_url, page_offset, custom_css, icon, friendly_name, prefix')
-            .eq('is_published', true)
-            .order('title', { ascending: true })
-            .then(({ data }) => {
-                if (data) setBooks(data);
-            });
+        if (shouldFetchBooks) {
+            supabase
+                .from('books')
+                .select('id, title, course_code, toc, cover_url, page_offset, custom_css, icon, friendly_name, prefix')
+                .eq('is_published', true)
+                .order('title', { ascending: true })
+                .then(({ data }) => {
+                    if (Array.isArray(data)) {
+                        setBooks(data);
+                        try {
+                            localStorage.setItem(BOOKS_CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+                        } catch (e) {}
+                    }
+                });
+        }
 
-        supabase
-            .from('book_audio_lessons')
-            .select('id, book_id, course_code, chapter_title, section_title, page_number, duration_seconds, sections_manifest, created_at')
-            .eq('status', 'ready')
-            .order('page_number', { ascending: true })
-            .order('created_at', { ascending: true })
-            .then(({ data }) => {
-                if (Array.isArray(data)) setReadyLessonRows(data);
-            });
+        if (shouldFetchLessons) {
+            supabase
+                .from('book_audio_lessons')
+                .select('id, book_id, course_code, chapter_title, section_title, page_number, duration_seconds, sections_manifest, created_at')
+                .eq('status', 'ready')
+                .order('page_number', { ascending: true })
+                .order('created_at', { ascending: true })
+                .then(({ data }) => {
+                    if (Array.isArray(data)) {
+                        setReadyLessonRows(data);
+                        try {
+                            localStorage.setItem(READY_LESSONS_CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+                        } catch (e) {}
+                    }
+                });
+        }
     }, []);
 
     // 2. Dynamic Custom Book CSS Injection for Anchor Mode
@@ -565,118 +613,161 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         const targetBook = explicitBook || selectedBook;
         if (!targetBook || !chapterGroup?.isReady) return;
 
+        const loadId = ++activeChapterLoadRef.current;
+        const LESSON_COLS = 'id, book_id, course_code, chapter_title, section_title, page_number, duration_seconds, audio_url, cue_timeline, word_timestamps, sections_manifest, script_raw';
+        const ASSET_COLS = 'id, asset_type, title, image_url, content_payload, metadata';
+        const isTextbookCue = (t) => ['page_block', 'show_page', 'page', 'highlight', 'block', 'anchor_block'].includes(t);
+
+        const sortedStubs = (Array.isArray(chapterGroup.rows) ? [...chapterGroup.rows] : []).sort((a, b) => {
+            const tagDiff = compareSectionTags(extractTagFromRow(a), extractTagFromRow(b));
+            if (tagDiff !== 0) return tagDiff;
+            return (a.page_number || 0) - (b.page_number || 0);
+        });
+
+        let targetLessonId = resumeTarget?.lessonId || sortedStubs[0]?.id || null;
+        const targetStub = sortedStubs.find(r => r.id === targetLessonId) || sortedStubs[0] || null;
+        if (!targetLessonId && targetStub?.id) targetLessonId = targetStub.id;
+
+        const courseCode = (targetBook.course_code || '').trim();
+        const courseCacheKey = courseCode || targetBook.id;
+        const offset = targetBook.page_offset || 0;
+        const initialPageNum = targetStub?.page_number ? Math.max(1, targetStub.page_number + offset) : null;
+
         setSelectedBook(targetBook);
-        setIsLoadingLesson(true);
         setIsOutlineOpen(false);
-        setActiveChapterTitle(chapterGroup.chapterTitle);
+        setActiveChapterTitle(chapterGroup.chapterTitle || resumeTarget?.chapterTitle || '');
         setStage('studio');
         setViewMode('cinema');
 
+        const cachedLessonHit = targetLessonId ? lessonCacheRef.current[targetLessonId] : null;
+        const cachedAssetsHit = assetsCacheRef.current[courseCacheKey];
+        setIsLoadingLesson(!(cachedLessonHit && cachedAssetsHit));
+
         try {
-            // 1. Fetch ALL ready lessons for this chapter ordered naturally by script tag & page
-            const { data: rows } = await supabase
-                .from('book_audio_lessons')
-                .select('*')
-                .eq('book_id', targetBook.id)
-                .eq('chapter_title', chapterGroup.chapterTitle)
-                .eq('status', 'ready')
-                .order('page_number', { ascending: true })
-                .order('created_at', { ascending: true });
+            // 1. Fire Active Lesson + Course Visual Assets + Initial Page IN PARALLEL (Zero Waterfall)
+            const lessonPromise = cachedLessonHit
+                ? Promise.resolve(cachedLessonHit)
+                : (targetLessonId
+                    ? supabase
+                        .from('book_audio_lessons')
+                        .select(LESSON_COLS)
+                        .eq('id', targetLessonId)
+                        .maybeSingle()
+                        .then(({ data }) => {
+                            if (data) lessonCacheRef.current[data.id] = data;
+                            return data || null;
+                        })
+                    : supabase
+                        .from('book_audio_lessons')
+                        .select(LESSON_COLS)
+                        .eq('book_id', targetBook.id)
+                        .eq('chapter_title', chapterGroup.chapterTitle)
+                        .eq('status', 'ready')
+                        .order('page_number', { ascending: true })
+                        .limit(1)
+                        .then(({ data }) => {
+                            const row = Array.isArray(data) ? data[0] : null;
+                            if (row) lessonCacheRef.current[row.id] = row;
+                            return row || null;
+                        }));
 
-            const sortedLessons = (Array.isArray(rows) ? [...rows] : []).sort((a, b) => {
-                const tagDiff = compareSectionTags(extractTagFromRow(a), extractTagFromRow(b));
-                if (tagDiff !== 0) return tagDiff;
-                return (a.page_number || 0) - (b.page_number || 0);
-            });
+            const assetsPromise = cachedAssetsHit
+                ? Promise.resolve(cachedAssetsHit)
+                : (courseCode
+                    ? supabase
+                        .from('course_visual_assets')
+                        .select(ASSET_COLS)
+                        .or(`course_code.eq."${courseCode}",course_code.eq."${courseCode.replace(/\s+/g, '_')}"`)
+                        .then(({ data }) => {
+                            const map = {};
+                            if (Array.isArray(data)) {
+                                data.forEach(a => { map[a.id] = a; });
+                            }
+                            assetsCacheRef.current[courseCacheKey] = map;
+                            return map;
+                        })
+                    : Promise.resolve({}));
 
-            if (sortedLessons.length === 0) {
+            const initialPagePromise = (initialPageNum && !pageBlocksCacheRef.current[initialPageNum])
+                ? supabase.rpc('get_book_page_blocks', {
+                    p_book_id: targetBook.id,
+                    p_course_code: targetBook.course_code,
+                    p_page_numbers: [initialPageNum]
+                }).then(({ data }) => {
+                    if (Array.isArray(data)) {
+                        data.forEach(p => {
+                            pageBlocksCacheRef.current[p.page_number] = ensureBlockArray(p.content_json);
+                        });
+                    }
+                })
+                : Promise.resolve();
+
+            const [activeLesson, assetMap] = await Promise.all([lessonPromise, assetsPromise, initialPagePromise]);
+            if (activeChapterLoadRef.current !== loadId) return;
+
+            if (!activeLesson) {
                 setChapterLessons([]);
                 setAudioLesson(null);
                 lectureEngine.setIsPlaying(false);
                 return;
             }
 
-            // 2. Fetch Visual Assets once for the entire course
-            const codeWithSpace = (targetBook.course_code || '').trim();
-            const codeWithUnderscore = codeWithSpace.replace(/\s+/g, '_');
-            const { data: assets } = await supabase
-                .from('course_visual_assets')
-                .select('*')
-                .or(`course_code.eq."${codeWithSpace}",course_code.eq."${codeWithUnderscore}"`);
-
-            const assetMap = {};
-            if (Array.isArray(assets)) {
-                const domParser = (typeof window !== 'undefined' && window.DOMParser) ? new DOMParser() : null;
-                assets.forEach(a => {
-                    assetMap[a.id] = a;
-                    if (a.asset_type === 'image' && a.image_url) {
-                        const prewarmImg = new Image();
-                        prewarmImg.src = proxyUrl(a.image_url);
-                        if (typeof prewarmImg.decode === 'function') prewarmImg.decode().catch(() => {});
-                    }
-                    if (a.asset_type === 'diagram_svg' && a.content_payload && domParser) {
-                        try { domParser.parseFromString(a.content_payload, 'image/svg+xml'); } catch (e) {}
-                    }
-                });
+            if (Array.isArray(activeLesson.cue_timeline)) {
+                activeLesson.cue_timeline.sort((a, b) => (a.time || 0) - (b.time || 0));
             }
+
             setVisualAssets(assetMap);
 
-            // 3. Batch-Cache ALL referenced textbook pages across the entire chapter once
-            const offset = targetBook.page_offset || 0;
-            const pagesToFetchSet = new Set();
-            const isTextbookCue = (t) => ['page_block', 'show_page', 'page', 'highlight', 'block', 'anchor_block'].includes(t);
-
-            sortedLessons.forEach(l => {
-                pagesToFetchSet.add(Math.max(1, (l.page_number || 1) + offset));
-                if (Array.isArray(l.cue_timeline)) {
-                    l.cue_timeline.forEach(cue => {
-                        if (isTextbookCue(cue.type)) {
-                            const pNum = parseInt(String(cue.target || '').trim().split(':')[0], 10);
-                            if (!isNaN(pNum)) pagesToFetchSet.add(pNum);
-                        }
-                    });
-                }
-            });
-
-            const { data: batchPages } = await supabase.rpc('get_book_page_blocks', {
-                p_book_id: targetBook.id,
-                p_course_code: targetBook.course_code,
-                p_page_numbers: Array.from(pagesToFetchSet)
-            });
-
-            const blocksMap = {};
-            if (Array.isArray(batchPages)) {
-                batchPages.forEach(p => {
-                    blocksMap[p.page_number] = ensureBlockArray(p.content_json);
+            // Check any missing pages referenced in THIS lesson's cue_timeline
+            const activePagesNeeded = new Set();
+            if (activeLesson.page_number) {
+                activePagesNeeded.add(Math.max(1, activeLesson.page_number + offset));
+            }
+            if (Array.isArray(activeLesson.cue_timeline)) {
+                activeLesson.cue_timeline.forEach(cue => {
+                    if (isTextbookCue(cue.type)) {
+                        const pNum = parseInt(String(cue.target || '').trim().split(':')[0], 10);
+                        if (!isNaN(pNum)) activePagesNeeded.add(pNum);
+                    }
                 });
             }
-            setCachedPageBlocks(blocksMap);
-            setChapterLessons(sortedLessons);
-
-            // 4. Determine starting lesson & timestamp (supports Resume!)
-            let startIdx = 0;
-            let startTime = 0;
-            if (resumeTarget?.lessonId) {
-                const rIdx = sortedLessons.findIndex(l => l.id === resumeTarget.lessonId);
-                if (rIdx !== -1) {
-                    startIdx = rIdx;
-                    startTime = Math.max(0, Math.min((sortedLessons[rIdx].duration_seconds || 0) - 2, resumeTarget.currentTime || 0));
+            const missingImmediatePages = Array.from(activePagesNeeded).filter(p => !pageBlocksCacheRef.current[p]);
+            if (missingImmediatePages.length > 0) {
+                const { data: extraPages } = await supabase.rpc('get_book_page_blocks', {
+                    p_book_id: targetBook.id,
+                    p_course_code: targetBook.course_code,
+                    p_page_numbers: missingImmediatePages
+                });
+                if (activeChapterLoadRef.current !== loadId) return;
+                if (Array.isArray(extraPages)) {
+                    extraPages.forEach(p => {
+                        pageBlocksCacheRef.current[p.page_number] = ensureBlockArray(p.content_json);
+                    });
                 }
             }
 
-            const firstLesson = sortedLessons[startIdx];
-            if (Array.isArray(firstLesson.cue_timeline)) {
-                firstLesson.cue_timeline.sort((a, b) => (a.time || 0) - (b.time || 0));
-            }
-            setActiveLessonIndex(startIdx);
-            setSelectedSection({ title: firstLesson.section_title, page: firstLesson.page_number || 1 });
-            setSectionPages(blocksMap[firstLesson.page_number] || []);
-            lectureEngine.pendingSeekTimeRef.current = startTime;
-            setAudioLesson(firstLesson);
-            lectureEngine.setDuration(firstLesson.duration_seconds || 0);
-            lectureEngine.setCurrentTime(startTime);
+            setCachedPageBlocks({ ...pageBlocksCacheRef.current });
 
-            if (firstLesson.audio_url && lectureEngine.audioRef.current && lectureEngine.audioRef.current.src === proxyUrl(firstLesson.audio_url)) {
+            // Build immediate playlist from stubs + cached full lessons so audio mounts RIGHT NOW
+            const immediatePlaylist = sortedStubs.length > 0
+                ? sortedStubs.map(s => lessonCacheRef.current[s.id] || s)
+                : [activeLesson];
+            const startIdx = Math.max(0, immediatePlaylist.findIndex(l => l.id === activeLesson.id));
+            const startTime = resumeTarget?.lessonId === activeLesson.id
+                ? Math.max(0, Math.min((activeLesson.duration_seconds || 0) - 2, resumeTarget.currentTime || 0))
+                : 0;
+
+            setChapterLessons(immediatePlaylist);
+            setActiveLessonIndex(startIdx);
+            setSelectedSection({ title: activeLesson.section_title, page: activeLesson.page_number || 1 });
+            setSectionPages(pageBlocksCacheRef.current[activeLesson.page_number] || []);
+            lectureEngine.pendingSeekTimeRef.current = startTime;
+            setAudioLesson(activeLesson);
+            lectureEngine.setDuration(activeLesson.duration_seconds || 0);
+            lectureEngine.setCurrentTime(startTime);
+            setIsLoadingLesson(false);
+
+            if (activeLesson.audio_url && lectureEngine.audioRef.current && lectureEngine.audioRef.current.src === proxyUrl(activeLesson.audio_url)) {
                 try {
                     lectureEngine.audioRef.current.currentTime = startTime;
                     lectureEngine.audioRef.current.play()
@@ -684,22 +775,123 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                         .catch(() => lectureEngine.setIsPlaying(false));
                 } catch (e) {}
             }
+
+            // 2. Background Sibling Prefetch (Non-blocking — never delays initial playback)
+            const effectiveChapterTitle = activeLesson.chapter_title || chapterGroup.chapterTitle;
+            if (effectiveChapterTitle && !activeChapterTitle) {
+                setActiveChapterTitle(effectiveChapterTitle);
+            }
+            const missingSiblingIds = sortedStubs
+                .map(s => s.id)
+                .filter(id => id && !lessonCacheRef.current[id]);
+
+            if (missingSiblingIds.length > 0 || sortedStubs.length <= 1) {
+                setTimeout(async () => {
+                    if (activeChapterLoadRef.current !== loadId) return;
+                    try {
+                        let fetchedSiblings = [];
+                        if (sortedStubs.length <= 1 && effectiveChapterTitle) {
+                            const { data: allRows } = await supabase
+                                .from('book_audio_lessons')
+                                .select(LESSON_COLS)
+                                .eq('book_id', targetBook.id)
+                                .eq('chapter_title', effectiveChapterTitle)
+                                .eq('status', 'ready')
+                                .order('page_number', { ascending: true })
+                                .order('created_at', { ascending: true });
+                            fetchedSiblings = Array.isArray(allRows) ? allRows : [];
+                        } else if (missingSiblingIds.length > 0) {
+                            const { data: sibRows } = await supabase
+                                .from('book_audio_lessons')
+                                .select(LESSON_COLS)
+                                .in('id', missingSiblingIds);
+                            fetchedSiblings = Array.isArray(sibRows) ? sibRows : [];
+                        }
+                        if (activeChapterLoadRef.current !== loadId || fetchedSiblings.length === 0) return;
+
+                        fetchedSiblings.forEach(r => {
+                            if (Array.isArray(r.cue_timeline)) {
+                                r.cue_timeline.sort((a, b) => (a.time || 0) - (b.time || 0));
+                            }
+                            lessonCacheRef.current[r.id] = r;
+                        });
+
+                        const fullList = (sortedStubs.length > 1
+                            ? sortedStubs.map(s => lessonCacheRef.current[s.id] || s)
+                            : fetchedSiblings
+                        ).sort((a, b) => {
+                            const tagDiff = compareSectionTags(extractTagFromRow(a), extractTagFromRow(b));
+                            if (tagDiff !== 0) return tagDiff;
+                            return (a.page_number || 0) - (b.page_number || 0);
+                        });
+
+                        const updatedIdx = fullList.findIndex(l => l.id === activeLesson.id);
+                        setChapterLessons(fullList);
+                        if (updatedIdx !== -1) setActiveLessonIndex(updatedIdx);
+
+                        const bgPages = new Set();
+                        fullList.forEach(l => {
+                            if (l.page_number) bgPages.add(Math.max(1, l.page_number + offset));
+                            if (Array.isArray(l.cue_timeline)) {
+                                l.cue_timeline.forEach(cue => {
+                                    if (isTextbookCue(cue.type)) {
+                                        const pNum = parseInt(String(cue.target || '').trim().split(':')[0], 10);
+                                        if (!isNaN(pNum)) bgPages.add(pNum);
+                                    }
+                                });
+                            }
+                        });
+                        const missingBgPages = Array.from(bgPages).filter(p => !pageBlocksCacheRef.current[p]);
+                        if (missingBgPages.length > 0) {
+                            const { data: batchPages } = await supabase.rpc('get_book_page_blocks', {
+                                p_book_id: targetBook.id,
+                                p_course_code: targetBook.course_code,
+                                p_page_numbers: missingBgPages
+                            });
+                            if (activeChapterLoadRef.current !== loadId) return;
+                            if (Array.isArray(batchPages)) {
+                                batchPages.forEach(p => {
+                                    pageBlocksCacheRef.current[p.page_number] = ensureBlockArray(p.content_json);
+                                });
+                                setCachedPageBlocks({ ...pageBlocksCacheRef.current });
+                            }
+                        }
+                    } catch (bgErr) {
+                        console.warn('Background chapter prefetch skipped:', bgErr?.message);
+                    }
+                }, 700);
+            }
         } catch (err) {
             console.error('Failed to load chapter studio:', err);
         } finally {
-            setIsLoadingLesson(false);
+            if (activeChapterLoadRef.current === loadId) {
+                setIsLoadingLesson(false);
+            }
         }
     };
 
     const handleResumeLastSession = () => {
         if (!resumeProgress?.bookId) return;
-        const targetBook = books.find(b => b.id === resumeProgress.bookId);
-        if (!targetBook) return;
+        const targetBook = books.find(b => b.id === resumeProgress.bookId) || {
+            id: resumeProgress.bookId,
+            title: resumeProgress.bookTitle || 'Curriculum Book',
+            course_code: resumeProgress.courseCode || '',
+            page_offset: 0
+        };
         const chapters = getChaptersForBook(targetBook);
-        const targetChapter = chapters.find(c => c.isReady && c.chapterTitle === resumeProgress.chapterTitle) || chapters.find(c => c.isReady);
-        if (targetChapter) {
-            handleSelectChapter(targetChapter, resumeProgress, targetBook);
-        }
+        const targetChapter = chapters.find(c => c.isReady && c.chapterTitle === resumeProgress.chapterTitle)
+            || chapters.find(c => c.isReady)
+            || {
+                chapterTitle: resumeProgress.chapterTitle || 'Core Chapter',
+                isReady: true,
+                rows: resumeProgress.lessonId ? [{
+                    id: resumeProgress.lessonId,
+                    chapter_title: resumeProgress.chapterTitle,
+                    section_title: resumeProgress.sectionTitle,
+                    duration_seconds: resumeProgress.duration || 0
+                }] : []
+            };
+        handleSelectChapter(targetChapter, resumeProgress, targetBook);
     };
 
     const handleSelectSectionItem = (sectionItem) => {
@@ -938,8 +1130,15 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                             onClick={() => {
                                 if (lectureEngine.audioRef.current) lectureEngine.audioRef.current.pause();
                                 lectureEngine.setIsPlaying(false);
-                                if (stage === 'studio') setStage('toc_select');
-                                else if (stage === 'toc_select') setStage('course_select');
+                                if (stage === 'studio') {
+                                    try {
+                                        const latest = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || 'null');
+                                        if (latest) setResumeProgress(latest);
+                                    } catch (e) {}
+                                    setStage('toc_select');
+                                } else if (stage === 'toc_select') {
+                                    setStage('course_select');
+                                }
                             }}
                             title={t('back', 'Back')}
                         >
