@@ -147,13 +147,13 @@ const MiniMironOverlay = ({ context, textContext, onClose }) => {
         onClose();
     };
 
-    const headerSub = [ctx?.bookTitle, ctx?.pageNumber ? `Page ${ctx.pageNumber}` : null].filter(Boolean).join(' • ');
+    const headerSub = [ctx?.bookTitle, ctx?.pageNumber ? t('ml_badge_page', 'Page {p}').replace('{p}', String(ctx.pageNumber)) : null].filter(Boolean).join(' • ');
 
     return (
         <div className="mini-miron-overlay" onTouchStart={(e) => e.stopPropagation()}>
             <header className="mini-miron-header">
                 <div>
-                    <div className="mini-miron-title">Miron AI Passage Sync</div>
+                    <div className="mini-miron-title">{t('ac_miron_passage_sync', 'Miron AI Passage Sync')}</div>
                     {headerSub && <div className="mini-miron-meta-sub">{headerSub}</div>}
                 </div>
                 <div className="mini-miron-actions">
