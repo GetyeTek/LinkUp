@@ -99,7 +99,7 @@ const GroupInfoPanel = ({ chatInfo, conversationId, currentUser, members, setMem
     }
     const cleanBase = rawBase.split('?')[0].replace(/\/$/, '');
     
-    const inviteLink = squadHandle ? `${cleanBase}?sq=${squadHandle}` : 'Fetching invitation link...';
+    const inviteLink = squadHandle ? `${cleanBase}?sq=${squadHandle}` : t('sq_fetching_invite', 'Fetching invitation link...');
 
     const isPublic = !chatInfo.metadata?.privacy || chatInfo.metadata.privacy === 'public';
 
