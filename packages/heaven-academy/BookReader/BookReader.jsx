@@ -286,9 +286,9 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
 
                 if (data?.error) {
                     setPages([{ id: 'unpublished-1', page_key: 'page-1', content_json: [
-                        { type: 'title-page', main: book.title || "Course Material", sub: "Material Unpublished" },
+                        { type: 'title-page', main: book.title || t('ml_curriculum_book', 'Course Material'), sub: t('ac_unpublished_sub', 'Material Unpublished') },
                         { type: 'spacer', height: '60px'},
-                        { type: 'paragraph', body: "This textbook is currently unpublished and unavailable for reading."}
+                        { type: 'paragraph', body: t('ac_unpublished_body', 'This textbook is currently unpublished and unavailable for reading.') }
                     ]}]);
                     return;
                 }
@@ -800,12 +800,12 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                                                                 {activeExplanations[expKey] && (
                                                                     <div className="inline-book-explanation">
                                                                         <div className="inline-exp-header">
-                                                                            <span><i className="fas fa-sparkles"></i> Miron Synthesis</span>
+                                                                            <span><i className="fas fa-sparkles"></i> {t('reader_miron_synthesis', 'Miron Synthesis')}</span>
                                                                             <button onClick={() => setActiveExplanations(p => ({...p, [expKey]: false}))}>
                                                                                 <i className="fas fa-times"></i>
                                                                             </button>
                                                                         </div>
-                                                                        <div className="inline-exp-body" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(activeExplanations[expKey] === true ? 'Processing...' : (activeExplanations[expKey] || ''))) }}>
+                                                                        <div className="inline-exp-body" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(activeExplanations[expKey] === true ? t('common_loading', 'Processing...') : (activeExplanations[expKey] || ''))) }}>
                                                                         </div>
                                                                     </div>
                                                                 )}
