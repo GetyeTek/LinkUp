@@ -316,7 +316,7 @@ export const useMironLecture = ({
     const [isAudioBuffering, setIsAudioBuffering] = useState(false);
     const [brokenImageUrls, setBrokenImageUrls] = useState(() => new Set());
     const [completedQuizTimes, setCompletedQuizTimes] = useState(new Set());
-    const [ccEnabled, setCcEnabled] = useState(true);
+    const [ccEnabled, setCcEnabled] = useState(false);
     const [isNotesCollapsed, setIsNotesCollapsed] = useState(false);
     const [dwellingNote, setDwellingNote] = useState(null);
     const [justLandedNoteKey, setJustLandedNoteKey] = useState(null);
@@ -444,13 +444,8 @@ export const useMironLecture = ({
         return () => cancelAnimationFrame(rafIdRef.current);
     }, [isPlaying, audioLesson, duration, playbackRate]);
 
-    // Ghost Chrome Inactivity Engine (Stays visible while loading/paused; stays hidden during quiz)
+    // Ghost Chrome Inactivity Engine (Stays visible while loading/paused; stays hidden by default on quiz until tapped outside)
     const resetInactivityTimer = () => {
-        if (activeQuizDataRef.current) {
-            setIsChromeVisible(false);
-            if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
-            return;
-        }
         setIsChromeVisible(true);
         if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
         if (typeof window !== 'undefined' && window.innerWidth >= 1024) return;
@@ -463,7 +458,6 @@ export const useMironLecture = ({
 
     useEffect(() => {
         if (activeQuizDataRef.current) {
-            setIsChromeVisible(false);
             if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
             return;
         }
