@@ -130,18 +130,18 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
         if (isSyntheticEmail) {
             const cleanEmail = realEmail.toLowerCase().trim();
             if (!cleanEmail || !cleanEmail.includes('@') || cleanEmail.endsWith('@linkup.invalid')) {
-                setStatusMsg({ type: 'error', text: 'Please enter a valid personal email address.' });
+                setStatusMsg({ type: 'error', text: t('pso_err_valid_email', 'Please enter a valid personal email address.') });
                 return;
             }
         }
 
         if (newPassword.length < 6) {
-            setStatusMsg({ type: 'error', text: 'New password must be at least 6 characters.' });
+            setStatusMsg({ type: 'error', text: t('pso_err_min_6', 'New password must be at least 6 characters.') });
             return;
         }
 
         if (newPassword !== confirmPassword) {
-            setStatusMsg({ type: 'error', text: 'New passwords do not match.' });
+            setStatusMsg({ type: 'error', text: t('pso_err_mismatch', 'New passwords do not match.') });
             return;
         }
 
@@ -151,7 +151,7 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
             // 1. If user already has a password, re-authenticate to prevent library-desk session hijacking
             if (hasPassword) {
                 if (!currentPassword) {
-                    setStatusMsg({ type: 'error', text: 'Please enter your current password.' });
+                    setStatusMsg({ type: 'error', text: t('pso_err_current_req', 'Please enter your current password.') });
                     setLoading(false);
                     return;
                 }
@@ -162,7 +162,7 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
                 });
 
                 if (authCheckError) {
-                    throw new Error('Current password verification failed. Check your password and try again.');
+                    throw new Error(t('pso_err_current_wrong', 'Current password verification failed. Check your password and try again.'));
                 }
             }
 
@@ -181,10 +181,10 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
             setStatusMsg({ 
                 type: 'success', 
                 text: hasPassword 
-                    ? 'Password successfully updated!' 
+                    ? t('pso_ok_updated', 'Password successfully updated!') 
                     : isSyntheticEmail
-                    ? 'Verification link sent! Please check your email inbox and tap the confirmation link to activate your new email. Once verified, you can sign in directly using this email and password.'
-                    : 'Password set! You can now sign in using your email and this password.' 
+                    ? t('pso_ok_verify_email', 'Verification link sent! Please check your email inbox and tap the confirmation link to activate your new email. Once verified, you can sign in directly using this email and password.')
+                    : t('pso_ok_set', 'Password set! You can now sign in using your email and this password.') 
             });
 
             setTimeout(() => {
@@ -256,7 +256,7 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
                                     <span className="pso-inline-meta">
                                         {isTelegramLinked 
                                             ? `${telegramHandle || 'Scholar'}${linkedPhone ? ` (${linkedPhone})` : ''}` 
-                                            : (linkedPhone ? `Unverified (${linkedPhone})` : 'Not Linked')}
+                                            : (linkedPhone ? `${t('pso_unverified', 'Unverified')} (${linkedPhone})` : t('pso_not_linked', 'Not Linked'))}
                                     </span>
                                 </div>
                             </div>
@@ -302,7 +302,7 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
                                 <div className="pso-text-group">
                                     <h4>{t('account_password', 'Account Password')}</h4>
                                     <span className="pso-inline-meta">
-                                        {hasPassword ? t('password_protected', 'Protected') : (isSyntheticEmail ? 'No Email Linked' : t('password_not_configured', 'Not Configured'))}
+                                        {hasPassword ? t('password_protected', 'Protected') : (isSyntheticEmail ? t('pso_no_email_linked', 'No Email Linked') : t('password_not_configured', 'Not Configured'))}
                                     </span>
                                 </div>
                             </div>
@@ -331,7 +331,7 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
                         {!hasPassword && (
                             <div className="pso-badge-oauth">
                                 <i className={`fas ${isSyntheticEmail ? 'fa-paper-plane' : 'fa-link'}`}></i>
-                                <span>{isSyntheticEmail ? 'Telegram Session • No Email Linked' : `Linked to ${sessionUser?.email || 'Account'}`}</span>
+                                <span>{isSyntheticEmail ? t('pso_tg_no_email_badge', 'Telegram Session • No Email Linked') : t('pso_linked_to', 'Linked to {email}').replace('{email}', sessionUser?.email || '')}</span>
                             </div>
                         )}
 
@@ -350,12 +350,12 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
                         <form onSubmit={handleSubmitPassword} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                             {isSyntheticEmail && (
                                 <div className="pso-field-group">
-                                    <label>Personal Email Address</label>
+                                    <label>{t('pso_personal_email', 'Personal Email Address')}</label>
                                     <div className="pso-input-wrapper">
                                         <input 
                                             type="email" 
                                             className="pso-input"
-                                            placeholder="Enter your email (e.g. alex@gmail.com)"
+                                            placeholder={t('pso_enter_email_ph', 'Enter your email (e.g. alex@gmail.com)')}
                                             value={realEmail}
                                             onChange={e => setRealEmail(e.target.value)}
                                             disabled={loading}
@@ -364,19 +364,19 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
                                         />
                                     </div>
                                     <span className="pso-field-hint">
-                                        Required so you can sign in directly using email and password.
+                                        {t('pso_email_required_hint', 'Required so you can sign in directly using email and password.')}
                                     </span>
                                 </div>
                             )}
 
                             {hasPassword && (
                                 <div className="pso-field-group">
-                                    <label>Current Password</label>
+                                    <label>{t('pso_current_password', 'Current Password')}</label>
                                     <div className="pso-input-wrapper">
                                         <input 
                                             type={showCurrent ? "text" : "password"} 
                                             className="pso-input"
-                                            placeholder="Enter current password"
+                                            placeholder={t('pso_enter_current_ph', 'Enter current password')}
                                             value={currentPassword}
                                             onChange={e => setCurrentPassword(e.target.value)}
                                             disabled={loading}
@@ -395,12 +395,12 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
                             )}
 
                             <div className="pso-field-group">
-                                <label>{hasPassword ? 'New Password' : 'Password'}</label>
+                                <label>{hasPassword ? t('pso_new_password', 'New Password') : t('auth_password', 'Password')}</label>
                                 <div className="pso-input-wrapper">
                                     <input 
                                         type={showNew ? "text" : "password"} 
                                         className="pso-input"
-                                        placeholder="Minimum 6 characters"
+                                        placeholder={t('pso_min_6_ph', 'Minimum 6 characters')}
                                         value={newPassword}
                                         onChange={e => setNewPassword(e.target.value)}
                                         disabled={loading}
@@ -418,12 +418,12 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
                             </div>
 
                             <div className="pso-field-group">
-                                <label>Confirm Password</label>
+                                <label>{t('pso_confirm_password', 'Confirm Password')}</label>
                                 <div className="pso-input-wrapper">
                                     <input 
                                         type={showConfirm ? "text" : "password"} 
                                         className="pso-input"
-                                        placeholder="Repeat password"
+                                        placeholder={t('pso_repeat_pw_ph', 'Repeat password')}
                                         value={confirmPassword}
                                         onChange={e => setConfirmPassword(e.target.value)}
                                         disabled={loading}
@@ -445,7 +445,7 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
                                     {t('common_cancel', 'Cancel')}
                                 </button>
                                 <button type="submit" className="pso-btn-submit" disabled={loading || !newPassword || !confirmPassword || (isSyntheticEmail && !realEmail.trim())}>
-                                    {loading ? <i className="fas fa-circle-notch fa-spin"></i> : (hasPassword ? t('pso_update_password', 'Update Password') : (isSyntheticEmail ? t('pso_set_email_password', 'Link Email & Set Password') : t('pso_set_password', 'Set Password')))}
+                                    {loading ? <i className="fas fa-circle-notch fa-spin"></i> : (hasPassword ? t('pso_update_password', 'Update Password') : (isSyntheticEmail ? t('pso_link_set_pw', 'Link Email & Set Password') : t('pso_set_pw_btn', 'Set Password')))}
                                 </button>
                             </div>
                         </form>
