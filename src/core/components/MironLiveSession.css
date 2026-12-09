@@ -300,9 +300,14 @@
 .ml-course-card {
     background: #111827; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 17px;
     padding: 13px; display: flex; flex-direction: column; justify-content: space-between;
-    min-height: 122px; cursor: pointer; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+    min-height: 122px; cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+    transition: border-color 0.15s ease;
     position: relative; overflow: hidden; min-width: 0;
+    contain: layout style paint;
+    touch-action: manipulation;
+}
+.ml-course-card.is-hidden-by-search {
+    display: none !important;
 }
 .ml-course-card:hover {
     border-color: #38bdf8; transform: translateY(-2px);
@@ -589,18 +594,17 @@ svg.vis-mobile,
     width: 100%; flex: 1; min-height: 0;
     display: flex; align-items: center; justify-content: center;
     overflow: hidden; position: relative;
-    transition: flex 0.4s cubic-bezier(0.16, 1, 0.3, 1), max-height 0.4s ease;
     padding: 0.25rem 0.5rem;
     box-sizing: border-box;
 }
-.ml-cinema-visual-frame:has(.ml-stage-card-wrapper),
-.ml-cinema-visual-frame:has(.ml-quiz-card-wrapper) {
+.ml-cinema-stage[data-has-card="true"] .ml-cinema-visual-frame,
+.ml-cinema-stage[data-has-quiz="true"] .ml-cinema-visual-frame {
     align-items: flex-start;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
 }
-.ml-cinema-stage:has(.ml-stage-card-wrapper),
-.ml-cinema-stage:has(.ml-quiz-card-wrapper) {
+.ml-cinema-stage[data-has-card="true"],
+.ml-cinema-stage[data-has-quiz="true"] {
     padding-bottom: 0 !important;
 }
 
@@ -1147,13 +1151,11 @@ svg.vis-mobile,
 /* ========================================================
    SCENARIO 1: FULLSCREEN A4 PAGE (Core SDK Engine Override)
    ======================================================== */
-.ml-cinema-stage[data-has-book="true"],
-.ml-cinema-stage:has(.ml-live-book-stage) {
+.ml-cinema-stage[data-has-book="true"] {
     padding-top: 0 !important;
 }
 
-.ml-cinema-stage[data-has-book="true"] .ml-cinema-visual-frame,
-.ml-cinema-stage:has(.ml-live-book-stage) .ml-cinema-visual-frame {
+.ml-cinema-stage[data-has-book="true"] .ml-cinema-visual-frame {
     padding-top: 0 !important;
     padding-left: 0;
     padding-right: 0;
@@ -2337,8 +2339,7 @@ mark.miron-active-sentence,
         padding: 14px 24px 16px;
     }
     .ml-cinema-stage[data-has-book="true"],
-    .ml-cinema-stage:has(.ml-live-book-stage),
-    .ml-cinema-stage:has(.ml-stage-excerpt-pane) {
+    .ml-cinema-stage[data-dual-stage="true"] {
         padding-top: 12px !important;
     }
     .ml-live-book-stage {
@@ -2830,10 +2831,6 @@ mark.miron-active-sentence,
 /* ==============================================================================
    STAGE-TO-DOCK TAKEAWAY SPOTLIGHT & FLIGHT LANDING EFFECTS
    ============================================================================== */
-.ml-cinema-visual-frame {
-    transition: flex 0.36s cubic-bezier(0.16, 1, 0.3, 1), max-height 0.36s cubic-bezier(0.16, 1, 0.3, 1), padding 0.3s ease;
-}
-
 .ml-stage-spotlight-slot {
     flex: 0 0 auto;
     width: 100%;
@@ -2844,8 +2841,7 @@ mark.miron-active-sentence,
     z-index: 26;
 }
 
-.ml-cinema-stage[data-has-book="true"] .ml-stage-spotlight-slot,
-.ml-cinema-stage:has(.ml-live-book-stage) .ml-stage-spotlight-slot {
+.ml-cinema-stage[data-has-book="true"] .ml-stage-spotlight-slot {
     position: relative;
     margin-top: auto;
     padding-bottom: 8px;
