@@ -254,7 +254,7 @@ const Study = () => {
                                 </div>
                                 <div className="resume-info">
                                     <div className="resume-tag">
-                                        <span>{lastRead.course_code ? `${lastRead.course_code} • Page ${lastRead.page || 1}` : t('curriculum_textbook', 'Curriculum Textbook')}</span>
+                                        <span>{lastRead.course_code ? `${lastRead.course_code} • ${t('ml_badge_page', 'Page {p}').replace('{p}', String(lastRead.page || 1))}` : t('curriculum_textbook', 'Curriculum Textbook')}</span>
                                     </div>
                                     <h3 className="resume-title">{lastRead.title}</h3>
                                     <p className="resume-subtitle">
@@ -277,7 +277,7 @@ const Study = () => {
                             <div className="drill-details">
                                 <div className="drill-tag">
                                     <span>{t('recall_training', 'Recall Training')}</span>
-                                    {mistakeCount > 0 && <span className="drill-badge">{mistakeCount} Due</span>}
+                                    {mistakeCount > 0 && <span className="drill-badge">{t('flashcards_due_badge', '{count} Due').replace('{count}', String(mistakeCount))}</span>}
                                 </div>
                                 <h4 className="drill-title">{t('mistake_vault', 'Mistake Vault Quick Drill')}</h4>
                                 <p className="drill-subtitle">
