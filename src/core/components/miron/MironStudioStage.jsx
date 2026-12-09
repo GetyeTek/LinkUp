@@ -207,6 +207,9 @@ const MironStudioStage = ({
     const {
         progressBarRef,
         isPlaying,
+        isAudioBuffering,
+        isSpeakingActive,
+        markImageBroken,
         currentTime,
         duration,
         playbackRate,
@@ -429,18 +432,19 @@ const MironStudioStage = ({
                             className="ml-cinema-stage" 
                             ref={cinemaContainerRef}
                             data-chrome-visible={isChromeVisible ? "true" : "false"}
-                            data-is-playing={isPlaying ? "true" : "false"}
+                            data-is-playing={isSpeakingActive ? "true" : "false"}
                             data-has-notes={(activeBullets?.length || 0) > 0 ? "true" : "false"}
                             data-has-image={Boolean(activeImageAsset) ? "true" : "false"}
                             data-note-dwelling={Boolean(dwellingNote && !activeQuizData && !activeCardData) ? "true" : "false"}
                             data-dual-stage={isDualStage ? "true" : "false"}
                             data-has-book={Boolean(activeBlockData && !isDualStage && !(activeDiagramAsset && activeImageAsset)) ? "true" : "false"}
                             onClick={(e) => {
+                                if (activeQuizData) return;
                                 if (e.target.closest('button, a, input, select, textarea, [role="button"]')) return;
                                 if (stage === 'studio') {
                                     setIsChromeVisible(prev => {
                                         const next = !prev;
-                                        if (next && isPlaying) resetInactivityTimer();
+                                        if (next && isSpeakingActive) resetInactivityTimer();
                                         return next;
                                     });
                                 }
@@ -512,20 +516,21 @@ const MironStudioStage = ({
                                     </div>
                                 )}
 
-                                {/* PERSISTENT DIAGRAM PANE (Glides to top HUD without remounting) */}
+                                {/* PERSISTENT DIAGRAM PANE (Keyed cleanly per diagram to avoid SVG DOM leftovers) */}
                                 {activeDiagramAsset && (!activeImageAsset || hasActiveNode || !activeBlockData) && !activeQuizData && !activeCardData && (
                                     <div className={`ml-stage-diagram-pane ${isDualStage && activeImageAsset ? 'is-docked' : 'is-hero'}`}>
                                         {activeDiagramAsset.asset_type === 'diagram_svg' ? (
-                                            <div 
-                                                className="ml-visual-card-svg" 
-                                                dangerouslySetInnerHTML={{ __html: activeDiagramAsset.content_payload }} 
+                                            <div
+                                                key={activeDiagramAsset.id || activeDiagramAsset.title || 'svg-diag'}
+                                                className="ml-visual-card-svg"
+                                                dangerouslySetInnerHTML={{ __html: activeDiagramAsset.content_payload }}
                                             />
                                         ) : (
                                             <div className="ml-visual-card-image">
                                                 <img
                                                     src={proxyUrl(activeDiagramAsset.image_url)}
                                                     alt={activeDiagramAsset.title || 'Illustration'}
-                                                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                                    onError={() => markImageBroken(proxyUrl(activeDiagramAsset.image_url))}
                                                 />
                                                 <div className="ml-image-caption-pill">
                                                     <span>{activeDiagramAsset.title || 'Scene Concept'}</span>
@@ -535,14 +540,14 @@ const MironStudioStage = ({
                                     </div>
                                 )}
 
-                                {/* PERSISTENT SPECIMEN IMAGE PANE (Slides in smoothly underneath) */}
+                                {/* PERSISTENT SPECIMEN IMAGE PANE (Falls back to Node/Block if missing/broken) */}
                                 {activeImageAsset && !activeQuizData && !activeCardData && (
                                     <div className="ml-stage-image-pane">
                                         <div className="ml-visual-card-image">
                                             <img
                                                 src={proxyUrl(activeImageAsset.image_url)}
                                                 alt={activeImageAsset.title || 'Supporting Specimen'}
-                                                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                                onError={() => markImageBroken(proxyUrl(activeImageAsset.image_url))}
                                             />
                                             <div className="ml-image-caption-pill">
                                                 <span>{activeImageAsset.title || 'Scene Concept'}</span>
@@ -551,17 +556,19 @@ const MironStudioStage = ({
                                     </div>
                                 )}
 
-                                {/* DEFAULT SOUNDWAVE STAGE (When no visuals, cards, or blocks are active) */}
+                                {/* DEFAULT SOUNDWAVE STAGE (Last resort when no visuals, cards, or blocks are active) */}
                                 {!activeQuizData && !activeCardData && !activeBlockData && !activeDiagramAsset && !activeImageAsset && (
                                     <div className="ml-default-soundwave-stage">
                                         <div className="ml-soundwave-ambient-glow"></div>
                                         <div className="ml-soundwave-avatar-wrapper">
-                                            <img src={mironAvatarUrl} alt="Miron" className={isPlaying ? 'pulsing' : ''} />
+                                            <img src={mironAvatarUrl} alt="Miron" className={isSpeakingActive ? 'pulsing' : ''} />
                                             <div className="ml-soundwave-circle c1"></div>
                                             <div className="ml-soundwave-circle c2"></div>
                                         </div>
                                         <h3 className="ml-soundwave-topic">{selectedSection?.title}</h3>
-                                        <p className="ml-soundwave-sub">Listening to Miron explanation...</p>
+                                        <p className="ml-soundwave-sub">
+                                            {isAudioBuffering ? 'Buffering Miron audio...' : 'Listening to Miron explanation...'}
+                                        </p>
                                     </div>
                                 )}
                             </div>
@@ -878,10 +885,10 @@ const MironStudioStage = ({
                         <div className="ml-scrub-row">
                             <span className="ml-scrub-time">{formatTime(currentTime)}</span>
                             <div
-                                className="ml-scrub-track"
+                                className={`ml-scrub-track ${isAudioBuffering ? 'is-buffering' : ''}`}
                                 ref={progressBarRef}
                                 onClick={handleSeek}
-                                title="Seek within current section"
+                                title={isAudioBuffering ? 'Loading audio...' : 'Seek within current section'}
                             >
                                 <div className="ml-scrub-fill" style={{ width: `${scrubPct}%` }}></div>
                                 {quizMarkers.map((qm, qIdx) => (
