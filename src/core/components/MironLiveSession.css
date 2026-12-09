@@ -1165,12 +1165,13 @@ svg.vis-mobile,
     position: absolute;
     inset: 0;
     z-index: 10;
-    padding-top: 0;
+    padding-top: 52px;
     padding-bottom: 82px;
-    transition: padding-bottom 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: padding-top 0.32s cubic-bezier(0.16, 1, 0.3, 1), padding-bottom 0.32s cubic-bezier(0.16, 1, 0.3, 1);
     animation: fadeInBookPage 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 .ml-cinema-stage[data-chrome-visible="false"] .ml-live-book-stage {
+    padding-top: 8px;
     padding-bottom: 12px;
 }
 
@@ -1222,6 +1223,12 @@ svg.vis-mobile,
 }
 
 .bpc-page-canvas.ml-tight-excerpt-card {
+    --bg-color: #e0e0e0;
+    --page-bg: #ffffff;
+    --text-color: #000000;
+    --accent: #007bff;
+    --border: #cccccc;
+    --book-border: #000000;
     width: 794px !important;
     max-width: 794px !important;
     min-height: auto !important;
@@ -1234,10 +1241,9 @@ svg.vis-mobile,
     box-sizing: border-box !important;
     margin: 0 auto !important;
     font-family: 'Times New Roman', Times, 'Nyala', 'Kefa', 'Abyssinica SIL', serif !important;
-    color: #000000 !important;
-    -webkit-text-fill-color: #000000 !important;
-    background-color: #ffffff !important;
-    background-image: linear-gradient(#ffffff, #ffffff) !important;
+    color: var(--text-color) !important;
+    background-color: var(--page-bg) !important;
+    background-image: linear-gradient(var(--page-bg), var(--page-bg)) !important;
 }
 
 .bpc-page-canvas.ml-tight-excerpt-card .book-block {
@@ -1246,7 +1252,6 @@ svg.vis-mobile,
     line-height: 1.55 !important;
     text-align: justify !important;
     margin-bottom: 0 !important;
-    font-family: inherit !important;
 }
 
 .bpc-page-canvas.ml-tight-excerpt-card .book-block.type-paragraph .book-block-body {
