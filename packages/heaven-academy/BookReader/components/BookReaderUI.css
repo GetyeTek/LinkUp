@@ -64,6 +64,26 @@
     box-shadow: 0 2px 8px rgba(241, 196, 15, 0.3);
 }
 
+.variant-toggle-btn.audio-launch-btn {
+    padding: 3px 9px 3px 5px;
+}
+
+.variant-toggle-btn.audio-launch-btn:hover {
+    background: rgba(56, 189, 248, 0.16);
+    color: #ffffff;
+}
+
+.variant-audio-icon {
+    border-radius: 50%;
+    box-shadow: 0 1px 6px rgba(27, 42, 107, 0.45);
+}
+
+@media (max-width: 580px) {
+    .variant-toggle-btn.audio-launch-btn {
+        padding: 3px 6px;
+    }
+}
+
 @media (max-width: 580px) {
     .header-title { max-width: 130px; }
     .variant-toggle-btn { padding: 4px 9px; }
