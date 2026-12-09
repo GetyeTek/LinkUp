@@ -30,7 +30,7 @@ class MironMotionSafeRoot extends React.Component {
         return this.props.children(!this.state.motionFailed);
     }
 }
-const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
+const MironLiveSession = ({ onClose, mironAvatarUrl, initialBook = null }) => {
     const { t } = usePlatform();
     const renderBookBlock = getComponent('book-block-renderer');
 
@@ -39,7 +39,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
     const CATALOG_TTL_MS = 5 * 60 * 1000;
 
     // Navigation & Data State: 'course_select' | 'toc_select' | 'studio'
-    const [stage, setStage] = useState('course_select');
+    const [stage, setStage] = useState(initialBook ? 'toc_select' : 'course_select');
     const [books, setBooks] = useState(() => {
         try {
             const cached = JSON.parse(localStorage.getItem(BOOKS_CACHE_KEY) || 'null');
@@ -51,7 +51,28 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         } catch (e) {}
         return [];
     });
-    const [selectedBook, setSelectedBook] = useState(null);
+    const [selectedBook, setSelectedBook] = useState(initialBook);
+
+    useEffect(() => {
+        if (!initialBook) return;
+        const matched = books.find(b => b.id === initialBook.id);
+        setSelectedBook(matched ? { ...matched, ...initialBook, custom_css: initialBook.custom_css || matched.custom_css, cover_url: initialBook.cover_url || matched.cover_url, toc: (initialBook.toc?.length ? initialBook.toc : matched.toc) } : initialBook);
+        setStage('toc_select');
+    }, [initialBook?.id]);
+
+    useEffect(() => {
+        if (!selectedBook?.id || books.length === 0) return;
+        const matched = books.find(b => b.id === selectedBook.id);
+        if (matched && (!selectedBook.custom_css || !selectedBook.cover_url || !selectedBook.toc?.length)) {
+            setSelectedBook(prev => prev && prev.id === matched.id ? {
+                ...matched,
+                ...prev,
+                custom_css: prev.custom_css || matched.custom_css,
+                cover_url: prev.cover_url || matched.cover_url,
+                toc: prev.toc?.length ? prev.toc : matched.toc
+            } : prev);
+        }
+    }, [books, selectedBook?.id]);
     const [selectedSection, setSelectedSection] = useState(null);
 
     // Script-Driven Chapter Catalog & Playlist State (SWR hydrated for 0ms Continue)
