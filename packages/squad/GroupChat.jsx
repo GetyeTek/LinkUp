@@ -717,7 +717,7 @@ const GroupChat = ({ chat, currentUser, isHidden, targetMessageId, onClose, onMi
                             <h2>{localChatInfo.title}</h2>
                             {typingUsers.length > 0 ? (
                                 <div style={{ color: '#42d7b8', fontSize: '0.75rem' }}>
-                                    {typingUsers.length === 1 ? `${members[typingUsers[0]]?.name.split(' ')[0] || 'Someone'} is typing...` : `${typingUsers.length} people are typing...`}
+                                    {typingUsers.length === 1 ? t('sq_typing_single', '{name} is typing...').replace('{name}', members[typingUsers[0]]?.name.split(' ')[0] || '') : t('sq_typing_multi', '{count} people are typing...').replace('{count}', String(typingUsers.length))}
                                 </div>
                             ) : (
                             <div className="squad-meta-tags">
@@ -903,12 +903,12 @@ const GroupChat = ({ chat, currentUser, isHidden, targetMessageId, onClose, onMi
                 {isLoading ? (
                     <div className="squad-loading-state">
                         <i className="fas fa-circle-notch fa-spin"></i>
-                        <p>Loading messages...</p>
+                        <p>{t('sq_loading_msgs', 'Loading messages...')}</p>
                     </div>
                 ) : messages.length === 0 ? (
                     <div className="squad-empty-state">
                         <i className="fas fa-user-group"></i>
-                        <p>{chat.is_preview && !isMember ? "No messages yet. Join to start the discussion!" : "No messages yet. Start the discussion!"}</p>
+                        <p>{chat.is_preview && !isMember ? t('connect_no_msgs_join', 'No messages yet. Join to start the discussion!') : t('connect_no_msgs_start', 'No messages yet. Start the discussion!')}</p>
                     </div>
                 ) : (
                     messages.map(m => {
@@ -1003,7 +1003,7 @@ const GroupChat = ({ chat, currentUser, isHidden, targetMessageId, onClose, onMi
                         myMutedUntil && new Date(myMutedUntil) > new Date() ? (
                             <div className="squad-muted-notice">
                                 <i className="fas fa-microphone-slash"></i>
-                                {new Date(myMutedUntil).getFullYear() > 2100 ? "You have been permanently restricted from posting." : `You are restricted from posting until ${new Date(myMutedUntil).toLocaleString()}.`}
+                                {new Date(myMutedUntil).getFullYear() > 2100 ? t('sq_muted_perm', 'You have been permanently restricted from posting.') : t('sq_muted_until', 'You are restricted from posting until {date}.').replace('{date}', new Date(myMutedUntil).toLocaleString())}
                             </div>
                         ) : (!isLoading && !canPost) ? (
                             <div className="squad-muted-notice" style={{ background: 'rgba(255,255,255,0.05)', borderColor: 'rgba(255,255,255,0.1)', color: '#aaa', justifyContent: 'center' }}>
