@@ -163,18 +163,146 @@
     margin: 0 auto; box-sizing: border-box; min-height: 0;
 }
 .ml-stage-header { text-align: center; margin-bottom: 1rem; }
-.ml-stage-header h2 { font-size: 1.3rem; font-weight: 800; color: #fff; margin-bottom: 4px; }
-.ml-stage-header p { font-size: 0.82rem; color: #94a3b8; }
+.ml-stage-header h2 { font-size: 1.28rem; font-weight: 800; color: #fff; margin-bottom: 4px; }
+.ml-stage-header p { font-size: 0.8rem; color: #94a3b8; }
+
+/* Modern Catalog Toolbar & Search */
+.ml-catalog-header-bar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 0.85rem;
+}
+.ml-catalog-header-text {
+    text-align: left;
+    margin-bottom: 0;
+    flex: 1;
+    min-width: 0;
+}
+.ml-catalog-search-btn {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(17, 24, 39, 0.9);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    color: #e2e8f0;
+    border-radius: 99px;
+    padding: 8px 14px;
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+    transition: all 0.2s ease;
+}
+.ml-catalog-search-btn i {
+    color: #38bdf8;
+    font-size: 0.8rem;
+}
+.ml-catalog-search-btn:hover,
+.ml-catalog-search-btn.active {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.16);
+    color: #ffffff;
+    box-shadow: 0 6px 20px rgba(56, 189, 248, 0.24);
+}
+@keyframes catalogSearchReveal {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.ml-catalog-search-wrap {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 14px;
+    padding: 9px 13px;
+    margin-bottom: 14px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38), 0 0 0 3px rgba(56, 189, 248, 0.08);
+    animation: catalogSearchReveal 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.ml-catalog-search-icon {
+    color: #38bdf8;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+.ml-catalog-search-input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #f8fafc;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+.ml-catalog-search-input::placeholder {
+    color: #64748b;
+}
+.ml-catalog-search-clear {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    cursor: pointer;
+    font-size: 0.92rem;
+    padding: 2px;
+    display: flex;
+    align-items: center;
+}
+.ml-catalog-search-clear:hover {
+    color: #f8fafc;
+}
+.ml-catalog-search-count {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.68rem;
+    font-weight: 800;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    padding: 2px 8px;
+    border-radius: 99px;
+    flex-shrink: 0;
+}
+.ml-catalog-empty-search {
+    margin: 2.5rem auto;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    color: #94a3b8;
+    font-size: 0.88rem;
+}
+.ml-catalog-empty-search i {
+    font-size: 1.7rem;
+    color: #38bdf8;
+    opacity: 0.7;
+}
+.ml-catalog-reset-btn {
+    background: rgba(56, 189, 248, 0.15);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #38bdf8;
+    border-radius: 99px;
+    padding: 6px 14px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    cursor: pointer;
+}
 
 .ml-courses-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-    gap: 12px; width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+    width: 100%;
 }
 .ml-course-card {
-    background: #111827; border: 1px solid #1e293b; border-radius: 16px;
-    padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between;
-    min-height: 110px; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-    transition: all 0.2s ease; position: relative; overflow: hidden;
+    background: #111827; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 17px;
+    padding: 13px; display: flex; flex-direction: column; justify-content: space-between;
+    min-height: 122px; cursor: pointer; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+    position: relative; overflow: hidden; min-width: 0;
 }
 .ml-course-card:hover {
     border-color: #38bdf8; transform: translateY(-2px);
@@ -736,11 +864,11 @@ svg.vis-mobile,
     padding: 4px 11px; font-size: 0.68rem; font-weight: 700; color: #38bdf8;
     display: inline-flex; align-items: center; gap: 6px; pointer-events: none;
 }
-/* Ask Miron Floating HUD Button on Studio Canvas */
+/* Ask Miron Persistent Floating HUD Button on Studio Canvas */
 .ml-ask-miron-hud-btn {
     position: absolute;
     top: 56px;
-    right: 16px;
+    right: 14px;
     z-index: 27;
     background: linear-gradient(135deg, rgba(15, 23, 42, 0.92) 0%, rgba(17, 24, 39, 0.96) 100%);
     backdrop-filter: blur(12px);
@@ -756,7 +884,7 @@ svg.vis-mobile,
     align-items: center;
     gap: 7px;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), 0 0 16px rgba(56, 189, 248, 0.25);
-    transition: transform 0.2s ease, opacity 0.28s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    transition: top 0.35s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .ml-ask-miron-hud-btn:hover {
     border-color: #38bdf8;
@@ -778,9 +906,9 @@ svg.vis-mobile,
     box-shadow: 0 0 8px #10b981;
 }
 .ml-ask-miron-hud-btn.is-chrome-hidden {
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(-6px);
+    top: 12px;
+    opacity: 1;
+    pointer-events: auto;
 }
 .ml-ask-miron-inline-btn {
     background: rgba(56, 189, 248, 0.14);
@@ -806,13 +934,12 @@ svg.vis-mobile,
     color: #0284c7;
 }
 @media (min-width: 1024px) {
-    .ml-ask-miron-hud-btn {
+    .ml-ask-miron-hud-btn,
+    .ml-ask-miron-hud-btn.is-chrome-hidden {
         top: 14px;
         right: 18px;
         padding: 7px 15px;
         font-size: 0.78rem;
-    }
-    .ml-ask-miron-hud-btn.is-chrome-hidden {
         opacity: 1;
         pointer-events: auto;
         transform: none;
@@ -1726,7 +1853,7 @@ mark.miron-active-sentence,
     .ml-showcase-cover-wrapper { width: 55px; height: 80px; margin-bottom: 0; }
     .ml-showcase-details { align-items: flex-start; }
     .ml-showcase-prompt-tip { display: none; }
-    .ml-studio-section-name { max-width: 110px; }
+    .ml-studio-section-name { max-width: 185px; }
 }
 
 @media (max-width: 768px) {
@@ -1813,6 +1940,36 @@ mark.miron-active-sentence,
 .theme-light .ml-card-icon-box {
     background: rgba(2, 132, 199, 0.1);
     color: #0284c7;
+}
+.theme-light .ml-catalog-search-btn {
+    background: #ffffff;
+    border-color: rgba(2, 132, 199, 0.35);
+    color: #0f172a;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+.theme-light .ml-catalog-search-btn i {
+    color: #0284c7;
+}
+.theme-light .ml-catalog-search-btn.active {
+    background: rgba(2, 132, 199, 0.12);
+    border-color: #0284c7;
+    color: #0284c7;
+}
+.theme-light .ml-catalog-search-wrap {
+    background: #ffffff;
+    border-color: rgba(2, 132, 199, 0.45);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08), 0 0 0 3px rgba(2, 132, 199, 0.08);
+}
+.theme-light .ml-catalog-search-input {
+    color: #0f172a;
+}
+.theme-light .ml-catalog-search-icon,
+.theme-light .ml-catalog-search-count {
+    color: #0284c7;
+}
+.theme-light .ml-catalog-search-count {
+    background: rgba(2, 132, 199, 0.1);
+    border-color: rgba(2, 132, 199, 0.25);
 }
 
 /* Stage 1: TOC Light Theme */
