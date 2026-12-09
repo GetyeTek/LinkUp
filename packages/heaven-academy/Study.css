@@ -45,27 +45,27 @@
 }
 
 .compact-orb { 
-    width: 76px; 
-    height: 76px; 
-    border-radius: 22px; 
+    width: 68px; 
+    height: 68px; 
+    border-radius: 50%; 
     display: flex; 
     align-items: center; 
     justify-content: center; 
-    box-shadow: 0 0 20px 0px rgba(0, 240, 255, 0.35); 
+    box-shadow: 0 6px 20px rgba(30, 58, 138, 0.4); 
     animation: pulse-orb-sm 3s infinite ease-in-out; 
     position: absolute; 
     left: 0; 
     top: 50%; 
     transform: translate(-22%, -50%); 
     overflow: hidden;
-    background: #0b0f19;
-    border: 1.5px solid rgba(56, 189, 248, 0.4);
+    background: transparent;
+    border: none;
     z-index: 2;
 }
 
 @keyframes pulse-orb-sm { 
-    0%, 100% { box-shadow: 0 0 16px 0px rgba(0, 240, 255, 0.3); } 
-    50% { box-shadow: 0 0 28px 4px rgba(0, 240, 255, 0.55); } 
+    0%, 100% { box-shadow: 0 6px 18px rgba(30, 58, 138, 0.35); } 
+    50% { box-shadow: 0 8px 26px rgba(37, 99, 235, 0.55); } 
 }
 
 .compact-text-content { 
