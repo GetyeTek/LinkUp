@@ -16,34 +16,9 @@
 #connect-content .header-actions .profile-avatar { width: 36px; height: 36px; }
 /* Filter styles moved to ForYouFeed.css */
 
-.connect-fab { position: absolute; bottom: 20px; right: 20px; width: 56px; height: 56px; border-radius: 18px; background: var(--accent-teal); color: var(--bg-dark); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; box-shadow: 0 10px 25px rgba(66, 215, 184, 0.4); cursor: pointer; z-index: 100; transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+.connect-fab { position: absolute; bottom: 20px; right: 20px; width: 56px; height: 56px; border-radius: 18px; background: var(--accent-teal); color: var(--bg-dark); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; box-shadow: 0 10px 25px rgba(66, 215, 184, 0.4); cursor: pointer; z-index: 100; transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease; }
+.connect-fab:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 12px 30px rgba(66, 215, 184, 0.55); }
 .connect-fab:active { transform: scale(0.9); }
-.connect-desktop-newchat-btn { display: none; }
-
-@media (min-width: 900px) {
-    .connect-desktop-newchat-btn {
-        display: inline-flex !important;
-        align-items: center;
-        gap: 6px;
-        background: rgba(66, 215, 184, 0.12);
-        border: 1px solid var(--accent-teal);
-        color: var(--accent-teal);
-        padding: 6px 12px;
-        border-radius: 10px;
-        font-family: 'Poppins', sans-serif;
-        font-size: 0.78rem;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-        white-space: nowrap;
-    }
-    .connect-desktop-newchat-btn:hover {
-        background: var(--accent-teal);
-        color: #0c0c0c;
-        transform: translateY(-1px);
-        box-shadow: 0 4px 15px rgba(66, 215, 184, 0.3);
-    }
-}
 
 
 
@@ -351,7 +326,9 @@
     }
 
     .connect-fab {
-        display: none !important;
+        display: flex !important;
+        bottom: 24px;
+        right: 24px;
     }
 
     #connect-content .main-nav-row {
