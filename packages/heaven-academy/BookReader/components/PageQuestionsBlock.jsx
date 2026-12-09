@@ -39,7 +39,7 @@ const getNormalizedMatchingData = (q) => {
 };
 
 const PageQuestionsBlock = ({ questions, pageNumber, pageKey, onExplain, onReport }) => {
-    const { sessionUser } = usePlatform();
+    const { sessionUser, t } = usePlatform();
     const loggedQsRef = useRef(new Set());
     const [qIndex, setQIndex] = useState(0);
     
@@ -95,10 +95,10 @@ const PageQuestionsBlock = ({ questions, pageNumber, pageKey, onExplain, onRepor
             <div className="bpq-header">
                 <div className="bpq-title">
                     {q.exam_meta?.university_name 
-                        ? `🏛️ ${q.exam_meta.university_name}${q.exam_meta.date ? ` • ${String(q.exam_meta.date).substring(0, 4)}` : ' Exam'}` 
-                        : '🏛️ University Exam Archive'}
+                        ? `🏛️ ${q.exam_meta.university_name}${q.exam_meta.date ? ` • ${String(q.exam_meta.date).substring(0, 4)}` : ''}` 
+                        : t('ac_univ_exam_archive', '🏛️ University Exam Archive')}
                 </div>
-                <div className="bpq-counter">{qIndex + 1} of {questions.length}</div>
+                <div className="bpq-counter">{t('ac_n_of_m', '{cur} of {tot}').replace('{cur}', String(qIndex + 1)).replace('{tot}', String(questions.length))}</div>
             </div>
             <div className="bpq-body">
                 <div className="bpq-text">{q.text}</div>
@@ -130,14 +130,14 @@ const PageQuestionsBlock = ({ questions, pageNumber, pageKey, onExplain, onRepor
                                         style={{ pointerEvents: isGraded ? 'none' : 'auto', opacity: isGraded ? (isTrueSelected || correctBool === true ? 1 : 0.5) : 1 }}
                                         onClick={() => !isGraded && handleLocalSelect('True')}
                                     >
-                                        <i className="fa-solid fa-check"></i> TRUE
+                                        <i className="fa-solid fa-check"></i> {t('true', 'TRUE')}
                                     </div>
                                     <div 
                                         className={falseClass} 
                                         style={{ pointerEvents: isGraded ? 'none' : 'auto', opacity: isGraded ? (isFalseSelected || correctBool === false ? 1 : 0.5) : 1 }}
                                         onClick={() => !isGraded && handleLocalSelect('False')}
                                     >
-                                        <i className="fa-solid fa-xmark"></i> FALSE
+                                        <i className="fa-solid fa-xmark"></i> {t('false', 'FALSE')}
                                     </div>
                                 </>
                             );
@@ -233,7 +233,7 @@ const PageQuestionsBlock = ({ questions, pageNumber, pageKey, onExplain, onRepor
                             }
                             return (
                                 <input 
-                                    key={i} type="text" placeholder={`Blank ${i+1}`} value={val} disabled={isGraded} className={inputClass}
+                                    key={i} type="text" placeholder={t('ac_blank_n', 'Blank {n}').replace('{n}', String(i + 1))} value={val} disabled={isGraded} className={inputClass}
                                     onChange={(e) => {
                                         const newAns = [...(ans || [])];
                                         newAns[i] = e.target.value;
@@ -246,7 +246,7 @@ const PageQuestionsBlock = ({ questions, pageNumber, pageKey, onExplain, onRepor
                 ) : isWorkout ? (
                     <textarea 
                         className="workout-textarea" 
-                        placeholder="Show your work or write your answer here..."
+                        placeholder={t('ac_workout_ph', 'Show your work or write your answer here...')}
                         value={ans || ''}
                         onChange={e => setAnswers({...answers, [q.id]: e.target.value})}
                         disabled={isGraded}
@@ -287,20 +287,20 @@ const PageQuestionsBlock = ({ questions, pageNumber, pageKey, onExplain, onRepor
                     <button disabled={qIndex === questions.length - 1} onClick={() => setQIndex(qIndex + 1)}><i className="fas fa-chevron-right"></i></button>
                 </div>
                 <div className="bpq-actions">
-                    <button className="bpq-btn-report" onClick={() => onReport(q.id)} title="Report an issue">
+                    <button className="bpq-btn-report" onClick={() => onReport(q.id)} title={t('exam_report_issue', 'Report an issue')}>
                         <i className="fas fa-triangle-exclamation"></i>
                     </button>
                     {!isGraded && (isFIB || isWorkout) && (
-                        <button className="check-answer-btn" onClick={checkAnswer} style={{margin:0}}><i className="fas fa-check-circle"></i> Check</button>
+                        <button className="check-answer-btn" onClick={checkAnswer} style={{margin:0}}><i className="fas fa-check-circle"></i> {t('check', 'Check')}</button>
                     )}
                     {isGraded && (
-                        <button className="bpq-btn-explain" onClick={() => onExplain(q.content_index, q.explanation)}>
-                            <i className="fas fa-book-open"></i> Explain
+                        <button className="bpq-btn-explain" onClick={() => onExplain(q.content_index, q.explanation || t('ac_no_explanation', 'No explanation provided for this question.'))}>
+                            <i className="fas fa-book-open"></i> {t('explain', 'Explain')}
                         </button>
                     )}
                     {q.exam_meta && (
                         <button className="bpq-btn-goto" onClick={() => window.dispatchEvent(new CustomEvent('heaven-academy:open-exam', { detail: { exam: q.exam_meta } }))}>
-                            Go To Exam <i className="fas fa-arrow-right"></i>
+                            {t('ac_go_to_exam', 'Go To Exam')} <i className="fas fa-arrow-right"></i>
                         </button>
                     )}
                 </div>
