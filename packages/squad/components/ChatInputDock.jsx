@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { usePlatform } from '@linkup-platform/sdk-core';
 import './ChatInputDock.css';
 import { getFileIconProps } from './ChatMediaGallery.jsx';
 import PollComposerModal from './PollComposerModal.jsx';
@@ -12,6 +13,7 @@ const ChatInputDock = ({
     input,     handleInputChange, handleSend, handleFileSelect,
     restrictedNotice
 }) => {
+    const { t } = usePlatform();
     const [showAttachMenu, setShowAttachMenu] = useState(false);
     const [showPollComposer, setShowPollComposer] = useState(false);
     const textareaRef = useRef(null);
@@ -54,7 +56,7 @@ const ChatInputDock = ({
                             <div className="mode-border"></div>
                             <div className="unified-mode-icon"><i className="fa-solid fa-pen"></i></div>
                             <div className="mode-info">
-                                <span className="mode-user">Editing message</span>
+                                <span className="mode-user">{t('editing_message', 'Editing message')}</span>
                                 <span className="mode-text">{editingMessage.text}</span>
                             </div>
                             <button className="icon-button" onClick={() => { setEditingMessage(null); setInput(''); }}>
@@ -66,7 +68,7 @@ const ChatInputDock = ({
                         <div className="unified-input-mode-header">
                             <div className="mode-border"></div>
                             <div className="mode-info" onClick={() => scrollToMessage(replyingTo.id)}>
-                                <span className="mode-user">Replying to {resolveReplyUser(replyingTo.sender_id)}</span>
+                                <span className="mode-user">{t('replying_to', 'Replying to {name}').replace('{name}', resolveReplyUser(replyingTo.sender_id))}</span>
                                 <span className="mode-text">{replyingTo.text}</span>
                             </div>
                             <button className="icon-button" onClick={() => setReplyingTo(null)}>
@@ -115,11 +117,11 @@ const ChatInputDock = ({
                             {showAttachMenu && (
                                 <div className="attach-popover-menu" onClick={e => e.stopPropagation()}>
                                     <button onClick={() => { setShowAttachMenu(false); fileInputRef.current.click(); }}>
-                                        <i className="fas fa-file-alt"></i> Files & Media
+                                        <i className="fas fa-file-alt"></i> {t('files_and_media', 'Files & Media')}
                                     </button>
                                     {canPoll && (
                                         <button onClick={() => { setShowAttachMenu(false); setShowPollComposer(true); }}>
-                                            <i className="fas fa-chart-bar"></i> Create Poll
+                                            <i className="fas fa-chart-bar"></i> {t('create_poll', 'Create Poll')}
                                         </button>
                                     )}
                                 </div>
@@ -128,7 +130,7 @@ const ChatInputDock = ({
                         <textarea 
                             ref={textareaRef}
                             rows="1"
-                            placeholder="Message..." 
+                            placeholder={t('chat_placeholder', 'Message...')} 
                             disabled={isUploading}
                             value={input}
                             onChange={(e) => handleInputChange(e.target.value)}
