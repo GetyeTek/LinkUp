@@ -220,20 +220,24 @@ const App = () => {
       setTgOidcModal({
         loading: false,
         isSuccess: false,
-        title: "Telegram Verification Cancelled",
-        message: oidcCallback.errorDescription || "You cancelled the Telegram confirmation prompt."
+        title: t('app_tg_cancelled_title', 'Telegram Verification Cancelled'),
+        message: oidcCallback.errorDescription || t('app_tg_cancelled_msg', 'You cancelled the Telegram confirmation prompt.')
       });
       return;
     }
 
-    setTgOidcModal({ loading: true, title: "Verifying Telegram...", message: "Confirming your identity and syncing your profile." });
+    setTgOidcModal({
+      loading: true,
+      title: t('app_tg_verifying_title', 'Verifying Telegram...'),
+      message: t('app_tg_verifying_msg', 'Confirming your identity and syncing your profile.')
+    });
 
     completeTelegramOidc({ code: oidcCallback.code, state: oidcCallback.state })
       .then(async (res) => {
         if (res.mode === 'login') {
           if (res.token_hash) {
-            const { error: otpErr } = await supabase.auth.verifyOtp({ token_hash: res.token_hash, type: 'magiclink' });
-            if (!otpErr) {
+            const { error: otpError } = await supabase.auth.verifyOtp({ token_hash: res.token_hash, type: 'magiclink' });
+            if (!otpError) {
               setTgOidcModal(null);
               return;
             }
@@ -257,28 +261,28 @@ const App = () => {
         setTgOidcModal({
           loading: false,
           isSuccess: true,
-          title: "Telegram Verified!",
-          message: "Your Telegram account and phone number are now securely linked to LinkUp."
+          title: t('app_tg_verified_title', 'Telegram Verified!'),
+          message: t('app_tg_verified_msg', 'Your Telegram account and phone number are now securely linked to LinkUp.')
         });
       })
       .catch((err) => {
-        const msg = err?.message || "Failed to verify Telegram.";
-        let friendlyTitle = "Verification Failed";
+        const msg = err?.message || t('app_tg_failed_title', 'Failed to verify Telegram.');
+        let friendlyTitle = t('app_tg_failed_title', 'Verification Failed');
         let friendlyMsg = msg;
 
         if (msg.includes('PHONE_ALREADY_TAKEN')) {
-          friendlyTitle = "Phone Number Already Linked";
-          friendlyMsg = "This phone number is already verified on another active LinkUp account and cannot be bound to multiple accounts.";
+          friendlyTitle = t('app_tg_phone_taken_title', 'Phone Number Already Linked');
+          friendlyMsg = t('app_tg_phone_taken_msg', 'This phone number is already verified on another active LinkUp account and cannot be bound to multiple accounts.');
         } else if (msg.includes('TARGET_ALREADY_LINKED')) {
-          friendlyTitle = "Account Already Linked";
-          friendlyMsg = "This web account is already linked to a different Telegram profile.";
+          friendlyTitle = t('app_tg_target_taken_title', 'Account Already Linked');
+          friendlyMsg = t('app_tg_target_taken_msg', 'This web account is already linked to a different Telegram profile.');
         } else if (msg.includes('PHONE_PERMISSION_REQUIRED')) {
-          friendlyTitle = "Phone Permission Needed";
-          friendlyMsg = "Please tap Allow for phone number sharing on Telegram's confirmation screen to complete verification.";
+          friendlyTitle = t('app_tg_perm_title', 'Phone Permission Needed');
+          friendlyMsg = t('app_tg_perm_msg', "Please tap Allow for phone number sharing on Telegram's confirmation screen to complete verification.");
         } else if (msg.startsWith('REAL_ACCOUNT_EXISTS:')) {
           const masked = msg.split('REAL_ACCOUNT_EXISTS:')[1] || '';
-          friendlyTitle = "Account Already Exists";
-          friendlyMsg = `Your Telegram is already linked to an active account (${masked}). Please sign into that account directly to protect your academic records.`;
+          friendlyTitle = t('app_tg_exists_title', 'Account Already Exists');
+          friendlyMsg = t('app_tg_exists_msg', 'Your Telegram is already linked to an active account ({email}). Please sign into that account directly to protect your academic records.').replace('{email}', masked);
         }
 
         setTgOidcModal({
@@ -288,7 +292,6 @@ const App = () => {
           message: friendlyMsg
         });
       });
-  }, [isCheckingAuth, session?.user?.id]);
 
   useEffect(() => {
     // 0. Conduit OAuth Popup Interceptor
@@ -658,7 +661,7 @@ const App = () => {
     return (
       <div style={{ height: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-dark)', color: 'var(--accent-teal)', flexDirection: 'column', gap: '1rem' }}>
         <i className="fas fa-circle-notch fa-spin" style={{ fontSize: '2rem' }}></i>
-        <div style={{ fontFamily: 'Roboto Mono, monospace', fontSize: '0.9rem', letterSpacing: '2px' }}>INITIALIZING LINKUP</div>
+        <div style={{ fontFamily: 'Roboto Mono, monospace', fontSize: '0.9rem', letterSpacing: '2px' }}>{t('app_init', 'INITIALIZING LINKUP')}</div>
       </div>
     );
   }
@@ -737,7 +740,7 @@ const App = () => {
                 fontFamily: 'Poppins, sans-serif'
               }}
             >
-              Got It
+              {t('btn_got_it', 'Got It')}
             </button>
           )}
         </div>
@@ -765,11 +768,11 @@ const App = () => {
               {isVideoLoading && (
                   <div className="video-tour-loader">
                       <i className="fas fa-circle-notch fa-spin"></i>
-                      <p style={{fontWeight: 600}}>Loading Tour...</p>
+                      <p style={{fontWeight: 600}}>{t('app_loading_tour', 'Loading Tour...')}</p>
                   </div>
               )}
               <button className="video-tour-skip" onClick={() => setIsVideoTourActive(false)}>
-                  <i className="fas fa-times" style={{marginRight: '6px'}}></i>Skip
+                  <i className="fas fa-times" style={{marginRight: '6px'}}></i>{t('app_skip', 'Skip')}
               </button>
               <video 
                   className="video-tour-player"
@@ -792,11 +795,11 @@ const App = () => {
           <div style={{ position: 'fixed', inset: 0, zIndex: 99999, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem', animation: 'fadeIn 0.2s ease-out' }}>
               <div style={{ background: 'var(--surface-dark)', border: '1px solid var(--border-color)', borderRadius: '20px', width: '100%', maxWidth: '360px', padding: '1.5rem', boxShadow: '0 25px 50px rgba(0,0,0,0.5)' }}>
                   <h3 style={{ margin: '0 0 1rem 0', fontSize: '1.1rem', color: '#ffab40', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <i className="fas fa-exclamation-triangle"></i> Media Unavailable
+                      <i className="fas fa-exclamation-triangle"></i> {t('app_media_unavail', 'Media Unavailable')}
                   </h3>
-                  <p style={{ margin: '0 0 1.5rem 0', fontSize: '0.9rem', color: '#aaa', lineHeight: 1.5 }}>The video tour could not be loaded at this time. Please check your connection or try again later.</p>
+                  <p style={{ margin: '0 0 1.5rem 0', fontSize: '0.9rem', color: '#aaa', lineHeight: 1.5 }}>{t('app_tour_error', 'The video tour could not be loaded at this time. Please check your connection or try again later.')}</p>
                   <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <button style={{ padding: '10px 18px', borderRadius: '10px', fontWeight: 600, fontFamily: 'Poppins, sans-serif', cursor: 'pointer', border: 'none', fontSize: '0.9rem', background: 'var(--accent-teal)', color: '#000' }} onClick={() => setVideoError(false)}>Okay</button>
+                      <button style={{ padding: '10px 18px', borderRadius: '10px', fontWeight: 600, fontFamily: 'Poppins, sans-serif', cursor: 'pointer', border: 'none', fontSize: '0.9rem', background: 'var(--accent-teal)', color: '#000' }} onClick={() => setVideoError(false)}>{t('common_ok', 'Okay')}</button>
                   </div>
               </div>
           </div>
