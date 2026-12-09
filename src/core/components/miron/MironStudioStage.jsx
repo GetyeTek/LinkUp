@@ -193,8 +193,6 @@ const MironStudioStage = ({
     isStudioBridging = false,
     bridgeCaption = '',
     onSkipBridge,
-    viewMode,
-    pinnedBlockIndex,
     sectionPages,
     renderBookBlock,
     mironAvatarUrl,
@@ -275,7 +273,7 @@ const MironStudioStage = ({
 
     // Auto-scroll Full Textbook Page smoothly to keep the active highlighted sentence centered
     React.useEffect(() => {
-        if (!activeBlockData || viewMode !== 'cinema' || activeQuizData || activeCardData) return;
+        if (!activeBlockData || activeQuizData || activeCardData) return;
         const timer = setTimeout(() => {
             const stageEl = cinemaContainerRef?.current;
             if (!stageEl) return;
@@ -396,8 +394,8 @@ const MironStudioStage = ({
                             : null;
 
     const scrubPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
-    const showBridgeCaption = Boolean(isStudioBridging && ccEnabled && viewMode === 'cinema' && bridgeCaption);
-    const showKaraoke = showBridgeCaption || (ccEnabled && viewMode === 'cinema' && !activeQuizData && !activeCardData && karaokeData?.sentenceSnippet?.length > 0);
+    const showBridgeCaption = Boolean(isStudioBridging && ccEnabled && bridgeCaption);
+    const showKaraoke = showBridgeCaption || (ccEnabled && !activeQuizData && !activeCardData && karaokeData?.sentenceSnippet?.length > 0);
 
     const activeAsset = activeDiagramAsset || activeImageAsset;
     const showQuiz = Boolean(activeQuizData);
@@ -424,11 +422,9 @@ const MironStudioStage = ({
                     </button>
                 </div>
             ) : (
-                <div className={`ml-studio-content-layout ${viewMode} ${isSidebarOpen ? 'has-desktop-sidebar' : 'sidebar-collapsed'}`}>
+                <div className={`ml-studio-content-layout cinema ${isSidebarOpen ? 'has-desktop-sidebar' : 'sidebar-collapsed'}`}>
                     <div className="ml-player-column">
-                    {/* VIEW 1: CINEMA STAGE (Tap to Toggle Chrome) */}
-                    {viewMode === 'cinema' && (
-                        <div 
+                        <div
                             className="ml-cinema-stage" 
                             ref={cinemaContainerRef}
                             data-chrome-visible={isChromeVisible ? "true" : "false"}
@@ -782,60 +778,6 @@ const MironStudioStage = ({
                                 );
                             })()}
                         </div>
-                    )}
-                    {/* VIEW 2: ANCHOR BLOCK SPLIT VIEW */}
-                    {viewMode === 'anchor' && (
-                        <div className="ml-anchor-split-workspace">
-                            <div className="ml-pinned-block-card">
-                                <div className="ml-pinned-block-header">
-                                    <span><i className="fas fa-thumbtack"></i> Pinned Textbook Block</span>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                        {onOpenLiveQA && (
-                                            <button
-                                                type="button"
-                                                className="ml-ask-miron-inline-btn"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    onOpenLiveQA();
-                                                }}
-                                            >
-                                                <i className="fas fa-hand-paper"></i>
-                                                <span>Ask Miron</span>
-                                            </button>
-                                        )}
-                                        <span className="ml-pinned-block-tag">Block #{pinnedBlockIndex}</span>
-                                    </div>
-                                </div>
-                                <div className="ml-pinned-block-content page-canvas">
-                                    {sectionPages[pinnedBlockIndex] && renderBookBlock ? (
-                                        renderBookBlock(sectionPages[pinnedBlockIndex], pinnedBlockIndex, {
-                                            bookTitle: selectedBook?.title,
-                                            courseCode: selectedBook?.course_code
-                                        })
-                                    ) : (
-                                        <p>{sectionPages[pinnedBlockIndex]?.body || 'Referencing section text...'}</p>
-                                    )}
-                                </div>
-                            </div>
-
-                            <div className="ml-anchor-sub-visual" ref={cinemaContainerRef}>
-                                {activeAsset ? (
-                                    activeAsset.asset_type === 'diagram_svg' ? (
-                                        <div className="ml-visual-card-svg" dangerouslySetInnerHTML={{ __html: activeAsset.content_payload }} />
-                                    ) : (
-                                        <div className="ml-visual-card-image">
-                                            <img src={proxyUrl(activeAsset.image_url)} alt="Illustration" />
-                                        </div>
-                                    )
-                                ) : (
-                                    <div className="ml-anchor-narration-card">
-                                        <i className="fas fa-volume-high"></i>
-                                        <span>Miron is breaking down this specific formula step-by-step.</span>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
 
                     {/* BOTTOM TRANSPORT: OPTION A TWO-TIER STUDIO SCRUBBER */}
                     <div 
