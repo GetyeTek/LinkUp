@@ -110,6 +110,151 @@ const buildFlexiblePhraseRegex = (phrase) => {
     );
     return new RegExp(escaped.join('(?:<[^>]+>|\\s)+'), 'i');
 };
+export const stripMironMarks = (blocks) => {
+    if (!Array.isArray(blocks)) return [];
+    return blocks.map((b) => {
+        if (!b || typeof b !== 'object') return b;
+        const cloned = JSON.parse(JSON.stringify(b));
+        if (typeof cloned.body === 'string') {
+            cloned.body = cloned.body.replace(/<mark\b[^>]*class=["'][^"']*miron-active-sentence[^"']*["'][^>]*>([\s\S]*?)<\/mark>/gi, '$1');
+        }
+        if (Array.isArray(cloned.items)) {
+            cloned.items = cloned.items.map((it) => {
+                if (typeof it === 'string') {
+                    return it.replace(/<mark\b[^>]*class=["'][^"']*miron-active-sentence[^"']*["'][^>]*>([\s\S]*?)<\/mark>/gi, '$1');
+                }
+                if (it && typeof it.text === 'string') {
+                    return {
+                        ...it,
+                        text: it.text.replace(/<mark\b[^>]*class=["'][^"']*miron-active-sentence[^"']*["'][^>]*>([\s\S]*?)<\/mark>/gi, '$1')
+                    };
+                }
+                return it;
+            });
+        }
+        return cloned;
+    });
+};
+
+export const applySentenceHighlightToBlocks = (
+    pageBlocks,
+    blockIndex = 0,
+    { phrase = null, sentenceIndex = null, autoLocateBlock = false } = {}
+) => {
+    if (!Array.isArray(pageBlocks) || pageBlocks.length === 0) {
+        return { blocks: [], blockIndex: 0 };
+    }
+
+    let effectiveBlockIdx = (blockIndex !== null && blockIndex !== undefined && !isNaN(blockIndex))
+        ? Number(blockIndex)
+        : -1;
+
+    if (phrase && autoLocateBlock) {
+        const normPhrase = normalizeQuoteText(phrase).toLowerCase();
+        const flexRe = buildFlexiblePhraseRegex(phrase);
+        const blockMatchesPhrase = (blk) => {
+            const rawText = typeof blk?.body === 'string'
+                ? blk.body
+                : (Array.isArray(blk?.items) ? blk.items.map(it => typeof it === 'string' ? it : (it?.text || '')).join(' ') : '');
+            const normText = normalizeQuoteText(rawText).toLowerCase();
+            const strippedText = normalizeQuoteText(rawText.replace(/<[^>]+>/g, ' ')).toLowerCase();
+            return normText.includes(normPhrase) || strippedText.includes(normPhrase) || (flexRe ? flexRe.test(rawText) : false);
+        };
+        const curBlock = pageBlocks[effectiveBlockIdx];
+        if (!blockMatchesPhrase(curBlock)) {
+            const found = pageBlocks.findIndex(blockMatchesPhrase);
+            if (found !== -1) effectiveBlockIdx = found;
+        }
+    }
+
+    const processedBlocks = pageBlocks.map((b, idx) => {
+        if (idx !== effectiveBlockIdx) return b;
+
+        if (phrase) {
+            const cloned = JSON.parse(JSON.stringify(b));
+            const lowerPhrase = phrase.toLowerCase();
+            const normPhrase = normalizeQuoteText(phrase).toLowerCase();
+            const flexRe = buildFlexiblePhraseRegex(phrase);
+
+            if (typeof cloned.body === 'string' && cloned.body.trim()) {
+                const sentences = cloned.body.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
+                if (sentences) {
+                    let matched = false;
+                    for (let i = 0; i < sentences.length; i++) {
+                        const sNorm = normalizeQuoteText(sentences[i].replace(/<[^>]+>/g, ' ')).toLowerCase();
+                        if (sentences[i].toLowerCase().includes(lowerPhrase) || sNorm.includes(normPhrase) || (flexRe && flexRe.test(sentences[i]))) {
+                            const s = sentences[i];
+                            sentences[i] = `<mark class="miron-active-sentence">${s.trim()}</mark>${s.endsWith(' ') ? ' ' : ''}`;
+                            matched = true;
+                            break;
+                        }
+                    }
+                    if (matched) {
+                        cloned.body = sentences.join('');
+                        return cloned;
+                    }
+                }
+                const foundIdx = cloned.body.toLowerCase().indexOf(lowerPhrase);
+                if (foundIdx !== -1) {
+                    const actualPhrase = cloned.body.slice(foundIdx, foundIdx + phrase.length);
+                    cloned.body = cloned.body.slice(0, foundIdx) + `<mark class="miron-active-sentence">${actualPhrase}</mark>` + cloned.body.slice(foundIdx + phrase.length);
+                    return cloned;
+                }
+                if (flexRe) {
+                    const flexMatch = cloned.body.match(flexRe);
+                    if (flexMatch) {
+                        cloned.body = cloned.body.replace(flexRe, `<mark class="miron-active-sentence">${flexMatch[0]}</mark>`);
+                        return cloned;
+                    }
+                }
+            } else if (Array.isArray(cloned.items)) {
+                for (let i = 0; i < cloned.items.length; i++) {
+                    const itemText = typeof cloned.items[i] === 'string' ? cloned.items[i] : (cloned.items[i]?.text || '');
+                    const itemNorm = normalizeQuoteText(itemText.replace(/<[^>]+>/g, ' ')).toLowerCase();
+                    if (itemText.toLowerCase().includes(lowerPhrase) || itemNorm.includes(normPhrase) || (flexRe && flexRe.test(itemText))) {
+                        const highlighted = `<mark class="miron-active-sentence">${itemText}</mark>`;
+                        if (typeof cloned.items[i] === 'string') {
+                            cloned.items[i] = highlighted;
+                        } else {
+                            cloned.items[i] = { ...cloned.items[i], text: highlighted };
+                        }
+                        return cloned;
+                    }
+                }
+            }
+            return cloned;
+        }
+
+        if (sentenceIndex !== null && sentenceIndex !== undefined) {
+            const cloned = JSON.parse(JSON.stringify(b));
+            if (typeof cloned.body === 'string' && cloned.body.trim()) {
+                const matches = cloned.body.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
+                if (matches && matches[sentenceIndex] !== undefined) {
+                    const targetSentence = matches[sentenceIndex];
+                    const highlighted = `<mark class="miron-active-sentence">${targetSentence.trim()}</mark>${targetSentence.endsWith(' ') ? ' ' : ''}`;
+                    matches[sentenceIndex] = highlighted;
+                    cloned.body = matches.join('');
+                }
+            } else if (Array.isArray(cloned.items) && cloned.items[sentenceIndex] !== undefined) {
+                const targetItem = cloned.items[sentenceIndex];
+                const itemText = typeof targetItem === 'string' ? targetItem : (targetItem?.text || '');
+                if (itemText) {
+                    const highlighted = `<mark class="miron-active-sentence">${itemText}</mark>`;
+                    if (typeof targetItem === 'string') {
+                        cloned.items[sentenceIndex] = highlighted;
+                    } else {
+                        cloned.items[sentenceIndex] = { ...targetItem, text: highlighted };
+                    }
+                }
+            }
+            return cloned;
+        }
+
+        return b;
+    });
+
+    return { blocks: processedBlocks, blockIndex: effectiveBlockIdx };
+};
 
 const resolveVisualAsset = (target, visualAssets) => {
     if (!target || !visualAssets) return null;
@@ -451,115 +596,15 @@ export const useMironLecture = ({
         const pageBlocks = cachedPageBlocks[targetPage] || sectionPages || [];
         if (!pageBlocks || pageBlocks.length === 0) return null;
 
-        let effectiveBlockIdx = activeBlockCue.blockIndex;
-        const phrase = activeBlockCue.sentencePhrase;
-
-        // Auto-locate block if a phrase is provided (supports smart quotes, whitespace & HTML tags)
-        if (phrase) {
-            const normPhrase = normalizeQuoteText(phrase).toLowerCase();
-            const flexRe = buildFlexiblePhraseRegex(phrase);
-            const blockMatchesPhrase = (blk) => {
-                const rawText = typeof blk?.body === 'string'
-                    ? blk.body
-                    : (Array.isArray(blk?.items) ? blk.items.map(it => typeof it === 'string' ? it : (it?.text || '')).join(' ') : '');
-                const normText = normalizeQuoteText(rawText).toLowerCase();
-                const strippedText = normalizeQuoteText(rawText.replace(/<[^>]+>/g, ' ')).toLowerCase();
-                return normText.includes(normPhrase) || strippedText.includes(normPhrase) || (flexRe ? flexRe.test(rawText) : false);
-            };
-            const curBlock = pageBlocks[effectiveBlockIdx];
-            if (!blockMatchesPhrase(curBlock)) {
-                const found = pageBlocks.findIndex(blockMatchesPhrase);
-                if (found !== -1) effectiveBlockIdx = found;
+        const { blocks: processedBlocks, blockIndex: effectiveBlockIdx } = applySentenceHighlightToBlocks(
+            pageBlocks,
+            activeBlockCue.blockIndex,
+            {
+                phrase: activeBlockCue.sentencePhrase,
+                sentenceIndex: activeBlockCue.sentenceIndex,
+                autoLocateBlock: true
             }
-        }
-
-        const processedBlocks = pageBlocks.map((b, idx) => {
-            if (idx !== effectiveBlockIdx) return b;
-
-            // 1. Highlight by Exact or Quote/Whitespace-Normalized Match
-            if (phrase) {
-                const cloned = JSON.parse(JSON.stringify(b));
-                const lowerPhrase = phrase.toLowerCase();
-                const normPhrase = normalizeQuoteText(phrase).toLowerCase();
-                const flexRe = buildFlexiblePhraseRegex(phrase);
-
-                if (typeof cloned.body === 'string' && cloned.body.trim()) {
-                    const sentences = cloned.body.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
-                    if (sentences) {
-                        let matched = false;
-                        for (let i = 0; i < sentences.length; i++) {
-                            const sNorm = normalizeQuoteText(sentences[i].replace(/<[^>]+>/g, ' ')).toLowerCase();
-                            if (sentences[i].toLowerCase().includes(lowerPhrase) || sNorm.includes(normPhrase) || (flexRe && flexRe.test(sentences[i]))) {
-                                const s = sentences[i];
-                                sentences[i] = `<mark class="miron-active-sentence">${s.trim()}</mark>${s.endsWith(' ') ? ' ' : ''}`;
-                                matched = true;
-                                break;
-                            }
-                        }
-                        if (matched) {
-                            cloned.body = sentences.join('');
-                            return cloned;
-                        }
-                    }
-                    const foundIdx = cloned.body.toLowerCase().indexOf(lowerPhrase);
-                    if (foundIdx !== -1) {
-                        const actualPhrase = cloned.body.slice(foundIdx, foundIdx + phrase.length);
-                        cloned.body = cloned.body.slice(0, foundIdx) + `<mark class="miron-active-sentence">${actualPhrase}</mark>` + cloned.body.slice(foundIdx + phrase.length);
-                        return cloned;
-                    }
-                    if (flexRe) {
-                        const flexMatch = cloned.body.match(flexRe);
-                        if (flexMatch) {
-                            cloned.body = cloned.body.replace(flexRe, `<mark class="miron-active-sentence">${flexMatch[0]}</mark>`);
-                            return cloned;
-                        }
-                    }
-                } else if (Array.isArray(cloned.items)) {
-                    for (let i = 0; i < cloned.items.length; i++) {
-                        const itemText = typeof cloned.items[i] === 'string' ? cloned.items[i] : (cloned.items[i]?.text || '');
-                        const itemNorm = normalizeQuoteText(itemText.replace(/<[^>]+>/g, ' ')).toLowerCase();
-                        if (itemText.toLowerCase().includes(lowerPhrase) || itemNorm.includes(normPhrase) || (flexRe && flexRe.test(itemText))) {
-                            const highlighted = `<mark class="miron-active-sentence">${itemText}</mark>`;
-                            if (typeof cloned.items[i] === 'string') {
-                                cloned.items[i] = highlighted;
-                            } else {
-                                cloned.items[i] = { ...cloned.items[i], text: highlighted };
-                            }
-                            return cloned;
-                        }
-                    }
-                }
-                return cloned;
-            }
-
-            // 2. Highlight by Numeric Sentence Index
-            if (activeBlockCue.sentenceIndex !== null && activeBlockCue.sentenceIndex !== undefined) {
-                const cloned = JSON.parse(JSON.stringify(b));
-                if (typeof cloned.body === 'string' && cloned.body.trim()) {
-                    const matches = cloned.body.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
-                    if (matches && matches[activeBlockCue.sentenceIndex] !== undefined) {
-                        const targetSentence = matches[activeBlockCue.sentenceIndex];
-                        const highlighted = `<mark class="miron-active-sentence">${targetSentence.trim()}</mark>${targetSentence.endsWith(' ') ? ' ' : ''}`;
-                        matches[activeBlockCue.sentenceIndex] = highlighted;
-                        cloned.body = matches.join('');
-                    }
-                } else if (Array.isArray(cloned.items) && cloned.items[activeBlockCue.sentenceIndex] !== undefined) {
-                    const targetItem = cloned.items[activeBlockCue.sentenceIndex];
-                    const itemText = typeof targetItem === 'string' ? targetItem : (targetItem?.text || '');
-                    if (itemText) {
-                        const highlighted = `<mark class="miron-active-sentence">${itemText}</mark>`;
-                        if (typeof targetItem === 'string') {
-                            cloned.items[activeBlockCue.sentenceIndex] = highlighted;
-                        } else {
-                            cloned.items[activeBlockCue.sentenceIndex] = { ...targetItem, text: highlighted };
-                        }
-                    }
-                }
-                return cloned;
-            }
-
-            return b;
-        });
+        );
 
         return {
             page: targetPage,
