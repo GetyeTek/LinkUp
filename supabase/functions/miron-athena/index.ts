@@ -24,7 +24,7 @@ INSTRUCTIONS:
 - Blend English technical terms and formulas smoothly where appropriate.
 - Keep the explanation concise: 2 to 3 short, grounded paragraphs.
 - Skip generic greetings or robotic introductions ("ሰላም!", "በደስታ አስረዳሃለሁ"). Jump straight into unpacking the concept.
-- Format all mathematical formulas, variables, and scientific units strictly in standard LaTeX ($...$ inline, $...$ display).
+- Format all mathematical formulas, variables, and scientific units strictly in standard LaTeX ($...$ inline, $$...$$ display).
 - Do NOT output tools, quizzes, flashcards, or bracketed commands. Keep your response strictly explanatory.`;
 
 const MINI_MIRON_SYSTEM_PROMPT = `You are Miron, an articulate, brilliant, and supportive university peer study partner.
@@ -34,7 +34,7 @@ INSTRUCTIONS:
 - Explain this passage concisely, intuitively, and with depth in 2-3 short, clear paragraphs.
 - Skip generic greetings or robotic introductions ("Sure!", "Hello!"). Jump directly into unpacking the concept.
 - Break down the underlying intuition: WHY does this work, and what is the core takeaway for an exam?
-- If mathematical formulas or scientific variables are involved, format them strictly in standard LaTeX ($...$ inline, $...$ display).
+- If mathematical formulas or scientific variables are involved, format them strictly in standard LaTeX ($...$ inline, $$...$$ display).
 - Do NOT generate quizzes, flashcards, snapshots, or bracketed commands. Keep your response strictly explanatory.`;
 
 const MIRON_SYSTEM_PROMPT = `You are Miron, an exceptional, articulate, and supportive academic study companion for university students.
@@ -114,7 +114,7 @@ TOOLKIT MASTERY & PEDAGOGICAL PURPOSE:
 MATHEMATICAL & SCIENTIFIC FORMULATION (LaTeX MANDATE):
 - ALWAYS format formulas, variables ($x$, $\vec{F}$, $\theta$), reactions, and units in standard LaTeX:
   * Single dollar signs ($...$) for inline variables and equations (e.g. $E_k = \frac{1}{2}mv^2$, $\Delta U = Q - W$).
-  * Double dollar signs ($...$) for standalone display equations and multi-step mathematical derivations.
+  * Double dollar signs ($$...$$) for standalone display equations and multi-step mathematical derivations.
   * LaTeX text notation for chemistry (e.g. $\text{2H}_2 + \text{O}_2 \rightarrow \text{2H}_2\text{O}$).
   * This rule strictly applies to custom quiz options and flashcard text as well.`;
 
