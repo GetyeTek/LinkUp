@@ -1127,7 +1127,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                                     setStage('course_select');
                                 }
                             }}
-                            title={t('back', 'Back')}
+                            title={t('common_back', 'Back')}
                         >
                             <i className="fas fa-chevron-left"></i>
                         </button>
@@ -1143,7 +1143,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                             className={`ml-avatar ${(lectureEngine.isSpeakingActive || liveQA.isStudioBridging) ? 'is-speaking' : ''}`}
                         />
                         {(lectureEngine.isSpeakingActive || liveQA.isStudioBridging) && (
-                            <div className="ml-speaking-eq-pill" title="Miron Speaking">
+                            <div className="ml-speaking-eq-pill" title={t('ml_speaking', 'Miron Speaking')}>
                                 <span className="ml-eq-bar b1"></span>
                                 <span className="ml-eq-bar b2"></span>
                                 <span className="ml-eq-bar b3"></span>
@@ -1167,7 +1167,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                                     }
                                     lectureEngine.resetInactivityTimer();
                                 }}
-                                title="Open Chapter Sections"
+                                title={t('ml_open_sections', 'Open Chapter Sections')}
                             >
                                 <span className="ml-studio-course-tag">{selectedBook?.course_code || 'COURSE'}</span>
                                 <span className="ml-studio-section-name">
@@ -1180,7 +1180,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                             <span>
                                 {stage === 'course_select' 
                                     ? t('miron_what_studying_today', 'Select a Course') 
-                                    : (selectedBook?.title || 'Course')}
+                                    : (selectedBook?.title || t('ml_course_fallback', 'Course'))}
                             </span>
                         )}
                     </div>
@@ -1196,7 +1196,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                                     e.stopPropagation();
                                     lectureEngine.setCcEnabled(prev => !prev);
                                 }}
-                                title="Toggle Live Captions (C)"
+                                title={t('ml_toggle_cc', 'Toggle Live Captions (C)')}
                             >
                                 CC
                             </button>
@@ -1205,10 +1205,10 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                                 data-note-target={isDesktopViewport && !isSidebarOpen ? 'desktop-header-notes' : undefined}
                                 className={`ml-sidebar-toggle-btn ${isSidebarOpen ? 'active' : ''} ${isDesktopViewport && !isSidebarOpen && lectureEngine.justLandedNoteKey ? 'is-receiving-note' : ''}`}
                                 onClick={(e) => { e.stopPropagation(); setIsSidebarOpen(prev => !prev); }}
-                                title={isSidebarOpen ? 'Collapse Studio Panel' : 'Open Takeaways & Outline Panel'}
+                                title={isSidebarOpen ? t('ml_collapse_panel', 'Collapse Studio Panel') : t('ml_open_panel', 'Open Takeaways & Outline Panel')}
                             >
                                 <i className="fas fa-table-columns"></i>
-                                <span className="ml-mode-label">{isSidebarOpen ? 'Panel' : 'Notes'}</span>
+                                <span className="ml-mode-label">{isSidebarOpen ? t('ml_panel', 'Panel') : t('ml_notes', 'Notes')}</span>
                                 {!isSidebarOpen && lectureEngine.dockedBullets.length > 0 && (
                                     <span className="ml-header-notes-count">{lectureEngine.dockedBullets.length}</span>
                                 )}
@@ -1228,11 +1228,11 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                         type="button"
                         className="ml-header-minimize-btn"
                         onClick={(e) => { e.stopPropagation(); setViewState('minimized'); }}
-                        title={t('minimize_to_orb', 'Minimize to Floating Orb')}
+                        title={t('ml_minimize_orb', 'Minimize to Floating Orb')}
                     >
                         <i className="fas fa-compress-alt"></i>
                     </button>
-                    <button className="athena-close" onClick={handleClose} style={{ color: '#ff5f5f' }} title={t('close', 'Close')}>
+                    <button className="athena-close" onClick={handleClose} style={{ color: '#ff5f5f' }} title={t('common_close', 'Close')}>
                         <i className="fas fa-times"></i>
                     </button>
                 </div>
@@ -1252,7 +1252,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 <button 
                     className={`ml-page-collapse-btn ${!lectureEngine.isChromeVisible && stage === 'studio' ? 'is-hidden' : ''}`}
                     onClick={(e) => { e.stopPropagation(); setViewState('minimized'); }}
-                    title={t('minimize_to_orb', 'Minimize to Floating Orb')}
+                    title={t('ml_minimize_orb', 'Minimize to Floating Orb')}
                 >
                     <i className="fas fa-compress-alt"></i>
                 </button>
