@@ -106,6 +106,7 @@ const MironLiveQAOverlay = ({
 }) => {
     const [inputText, setInputText] = useState('');
     const [isLightTheme, setIsLightTheme] = useState(false);
+    const [qaCcEnabled, setQaCcEnabled] = useState(false);
     const inputRef = useRef(null);
     const chatEndRef = useRef(null);
     const diagramStageRef = useRef(null);
@@ -122,6 +123,7 @@ const MironLiveQAOverlay = ({
     useEffect(() => {
         if (!isOpen) {
             setInputText('');
+            setQaCcEnabled(false);
             return;
         }
         const light = Boolean(
@@ -362,6 +364,8 @@ const MironLiveQAOverlay = ({
                         focusedStep={focusedQuizStep}
                         onSelectQuestion={onSelectQuizQuestion}
                         isSpeaking={isSpeaking}
+                        ccEnabled={qaCcEnabled}
+                        onToggleCc={() => setQaCcEnabled(prev => !prev)}
                     />
                 ) : showBookStage ? (
                     <MironBookReviewStage
@@ -375,6 +379,8 @@ const MironLiveQAOverlay = ({
                         hasDiagram={Boolean(diagramAsset)}
                         hasActiveVisual={Boolean(activeVisual)}
                         onSwitchVisualMode={setVisualMode}
+                        ccEnabled={qaCcEnabled}
+                        onToggleCc={() => setQaCcEnabled(prev => !prev)}
                     />
                 ) : showDiagramStage ? (
                     <div className="ml-qa-visual-shell">
@@ -402,6 +408,14 @@ const MironLiveQAOverlay = ({
                                         <i className="fas fa-book-open"></i> Page {bookAsset.pageNumber}
                                     </button>
                                 )}
+                                <button
+                                    type="button"
+                                    className={`ml-qa-cc-btn ${qaCcEnabled ? 'active' : ''}`}
+                                    onClick={() => setQaCcEnabled(prev => !prev)}
+                                    title="Toggle Live Captions"
+                                >
+                                    CC
+                                </button>
                                 {isSpeaking && (
                                     <span className="ml-qa-voice-wave">
                                         <span></span><span></span><span></span><span></span>
@@ -412,6 +426,7 @@ const MironLiveQAOverlay = ({
 
                         <div
                             className="ml-qa-diagram-stage"
+
                             ref={diagramStageRef}
                             dangerouslySetInnerHTML={{ __html: diagramAsset.content_payload }}
                         />
@@ -483,6 +498,14 @@ const MironLiveQAOverlay = ({
                                         <i className="fas fa-book-open"></i> Page {bookAsset.pageNumber}
                                     </button>
                                 )}
+                                <button
+                                    type="button"
+                                    className={`ml-qa-cc-btn ${qaCcEnabled ? 'active' : ''}`}
+                                    onClick={() => setQaCcEnabled(prev => !prev)}
+                                    title="Toggle Live Captions"
+                                >
+                                    CC
+                                </button>
                                 {isSpeaking && (
                                     <span className="ml-qa-voice-wave">
                                         <span></span><span></span><span></span><span></span>
@@ -540,7 +563,7 @@ const MironLiveQAOverlay = ({
                     </div>
                 )}
 
-                {(showQuizReviewStage || showBookStage || showDiagramStage || showHtmlCardStage) && (lastUserMessage || latestMironBubble || isThinking || isBridging || isSpeaking) && (
+                {qaCcEnabled && (showQuizReviewStage || showBookStage || showDiagramStage || showHtmlCardStage) && (lastUserMessage || latestMironBubble || isThinking || isBridging || isSpeaking) && (
                     <div className="ml-qa-visual-caption-bar">
                         {lastUserMessage && (
                             <div className="ml-qa-caption-q">
