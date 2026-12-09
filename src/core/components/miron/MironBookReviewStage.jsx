@@ -138,6 +138,7 @@ const MironBookReviewStage = ({
                 <BookPageCanvas
                     blocks={highlightedBlocks}
                     pageNumber={bookAsset.pageNumber}
+                    pageOffset={bookAsset.pageOffset || 0}
                     bookTitle={bookAsset.bookTitle || 'Curriculum Book'}
                     courseCode={bookAsset.courseCode || ''}
                     prefix={bookAsset.prefix || ''}
