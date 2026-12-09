@@ -216,6 +216,7 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
             telemetry.flush();
             telemetry.clearBookContext();
             telemetry.restorePreviousFeature();
+            window.dispatchEvent(new CustomEvent('miron:book-reader-closed'));
         };
     }, []);
 
@@ -899,6 +900,7 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                 onOpenAudio={() => {
                     window.dispatchEvent(new CustomEvent('miron:open-live-session', {
                         detail: {
+                            fromBook: true,
                             book: {
                                 id: book?.id,
                                 title: book?.title,
