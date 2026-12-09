@@ -313,6 +313,8 @@ export const useMironLecture = ({
     const [playbackRate, setPlaybackRate] = useState(1.0);
     const [fitScale, setFitScale] = useState(0.47);
     const [isChromeVisible, setIsChromeVisible] = useState(true);
+    const [isAudioBuffering, setIsAudioBuffering] = useState(false);
+    const [brokenImageUrls, setBrokenImageUrls] = useState(() => new Set());
     const [completedQuizTimes, setCompletedQuizTimes] = useState(new Set());
     const [ccEnabled, setCcEnabled] = useState(true);
     const [isNotesCollapsed, setIsNotesCollapsed] = useState(false);
@@ -340,6 +342,28 @@ export const useMironLecture = ({
     const simTimeAccRef = useRef(0);
     const nextCueTimeRef = useRef(Infinity);
     const lastReportedCueRef = useRef(null);
+    const isAudioBufferingRef = useRef(false);
+    const activeQuizDataRef = useRef(null);
+    isAudioBufferingRef.current = isAudioBuffering;
+
+    const markImageBroken = (url) => {
+        if (!url) return;
+        setBrokenImageUrls(prev => {
+            if (prev.has(url)) return prev;
+            const next = new Set(prev);
+            next.add(url);
+            return next;
+        });
+    };
+
+    useEffect(() => {
+        cancelAnimationFrame(cameraAnimRef.current);
+        lastFocusedNodeRef.current = null;
+        bboxCacheRef.current.clear();
+        setBrokenImageUrls(new Set());
+        setCompletedQuizTimes(new Set());
+        setIsAudioBuffering(Boolean(audioLesson?.audio_url));
+    }, [audioLesson?.id]);
 
     // Gentle Lookahead Image Pre-warming (delayed 650ms so initial MP3 buffering gets 100% bandwidth)
     useEffect(() => {
@@ -420,12 +444,17 @@ export const useMironLecture = ({
         return () => cancelAnimationFrame(rafIdRef.current);
     }, [isPlaying, audioLesson, duration, playbackRate]);
 
-    // Ghost Chrome Inactivity Engine (Mobile/Compact Only; Desktop stays docked)
+    // Ghost Chrome Inactivity Engine (Stays visible while loading/paused; stays hidden during quiz)
     const resetInactivityTimer = () => {
+        if (activeQuizDataRef.current) {
+            setIsChromeVisible(false);
+            if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
+            return;
+        }
         setIsChromeVisible(true);
         if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
         if (typeof window !== 'undefined' && window.innerWidth >= 1024) return;
-        if (isPlaying) {
+        if (isPlaying && !isAudioBufferingRef.current) {
             hideTimeoutRef.current = setTimeout(() => {
                 setIsChromeVisible(false);
             }, 3500);
@@ -433,7 +462,12 @@ export const useMironLecture = ({
     };
 
     useEffect(() => {
-        if (!isPlaying) {
+        if (activeQuizDataRef.current) {
+            setIsChromeVisible(false);
+            if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
+            return;
+        }
+        if (!isPlaying || isAudioBuffering) {
             setIsChromeVisible(true);
             if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
         } else {
@@ -442,7 +476,7 @@ export const useMironLecture = ({
         return () => {
             if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
         };
-    }, [isPlaying]);
+    }, [isPlaying, isAudioBuffering]);
 
     // Resolve Dual-Stage Cues (Diagram + Supporting Image), Camera & Persistent Notes
     const { activeDiagramCue, activeImageCue, activeNodeCue, activeBlockCue, activeBullets, activeQuizCue, activeCardCue } = useMemo(() => {
@@ -566,10 +600,12 @@ export const useMironLecture = ({
                         blockIdx = parseInt(rawTarget.match(/^B(\d+)/i)[1], 10);
                     }
 
-                    // Clear diagram-owned specimen photo when flipping from diagram to textbook page
+                    // Clear prior diagram & specimen when transitioning cleanly onto a textbook page
                     if (stageFocus === 'diagram') {
                         latestImage = null;
                     }
+                    latestDiagram = null;
+                    latestNode = null;
                     latestBlock = {
                         page: pageNum,
                         blockIndex: isNaN(blockIdx) ? 0 : blockIdx,
@@ -604,15 +640,23 @@ export const useMironLecture = ({
 
     const activeCue = activeImageCue || activeDiagramCue;
 
-    // Resolve Active Visual Items & Page Block from Cache (Forgiving Filename/Case Lookup)
-    const activeDiagramAsset = activeDiagramCue ? resolveVisualAsset(activeDiagramCue.target, visualAssets) : null;
-    const activeImageAsset = activeImageCue ? (resolveVisualAsset(activeImageCue.target, visualAssets) || (
+    // Resolve Active Visual Items & Page Block from Cache (Suppress missing/404 images cleanly)
+    const rawDiagramAsset = activeDiagramCue ? resolveVisualAsset(activeDiagramCue.target, visualAssets) : null;
+    const activeDiagramAsset = (rawDiagramAsset && rawDiagramAsset.asset_type !== 'diagram_svg')
+        ? (rawDiagramAsset.image_url && !brokenImageUrls.has(proxyUrl(rawDiagramAsset.image_url)) ? rawDiagramAsset : null)
+        : rawDiagramAsset;
+
+    const rawImageAsset = activeImageCue ? (resolveVisualAsset(activeImageCue.target, visualAssets) || (
         /^https?:\/\//i.test(activeImageCue.target || '') ? {
             asset_type: 'image',
             image_url: activeImageCue.target,
             title: activeImageCue.target
         } : null
     )) : null;
+    const proxiedActiveImgUrl = rawImageAsset?.image_url ? proxyUrl(rawImageAsset.image_url) : '';
+    const activeImageAsset = (rawImageAsset && proxiedActiveImgUrl && !brokenImageUrls.has(proxiedActiveImgUrl))
+        ? rawImageAsset
+        : null;
 
     // Resolve Active Page Block data (Full Page Canvas with Sentence Highlighting)
     const activeBlockData = useMemo(() => {
@@ -700,6 +744,15 @@ export const useMironLecture = ({
         }
         return null;
     }, [activeQuizCue, completedQuizTimes]);
+    activeQuizDataRef.current = activeQuizData;
+    useEffect(() => {
+        if (activeQuizData) {
+            setIsChromeVisible(false);
+            if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
+        } else if (!isPlaying || isAudioBuffering) {
+            setIsChromeVisible(true);
+        }
+    }, [Boolean(activeQuizData)]);
 
         const lessonScopeId = audioLesson?.id || 'sim';
     const triggerLandingPulse = (noteKey) => {
@@ -943,7 +996,7 @@ export const useMironLecture = ({
         cameraAnimRef.current = requestAnimationFrame(step);
     };
 
-    // Camera Director: Synchronizes ViewBox Pan/Zoom & CSS Node Spotlight
+    // Camera Director: Synchronizes ViewBox Pan/Zoom & CSS Node Spotlight (Guarded against blank SVGs)
     useEffect(() => {
         if (viewMode !== 'cinema' && viewMode !== 'anchor') return;
         if (activeQuizData || activeCardData) return;
@@ -955,9 +1008,9 @@ export const useMironLecture = ({
 
         const targetNode = activeNodeCue?.target || 'overview';
         const isCompactDesktop = isDualStage || viewMode === 'anchor';
-        const targetCompositeKey = `${activeDiagramCue?.target || 'vis'}::${targetNode}::${viewMode}::dual_${isDualStage}`;
+        const diagramKey = activeDiagramAsset?.id || activeDiagramCue?.target || 'vis';
+        const targetCompositeKey = `${diagramKey}::${targetNode}::${viewMode}::dual_${isDualStage}`;
 
-        // Prevent infinite cancellation loop, but allow re-applying if the SVG DOM remounted (e.g. after quiz/card)
         const isDomAlreadySynced =
             targetNode === 'overview' ||
             targetNode === 'reset' ||
@@ -975,16 +1028,25 @@ export const useMironLecture = ({
         }
         const defaultViewStr = activeSvg?.getAttribute('data-default-view') || (isMobile ? '0 0 360 520' : '0 0 780 340');
 
-        if (!targetNode || targetNode === 'overview' || targetNode === 'reset') {
+        const clearSpotlight = () => {
             cardEl.removeAttribute('data-active-node');
             cardEl.querySelectorAll('.vis-node').forEach(n => {
                 n.classList.remove('is-focused');
                 n.removeAttribute('data-is-active');
             });
-            if (activeSvg) {
-                animateViewBox(activeSvg, defaultViewStr);
-            }
-            return;
+            if (activeSvg) animateViewBox(activeSvg, defaultViewStr);
+        };
+
+        if (!targetNode || targetNode === 'overview' || targetNode === 'reset') {
+            clearSpotlight();
+            return () => cancelAnimationFrame(cameraAnimRef.current);
+        }
+
+        const matchedEl = activeSvg ? findSvgNodeElement(activeSvg, targetNode) : findSvgNodeElement(cardEl, targetNode);
+        if (!matchedEl) {
+            // Never dim/hide nodes if target slug does not exist in this SVG
+            clearSpotlight();
+            return () => cancelAnimationFrame(cameraAnimRef.current);
         }
 
         // 1. Activate CSS Spotlight & Card Glow
@@ -1000,26 +1062,30 @@ export const useMironLecture = ({
 
         // 2. Drive ViewBox Camera Pan-and-Zoom
         if (activeSvg) {
-            // Standalone Desktop Diagram: preserve full relationship map while CSS spotlights & lifts the active node
             if (!isMobile && !isCompactDesktop) {
                 animateViewBox(activeSvg, defaultViewStr);
-                return;
+                return () => cancelAnimationFrame(cameraAnimRef.current);
             }
 
-            const targetEl = findSvgNodeElement(activeSvg, targetNode);
-            if (targetEl) {
+            let retryRaf = 0;
+            const applyCameraBox = () => {
                 try {
-                    const cacheKey = `${activeDiagramCue?.target || 'vis'}::${targetNode}::${isMobile ? 'm' : 'd'}`;
+                    const svgRect = activeSvg.getBoundingClientRect();
+                    if ((svgRect.width === 0 || svgRect.height === 0) && !retryRaf) {
+                        retryRaf = requestAnimationFrame(applyCameraBox);
+                        return;
+                    }
+                    const cacheKey = `${diagramKey}::${targetNode}::${isMobile ? 'm' : 'd'}`;
                     let b = bboxCacheRef.current.get(cacheKey);
                     if (!b) {
-                        const rawBox = targetEl.getBBox();
+                        const rawBox = matchedEl.getBBox();
                         if (rawBox && rawBox.width > 0 && rawBox.height > 0) {
                             let tx = 0;
                             let ty = 0;
-                            if (targetEl.transform?.baseVal?.numberOfItems > 0) {
-                                for (let i = 0; i < targetEl.transform.baseVal.numberOfItems; i++) {
-                                    const item = targetEl.transform.baseVal.getItem(i);
-                                    if (item.type === 2) { // SVG_TRANSFORM_TRANSLATE
+                            if (matchedEl.transform?.baseVal?.numberOfItems > 0) {
+                                for (let i = 0; i < matchedEl.transform.baseVal.numberOfItems; i++) {
+                                    const item = matchedEl.transform.baseVal.getItem(i);
+                                    if (item.type === 2) {
                                         tx += item.matrix.e;
                                         ty += item.matrix.f;
                                     }
@@ -1027,21 +1093,18 @@ export const useMironLecture = ({
                             }
                             b = { x: rawBox.x + tx, y: rawBox.y + ty, width: rawBox.width, height: rawBox.height };
                             bboxCacheRef.current.set(cacheKey, b);
-                        } else {
-                            b = rawBox;
                         }
                     }
 
                     if (b && b.width > 0 && b.height > 0) {
-                        const padX = isMobile ? 6 : Math.max(42, b.width * 0.48);
-                        const padY = isMobile ? 6 : Math.max(22, b.height * 0.16);
+                        const padX = isMobile ? 10 : Math.max(42, b.width * 0.48);
+                        const padY = isMobile ? 10 : Math.max(22, b.height * 0.16);
                         let vx = b.x - padX;
                         let vy = b.y - padY;
                         let vw = b.width + padX * 2;
                         let vh = b.height + padY * 2;
 
                         if (!isMobile) {
-                            // Context-preserving desktop zoom clamped cleanly to diagram bounds
                             const defParts = defaultViewStr.trim().split(/\s+/).map(Number);
                             if (defParts.length === 4 && !defParts.some(isNaN)) {
                                 const [defX, defY, defW, defH] = defParts;
@@ -1059,14 +1122,22 @@ export const useMironLecture = ({
                         const calcBox = `${vx.toFixed(2)} ${vy.toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}`;
                         animateViewBox(activeSvg, calcBox);
                     } else {
-                        const boxStr = targetEl.getAttribute('data-focus-box');
+                        const boxStr = matchedEl.getAttribute('data-focus-box');
                         animateViewBox(activeSvg, boxStr || defaultViewStr);
                     }
                 } catch (e) {
                     animateViewBox(activeSvg, defaultViewStr);
                 }
-            }
+            };
+            applyCameraBox();
+
+            return () => {
+                if (retryRaf) cancelAnimationFrame(retryRaf);
+                cancelAnimationFrame(cameraAnimRef.current);
+            };
         }
+
+        return () => cancelAnimationFrame(cameraAnimRef.current);
     }, [activeNodeCue, activeCue, viewMode, isDualStage, activeDiagramCue, activeDiagramAsset, activeQuizData, activeCardData, cinemaContainerRef]);
     // Automatic Dual-Mode Switcher: Flips to anchor on block cue, snaps to cinema on visuals
     useEffect(() => {
@@ -1136,11 +1207,30 @@ export const useMironLecture = ({
         return manifest.find(s => currentTime >= s.start_time && currentTime <= s.end_time) || manifest[0];
     }, [manifest, currentTime]);
 
+    const rearmQuizzesFromTime = (targetSec) => {
+        setCompletedQuizTimes(prev => {
+            if (prev.size === 0) return prev;
+            let changed = false;
+            const next = new Set();
+            prev.forEach(qt => {
+                if (Number(qt) < targetSec - 0.5) {
+                    next.add(qt);
+                } else {
+                    changed = true;
+                }
+            });
+            return changed ? next : prev;
+        });
+    };
+
     const handleJumpToSection = (sec) => {
-        if (audioRef.current && sec.start_time !== undefined) {
+        if (sec.start_time === undefined) return;
+        rearmQuizzesFromTime(sec.start_time);
+        simTimeAccRef.current = sec.start_time;
+        if (audioRef.current && audioLesson?.audio_url) {
             audioRef.current.currentTime = sec.start_time;
-            setCurrentTime(sec.start_time);
         }
+        setCurrentTime(sec.start_time);
     };
 
     // Live Cue Match & Dispatch Telemetry Logger
@@ -1279,6 +1369,8 @@ export const useMironLecture = ({
         const clickX = e.clientX - rect.left;
         const pct = Math.max(0, Math.min(1, clickX / rect.width));
         const targetTime = pct * duration;
+        rearmQuizzesFromTime(targetTime);
+        simTimeAccRef.current = targetTime;
         if (audioRef.current && audioLesson?.audio_url) {
             audioRef.current.currentTime = targetTime;
         }
@@ -1287,6 +1379,8 @@ export const useMironLecture = ({
 
     const handleSkip = (seconds) => {
         const target = Math.max(0, Math.min(duration, currentTime + seconds));
+        rearmQuizzesFromTime(target);
+        simTimeAccRef.current = target;
         if (audioRef.current && audioLesson?.audio_url) {
             audioRef.current.currentTime = target;
         }
@@ -1327,8 +1421,12 @@ export const useMironLecture = ({
         }
     };
 
-    const seekToTime = (targetSec) => {
+    const seekToTime = (targetSec, { preserveCompletedQuizzes = false } = {}) => {
         const clamped = Math.max(0, Math.min(duration || audioLesson?.duration_seconds || targetSec, targetSec));
+        if (!preserveCompletedQuizzes) {
+            rearmQuizzesFromTime(clamped);
+        }
+        simTimeAccRef.current = clamped;
         pendingSeekTimeRef.current = clamped;
         if (audioRef.current && audioLesson?.audio_url) {
             try {
@@ -1337,29 +1435,60 @@ export const useMironLecture = ({
         }
         setCurrentTime(clamped);
     };
-// Forensic Probing Audio Tag Handlers
+// Forensic Probing Audio Tag Handlers (Drives exact speaker-synced buffering state)
     const audioHandlers = {
-        onPlay: () => setIsPlaying(true),
-        onPause: () => setIsPlaying(false),
+        onPlay: () => {
+            setIsPlaying(true);
+            if (audioRef.current && audioRef.current.readyState < 3) {
+                setIsAudioBuffering(true);
+            }
+        },
+        onPlaying: () => {
+            setIsPlaying(true);
+            setIsAudioBuffering(false);
+        },
+        onPause: () => {
+            setIsPlaying(false);
+            setIsAudioBuffering(false);
+        },
         onEnded: () => {
             setIsPlaying(false);
+            setIsAudioBuffering(false);
             if (typeof onLessonEnded === 'function') {
                 onLessonEnded();
             }
         },
         onTimeUpdate: () => {
-            if (audioRef.current && !isPlaying) {
-                setCurrentTime(audioRef.current.currentTime);
+            if (audioRef.current) {
+                if (!audioRef.current.paused && audioRef.current.readyState >= 3) {
+                    setIsAudioBuffering(false);
+                }
+                if (!isPlaying) {
+                    setCurrentTime(audioRef.current.currentTime);
+                }
             }
         },
-        onLoadStart: () => console.log('⏳ [Audio Element] loadstart triggered:', audioLesson?.audio_url),
-        onCanPlay: () => console.log('🟢 [Audio Element] canplay triggered (Stream buffered)'),
-        onStalled: () => console.warn('⚠️ [Audio Element] stalled (Data not arriving)'),
-        onWaiting: () => console.warn('⚠️ [Audio Element] waiting for more frames'),
+        onLoadStart: () => {
+            setIsAudioBuffering(true);
+            console.log('⏳ [Audio Element] loadstart triggered:', audioLesson?.audio_url);
+        },
+        onCanPlay: () => {
+            setIsAudioBuffering(false);
+            console.log('🟢 [Audio Element] canplay triggered (Stream buffered)');
+        },
+        onStalled: () => {
+            setIsAudioBuffering(true);
+            console.warn('⚠️ [Audio Element] stalled (Data not arriving)');
+        },
+        onWaiting: () => {
+            setIsAudioBuffering(true);
+            console.warn('⚠️ [Audio Element] waiting for more frames');
+        },
         onError: async () => {
             const targetUrl = proxyUrl(audioLesson?.audio_url);
             const el = audioRef.current;
             setIsPlaying(false);
+            setIsAudioBuffering(false);
 
             console.group('🔬 [MIRON AUDIO DEEP DIAGNOSTIC PROBE]');
             console.error('❌ Native Audio Tag Crashed!');
@@ -1502,6 +1631,9 @@ export const useMironLecture = ({
         lastSimTickRef,
         isPlaying,
         setIsPlaying,
+        isAudioBuffering,
+        isSpeakingActive: isPlaying && !isAudioBuffering,
+        markImageBroken,
         currentTime,
         setCurrentTime,
         duration,
