@@ -292,13 +292,13 @@ const FlashcardArena = ({ deck, initialCards = [], onClose }) => {
                         {loadingCards || loadingChapters ? (
                             <div className="fca-loading-wrap">
                                 <i className="fas fa-circle-notch fa-spin fa-2x"></i>
-                                <p>Loading cards for {activePillObject?.label || 'chapter'}...</p>
+                                <p>{t('ac_loading_ch_cards', 'Loading cards for {chapter}...').replace('{chapter}', activePillObject?.label || '')}</p>
                             </div>
                         ) : (!cards || cards.length === 0) ? (
                             <div className="fca-no-cards">
                                 <i className="fas fa-box-open fa-2x"></i>
-                                <h3>No Cards in Chapter</h3>
-                                <p>No flashcards were found for this section yet.</p>
+                                <h3>{t('ac_no_ch_cards_title', 'No Cards in Chapter')}</h3>
+                                <p>{t('ac_no_ch_cards_desc', 'No flashcards were found for this section yet.')}</p>
                             </div>
                         ) : (
                                                     <div 
