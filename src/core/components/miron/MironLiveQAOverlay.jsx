@@ -263,7 +263,7 @@ const MironLiveQAOverlay = ({
     const latestMironBubble = liveTranscript || [...messages].reverse().find(m => m.role === 'miron')?.text || '';
 
     const showQuizReviewStage = qaMode === 'quiz_review' && Array.isArray(quizQuestions) && quizQuestions.length > 0;
-    const showBookStage = !showQuizReviewStage && Boolean(bookAsset) && (visualMode === 'book' || (!diagramAsset && !activeVisual));
+    const showBookStage = qaMode === 'book_review' && Boolean(bookAsset);
     const showDiagramStage = !showQuizReviewStage && !showBookStage && Boolean(diagramAsset) && (visualMode === 'diagram' || !activeVisual);
     const showHtmlCardStage = !showQuizReviewStage && !showBookStage && !showDiagramStage && Boolean(activeVisual && visualMode === 'card');
 
