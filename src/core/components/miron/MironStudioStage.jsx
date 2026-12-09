@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { BookPageCanvas, usePlatform } from '@linkup-platform/sdk-core';
+import { BookPageCanvas, getComponent, usePlatform } from '@linkup-platform/sdk-core';
 import { motion } from 'motion/react';
 
 class MironMotionBoundary extends React.Component {
@@ -398,6 +398,14 @@ const MironStudioStage = ({
     const showBridgeCaption = Boolean(isStudioBridging && ccEnabled && bridgeCaption);
     const showKaraoke = showBridgeCaption || (ccEnabled && !activeQuizData && !activeCardData && karaokeData?.sentenceSnippet?.length > 0);
 
+    const resolvePrefix = getComponent('book-prefix-resolver');
+    const activeBookPrefix = resolvePrefix
+        ? resolvePrefix(selectedBook?.course_code, selectedBook?.title, selectedBook?.prefix)
+        : (selectedBook?.prefix || '');
+    const activeEngineClass = activeBookPrefix
+        ? (activeBookPrefix === 'emte' ? 'engine-emte engine-emerging' : `engine-${activeBookPrefix}`)
+        : '';
+
     const activeAsset = activeDiagramAsset || activeImageAsset;
     const showQuiz = Boolean(activeQuizData);
     const showCard = !showQuiz && Boolean(activeCardData);
@@ -472,9 +480,10 @@ const MironStudioStage = ({
                                     <BookPageCanvas
                                         blocks={activeBlockData.blocks}
                                         pageNumber={activeBlockData.page}
+                                        pageOffset={selectedBook?.page_offset || 0}
                                         bookTitle={selectedBook?.title || 'Curriculum Book'}
                                         courseCode={selectedBook?.course_code || ''}
-                                        prefix={selectedBook?.prefix || ''}
+                                        prefix={activeBookPrefix}
                                         focusedBlockIndex={activeBlockData.blockIndex}
                                         isSpotlightActive={true}
                                         renderBlock={renderBookBlock}
@@ -494,14 +503,14 @@ const MironStudioStage = ({
                                         >
                                             <div 
                                                 ref={excerptCardRef}
-                                                className={`bpc-page-canvas ml-tight-excerpt-card is-spotlight-active ${selectedBook?.prefix ? `engine-${selectedBook.prefix}` : ''}`}
+                                                className={`bpc-page-canvas page-canvas ml-tight-excerpt-card is-spotlight-active ${activeEngineClass}`.trim()}
                                             >
-                                                <div className="bpc-block-target is-focused">
+                                                <div className="bpc-block-target block-target-wrapper is-focused">
                                                     {renderBookBlock ? (
                                                         renderBookBlock(activeBlockData.blocks[activeBlockData.blockIndex], activeBlockData.blockIndex, {
                                                             bookTitle: selectedBook?.title,
                                                             courseCode: selectedBook?.course_code,
-                                                            prefix: selectedBook?.prefix
+                                                            prefix: activeBookPrefix
                                                         })
                                                     ) : (
                                                         <div 
