@@ -390,7 +390,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
             upcomingContext,
             onResume: () => {
                 const rewindTime = Math.max(0, pausedAt - 1.5);
-                lectureEngine.seekToTime(rewindTime);
+                lectureEngine.seekToTime(rewindTime, { preserveCompletedQuizzes: true });
                 lectureEngine.playLecture();
             }
         });
@@ -1098,7 +1098,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         return (
             <FloatingMironOrb 
                 mironAvatarUrl={mironAvatarUrl} 
-                isConnected={lectureEngine.isPlaying} 
+                isConnected={lectureEngine.isSpeakingActive} 
                 onClick={() => setViewState('full')} 
             />
         );
@@ -1153,9 +1153,9 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                         <img 
                             src={mironAvatarUrl} 
                             alt="Miron" 
-                            className={`ml-avatar ${(lectureEngine.isPlaying || liveQA.isStudioBridging) ? 'is-speaking' : ''}`} 
+                            className={`ml-avatar ${(lectureEngine.isSpeakingActive || liveQA.isStudioBridging) ? 'is-speaking' : ''}`} 
                         />
-                        {(lectureEngine.isPlaying || liveQA.isStudioBridging) && (
+                        {(lectureEngine.isSpeakingActive || liveQA.isStudioBridging) && (
                             <div className="ml-speaking-eq-pill" title="Miron Speaking">
                                 <span className="ml-eq-bar b1"></span>
                                 <span className="ml-eq-bar b2"></span>
