@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase, usePlatform } from '@linkup-platform/sdk-core';
 
 const timeAgo = (isoString) => {
@@ -17,6 +17,7 @@ const Home = () => {
     const [greeting, setGreeting] = useState('Hello');
     const [punctuation, setPunctuation] = useState('.');
     const [mironQuery, setMironQuery] = useState('');
+    const homeMironInputRef = useRef(null);
     const firstName = userProfile?.full_name?.split(' ')[0] || 'Scholar';
     const avatarUrl = userProfile?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(userProfile?.full_name || 'Scholar')}&background=1e1e1e&color=42d7b8`;
     const streak = userProfile?.streak ?? userProfile?.current_streak ?? 0;
@@ -269,7 +270,7 @@ const Home = () => {
                     >
                         <div className="overlay"></div>
                         <div className="hero-summary">
-                            <h2>{streak > 0 ? t('streak_active', userProfile?.sex, '{streak} Day Streak').replace('{streak}', streak) + ' 🔥' : t('streak_zero', userProfile?.sex, 'Start Your Streak') + ' 🔥'}</h2>
+                            <h2>{streak > 0 ? t('streak_active', userProfile?.sex, '{streak} Day Streak').replace('{streak}', streak) + '\u00A0🔥' : t('streak_zero', userProfile?.sex, 'Start Your Streak') + '\u00A0🔥'}</h2>
                             <p>{streak > 0 ? t('streak_sub_active', userProfile?.sex, 'Your daily learning consistency is on fire.') : t('streak_sub_zero', userProfile?.sex, 'Complete a study session today to start your streak.')}</p>
                         </div>
                     </section>
@@ -280,13 +281,19 @@ const Home = () => {
                     <section className="home-miron-dock-section">
                         <div 
                             className="home-miron-dock"
-                            onClick={() => !mironQuery.trim() && shell.openMiron()}
+                            onClick={() => {
+                                if (!mironQuery.trim()) {
+                                    shell.openMiron();
+                                    setTimeout(() => homeMironInputRef.current?.blur(), 120);
+                                }
+                            }}
                         >
                             <div className="home-miron-orb-wrap">
                                 <img src={MIRON_AVATAR_URL} alt="Miron" />
                                 <span className="orb-sparkle-dot"><i className="fas fa-sparkles"></i></span>
                             </div>
                             <input 
+                                ref={homeMironInputRef}
                                 type="text"
                                 placeholder={t('miron_dock_placeholder', userProfile?.sex, 'Ask Miron a formula, concept, or question...')}
                                 value={mironQuery}
