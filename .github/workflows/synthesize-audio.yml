@@ -78,11 +78,3 @@ jobs:
           else
             echo "🎉 [Queue Finished] All courses and lessons are complete!"
           fi
-      - name: Execute Speech Synthesis Pipeline
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          TARGET_LESSON_ID: ${{ github.event.inputs.target_lesson_id || '' }}
-          FORCE_REGENERATE: ${{ github.event.inputs.force_regenerate || 'false' }}
-          BATCH_SIZE: ${{ github.event.inputs.batch_size || 5 }}
-        run: node scripts/synthesize-audio.mjs
