@@ -390,7 +390,11 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
             upcomingContext,
             onResume: () => {
                 const rewindTime = Math.max(0, pausedAt - 1.5);
+            onResume: () => {
+                const rewindTime = Math.max(0, pausedAt - 1.5);
                 lectureEngine.seekToTime(rewindTime, { preserveCompletedQuizzes: true });
+                lectureEngine.playLecture();
+            }
                 lectureEngine.playLecture();
             }
         });
@@ -1096,14 +1100,13 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
 
     if (viewState === 'minimized') {
         return (
-            <FloatingMironOrb 
-                mironAvatarUrl={mironAvatarUrl} 
-                isConnected={lectureEngine.isSpeakingActive} 
-                onClick={() => setViewState('full')} 
+            <FloatingMironOrb
+                mironAvatarUrl={mironAvatarUrl}
+                isConnected={lectureEngine.isSpeakingActive}
+                onClick={() => setViewState('full')}
             />
         );
     }
-
     const renderSessionShell = (enableMotion) => (
         <div className="ml-overlay" ref={overlayRef}>
             <div className="ml-ambient"></div>
@@ -1150,10 +1153,10 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 <div className="ml-header-center">
                     <div className="ml-avatar-mini-container">
                         <MironConnectionRing isConnected={true} />
-                        <img 
-                            src={mironAvatarUrl} 
-                            alt="Miron" 
-                            className={`ml-avatar ${(lectureEngine.isSpeakingActive || liveQA.isStudioBridging) ? 'is-speaking' : ''}`} 
+                        <img
+                            src={mironAvatarUrl}
+                            alt="Miron"
+                            className={`ml-avatar ${(lectureEngine.isSpeakingActive || liveQA.isStudioBridging) ? 'is-speaking' : ''}`}
                         />
                         {(lectureEngine.isSpeakingActive || liveQA.isStudioBridging) && (
                             <div className="ml-speaking-eq-pill" title="Miron Speaking">
@@ -1260,9 +1263,11 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
             </header>
 
             {/* Interactive Workspace Body with Universal Tap-to-Wake */}
-            <main 
+            <main
                 className={`ml-classroom-body ${stage}`}
-                onClick={() => {
+                onClick={(e) => {
+                    if (lectureEngine.activeQuizData) return;
+                    if (e.target.closest('.ml-quiz-card-wrapper, button, a, input, select, textarea, [role="button"]')) return;
                     if (stage === 'studio' && !lectureEngine.isChromeVisible) {
                         lectureEngine.resetInactivityTimer();
                     }
