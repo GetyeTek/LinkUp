@@ -4,12 +4,14 @@
 import { QaInspectorHub, emitQaLog } from "./inspector.js";
 import { createLectureQaMode } from "./modes/lectureQaMode.js";
 import { createQuizReviewMode } from "./modes/quizReviewMode.js";
+import { createBookReviewMode } from "./modes/bookReviewMode.js";
 
 export { QaInspectorHub };
 
 const MODE_FACTORIES = {
   lecture_qa: createLectureQaMode,
-  quiz_review: createQuizReviewMode
+  quiz_review: createQuizReviewMode,
+  book_review: createBookReviewMode
 };
 
 async function resolveStudentProfile(env, userId) {
