@@ -300,9 +300,7 @@ export const useMironLecture = ({
     selectedSection,
     cinemaContainerRef,
     notesDeckRef,
-    viewMode,
-    setViewMode,
-    setPinnedBlockIndex,
+    viewMode = 'cinema',
     stage,
     isQAOpen = false,
     onLessonEnded
@@ -1133,20 +1131,7 @@ export const useMironLecture = ({
 
         return () => cancelAnimationFrame(cameraAnimRef.current);
     }, [activeNodeCue, activeCue, viewMode, isDualStage, activeDiagramCue, activeDiagramAsset, activeQuizData, activeCardData, cinemaContainerRef]);
-    // Automatic Dual-Mode Switcher: Flips to anchor on block cue, snaps to cinema on visuals
-    useEffect(() => {
-        if (activeCue) {
-            if (activeCue.type === 'anchor_block') {
-                const match = String(activeCue.target || '').match(/B(\d+)/i);
-                if (match) {
-                    setPinnedBlockIndex(parseInt(match[1], 10));
-                }
-                setViewMode('anchor');
-            } else if (activeCue.type === 'show_diagram' || activeCue.type === 'show_image') {
-                setViewMode('cinema');
-            }
-        }
-    }, [activeCue, setPinnedBlockIndex, setViewMode]);
+
 
     // Fluid viewport, container-aware & dual-stage responsive scale engine
     useEffect(() => {
