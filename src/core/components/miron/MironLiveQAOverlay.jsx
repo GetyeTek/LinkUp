@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { usePlatform } from '@linkup-platform/sdk-core';
 import MironConnectionRing from '../MironConnectionRing.jsx';
 import MironQuizReviewStage from './MironQuizReviewStage.jsx';
 import MironBookReviewStage from './MironBookReviewStage.jsx';
@@ -104,6 +105,7 @@ const MironLiveQAOverlay = ({
     onDoneResume,
     onSkipBridge
 }) => {
+    const { t } = usePlatform();
     const [inputText, setInputText] = useState('');
     const [isLightTheme, setIsLightTheme] = useState(false);
     const [qaCcEnabled, setQaCcEnabled] = useState(false);
@@ -242,16 +244,16 @@ const MironLiveQAOverlay = ({
     const isSpeaking = qaPhase === 'speaking';
 
     const statusLabel = isBridging
-        ? 'Returning to lesson...'
+        ? t('ml_qa_returning', 'Returning to lesson...')
         : isThinking
-            ? (isTourActive ? `Preparing Beat #${tourBeat}...` : 'Miron is thinking...')
+            ? (isTourActive ? t('ml_qa_prep_beat', 'Preparing Beat #{n}...').replace('{n}', String(tourBeat)) : t('ml_qa_thinking', 'Miron is thinking...'))
             : isSpeaking
-                ? (isTourActive ? `Explaining Beat #${tourBeat}...` : 'Miron is explaining...')
+                ? (isTourActive ? t('ml_qa_explaining_beat', 'Explaining Beat #{n}...').replace('{n}', String(tourBeat)) : t('ml_qa_explaining', 'Miron is explaining...'))
                 : connectionState === 'reconnecting'
-                    ? 'Reconnecting to Miron...'
+                    ? t('ml_qa_reconnecting', 'Reconnecting to Miron...')
                     : connectionState === 'connecting'
-                        ? 'Connecting to Miron...'
-                        : 'Ask anything — lecture paused';
+                        ? t('miron_connecting', 'Connecting to Miron...')
+                        : t('ml_qa_ready', 'Ask anything — lecture paused');
 
     const handleSubmit = (e) => {
         e.preventDefault();
@@ -297,11 +299,11 @@ const MironLiveQAOverlay = ({
                     </div>
                     <div className="ml-qa-title-col">
                         <div className="ml-qa-title-row">
-                            <span className="ml-qa-name">{showQuizReviewStage ? 'Quiz Review' : 'Miron Live'}</span>
+                            <span className="ml-qa-name">{showQuizReviewStage ? t('ml_qa_quiz_review', 'Quiz Review') : 'Miron Live'}</span>
                             {isTourActive ? (
-                                <span className="ml-qa-beat-tag">BEAT #{tourBeat}</span>
+                                <span className="ml-qa-beat-tag">{t('ml_qa_beat', 'BEAT #{n}').replace('{n}', String(tourBeat))}</span>
                             ) : (
-                                <span className="ml-qa-paused-tag">LECTURE PAUSED</span>
+                                <span className="ml-qa-paused-tag">{t('ml_qa_lecture_paused', 'LECTURE PAUSED')}</span>
                             )}
                         </div>
                         <span className="ml-qa-status-text">{statusLabel}</span>
@@ -314,9 +316,9 @@ const MironLiveQAOverlay = ({
                             type="button"
                             className="ml-qa-stop-tour-btn"
                             onClick={onStopTour}
-                            title="Pause walkthrough"
+                            title={t('ml_qa_pause_walkthrough', 'Pause walkthrough')}
                         >
-                            Stop Tour
+                            {t('ml_qa_stop_tour', 'Stop Tour')}
                         </button>
                     )}
                     {isBridging ? (
@@ -325,7 +327,7 @@ const MironLiveQAOverlay = ({
                             className="ml-qa-skip-btn"
                             onClick={onSkipBridge}
                         >
-                            <span>Skip to Lesson</span>
+                            <span>{t('ml_qa_skip_to_lesson', 'Skip to Lesson')}</span>
                             <i className="fas fa-forward"></i>
                         </button>
                     ) : (
@@ -335,7 +337,7 @@ const MironLiveQAOverlay = ({
                             onClick={onDoneResume}
                         >
                             <i className="fas fa-play"></i>
-                            <span>{hasAskedQuestion ? 'Done • Back to Lesson' : 'Back to Lesson'}</span>
+                            <span>{hasAskedQuestion ? t('ml_qa_done_back', 'Done • Back to Lesson') : t('ml_qa_back_to_lesson', 'Back to Lesson')}</span>
                         </button>
                     )}
                 </div>
@@ -352,7 +354,7 @@ const MironLiveQAOverlay = ({
                                 className="ml-qa-retry-btn"
                                 onClick={onRetryConnection}
                             >
-                                <i className="fas fa-rotate-right"></i> Retry
+                                <i className="fas fa-rotate-right"></i> {t('common_retry', 'Retry')}
                             </button>
                         )}
                     </div>
@@ -387,7 +389,7 @@ const MironLiveQAOverlay = ({
                         <div className="ml-qa-visual-bar">
                             <span className="ml-qa-visual-pill">
                                 <i className="fas fa-diagram-project"></i>
-                                {diagramAsset.title || 'Interactive Diagram'}
+                                {diagramAsset.title || t('ml_badge_diagram', 'Interactive Diagram')}
                             </span>
                             <div className="ml-qa-visual-bar-right">
                                 {activeVisual && (
@@ -396,7 +398,7 @@ const MironLiveQAOverlay = ({
                                         className="ml-qa-switch-vis-btn"
                                         onClick={() => setVisualMode('card')}
                                     >
-                                        <i className="fas fa-wand-magic-sparkles"></i> View Card
+                                        <i className="fas fa-wand-magic-sparkles"></i> {t('ml_qa_view_card', 'View Card')}
                                     </button>
                                 )}
                                 {bookAsset && (
@@ -405,14 +407,14 @@ const MironLiveQAOverlay = ({
                                         className="ml-qa-switch-vis-btn"
                                         onClick={() => setVisualMode('book')}
                                     >
-                                        <i className="fas fa-book-open"></i> Page {bookAsset.pageNumber}
+                                        <i className="fas fa-book-open"></i> {t('ml_badge_page', 'Page {p}').replace('{p}', String(bookAsset.pageNumber))}
                                     </button>
                                 )}
                                 <button
                                     type="button"
                                     className={`ml-qa-cc-btn ${qaCcEnabled ? 'active' : ''}`}
                                     onClick={() => setQaCcEnabled(prev => !prev)}
-                                    title="Toggle Live Captions"
+                                    title={t('ml_toggle_cc', 'Toggle Live Captions')}
                                 >
                                     CC
                                 </button>
@@ -436,16 +438,16 @@ const MironLiveQAOverlay = ({
                                 <button
                                     type="button"
                                     className="ml-qa-starter-chip is-primary"
-                                    onClick={() => onAskQuestion('Walk me through this entire diagram step by step.', { forceTour: true })}
+                                    onClick={() => onAskQuestion(t('ml_qa_walk_diagram_prompt', 'Walk me through this entire diagram step by step.'), { forceTour: true })}
                                 >
-                                    <i className="fas fa-route"></i> Walk me through this diagram
+                                    <i className="fas fa-route"></i> {t('ml_qa_walk_diagram', 'Walk me through this diagram')}
                                 </button>
                                 <button
                                     type="button"
                                     className="ml-qa-starter-chip"
-                                    onClick={() => onAskQuestion('Summarize the main relationship shown here.')}
+                                    onClick={() => onAskQuestion(t('ml_qa_key_takeaway_prompt', 'Summarize the main relationship shown here.'))}
                                 >
-                                    <i className="fas fa-lightbulb"></i> Key takeaway here
+                                    <i className="fas fa-lightbulb"></i> {t('ml_qa_key_takeaway_btn', 'Key takeaway here')}
                                 </button>
                             </div>
                         )}
@@ -457,7 +459,7 @@ const MironLiveQAOverlay = ({
                                     className={`ml-qa-node-pill ${!focusedNodeId ? 'active' : ''}`}
                                     onClick={() => onSelectDiagramNode?.(null)}
                                 >
-                                    ↺ Overview
+                                    {t('ml_qa_overview', '↺ Overview')}
                                 </button>
                                 {diagramNodes.map((nSlug) => (
                                     <button
@@ -477,7 +479,7 @@ const MironLiveQAOverlay = ({
                         <div className="ml-qa-visual-bar">
                             <span className="ml-qa-visual-pill">
                                 <i className="fas fa-wand-magic-sparkles"></i>
-                                {activeVisual.title || 'Visual Whiteboard'}
+                                {activeVisual.title || t('ml_qa_whiteboard', 'Visual Whiteboard')}
                             </span>
                             <div className="ml-qa-visual-bar-right">
                                 {diagramAsset && (
@@ -486,7 +488,7 @@ const MironLiveQAOverlay = ({
                                         className="ml-qa-switch-vis-btn"
                                         onClick={() => setVisualMode('diagram')}
                                     >
-                                        <i className="fas fa-diagram-project"></i> Back to Diagram
+                                        <i className="fas fa-diagram-project"></i> {t('ml_qa_back_diagram', 'Back to Diagram')}
                                     </button>
                                 )}
                                 {bookAsset && (
@@ -495,14 +497,14 @@ const MironLiveQAOverlay = ({
                                         className="ml-qa-switch-vis-btn"
                                         onClick={() => setVisualMode('book')}
                                     >
-                                        <i className="fas fa-book-open"></i> Page {bookAsset.pageNumber}
+                                        <i className="fas fa-book-open"></i> {t('ml_badge_page', 'Page {p}').replace('{p}', String(bookAsset.pageNumber))}
                                     </button>
                                 )}
                                 <button
                                     type="button"
                                     className={`ml-qa-cc-btn ${qaCcEnabled ? 'active' : ''}`}
                                     onClick={() => setQaCcEnabled(prev => !prev)}
-                                    title="Toggle Live Captions"
+                                    title={t('ml_toggle_cc', 'Toggle Live Captions')}
                                 >
                                     CC
                                 </button>
@@ -516,7 +518,7 @@ const MironLiveQAOverlay = ({
                         <iframe
                             key={activeVisual.key}
                             className="ml-qa-visual-iframe"
-                            title={activeVisual.title || 'Miron Visual Explanation'}
+                            title={activeVisual.title || t('ml_qa_whiteboard', 'Miron Visual Explanation')}
                             sandbox=""
                             srcDoc={buildSandboxedVisualDoc(activeVisual.html, isLightTheme)}
                         />
@@ -528,8 +530,8 @@ const MironLiveQAOverlay = ({
                                 <div className="ml-qa-hero-ring">
                                     <img src={mironAvatarUrl} alt="Miron" />
                                 </div>
-                                <h3>What would you like clarified?</h3>
-                                <p>Type a quick question below — Miron remembers what was just explained and will pick right back up when you’re done.</p>
+                                <h3>{t('ml_qa_hero_title', 'What would you like clarified?')}</h3>
+                                <p>{t('ml_qa_hero_sub', 'Type a quick question below — Miron remembers what was just explained and will pick right back up when you’re done.')}</p>
                             </div>
                         ) : (
                             <div className="ml-qa-feed">
@@ -546,7 +548,7 @@ const MironLiveQAOverlay = ({
                                             <span className="ml-qa-dots">
                                                 <i></i><i></i><i></i>
                                             </span>
-                                            <span>{isBridging ? 'Wrapping up and returning...' : 'Thinking...'}</span>
+                                            <span>{isBridging ? t('ml_qa_wrapping_up', 'Wrapping up and returning...') : t('ml_qa_thinking_short', 'Thinking...')}</span>
                                         </div>
                                     </div>
                                 )}
@@ -567,22 +569,22 @@ const MironLiveQAOverlay = ({
                     <div className="ml-qa-visual-caption-bar">
                         {lastUserMessage && (
                             <div className="ml-qa-caption-q">
-                                <span>You:</span> {lastUserMessage.text}
+                                <span>{t('ml_qa_you', 'You:')}</span> {lastUserMessage.text}
                             </div>
                         )}
                         <div className="ml-qa-caption-a">
                             {isThinking && !liveTranscript ? (
                                 <span className="ml-qa-caption-pulse">
                                     {showQuizReviewStage
-                                        ? 'Miron is reviewing your missed question...'
+                                        ? t('ml_qa_reviewing_missed', 'Miron is reviewing your missed question...')
                                         : showBookStage
-                                            ? 'Miron is reading this page...'
+                                            ? t('ml_qa_reading_page', 'Miron is reading this page...')
                                             : showDiagramStage
-                                                ? 'Miron is preparing explanation...'
-                                                : 'Miron is sketching & preparing explanation...'}
+                                                ? t('ml_qa_prep_exp', 'Miron is preparing explanation...')
+                                                : t('ml_qa_sketching', 'Miron is sketching & preparing explanation...')}
                                 </span>
                             ) : isBridging && !liveTranscript ? (
-                                <span className="ml-qa-caption-pulse">Returning to the lecture...</span>
+                                <span className="ml-qa-caption-pulse">{t('ml_qa_returning_short', 'Returning to the lecture...')}</span>
                             ) : (
                                 <span>{latestMironBubble || speakingFallbackCaption}</span>
                             )}
@@ -600,14 +602,14 @@ const MironLiveQAOverlay = ({
                     onChange={(e) => setInputText(e.target.value)}
                     placeholder={
                         isBridging
-                            ? 'Returning to lecture...'
+                            ? t('ml_qa_returning', 'Returning to lecture...')
                             : (diagramAsset && bookAsset)
-                                ? 'Ask about this diagram, page, or any concept...'
+                                ? t('ml_qa_ph_both', 'Ask about this diagram, page, or any concept...')
                                 : bookAsset
-                                    ? 'Ask about this page or any paragraph...'
+                                    ? t('ml_qa_ph_book', 'Ask about this page or any paragraph...')
                                     : diagramAsset
-                                        ? 'Ask about this diagram or any concept...'
-                                        : 'Type your question for Miron...'
+                                        ? t('ml_qa_ph_diagram', 'Ask about this diagram or any concept...')
+                                        : t('ml_qa_ph_general', 'Type your question for Miron...')
                     }
                     disabled={isBridging}
                     maxLength={600}
@@ -616,7 +618,7 @@ const MironLiveQAOverlay = ({
                     type="submit"
                     className="ml-qa-send-btn"
                     disabled={!inputText.trim() || isBridging}
-                    title="Send Question"
+                    title={t('ml_qa_send_title', 'Send Question')}
                 >
                     <i className="fas fa-paper-plane"></i>
                 </button>
