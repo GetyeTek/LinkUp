@@ -1,11 +1,36 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { usePlatform } from '@linkup-platform/sdk-core';
 import './SupportAboutOverlay.css';
 
 const SupportAboutOverlay = ({ isActive, onClose }) => {
     const { t } = usePlatform();
+    const [copiedEmail, setCopiedEmail] = useState(null);
 
     if (!isActive) return null;
+
+    const handleCopyEmail = (e, email) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(email).catch(() => {});
+        }
+        setCopiedEmail(email);
+        setTimeout(() => setCopiedEmail(prev => (prev === email ? null : prev)), 2000);
+    };
+
+    const handleOpenGmail = (e, email) => {
+        e.preventDefault();
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+        if (isMobile) {
+            try {
+                window.top.location.href = `mailto:${email}`;
+            } catch {
+                window.location.href = `mailto:${email}`;
+            }
+        } else {
+            window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}`, '_blank', 'noopener,noreferrer');
+        }
+    };
 
     return (
         <div className="sao-overlay" onClick={onClose}>
@@ -78,6 +103,7 @@ const SupportAboutOverlay = ({ isActive, onClose }) => {
 
                         <a 
                             href="mailto:linkupteam03@gmail.com" 
+                            onClick={(e) => handleOpenGmail(e, 'linkupteam03@gmail.com')}
                             className="sao-contact-card"
                         >
                             <div className="sao-contact-info">
@@ -89,11 +115,23 @@ const SupportAboutOverlay = ({ isActive, onClose }) => {
                                     <span>linkupteam03@gmail.com</span>
                                 </div>
                             </div>
-                            <i className="fas fa-chevron-right sao-contact-arrow"></i>
+                            <div className="sao-contact-actions">
+                                <button
+                                    type="button"
+                                    className={`sao-copy-btn ${copiedEmail === 'linkupteam03@gmail.com' ? 'copied' : ''}`}
+                                    onClick={(e) => handleCopyEmail(e, 'linkupteam03@gmail.com')}
+                                    title={t('common_copy', 'Copy')}
+                                >
+                                    <i className={`fas ${copiedEmail === 'linkupteam03@gmail.com' ? 'fa-check' : 'fa-copy'}`}></i>
+                                    <span>{copiedEmail === 'linkupteam03@gmail.com' ? t('common_copied', 'Copied!') : t('common_copy', 'Copy')}</span>
+                                </button>
+                                <i className="fas fa-chevron-right sao-contact-arrow"></i>
+                            </div>
                         </a>
 
                         <a 
                             href="mailto:linkupofficialhub@gmail.com" 
+                            onClick={(e) => handleOpenGmail(e, 'linkupofficialhub@gmail.com')}
                             className="sao-contact-card"
                         >
                             <div className="sao-contact-info">
@@ -105,7 +143,18 @@ const SupportAboutOverlay = ({ isActive, onClose }) => {
                                     <span>linkupofficialhub@gmail.com</span>
                                 </div>
                             </div>
-                            <i className="fas fa-chevron-right sao-contact-arrow"></i>
+                            <div className="sao-contact-actions">
+                                <button
+                                    type="button"
+                                    className={`sao-copy-btn ${copiedEmail === 'linkupofficialhub@gmail.com' ? 'copied' : ''}`}
+                                    onClick={(e) => handleCopyEmail(e, 'linkupofficialhub@gmail.com')}
+                                    title={t('common_copy', 'Copy')}
+                                >
+                                    <i className={`fas ${copiedEmail === 'linkupofficialhub@gmail.com' ? 'fa-check' : 'fa-copy'}`}></i>
+                                    <span>{copiedEmail === 'linkupofficialhub@gmail.com' ? t('common_copied', 'Copied!') : t('common_copy', 'Copy')}</span>
+                                </button>
+                                <i className="fas fa-chevron-right sao-contact-arrow"></i>
+                            </div>
                         </a>
                     </div>
                 </div>
