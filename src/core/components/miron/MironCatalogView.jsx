@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { getCachedBook } from '@linkup-platform/sdk-core';
 import { proxyUrl } from './useMironLecture.js';
 
@@ -28,6 +28,27 @@ const MironCatalogView = ({
         return map;
     }, [readyLessonRows]);
 
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const searchInputRef = useRef(null);
+
+    useEffect(() => {
+        if (isSearchOpen) {
+            const tId = setTimeout(() => searchInputRef.current?.focus(), 60);
+            return () => clearTimeout(tId);
+        }
+    }, [isSearchOpen]);
+
+    const filteredBooks = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return books;
+        return books.filter(b =>
+            String(b.title || '').toLowerCase().includes(q) ||
+            String(b.course_code || '').toLowerCase().includes(q) ||
+            String(b.friendly_name || '').toLowerCase().includes(q)
+        );
+    }, [books, searchQuery]);
+
     const hasResumable = Boolean(resumeProgress?.bookId);
 
     return (
@@ -35,12 +56,65 @@ const MironCatalogView = ({
             {/* STAGE 0: COURSE SELECT GRID + RESUME HERO */}
             {stage === 'course_select' && (
                 <div className="ml-stage-content course-grid-stage">
-                    <div className="ml-stage-header">
-                        <h2>{t('miron_what_studying_today', 'What are we studying today?')}</h2>
-                        <p>{t('miron_select_course_desc', 'Select a curriculum textbook to launch synchronized visual audio chapters.')}</p>
+                    <div className="ml-catalog-header-bar">
+                        <div className="ml-stage-header ml-catalog-header-text">
+                            <h2>{t('miron_what_studying_today', 'What are we studying today?')}</h2>
+                            <p>{t('miron_select_course_desc', 'Select a curriculum textbook to launch synchronized visual audio chapters.')}</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            className={`ml-catalog-search-btn ${isSearchOpen ? 'active' : ''}`}
+                            onClick={() => {
+                                if (isSearchOpen) {
+                                    setIsSearchOpen(false);
+                                    setSearchQuery('');
+                                } else {
+                                    setIsSearchOpen(true);
+                                }
+                            }}
+                            title={isSearchOpen ? 'Close Search' : 'Search Courses'}
+                        >
+                            <i className={`fas ${isSearchOpen ? 'fa-times' : 'fa-search'}`}></i>
+                            <span>{isSearchOpen ? 'Close' : 'Search'}</span>
+                        </button>
                     </div>
 
-                    {hasResumable && (
+                    {isSearchOpen && (
+                        <div className="ml-catalog-search-wrap">
+                            <i className="fas fa-search ml-catalog-search-icon"></i>
+                            <input
+                                ref={searchInputRef}
+                                type="text"
+                                className="ml-catalog-search-input"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Escape') {
+                                        setIsSearchOpen(false);
+                                        setSearchQuery('');
+                                    }
+                                }}
+                                placeholder="Search by course title or code (e.g. ANTH, Logic)..."
+                            />
+                            {searchQuery && (
+                                <button
+                                    type="button"
+                                    className="ml-catalog-search-clear"
+                                    onClick={() => {
+                                        setSearchQuery('');
+                                        searchInputRef.current?.focus();
+                                    }}
+                                    title="Clear search"
+                                >
+                                    <i className="fas fa-times-circle"></i>
+                                </button>
+                            )}
+                            <span className="ml-catalog-search-count">{filteredBooks.length}</span>
+                        </div>
+                    )}
+
+                    {hasResumable && !searchQuery.trim() && (
                         <div className="ml-resume-banner" onClick={onResumeLastSession}>
                             <div className="ml-resume-left">
                                 <span className="ml-resume-eyebrow">
@@ -60,8 +134,21 @@ const MironCatalogView = ({
                         </div>
                     )}
 
+                    {filteredBooks.length === 0 ? (
+                        <div className="ml-catalog-empty-search">
+                            <i className="fas fa-book-open"></i>
+                            <p>No courses matched "{searchQuery.trim()}".</p>
+                            <button
+                                type="button"
+                                className="ml-catalog-reset-btn"
+                                onClick={() => setSearchQuery('')}
+                            >
+                                Clear Search
+                            </button>
+                        </div>
+                    ) : (
                     <div className="ml-courses-grid">
-                        {books.map(b => {
+                        {filteredBooks.map(b => {
                             const readySections = readyCountByBook[b.id] || 0;
                             return (
                                 <div 
@@ -98,6 +185,7 @@ const MironCatalogView = ({
                             );
                         })}
                     </div>
+                    )}
                 </div>
             )}
 
