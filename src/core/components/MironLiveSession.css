@@ -1878,6 +1878,27 @@ mark.miron-active-sentence,
     .ml-cinema-visual-frame.is-triple-stage .ml-stage-excerpt-pane {
         display: none !important;
     }
+    /* Mobile GPU Blur Relief: Replace offscreen blur passes with crisp opaque/translucent fills */
+    .ml-header.studio-mode,
+    .ml-ask-miron-hud-btn,
+    .ml-transport-bar,
+    .ml-karaoke-float,
+    .ml-mobile-note-pill,
+    .ml-mobile-note-chip,
+    .ml-stage-spotlight-card,
+    .ml-image-frosted-caption {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+    .ml-header.studio-mode { background: rgba(15, 23, 42, 0.96); }
+    .ml-transport-bar { background: rgba(11, 17, 32, 0.97); }
+    .ml-karaoke-float { background: rgba(9, 14, 24, 0.94); }
+    .ml-mobile-note-pill, .ml-mobile-note-chip { background: rgba(15, 23, 42, 0.97); }
+    .theme-light .ml-header.studio-mode { background: rgba(255, 255, 255, 0.97); }
+    .theme-light .ml-transport-bar { background: rgba(255, 255, 255, 0.98); }
+    .theme-light .ml-karaoke-float { background: rgba(255, 255, 255, 0.96); }
+    .theme-light .ml-mobile-note-pill,
+    .theme-light .ml-mobile-note-chip { background: rgba(255, 255, 255, 0.97); }
 }
 
 /* ==============================================================================
