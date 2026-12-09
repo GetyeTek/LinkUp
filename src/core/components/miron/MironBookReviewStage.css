@@ -1,0 +1,44 @@
+/* --- MIRON INTERACTIVE BOOK PAGE BEAT STAGE --- */
+.ml-br-shell {
+    position: relative;
+}
+
+.ml-br-canvas-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+    background: #0b1220;
+}
+
+.ml-br-page-canvas {
+    position: absolute;
+    inset: 0;
+}
+
+.ml-br-canvas-wrap .bpc-page-canvas.is-spotlight-active .bpc-block-target:not(.is-focused) {
+    opacity: 0.34;
+    transition: opacity 0.28s ease;
+}
+
+.ml-br-canvas-wrap .bpc-page-canvas.is-spotlight-active .bpc-block-target.is-focused {
+    opacity: 1;
+    border-left: 4px solid #38bdf8 !important;
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.12) 0%, transparent 100%) !important;
+    padding-left: 14px !important;
+    margin-left: -18px !important;
+    border-radius: 4px !important;
+    transition: opacity 0.28s ease, background 0.28s ease;
+}
+
+.ml-br-block-pill {
+    text-transform: none;
+    max-width: 175px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.theme-light .ml-br-canvas-wrap {
+    background: #eef2f7;
+}
