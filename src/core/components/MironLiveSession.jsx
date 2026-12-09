@@ -96,8 +96,6 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
     const [isLoadingLesson, setIsLoadingLesson] = useState(false);
 
     // Studio Player State
-    const [viewMode, setViewMode] = useState('cinema'); // 'cinema' | 'anchor'
-    const [pinnedBlockIndex, setPinnedBlockIndex] = useState(0);
     const [viewState, setViewState] = useState('full');
     const [isDebugOpen, setIsDebugOpen] = useState(false);
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -256,9 +254,6 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         selectedSection,
         cinemaContainerRef,
         notesDeckRef,
-        viewMode,
-        setViewMode,
-        setPinnedBlockIndex,
         stage,
         isQAOpen: liveQA.isOpen,
         onLessonEnded: handleAdvanceToNextLesson
@@ -309,11 +304,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 : Array.from(new Set(Array.from(String(activeDiag.content_payload || '').matchAll(/data-node=["']([^"']+)["']/g)).map(m => m[1]))).length)
             : 0;
 
-        const activeBlock = lectureEngine.activeBlockData || (
-            viewMode === 'anchor' && Array.isArray(sectionPages) && sectionPages.length > 0
-                ? { page: selectedSection?.page || audioLesson?.page_number || 1, blockIndex: pinnedBlockIndex, blocks: sectionPages }
-                : null
-        );
+        const activeBlock = lectureEngine.activeBlockData;
         const rawBookBlocks = activeBlock
             ? (cachedPageBlocks[activeBlock.page] || activeBlock.blocks || [])
             : [];
@@ -636,7 +627,6 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         setIsOutlineOpen(false);
         setActiveChapterTitle(chapterGroup.chapterTitle || resumeTarget?.chapterTitle || '');
         setStage('studio');
-        setViewMode('cinema');
 
         const cachedLessonHit = targetLessonId ? lessonCacheRef.current[targetLessonId] : null;
         const cachedAssetsHit = assetsCacheRef.current[courseCacheKey];
@@ -1079,7 +1069,6 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         lectureEngine.lastSimTickRef.current = performance.now();
         lectureEngine.setIsPlaying(true);
         setStage('studio');
-        setViewMode('cinema');
         setIsDebugOpen(false);
     };
 
@@ -1200,26 +1189,6 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 <div className="ml-header-right">
                     {stage === 'studio' && audioLesson && (
                         <>
-                            <div className="ml-mode-switch-pill" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                    type="button"
-                                    className={`ml-mode-btn ${viewMode === 'cinema' ? 'active' : ''}`}
-                                    onClick={() => setViewMode('cinema')}
-                                    title="Cinema Stage"
-                                >
-                                    <i className="fas fa-clapperboard"></i>
-                                    <span className="ml-mode-label">Stage</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    className={`ml-mode-btn ${viewMode === 'anchor' ? 'active' : ''}`}
-                                    onClick={() => setViewMode('anchor')}
-                                    title="Textbook Block View"
-                                >
-                                    <i className="fas fa-book-open"></i>
-                                    <span className="ml-mode-label">Book</span>
-                                </button>
-                            </div>
                             <button
                                 type="button"
                                 className={`ml-cc-btn ${lectureEngine.ccEnabled ? 'active' : ''}`}
@@ -1333,8 +1302,6 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                         isStudioBridging={liveQA.isStudioBridging}
                         bridgeCaption={liveQA.bridgeCaption}
                         onSkipBridge={handleSkipLiveQABridge}
-                        viewMode={viewMode}
-                        pinnedBlockIndex={pinnedBlockIndex}
                         sectionPages={sectionPages}
                         renderBookBlock={renderBookBlock}
                         mironAvatarUrl={mironAvatarUrl}
