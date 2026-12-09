@@ -158,9 +158,17 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
                 
                 if (navigator.vibrate) navigator.vibrate([50, 50, 50]);
                 setTgMissionState('claimed');
-                setNoticeModal({ title: "Reward Claimed!", msg: "You have received +50 LinkUp Credits for verifying your identity.", isSuccess: true });
+                setNoticeModal({
+                    title: t('missions_reward_claimed', 'Reward Claimed!'),
+                    msg: t('missions_tg_reward_msg', 'You have received +50 LinkUp Credits for verifying your identity.'),
+                    isSuccess: true
+                });
             } catch (err) {
-                setNoticeModal({ title: "Claim Failed", msg: err.message || "Failed to claim reward.", isSuccess: false });
+                setNoticeModal({
+                    title: t('missions_claim_failed', 'Claim Failed'),
+                    msg: err.message || t('missions_claim_failed', 'Failed to claim reward.'),
+                    isSuccess: false
+                });
             } finally {
                 setIsClaiming(false);
             }
@@ -185,9 +193,19 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
             
             if (navigator.vibrate) navigator.vibrate([50, 50, 50]);
             setGroupMissionStates(prev => ({ ...prev, [group.id]: 'claimed' }));
-            setNoticeModal({ title: "Mission Completed!", msg: `Membership verified in ${group.handle}! +${group.reward || 30} Credits added to your account.`, isSuccess: true });
+            setNoticeModal({
+                title: t('missions_completed_title', 'Mission Completed!'),
+                msg: t('missions_group_reward_msg', 'Membership verified in {handle}! +{reward} Credits added to your account.')
+                    .replace('{handle}', group.handle)
+                    .replace('{reward}', String(group.reward || 30)),
+                isSuccess: true
+            });
         } catch (err) {
-            setNoticeModal({ title: "Membership Verification", msg: err.message || `Could not verify membership in ${group.handle}. Make sure you have joined the channel.`, isSuccess: false });
+            setNoticeModal({
+                title: t('missions_membership_verify', 'Membership Verification'),
+                msg: err.message || `Could not verify membership in ${group.handle}. Make sure you have joined the channel.`,
+                isSuccess: false
+            });
         } finally {
             setVerifyingGroupId(null);
         }
@@ -217,9 +235,13 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
             if (error) throw error;
             if (navigator.vibrate) navigator.vibrate([50, 50, 50]);
             await loadStreakData(); // Instantly pulls the NEXT milestone
-            setNoticeModal({ title: "Milestone Claimed!", msg: `Streak quest completed! +${streakData.reward} Credits awarded.`, isSuccess: true });
+            setNoticeModal({
+                title: t('missions_milestone_claimed', 'Milestone Claimed!'),
+                msg: t('missions_streak_reward_msg', 'Streak quest completed! +{reward} Credits awarded.').replace('{reward}', String(streakData.reward)),
+                isSuccess: true
+            });
         } catch (err) {
-            setNoticeModal({ title: "Claim Failed", msg: err.message || "Failed to claim streak milestone.", isSuccess: false });
+            setNoticeModal({ title: t('missions_claim_failed', 'Claim Failed'), msg: err.message || t('missions_claim_failed', 'Failed to claim streak milestone.'), isSuccess: false });
         } finally {
             setIsClaimingStreak(false);
         }
@@ -255,14 +277,14 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
             if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
             await loadReferralsAndMilestones();
             setNoticeModal({
-                title: "LinkUp Gold Unlocked! 👑",
-                msg: `Congratulations! You unlocked ${data?.duration || ''} of LinkUp Gold for free!`,
+                title: t('missions_gold_unlocked', 'LinkUp Gold Unlocked! 👑'),
+                msg: t('missions_gold_unlocked_msg', 'Congratulations! You unlocked {duration} of LinkUp Gold for free!').replace('{duration}', data?.duration || ''),
                 isSuccess: true
             });
         } catch (err) {
             setNoticeModal({
-                title: "Claim Failed",
-                msg: err.message || "Failed to claim milestone.",
+                title: t('missions_claim_failed', 'Claim Failed'),
+                msg: err.message || t('missions_claim_failed', 'Failed to claim milestone.'),
                 isSuccess: false
             });
         } finally {
@@ -362,7 +384,7 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
                                     <li>
                                         <div className="task-card" style={{ justifyContent: 'center', color: '#888', padding: '1.25rem' }}>
                                             <i className="fas fa-circle-notch fa-spin" style={{ marginRight: '8px', color: '#29A9EA' }}></i>
-                                            <span>Loading community missions...</span>
+                                            <span>{t('missions_loading_community', 'Loading community missions...')}</span>
                                         </div>
                                     </li>
                                 ) : groupsError || targetGroups.length === 0 ? (
@@ -372,9 +394,9 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
                                                 <i className="fas fa-circle-exclamation"></i>
                                             </div>
                                             <div className="task-details">
-                                                <div className="task-title" style={{ color: '#aaa' }}>Community Tasks Unavailable</div>
+                                                <div className="task-title" style={{ color: '#aaa' }}>{t('missions_community_unavail', 'Community Tasks Unavailable')}</div>
                                                 <div style={{ fontSize: '0.75rem', color: '#666', marginTop: '2px' }}>
-                                                    Group reward missions are temporarily unavailable. Check back soon.
+                                                    {t('missions_community_unavail_desc', 'Group reward missions are temporarily unavailable. Check back soon.')}
                                                 </div>
                                             </div>
                                         </div>
@@ -393,9 +415,9 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
                                                         <i className="fas fa-users"></i>
                                                     </div>
                                                     <div className="task-details">
-                                                        <div className="task-title">Join {group.title || group.handle}</div>
+                                                        <div className="task-title">{t('missions_join_group', 'Join {name}').replace('{name}', group.title || group.handle)}</div>
                                                         <div style={{ fontSize: '0.75rem', color: '#888', marginTop: '2px' }}>
-                                                            {isLocked ? 'Requires Identity Verification' : `Join ${group.handle}`}
+                                                            {isLocked ? t('missions_requires_verify', 'Requires Identity Verification') : t('missions_join_group', 'Join {name}').replace('{name}', group.handle)}
                                                         </div>
                                                     </div>
                                                     <div className="task-action">
@@ -404,11 +426,11 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
                                                             <button className="claim-btn locked-action" disabled><i className="fas fa-lock"></i></button>
                                                         )}
                                                         {!isLocked && status === 'join' && (
-                                                            <button className="claim-btn verify-action" onClick={() => handleJoinGroupClick(group)}>Join</button>
+                                                            <button className="claim-btn verify-action" onClick={() => handleJoinGroupClick(group)}>{t('missions_join', 'Join')}</button>
                                                         )}
                                                         {!isLocked && status === 'verify' && (
                                                             <button className="claim-btn gold-pulse" onClick={() => handleVerifyGroupClick(group)} disabled={isVerifying}>
-                                                                {isVerifying ? <i className="fas fa-circle-notch fa-spin"></i> : 'Verify'}
+                                                                {isVerifying ? <i className="fas fa-circle-notch fa-spin"></i> : t('missions_verify', 'Verify')}
                                                             </button>
                                                         )}
                                                         {!isLocked && isClaimed && (
@@ -497,11 +519,11 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
                                 </div>
 
                                 {loadingReferrals ? (
-                                    <div style={{ textAlign: 'center', padding: '2rem', color: '#888' }}><i className="fas fa-circle-notch fa-spin"></i> Syncing Ledger...</div>
+                                    <div style={{ textAlign: 'center', padding: '2rem', color: '#888' }}><i className="fas fa-circle-notch fa-spin"></i> {t('missions_syncing', 'Syncing Ledger...')}</div>
                                 ) : referrals.length === 0 ? (
-                                    <div style={{ textAlign: 'center', padding: '2rem', color: '#666', fontStyle: 'italic', fontSize: '0.85rem' }}>
+                                    <div style={{ textAlign: 'center', padding: '2rem', color: '#666', fontStyle: 'italic', fontSize: '0.85rem', whiteSpace: 'pre-line' }}>
                                         <i className="fas fa-users-slash" style={{ fontSize: '2rem', display: 'block', marginBottom: '10px', opacity: 0.5 }}></i>
-                                        Your network is currently empty.<br/>Share your link to start unlocking Gold!
+                                        {t('missions_empty_network_gold', 'Your network is currently empty.\nShare your link to start unlocking Gold!')}
                                     </div>
                                 ) : (
                                     referrals.map(ref => (
@@ -509,10 +531,10 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
                                             <img src={ref.referee_avatar || getAvatarFallback(ref.referee_name)} onError={(e) => { e.target.onerror = null; e.target.src = getAvatarFallback(ref.referee_name); }} alt="Avatar" className="ref-avatar" />
                                             <div className="ref-info">
                                                 <div className="ref-name">{ref.referee_name} (@{ref.referee_username})</div>
-                                                <div className="ref-time">Joined {timeAgo(ref.created_at)}</div>
+                                                <div className="ref-time">{t('missions_joined_time', 'Joined {time}').replace('{time}', timeAgo(ref.created_at))}</div>
                                             </div>
                                             <div className={`ref-status-badge ${ref.status}`}>
-                                                {ref.status === 'completed' ? <><i className="fa-solid fa-circle-check"></i> Verified</> : <><i className="fas fa-hourglass-half"></i> Pending</>}
+                                                {ref.status === 'completed' ? <><i className="fa-solid fa-circle-check"></i> {t('missions_verified_badge', 'Verified')}</> : <><i className="fas fa-hourglass-half"></i> {t('missions_pending', 'Pending')}</>}
                                             </div>
                                         </div>
                                     ))
@@ -523,7 +545,7 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
                         {activeMissionTab === 'milestones' && (
                             <ul className="tasks-list active">
                                 {!streakData ? (
-                                    <div style={{ textAlign: 'center', padding: '2rem', color: '#888' }}><i className="fas fa-circle-notch fa-spin"></i> Checking Logs...</div>
+                                    <div style={{ textAlign: 'center', padding: '2rem', color: '#888' }}><i className="fas fa-circle-notch fa-spin"></i> {t('missions_checking_logs', 'Checking Logs...')}</div>
                                 ) : (
                                     <li>
                                         <div className="task-card" style={{flexDirection: 'column', alignItems: 'stretch', gap: '0'}}>
@@ -638,7 +660,7 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
                                 }} 
                                 onClick={() => setNoticeModal(null)}
                             >
-                                Got It
+                                {t('btn_got_it', 'Got It')}
                             </button>
                         </div>
                     </div>
