@@ -11,6 +11,18 @@ export { default as BookPageCanvas } from './components/BookPageCanvas.jsx';
 export * from './deviceSession.js';
 import translations from './translations.json';
 export { translations };
+export const translateText = (lang, key, sexOrFallback = null, fallback = '') => {
+    const activeLang = lang || (typeof localStorage !== 'undefined' && localStorage.getItem('linkup_language')) || 'en';
+    const dict = translations[activeLang] || translations['en'] || {};
+    const val = dict[key];
+    if (val && typeof val === 'object') {
+        const s = (sexOrFallback === 'male' || sexOrFallback === 'female') ? sexOrFallback : 'polite';
+        return val[s] || val['polite'] || val['male'] || fallback || key;
+    }
+    if (typeof val === 'string') return val;
+    if (typeof sexOrFallback === 'string' && sexOrFallback !== 'male' && sexOrFallback !== 'female') return sexOrFallback;
+    return fallback || key;
+};
 export const MIRON_AVATAR_URL = "https://linkup-gateway.getyeteklu2.workers.dev/storage/v1/object/public/avatars/Miron/20260706_101739.png";
 
 export const getAvatarFallback = (name) => {
