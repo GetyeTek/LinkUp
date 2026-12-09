@@ -1,4 +1,5 @@
 import React from 'react';
+import { usePlatform } from '@linkup-platform/sdk-core';
 import './MironQuizReviewStage.css';
 
 const optionMatchesFocus = (opt, focusedOptionId) => {
@@ -17,6 +18,7 @@ const MironQuizReviewStage = ({
     ccEnabled = false,
     onToggleCc
 }) => {
+    const { t } = usePlatform();
     if (!Array.isArray(questions) || questions.length === 0) return null;
 
     const activeQIdx = (() => {
@@ -38,14 +40,14 @@ const MironQuizReviewStage = ({
             <div className="ml-qa-visual-bar">
                 <span className="ml-qa-visual-pill">
                     <i className="fas fa-brain"></i>
-                    QUIZ REVIEW • MISSED {activeQIdx + 1} OF {questions.length}
+                    {t('ml_qr_header', 'QUIZ REVIEW • MISSED {cur} OF {tot}').replace('{cur}', String(activeQIdx + 1)).replace('{tot}', String(questions.length))}
                 </span>
                 <div className="ml-qa-visual-bar-right">
                     <button
                         type="button"
                         className={`ml-qa-cc-btn ${ccEnabled ? 'active' : ''}`}
                         onClick={() => onToggleCc?.()}
-                        title="Toggle Live Captions"
+                        title={t('ml_toggle_cc', 'Toggle Live Captions')}
                     >
                         CC
                     </button>
@@ -61,7 +63,7 @@ const MironQuizReviewStage = ({
                 <div className={`ml-qr-prompt-card ${isPromptFocused ? 'is-highlighted' : (hasSpotlight ? 'is-dimmed' : '')}`}>
                     <div className="ml-qr-qtype-row">
                         <span className="ml-qr-qtype-pill">
-                            {isTF ? 'TRUE / FALSE' : 'MULTIPLE CHOICE'}
+                            {isTF ? t('ml_qr_tf', 'TRUE / FALSE') : t('ml_qr_mc', 'MULTIPLE CHOICE')}
                         </span>
                     </div>
                     <h3 className="ml-qr-prompt-text">{activeQ.prompt}</h3>
@@ -83,7 +85,7 @@ const MironQuizReviewStage = ({
                                 </div>
                                 <div className="ml-qr-opt-right">
                                     {opt.isUserChoice && !opt.isCorrect && (
-                                        <span className="ml-qr-user-pick-tag">Your Pick</span>
+                                        <span className="ml-qr-user-pick-tag">{t('ml_qr_your_pick', 'Your Pick')}</span>
                                     )}
                                     <i className={`fas ${opt.isCorrect ? 'fa-circle-check' : 'fa-circle-xmark'} ml-qr-status-icon`}></i>
                                 </div>
@@ -102,7 +104,7 @@ const MironQuizReviewStage = ({
                             className={`ml-qr-q-pill ${qIdx === activeQIdx ? 'active' : ''}`}
                             onClick={() => onSelectQuestion?.(q.id)}
                         >
-                            Missed #{qIdx + 1}
+                            {t('ml_qr_missed_n', 'Missed #{n}').replace('{n}', String(qIdx + 1))}
                         </button>
                     ))}
                 </div>
