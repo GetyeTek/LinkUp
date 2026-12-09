@@ -57,7 +57,7 @@ import InlineChatCard from './components/InlineChatCard.jsx';
 import MironThreadSidebar from './components/MironThreadSidebar.jsx';
 import './MironChat.css';
 
-const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInlineCardRate, sendMessage, setActiveBoardPayload }) => {
+const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInlineCardRate, sendMessage, setActiveBoardPayload, t }) => {
     let flashcardDeckRendered = false;
     const parts = (m.text || '').split(/(\[SNAPSHOT_\d+\]|\[QUIZ_\d+\]|\[BOARD_[a-zA-Z0-9_\-]+\]|\[FLASHCARD_\d+\])/g);
 
@@ -125,7 +125,7 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
                         <div className="mcoc-crown-badge">
                             <i className="fa-solid fa-crown"></i>
                         </div>
-                        <span className="mcoc-title">LinkUp Credits Exhausted</span>
+                        <span className="mcoc-title">{t('miron_credits_exhausted_title', 'LinkUp Credits Exhausted')}</span>
                     </div>
                     <p className="mcoc-text">{m.text}</p>
                     <button 
@@ -133,7 +133,7 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
                         onClick={() => window.dispatchEvent(new CustomEvent('open-premium-modal'))}
                     >
                         <i className="fa-solid fa-crown"></i>
-                        <span>Upgrade to LinkUp Gold</span>
+                        <span>{t('miron_upgrade_gold', 'Upgrade to LinkUp Gold')}</span>
                         <i className="fa-solid fa-arrow-right"></i>
                     </button>
                 </div>
@@ -149,7 +149,7 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
                         <div className="mhtc-icon-badge">
                             <i className="fa-solid fa-server"></i>
                         </div>
-                        <span className="mhtc-title">High Traffic Alert (503)</span>
+                        <span className="mhtc-title">{t('miron_high_traffic_title', 'High Traffic Alert (503)')}</span>
                     </div>
                     <p className="mhtc-text">{m.text}</p>
                     <button 
@@ -161,7 +161,7 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
                         }}
                     >
                         <i className="fa-solid fa-rotate-right"></i>
-                        <span>Retry Request</span>
+                        <span>{t('miron_retry_req', 'Retry Request')}</span>
                     </button>
                 </div>
             </div>
@@ -190,10 +190,10 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
                     <button 
                         className={`athena-copy-btn ${copiedId === m.id ? 'copied' : ''}`}
                         onClick={() => handleCopyMessage(m.id, m.text)}
-                        title="Copy message"
+                        title={t('common_copy', 'Copy message')}
                     >
                         <i className={`fa-${copiedId === m.id ? 'solid fa-check' : 'regular fa-copy'}`}></i>
-                        <span>{copiedId === m.id ? 'Copied' : 'Copy'}</span>
+                        <span>{copiedId === m.id ? t('common_copied', 'Copied') : t('common_copy', 'Copy')}</span>
                     </button>
                 </div>
             )}
@@ -836,7 +836,7 @@ const MironChat = ({
                         return { 
                             id: `broke-${Date.now()}`, 
                             side: 'miron', 
-                            text: "You've used all your LinkUp Credits for this study session. Upgrade to LinkUp Gold for unlimited 24/7 Miron AI, complete exam archives, and live audio co-hosting.", 
+                            text: t('miron_credits_exhausted_desc', "You've used all your LinkUp Credits for this study session. Upgrade to LinkUp Gold for unlimited 24/7 Miron AI, complete exam archives, and live audio co-hosting."), 
                             isStreaming: false,
                             status: null,
                             isBroke: true 
@@ -846,7 +846,7 @@ const MironChat = ({
                         return {
                             id: `traffic-${Date.now()}`,
                             side: 'miron',
-                            text: "Miron is currently experiencing high traffic across campus networks and the model is momentarily unavailable.",
+                            text: t('miron_high_traffic_desc', "Miron is currently experiencing high traffic across campus networks and the model is momentarily unavailable."),
                             isStreaming: false,
                             status: null,
                             isHighTraffic: true,
@@ -856,7 +856,7 @@ const MironChat = ({
                     return {
                         id: Date.now() + 1,
                         side: 'miron',
-                        text: "I apologize, but I am currently having trouble processing your request. Please try asking again in a moment.",
+                        text: t('miron_error_fallback', "I apologize, but I am currently having trouble processing your request. Please try asking again in a moment."),
                         isStreaming: false,
                         status: null
                     };
@@ -898,11 +898,11 @@ const MironChat = ({
                         className="athena-close" 
                         onClick={onClose} 
                         style={{ background: 'transparent' }} 
-                        title={isDesktop ? "Close Chat" : "Back"}
+                        title={isDesktop ? t('miron_close_chat', 'Close Chat') : t('common_back', 'Back')}
                     >
                         <i className="fas fa-chevron-left"></i>
                     </button>
-                    <button className="athena-sidebar-toggle" onClick={() => setIsSidebarOpen(true)} title="Chat History">
+                    <button className="athena-sidebar-toggle" onClick={() => setIsSidebarOpen(true)} title={t('miron_history', 'Chat History')}>
                         <i className="fas fa-bars-staggered"></i>
                     </button>
                     <div className="athena-brand">
@@ -1025,6 +1025,7 @@ const MironChat = ({
                             handleInlineCardRate={handleInlineCardRate}
                             sendMessage={sendMessage}
                             setActiveBoardPayload={setActiveBoardPayload}
+                            t={t}
                         />
                     ))
                 )}
