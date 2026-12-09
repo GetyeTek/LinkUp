@@ -168,11 +168,11 @@ const ObservatoryOverlay = ({ isActive, onClose }) => {
                                     />
                                     <div className="player-details-col">
                                         <span className="player-name" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                            {player.is_user ? 'You' : player.name}
+                                            {player.is_user ? t('obs_you', userProfile?.sex, 'You') : player.name}
                                             {player.is_pro && <GoldBadge size="sm" />}
                                         </span>
                                     </div>
-                                    <div className="player-score-tag">{player.mastery_rating} pts</div>
+                                    <div className="player-score-tag">{player.mastery_rating} {t('obs_pts', 'pts')}</div>
                                 </div>
                             ))}
 
@@ -189,10 +189,10 @@ const ObservatoryOverlay = ({ isActive, onClose }) => {
                                         />
                                         <div className="player-details-col">
                                             <span className="player-name" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                You {(data.my_standing.is_pro || userProfile?.is_pro) && <GoldBadge size="sm" />} {data.my_standing.is_hidden && <span style={{ fontSize: '0.72rem', color: '#ffab40', fontWeight: 'normal' }}>{t('observatory_unlisted', '(Unlisted)')}</span>}
+                                                {t('obs_you', userProfile?.sex, 'You')} {(data.my_standing.is_pro || userProfile?.is_pro) && <GoldBadge size="sm" />} {data.my_standing.is_hidden && <span style={{ fontSize: '0.72rem', color: '#ffab40', fontWeight: 'normal' }}>{t('observatory_unlisted', '(Unlisted)')}</span>}
                                             </span>
                                         </div>
-                                        <div className="player-score-tag">{data.my_standing.mastery_rating} pts</div>
+                                        <div className="player-score-tag">{data.my_standing.mastery_rating} {t('obs_pts', 'pts')}</div>
                                     </div>
                                 </>
                             )}
@@ -235,11 +235,11 @@ const ObservatoryOverlay = ({ isActive, onClose }) => {
                                             <div className="habit-stats-col">
                                                 <div className="habit-stat-row">
                                                     <span className="stat-lbl">{t('observatory_time_studied', 'Time Studied')}</span>
-                                                    <span className="stat-val">{totalHours.toFixed(1)} hrs</span>
+                                                    <span className="stat-val">{totalHours.toFixed(1)} {t('obs_hrs', 'hrs')}</span>
                                                 </div>
                                                 <div className="habit-stat-row">
                                                     <span className="stat-lbl">{t('observatory_daily_avg', 'Daily Average')}</span>
-                                                    <span className="stat-val">{dailyAvg} hrs/day</span>
+                                                    <span className="stat-val">{dailyAvg} {t('obs_hrs_day', 'hrs/day')}</span>
                                                 </div>
                                                 <div className="habit-stat-row">
                                                     <span className="stat-lbl">{t('observatory_consistency', 'Consistency')}</span>
