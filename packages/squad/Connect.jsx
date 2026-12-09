@@ -470,7 +470,7 @@ const Connect = () => {
             } else {
                 console.log("[SharePipeline:5] Quote message successfully inserted into DB");
                 setTimeout(() => {
-                    setToastNotice("Quote shared to chat");
+                    setToastNotice(t('sq_quote_shared', 'Quote shared to chat'));
                 }, 650);
             }
             return;
@@ -502,7 +502,7 @@ const Connect = () => {
         if (error) {
             setGlobalNotice(`Forwarding blocked: ${error.message}`);
         } else {
-            setToastNotice("Message forwarded");
+            setToastNotice(t('sq_msg_forwarded', 'Message forwarded'));
         }
     };
     
@@ -574,7 +574,7 @@ const Connect = () => {
 
                     setIsNotesOpen(true);
                     setForwardTargetMsg(null);
-                    setToastNotice("Saved to My Notes");
+                    setToastNotice(t('sq_saved_notes', 'Saved to My Notes'));
 
                     window.dispatchEvent(new CustomEvent('linkup:chat-append', {
                         detail: { conversation_id: notesConvId, message: optimisticNote }
@@ -638,7 +638,7 @@ const Connect = () => {
                 <header className="interactive-header">
                     {forwardTargetMsg && !activeChatId && (
                         <div className="forward-mode-banner">
-                            <span>{forwardTargetMsg.is_quote ? `Share quote from ${forwardTargetMsg.quote?.book_title || 'Book'} (p. ${forwardTargetMsg.quote?.page_number})...` : "Forward to..."}</span>
+                            <span>{forwardTargetMsg.is_quote ? t('sq_share_quote_banner', 'Share quote from {title} (p. {page})...').replace('{title}', forwardTargetMsg.quote?.book_title || t('reader_book', 'Book')).replace('{page}', String(forwardTargetMsg.quote?.page_number)) : t('forward_to', 'Forward to...')}</span>
                             <button onClick={() => setForwardTargetMsg(null)}><i className="fas fa-times"></i></button>
                         </div>
                     )}
@@ -798,7 +798,7 @@ const Connect = () => {
                         onSelectUser={startDirectMessage} 
                         onSelectGroup={(group) => {
                             if (forwardTargetMsg) {
-                                setToastNotice("You must join this group first to forward messages.");
+                                setToastNotice(t('sq_join_before_forward', 'You must join this group first to forward messages.'));
                                 return;
                             }
                             setMountedChats(prev => ({ ...prev, [group.conversation_id]: group }));
@@ -853,11 +853,11 @@ const Connect = () => {
                 <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem', animation: 'fadeInModal 0.2s ease-out' }}>
                     <div style={{ background: 'var(--surface-dark)', border: '1px solid var(--border-color)', borderRadius: '20px', width: '100%', maxWidth: '400px', padding: '1.5rem', boxShadow: '0 25px 50px rgba(0,0,0,0.5)', animation: 'popModal 0.3s cubic-bezier(0.16, 1, 0.3, 1)' }}>
                         <h3 style={{ margin: '0 0 1rem 0', fontSize: '1.2rem', color: 'var(--text-primary-dark)' }}>
-                            <i className="fas fa-exclamation-circle" style={{color: '#ffab40', marginRight: '8px'}}></i> Notice
+                            <i className="fas fa-exclamation-circle" style={{color: '#ffab40', marginRight: '8px'}}></i> {t('common_notice', 'Notice')}
                         </h3>
                         <p style={{ margin: '0 0 1.5rem 0', fontSize: '0.9rem', color: '#aaa', lineHeight: 1.5 }}>{globalNotice}</p>
                         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                            <button style={{ padding: '10px 18px', borderRadius: '10px', fontWeight: 600, fontFamily: 'Poppins, sans-serif', cursor: 'pointer', border: 'none', fontSize: '0.9rem', background: 'var(--accent-teal)', color: '#000' }} onClick={() => setGlobalNotice(null)}>Okay</button>
+                            <button style={{ padding: '10px 18px', borderRadius: '10px', fontWeight: 600, fontFamily: 'Poppins, sans-serif', cursor: 'pointer', border: 'none', fontSize: '0.9rem', background: 'var(--accent-teal)', color: '#000' }} onClick={() => setGlobalNotice(null)}>{t('common_ok', 'Okay')}</button>
                         </div>
                     </div>
                 </div>
