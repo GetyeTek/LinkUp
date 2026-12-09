@@ -47,15 +47,20 @@
 }
 
 .bpc-page-canvas {
-    background-color: #ffffff !important;
-    background-image: linear-gradient(#ffffff, #ffffff) !important;
-    color: #000000 !important;
-    -webkit-text-fill-color: #000000 !important;
+    --bg-color: #e0e0e0;
+    --page-bg: #ffffff;
+    --text-color: #000000;
+    --accent: #007bff;
+    --border: #cccccc;
+    --book-border: #000000;
+    background-color: var(--page-bg) !important;
+    background-image: linear-gradient(var(--page-bg), var(--page-bg)) !important;
+    color: var(--text-color) !important;
     color-scheme: light only !important;
     width: 794px;
     min-height: 1123px;
     height: auto;
-    padding: 85px 70px 40px 70px;
+    padding: 60px 70px 40px 70px;
     box-sizing: border-box;
     box-shadow: 0 12px 45px rgba(0, 0, 0, 0.65);
     font-family: 'Times New Roman', Times, 'Nyala', 'Kefa', 'Abyssinica SIL', serif;
@@ -64,14 +69,15 @@
     flex-shrink: 0;
     contain: content;
     text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     border: 1px solid rgba(255, 255, 255, 0.04);
 }
 
 .bpc-page-canvas * {
     user-select: text !important;
     -webkit-user-select: text !important;
-    color: inherit !important;
-    -webkit-text-fill-color: inherit !important;
+    -webkit-touch-callout: none !important;
 }
 
 .bpc-page-canvas .book-block {
@@ -96,7 +102,7 @@
     font-size: 1.15rem;
     margin: 18px 0 8px 0;
     font-family: 'Poppins', sans-serif;
-    color: #000000 !important;
+    color: var(--text-color);
 }
 
 .bpc-page-canvas .book-footer {
