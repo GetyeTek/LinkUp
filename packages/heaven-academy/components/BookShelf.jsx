@@ -1,8 +1,10 @@
 import React from 'react';
+import { usePlatform } from '@linkup-platform/sdk-core';
 import './BookShelf.css';
 import BookCard from './BookCard.jsx';
 
 const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigger, onFlashcardTrigger, onUniversityClick }) => {
+    const { t } = usePlatform();
     const handleAction = (item) => {
         if (item.isExamTrigger && onExamTrigger) onExamTrigger();
         else if (item.isFlashcardTrigger && onFlashcardTrigger) onFlashcardTrigger();
@@ -15,7 +17,7 @@ const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigge
             <div className="bookshelf-perspective preview-shelf">
                 <div className="book-container">
                     {items.length === 0 ? (
-                        <div style={{color:'rgba(255,255,255,0.5)', gridColumn:'span 3', textAlign:'center', paddingTop:'2rem'}}>Loading...</div>
+                        <div style={{color:'rgba(255,255,255,0.5)', gridColumn:'span 3', textAlign:'center', paddingTop:'2rem'}}>{t('common_loading', 'Loading...')}</div>
                     ) : (
                         items.map((item, i) => (
                             <div className={`book-group ${i >= 3 ? 'desktop-only-book' : ''}`} key={i}>
@@ -51,7 +53,7 @@ const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigge
 
     if(rows.length === 0) return (
         <div style={{ marginBottom: '1.5rem' }}>
-            <div style={{color:'rgba(255,255,255,0.2)', textAlign:'center', padding:'4rem 0', fontSize: '0.9rem'}}>No items discovered yet</div>
+            <div style={{color:'rgba(255,255,255,0.2)', textAlign:'center', padding:'4rem 0', fontSize: '0.9rem'}}>{t('study_no_items', 'No items discovered yet')}</div>
             <div className="shelf-wood"></div>
         </div>
     );
