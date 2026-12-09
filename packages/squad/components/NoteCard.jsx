@@ -1,7 +1,9 @@
 import React from 'react';
+import { usePlatform } from '@linkup-platform/sdk-core';
 import './NoteCard.css';
 
 const NoteCard = ({ m, activeMenu, setActiveMenu, handleDownload, formatTime }) => {
+    const { t } = usePlatform();
     const isMenuOpen = activeMenu?.msg?.id === m.id;
     
     return (
@@ -38,7 +40,7 @@ const NoteCard = ({ m, activeMenu, setActiveMenu, handleDownload, formatTime }) 
                 <div className="note-forward-indicator">
                     <div className="note-forward-bar"></div>
                     <div className="note-forward-info">
-                        <span className="note-forward-label">Forwarded message</span>
+                        <span className="note-forward-label">{t('forwarded_message', 'Forwarded message')}</span>
                         <span className="note-forward-from">
                             {m.forward_meta.original_sender_name || 'Classmate'}
                             {m.forward_meta.original_conversation_title && (
@@ -56,10 +58,10 @@ const NoteCard = ({ m, activeMenu, setActiveMenu, handleDownload, formatTime }) 
                         <div className="chat-book-quote-card" style={{ marginTop: '6px' }}>
                             <div className="cbq-topbar">
                                 <div className="cbq-book-info">
-                                    <span className="cbq-type-badge"><i className="fas fa-bookmark"></i> TEXTBOOK EXCERPT</span>
-                                    <span className="cbq-title">{att.book_title || att.course_code || 'Textbook'}</span>
+                                    <span className="cbq-type-badge"><i className="fas fa-bookmark"></i> {t('textbook_excerpt', 'TEXTBOOK EXCERPT')}</span>
+                                    <span className="cbq-title">{att.book_title || att.course_code || t('ml_curriculum_book', 'Textbook')}</span>
                                 </div>
-                                <span className="cbq-page-pill">Page {att.page_number}</span>
+                                <span className="cbq-page-pill">{t('ml_badge_page', 'Page {p}').replace('{p}', String(att.page_number))}</span>
                             </div>
                             <div className="cbq-body">
                                 <p className="cbq-text">{att.text}</p>
@@ -83,7 +85,7 @@ const NoteCard = ({ m, activeMenu, setActiveMenu, handleDownload, formatTime }) 
                                         }));
                                     }}
                                 >
-                                    <span>Read in Book</span>
+                                    <span>{t('read_in_book', 'Read in Book')}</span>
                                     <i className="fas fa-arrow-right"></i>
                                 </div>
                             )}
