@@ -116,7 +116,7 @@ const GroupMembersTab = ({
                             <div className="si-member-name">
                                 {m.name}
                                 {m.is_pro && <GoldBadge size="sm" />}
-                                {uid === currentUser.id && <span style={{fontSize:'0.7rem', color:'#888'}}>(You)</span>}
+                                {uid === currentUser.id && <span style={{fontSize:'0.7rem', color:'#888'}}>{t('sq_you_tag', '(You)')}</span>}
                             </div>
                             <span className={`si-member-role ${m.role === 'owner' ? 'si-role-owner' : 'si-role-member'}`}>{m.role}</span>
                         </div>
