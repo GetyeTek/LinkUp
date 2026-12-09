@@ -14,7 +14,7 @@ const PROGRAMS = ['Regular', 'Extension'];
 const STREAMS = ['Natural Science', 'Social Science'];
 
 // Reusable Selection Field leading to Modal
-const SelectionField = ({ label, value, fieldKey, onOpen }) => {
+const SelectionField = ({ label, value, fieldKey, onOpen, placeholder }) => {
     return (
         <div className="input-group-sm" style={{ marginTop: '1rem' }}>
             <label>{label}</label>
@@ -22,7 +22,7 @@ const SelectionField = ({ label, value, fieldKey, onOpen }) => {
                 className="pe-dropdown-summary" 
                 onClick={() => onOpen(fieldKey, label)}
             >
-                <span className={value ? 'has-value' : 'is-empty'}>{value || `Select ${label.toLowerCase()}...`}</span>
+                <span className={value ? 'has-value' : 'is-empty'}>{value || placeholder || `${label}...`}</span>
                 <i className="fas fa-chevron-down"></i>
             </div>
         </div>
@@ -55,10 +55,10 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
         } catch (err) {
             setIsLinkingPhone(false);
             setAlertNotice({
-                title: "Transfer Failed",
+                title: t('editor_transfer_failed', 'Transfer Failed'),
                 msg: err.message === 'PREVIEW_UNSUPPORTED'
                     ? "Telegram phone verification requires a live HTTPS domain or localhost."
-                    : (err.message || "Could not connect to Telegram.")
+                    : (err.message || t('editor_transfer_failed', 'Could not connect to Telegram.'))
             });
         }
     };
@@ -131,7 +131,7 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                 .upload(filePath, arrayBuffer, { contentType: 'image/png', upsert: true });
             
             if (uploadError) {
-                setAlertNotice({ title: "Upload Blocked", msg: "Avatar upload failed. Ensure the image is under 10MB." });
+                setAlertNotice({ title: t('editor_upload_blocked', 'Upload Blocked'), msg: t('editor_avatar_too_large', 'Avatar upload failed. Ensure the image is under 10MB.') });
                 setSaving(false);
                 return;
             }
@@ -142,11 +142,11 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
         if (editForm.email !== sessionUser?.email) {
             const { error: authError } = await supabase.auth.updateUser({ email: editForm.email });
             if (authError) {
-                setAlertNotice({ title: "Email Error", msg: authError.message });
+                setAlertNotice({ title: t('editor_email_err', 'Email Error'), msg: authError.message });
                 setSaving(false);
                 return;
             } else {
-                setAlertNotice({ title: "Email Verification", msg: "Email change requested. Please check your new inbox for a verification link." });
+                setAlertNotice({ title: t('editor_email_verify_title', 'Email Verification'), msg: t('editor_email_verify_msg', 'Email change requested. Please check your new inbox for a verification link.') });
             }
         }
 
@@ -192,10 +192,10 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
         if (!error && updatedProfile) {
             onProfileUpdated?.(updatedProfile);
             setAlertNotice({ 
-                title: "Success", 
+                title: t('common_success', 'Success'), 
                 msg: isPhoneChanged && userProfile?.registered_with_telegram 
-                    ? "Phone number updated. Your Telegram verification has been reset—please re-verify your new number in Privacy & Security."
-                    : "Your profile has been securely updated.", 
+                    ? t('editor_phone_reset_msg', 'Phone number updated. Your Telegram verification has been reset—please re-verify your new number in Privacy & Security.')
+                    : t('editor_saved_msg', 'Your profile has been securely updated.'), 
                 success: true 
             });
             setTimeout(() => {
@@ -203,7 +203,7 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                 onClose();
             }, 1800);
         } else {
-            setAlertNotice({ title: "Update Failed", msg: error?.message || "Failed to save profile." });
+            setAlertNotice({ title: t('editor_update_failed', 'Update Failed'), msg: error?.message || t('editor_update_failed', 'Failed to save profile.') });
         }
     };
 
@@ -386,10 +386,10 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                                 ) : (
                                     editForm.phone && phoneStatus !== 'idle' && (
                                         <div style={{ marginTop: '4px', fontSize: '0.75rem', fontWeight: 500, color: phoneStatus === 'taken' || phoneStatus === 'invalid' ? '#ff5f5f' : 'var(--accent-teal)' }}>
-                                            {phoneStatus === 'checking' && <><i className="fas fa-circle-notch fa-spin"></i> Checking availability...</>}
-                                            {phoneStatus === 'taken' && <><i className="fas fa-times-circle"></i> This phone number is already registered to another account.</>}
-                                            {phoneStatus === 'invalid' && <><i className="fas fa-exclamation-circle"></i> Enter a valid phone number (e.g. 09... or +251...).</>}
-                                            {phoneStatus === 'available' && <><i className="fas fa-check-circle"></i> Phone number available.</>}
+                                            {phoneStatus === 'checking' && <><i className="fas fa-circle-notch fa-spin"></i> {t('editor_checking', 'Checking availability...')}</>}
+                                            {phoneStatus === 'taken' && <><i className="fas fa-times-circle"></i> {t('editor_phone_taken', 'This phone number is already registered to another account.')}</>}
+                                            {phoneStatus === 'invalid' && <><i className="fas fa-exclamation-circle"></i> {t('editor_phone_invalid', 'Enter a valid phone number (e.g. 09... or +251...).')}</>}
+                                            {phoneStatus === 'available' && <><i className="fas fa-check-circle"></i> {t('editor_phone_avail', 'Phone number available.')}</>}
                                         </div>
                                     )
                                 )}
@@ -406,21 +406,21 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                         </div>
 
                         <div id="pe-field-program">
-                            <SelectionField label={t('editor_program_type', 'Program Type')} value={editForm.program} fieldKey="program" onOpen={(key, title) => setActiveSelectionModal({ fieldKey: key, title, options: PROGRAMS })} />
+                            <SelectionField label={t('editor_program_type', 'Program Type')} value={editForm.program} fieldKey="program" placeholder={t('editor_select_prompt', 'Select...')} onOpen={(key, title) => setActiveSelectionModal({ fieldKey: key, title, options: PROGRAMS })} />
                         </div>
                         
                         <div id="pe-field-department">
-                            <SelectionField label={t('editor_department', 'Department')} value={editForm.department} fieldKey="department" onOpen={(key, title) => setActiveSelectionModal({ fieldKey: key, title, options: DEPARTMENTS })} />
+                            <SelectionField label={t('editor_department', 'Department')} value={editForm.department} fieldKey="department" placeholder={t('editor_select_prompt', 'Select...')} onOpen={(key, title) => setActiveSelectionModal({ fieldKey: key, title, options: DEPARTMENTS })} />
                         </div>
 
                         <div id="pe-field-academic_sub">
                             {editForm.department === 'Freshman' ? (
                                 <>
-                                    <SelectionField label={t('editor_freshman_stream', 'Freshman Stream')} value={editForm.freshman_stream} fieldKey="freshman_stream" onOpen={(key, title) => setActiveSelectionModal({ fieldKey: key, title, options: STREAMS })} />
-                                    <SelectionField label={t('editor_target_department', 'Target Department')} value={editForm.target_department} fieldKey="target_department" onOpen={(key, title) => setActiveSelectionModal({ fieldKey: key, title, options: DEPARTMENTS.filter(d => d !== 'Freshman') })} />
+                                    <SelectionField label={t('editor_freshman_stream', 'Freshman Stream')} value={editForm.freshman_stream} fieldKey="freshman_stream" placeholder={t('editor_select_prompt', 'Select...')} onOpen={(key, title) => setActiveSelectionModal({ fieldKey: key, title, options: STREAMS })} />
+                                    <SelectionField label={t('editor_target_department', 'Target Department')} value={editForm.target_department} fieldKey="target_department" placeholder={t('editor_select_prompt', 'Select...')} onOpen={(key, title) => setActiveSelectionModal({ fieldKey: key, title, options: DEPARTMENTS.filter(d => d !== 'Freshman') })} />
                                 </>
                             ) : (
-                                <SelectionField label={t('editor_year_of_study', 'Year of Study')} value={editForm.year} fieldKey="year" onOpen={(key, title) => setActiveSelectionModal({ fieldKey: key, title, options: YEARS })} />
+                                <SelectionField label={t('editor_year_of_study', 'Year of Study')} value={editForm.year} fieldKey="year" placeholder={t('editor_select_prompt', 'Select...')} onOpen={(key, title) => setActiveSelectionModal({ fieldKey: key, title, options: YEARS })} />
                             )}
                         </div>
                     </div>
@@ -434,14 +434,14 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                             </h3>
                             <p style={{ margin: '0 0 1.5rem 0', fontSize: '0.9rem', color: '#aaa', lineHeight: 1.5 }}>{alertNotice.msg}</p>
                             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                                <button style={{ padding: '10px 18px', borderRadius: '10px', fontWeight: 600, fontFamily: 'Poppins, sans-serif', cursor: 'pointer', border: 'none', fontSize: '0.9rem', background: 'var(--accent-teal)', color: '#000' }} onClick={() => setAlertNotice(null)}>Okay</button>
+                                <button style={{ padding: '10px 18px', borderRadius: '10px', fontWeight: 600, fontFamily: 'Poppins, sans-serif', cursor: 'pointer', border: 'none', fontSize: '0.9rem', background: 'var(--accent-teal)', color: '#000' }} onClick={() => setAlertNotice(null)}>{t('common_ok', 'Okay')}</button>
                             </div>
                         </div>
                     </div>
                 )}
 
                 <footer className="pe-footer">
-                    <button className="pe-btn cancel" onClick={handleCloseEditor} disabled={saving}>Cancel</button>
+                    <button className="pe-btn cancel" onClick={handleCloseEditor} disabled={saving}>{t('common_cancel', 'Cancel')}</button>
                     <button 
                         className="pe-btn save" 
                         onClick={handleSaveProfile} 
@@ -453,7 +453,7 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                             (Boolean(editForm.phone.trim()) && (phoneStatus === 'taken' || phoneStatus === 'invalid' || phoneStatus === 'checking'))
                         }
                     >
-                        {saving ? <i className="fas fa-circle-notch fa-spin"></i> : "Save Changes"}
+                        {saving ? <i className="fas fa-circle-notch fa-spin"></i> : t('user_info_save_changes', 'Save Changes')}
                     </button>
                 </footer>
             </div>
