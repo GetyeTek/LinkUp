@@ -168,10 +168,10 @@ const Profile = () => {
                             {userProfile?.username && (
                                 <div className="profile-handle-tag">@{userProfile.username}</div>
                             )}
-                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginTop: '0.5rem' }}>
+                            <div className="profile-hero-pills">
                                 <div className="linkoin-balance-hero" style={{ marginTop: 0 }} title="LinkUp Credits">
                                     <i className="fas fa-coins linkoin-icon-sm"></i>
-                                    <span>{userProfile?.linkoin_balance ?? 0} {t('credits', userProfile?.sex, 'Credits')}</span>
+                                    <span>{userProfile?.linkoin_balance ?? 0} {(userProfile?.linkoin_balance ?? 0) === 1 ? t('credit_singular', userProfile?.sex, 'Credit') : t('credits', userProfile?.sex, 'Credits')}</span>
                                 </div>
                                 <div
                                     className="linkoin-balance-hero"
@@ -215,14 +215,7 @@ const Profile = () => {
                                 </svg>
                             </div>
                             <div className="portal-content">
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                                    <h2 className="portal-title" style={{ margin: 0 }}>{t('study_analytics', userProfile?.sex, 'Study Analytics')}</h2>
-                                    {observatoryStats && (
-                                        <span style={{ fontSize: '0.78rem', fontWeight: 700, fontFamily: 'Roboto Mono, monospace', color: 'var(--accent-teal)', background: 'rgba(66, 215, 184, 0.12)', border: '1px solid rgba(66, 215, 184, 0.3)', padding: '2px 9px', borderRadius: '99px' }}>
-                                            {observatoryStats.mastery_rating ?? 0} {t('obs_pts', 'pts')}{!observatoryStats.my_standing?.is_hidden && observatoryStats.my_standing?.rank ? ` • #${observatoryStats.my_standing.rank}` : ''}
-                                        </span>
-                                    )}
-                                </div>
+                                <h2 className="portal-title">{t('study_analytics', userProfile?.sex, 'Study Analytics')}</h2>
                                 <p className="portal-subtitle">{t('study_analytics_desc', userProfile?.sex, 'View your study stats and global rank')}</p>
                             </div>
                         </div>
