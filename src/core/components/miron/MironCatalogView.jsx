@@ -1,5 +1,6 @@
 import React from 'react';
 import { getCachedBook } from '@linkup-platform/sdk-core';
+import { proxyUrl } from './useMironLecture.js';
 
 const formatDurationBadge = (totalSecs) => {
     const mins = Math.max(1, Math.round((totalSecs || 0) / 60));
@@ -27,7 +28,7 @@ const MironCatalogView = ({
         return map;
     }, [readyLessonRows]);
 
-    const hasResumable = Boolean(resumeProgress?.bookId && books.some(b => b.id === resumeProgress.bookId));
+    const hasResumable = Boolean(resumeProgress?.bookId);
 
     return (
         <>
@@ -68,7 +69,7 @@ const MironCatalogView = ({
                                     className="ml-course-card" 
                                     onClick={() => onSelectCourse(b)}
                                     style={b.cover_url ? {
-                                        backgroundImage: `linear-gradient(145deg, rgba(14, 14, 18, 0.70) 0%, rgba(10, 10, 14, 0.88) 100%), url("${b.cover_url}")`,
+                                        backgroundImage: `linear-gradient(145deg, rgba(14, 14, 18, 0.70) 0%, rgba(10, 10, 14, 0.88) 100%), url("${proxyUrl(b.cover_url)}")`,
                                         backgroundSize: 'cover',
                                         backgroundPosition: 'center'
                                     } : {}}
@@ -104,11 +105,11 @@ const MironCatalogView = ({
             {stage === 'toc_select' && selectedBook && (
                 <div className="ml-stage-content toc-split-stage">
                     <div className="ml-toc-split-layout">
-                        <div className="ml-toc-book-showcase" style={selectedBook.cover_url ? { '--bg-cover': `url("${selectedBook.cover_url}")` } : {}}>
+                        <div className="ml-toc-book-showcase" style={selectedBook.cover_url ? { '--bg-cover': `url("${proxyUrl(selectedBook.cover_url)}")` } : {}}>
                             <div className="ml-showcase-backdrop-blur"></div>
                             <div className="ml-showcase-cover-wrapper">
                                 {selectedBook.cover_url ? (
-                                    <img src={selectedBook.cover_url} className="ml-showcase-cover" alt={selectedBook.title} />
+                                    <img src={proxyUrl(selectedBook.cover_url)} className="ml-showcase-cover" alt={selectedBook.title} />
                                 ) : (
                                     <div className="ml-showcase-fallback-cover">
                                         <i className={`fa-solid ${selectedBook.icon || 'fa-book-open'}`}></i>
