@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { usePlatform } from '@linkup-platform/sdk-core';
+import { usePlatform, MironVoiceIcon } from '@linkup-platform/sdk-core';
 import './BookReaderUI.css';
 
 const BookReaderUI = ({
@@ -32,7 +32,8 @@ const BookReaderUI = ({
     visualLangs = [],
     visualSheets = [],
     activeVisualSheetIndex = 0,
-    onJumpToVisualSheet
+    onJumpToVisualSheet,
+    onOpenAudio
 }) => {
     const { t } = usePlatform();
     const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -47,7 +48,7 @@ const BookReaderUI = ({
     const baseContentWidth = viewMode !== 'text' ? 780 : 794;
     const effectiveWidth = baseContentWidth * activeScale;
     const rawDistanceToRight = (windowWidth - effectiveWidth) / 2;
-    const minRightBound = (visualLangs?.length >= 2 ? 260 : 190) + 14;
+    const minRightBound = (onOpenAudio ? 280 : (visualLangs?.length >= 2 ? 260 : 190)) + 14;
     const maxRightBound = Math.max(minRightBound, windowWidth - 340);
     const dynamicRight = Math.min(maxRightBound, Math.max(minRightBound, rawDistanceToRight));
 
@@ -94,7 +95,7 @@ const BookReaderUI = ({
                         </button>
                     </div>
 
-                    {/* 2-Way Mode Switcher: Book vs Amharic Visual Note */}
+                    {/* 3-Way Mode Switcher: Book vs Amharic Visual Note vs Miron Audio */}
                     <div className="header-variant-toggle">
                         <button 
                             className={`variant-toggle-btn ${viewMode === 'text' ? 'active' : ''}`}
@@ -112,6 +113,16 @@ const BookReaderUI = ({
                             <span className="variant-flag">🇪🇹</span>
                             <span className="variant-label">{t('reader_amharic_note', 'Amharic Note')}</span>
                         </button>
+                        {onOpenAudio && (
+                            <button 
+                                className="variant-toggle-btn audio-launch-btn"
+                                onClick={onOpenAudio}
+                                title={t('reader_audio_miron', 'Audio Lecture with Miron')}
+                            >
+                                <MironVoiceIcon size={18} className="variant-audio-icon" />
+                                <span className="variant-label">{t('reader_audio', 'Audio')}</span>
+                            </button>
+                        )}
                     </div>
                 </div>
 
