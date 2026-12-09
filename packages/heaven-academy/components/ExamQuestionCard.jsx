@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { marked } from 'https://esm.sh/marked';
 import DOMPurify from 'dompurify';
+import { usePlatform } from '@linkup-platform/sdk-core';
 import { renderBookBlock } from '../BookReader/subjects/Registry.jsx';
 import './ExamQuestionCard.css';
 
@@ -46,6 +47,7 @@ const ExamQuestionCard = ({
     setReportQuestionId, setActiveReferenceBook,
     gradingMode, evaluatedQs, handleEvaluate, showResults
 }) => {
+    const { t } = usePlatform();
     const [isExplanationOpen, setIsExplanationOpen] = useState(false);
     const isMatching = (q.question_type && q.question_type.toLowerCase() === 'matching') || q.matching_data || (Array.isArray(q.options) && q.options.some(o => typeof o === 'string' && o.includes('Column A')));
     const isFIB = q.question_type?.toLowerCase() === 'fill_in_the_blank';
@@ -65,9 +67,9 @@ const ExamQuestionCard = ({
     return (
         <section className="q-row" id={`q-box-${q.id}`}>
             <div className="q-meta">
-                <span className="q-label">Question {idx + 1}</span>
+                <span className="q-label">{t('ac_question_n', 'Question {n}').replace('{n}', String(idx + 1))}</span>
                 <div className="q-actions">
-                    <button className="report-btn" onClick={() => setReportQuestionId(q.id)} title="Report an issue">
+                    <button className="report-btn" onClick={() => setReportQuestionId(q.id)} title={t('exam_report_issue', 'Report an issue')}>
                         <i className="fas fa-triangle-exclamation"></i>
                     </button>
                     <button className={`hint ${hints[q.id]?.open ? 'active-hint' : ''}`} onClick={() => toggleHint(q.id)}>
@@ -106,7 +108,7 @@ const ExamQuestionCard = ({
                                         className={`${trueClass} ${isTrueSelected ? 'active-true' : ''}`} 
                                         onClick={() => !isEvaluated && handleLocalSelect('True')}
                                     >
-                                        <i className="fa-solid fa-check"></i><span>TRUE</span>
+                                        <i className="fa-solid fa-check"></i><span>{t('true', 'TRUE')}</span>
                                     </div>
                                 </div>
                                 <div className="tf-wrapper">
@@ -114,7 +116,7 @@ const ExamQuestionCard = ({
                                         className={`${falseClass} ${isFalseSelected ? 'active-false' : ''}`} 
                                         onClick={() => !isEvaluated && handleLocalSelect('False')}
                                     >
-                                        <i className="fa-solid fa-xmark"></i><span>FALSE</span>
+                                        <i className="fa-solid fa-xmark"></i><span>{t('false', 'FALSE')}</span>
                                     </div>
                                 </div>
                             </>
@@ -212,7 +214,7 @@ const ExamQuestionCard = ({
                         }
                         return (
                             <input 
-                                key={i} type="text" placeholder={`Blank ${i+1}`} value={val} disabled={isEvaluated} className={inputClass}
+                                key={i} type="text" placeholder={t('ac_blank_n', 'Blank {n}').replace('{n}', String(i + 1))} value={val} disabled={isEvaluated} className={inputClass}
                                 onChange={(e) => {
                                     const newAns = [...(answers[q.id] || [])];
                                     newAns[i] = e.target.value;
@@ -225,7 +227,7 @@ const ExamQuestionCard = ({
             ) : isWorkout ? (
                 <textarea 
                     className="workout-textarea" 
-                    placeholder="Show your work or write your answer here..."
+                    placeholder={t('ac_workout_ph', 'Show your work or write your answer here...')}
                     value={answers[q.id] || ''}
                     onChange={e => handleLocalSelect(e.target.value)}
                     disabled={isEvaluated}
@@ -260,7 +262,7 @@ const ExamQuestionCard = ({
             )}
 
             {gradingMode === 'on_the_go' && !isEvaluated && (isFIB || isWorkout) && (
-                <button className="check-answer-btn" onClick={() => handleEvaluate(q.id)}><i className="fas fa-check-circle"></i> Check Answer</button>
+                <button className="check-answer-btn" onClick={() => handleEvaluate(q.id)}><i className="fas fa-check-circle"></i> {t('exam_check_answer', 'Check Answer')}</button>
             )}
 
             {isEvaluated && q.explanation && (
@@ -271,12 +273,12 @@ const ExamQuestionCard = ({
                         style={{ margin: '0', background: 'rgba(66, 215, 184, 0.1)', color: 'var(--accent-teal)', borderColor: 'rgba(66, 215, 184, 0.3)', width: '100%', justifyContent: 'center' }}
                     >
                         <i className={`fas fa-${isExplanationOpen ? 'chevron-up' : 'book-open'}`}></i> 
-                        {isExplanationOpen ? 'Hide Explanation' : 'View Miron Explanation'}
+                        {isExplanationOpen ? t('exam_hide_explain', 'Hide Explanation') : t('exam_view_miron_explain', 'View Miron Explanation')}
                     </button>
                     
                     {isExplanationOpen && (
                         <div className="ai-explanation-box" style={{ marginTop: '10px', animation: 'expandPad 0.3s ease-out' }}>
-                            <div className="ai-exp-header"><i className="fas fa-sparkles"></i> Miron Synthesis</div>
+                            <div className="ai-exp-header"><i className="fas fa-sparkles"></i> {t('reader_miron_synthesis', 'Miron Synthesis')}</div>
                             <div className="ai-exp-body" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(q.explanation), { ADD_ATTR: ['style', 'class', 'aria-hidden'] }) }} />
                         </div>
                     )}
@@ -286,27 +288,27 @@ const ExamQuestionCard = ({
             {hints[q.id]?.open && (
                 <div className="rag-insight-container">
                     {hints[q.id].loading ? (
-                        <div className="hint-loader"><i className="fas fa-circle-notch fa-spin"></i> Locating document source...</div>
+                        <div className="hint-loader"><i className="fas fa-circle-notch fa-spin"></i> {t('ac_locating_source', 'Locating document source...')}</div>
                     ) : hints[q.id].data?.found ? (
                         <>
                             <div className="document-snapshot">
                                 <div className="snapshot-topbar">
                                     <span><i className="fas fa-file-pdf"></i> {hints[q.id].data.book_title}</span>
-                                    <span>Page {hints[q.id].data.page_number}</span>
+                                    <span>{t('ml_badge_page', 'Page {p}').replace('{p}', String(hints[q.id].data.page_number))}</span>
                                 </div>
                                 <div className="snapshot-content">
                                     {hints[q.id].data.block ? renderBookBlock(hints[q.id].data.block, 0, {}) : <p>{hints[q.id].data.snippet}</p>}
                                 </div>
                             </div>
                             <div className="insight-actions">
-                                <button className="btn-insight-close" onClick={() => toggleHint(q.id)}>Close</button>
+                                <button className="btn-insight-close" onClick={() => toggleHint(q.id)}>{t('common_close', 'Close')}</button>
                                 <button className="btn-insight-book" onClick={() => setActiveReferenceBook(hints[q.id].data)}>
-                                    Show in Book <i className="fas fa-external-link-alt" style={{marginLeft: '4px'}}></i>
+                                    {t('exam_show_in_book', 'Show in Book')} <i className="fas fa-external-link-alt" style={{marginLeft: '4px'}}></i>
                                 </button>
                             </div>
                         </>
                     ) : (
-                        <div className="exp-not-found"><i className="fas fa-link-slash"></i> No direct textbook source mapped for this question.</div>
+                        <div className="exp-not-found"><i className="fas fa-link-slash"></i> {t('ac_no_book_map', 'No direct textbook source mapped for this question.')}</div>
                     )}
                 </div>
             )}
