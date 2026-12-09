@@ -645,9 +645,6 @@ const Connect = () => {
                     <div className="large-title-row">
                         <h2 className="large-title">{t('social_hub', 'Social Hub')}</h2>
                         <div className="header-actions">
-                            <button className="connect-desktop-newchat-btn" onClick={() => setShowDiscovery(true)} title={t('find_classmates', 'Find Classmates')}>
-                                <i className="fas fa-comment-medical"></i> <span>{t('connect_start_chat', 'Start Chat')}</span>
-                            </button>
                             <button className="icon-button" onClick={() => setIsGlobalSearchOpen(true)}>
                                 <i className="fas fa-search"></i>
                             </button>
