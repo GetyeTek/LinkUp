@@ -357,6 +357,12 @@ const MironLiveQAOverlay = ({
                 )}
 
                 {showQuizReviewStage ? (
+                    <MironQuizReviewStage
+                        questions={quizQuestions}
+                        focusedStep={focusedQuizStep}
+                        onSelectQuestion={onSelectQuizQuestion}
+                        isSpeaking={isSpeaking}
+                    />
                 ) : showBookStage ? (
                     <MironBookReviewStage
                         bookAsset={bookAsset}
