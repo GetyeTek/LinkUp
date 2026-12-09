@@ -102,6 +102,7 @@ body.library-open { overflow: hidden; }
 
 .section-title { font-size: 0.9rem; font-weight: 600; color: var(--text-secondary-dark); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; }
 .profile-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent-teal); cursor: pointer; }
+.header-actions { display: flex; align-items: center; gap: 0.85rem; flex-shrink: 0; }
 
 /* Persistent Header Miron Summoner Button */
 .header-miron-btn {
@@ -330,6 +331,8 @@ body.library-open { overflow: hidden; }
 .hero-summary { 
     position: relative; 
     z-index: 2; 
+    width: 100%;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -357,12 +360,22 @@ body.library-open { overflow: hidden; }
 }
 .hero-summary h2 { 
     font-family: 'Newsreader', serif;
-    font-size: 2.1rem; 
+    font-size: clamp(1.3rem, 5.4vw, 2.1rem); 
     font-weight: 600; 
     color: #fff;
     line-height: 1.15;
     margin: 0;
+    white-space: nowrap;
     text-shadow: 0 2px 10px rgba(0,0,0,0.6);
+}
+
+@media (max-width: 899px) {
+    body.lang-am .hero-summary h2 {
+        font-family: 'Noto Sans Ethiopic', 'Poppins', sans-serif;
+        font-size: clamp(1.05rem, 4.5vw, 1.65rem);
+        font-weight: 500;
+        letter-spacing: -0.01em;
+    }
 }
 .hero-summary p { 
     font-size: 0.85rem;
