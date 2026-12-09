@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { usePlatform } from '@linkup-platform/sdk-core';
 import './TableOfContents.css';
 
-const buildSheetHierarchy = (bookToc, sheets, activeIdx, onJump) => {
+const buildSheetHierarchy = (bookToc, sheets, activeIdx, onJump, t) => {
     if (!sheets || sheets.length === 0) return [];
 
     if (!bookToc || !Array.isArray(bookToc) || bookToc.length === 0) {
         return sheets.map((s, idx) => ({
-            title: s.topic_title || `Sheet ${idx + 1}`,
+            title: s.topic_title || t('ac_sheet_n', 'Sheet {n}').replace('{n}', String(idx + 1)),
             badge: `p. ${s.page_number}`,
             isCurrent: idx === activeIdx,
             onSelect: () => onJump(idx)
@@ -32,7 +33,7 @@ const buildSheetHierarchy = (bookToc, sheets, activeIdx, onJump) => {
         }
         if (ch) {
             ch.sheets.push({
-                title: s.topic_title || `Sheet ${idx + 1}`,
+                title: s.topic_title || t('ac_sheet_n', 'Sheet {n}').replace('{n}', String(idx + 1)),
                 badge: `p. ${s.page_number}`,
                 sheetIndex: idx,
                 isCurrent: idx === activeIdx,
@@ -45,9 +46,12 @@ const buildSheetHierarchy = (bookToc, sheets, activeIdx, onJump) => {
 
     return activeChapters.map(c => {
         const hasCurrent = c.sheets.some(s => s.isCurrent);
+        const badgeText = c.sheets.length === 1
+            ? t('ac_sheets_single', '{count} Sheet').replace('{count}', String(c.sheets.length))
+            : t('ac_sheets_plural', '{count} Sheets').replace('{count}', String(c.sheets.length));
         return {
             title: c.title,
-            badge: `${c.sheets.length} Sheet${c.sheets.length > 1 ? 's' : ''}`,
+            badge: badgeText,
             isParent: true,
             defaultExpanded: hasCurrent || activeChapters.length <= 2,
             children: c.sheets
@@ -119,8 +123,9 @@ const TableOfContents = ({
     onJumpToSheet,
     onNavigate 
 }) => {
+    const { t } = usePlatform();
     const displayNodes = isSheetMode
-        ? buildSheetHierarchy(tocData, visualSheets, activeSheetIndex, onJumpToSheet)
+        ? buildSheetHierarchy(tocData, visualSheets, activeSheetIndex, onJumpToSheet, t)
         : tocData;
 
     return (
@@ -130,9 +135,9 @@ const TableOfContents = ({
                 <div className="toc-header">
                     <h3>
                         <i className={`fas ${isSheetMode ? 'fa-layer-group' : 'fa-list'}`} style={isSheetMode ? { color: 'var(--accent-teal, #42d7b8)' } : {}}></i>
-                        <span>{isSheetMode ? 'Note Outline' : 'Contents'}</span>
+                        <span>{isSheetMode ? t('reader_note_outline', 'Note Outline') : t('reader_contents', 'Contents')}</span>
                     </h3>
-                    <button className="toc-close-btn" onClick={() => setIsTocOpen(false)} title="Close">
+                    <button className="toc-close-btn" onClick={() => setIsTocOpen(false)} title={t('common_close', 'Close')}>
                         <i className="fas fa-times"></i>
                     </button>
                 </div>
@@ -148,7 +153,7 @@ const TableOfContents = ({
                         ))
                     ) : (
                         <div className="toc-empty">
-                            {isSheetMode ? 'No note sheets staged for this course.' : 'No Table of Contents available.'}
+                            {isSheetMode ? t('reader_no_sheets', 'No note sheets staged for this course.') : t('reader_no_toc', 'No Table of Contents available.')}
                         </div>
                     )}
                 </div>
