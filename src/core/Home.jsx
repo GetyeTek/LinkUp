@@ -246,7 +246,7 @@ const Home = () => {
                             <button 
                                 className="header-miron-btn" 
                                 onClick={() => shell.openMiron()} 
-                                title="Chat with Miron AI"
+                                title={t('home_chat_miron_tip', userProfile?.sex, 'Chat with Miron AI')}
                             >
                                 <img src={MIRON_AVATAR_URL} alt="Miron" className="header-miron-avatar" />
                                 <span className="header-miron-pulse"></span>
@@ -316,7 +316,7 @@ const Home = () => {
                                             shell.openMiron(mironQuery.trim(), true);
                                             setMironQuery('');
                                         }}
-                                        title="Send to Miron"
+                                        title={t('home_send_miron_tip', userProfile?.sex, 'Send to Miron')}
                                     >
                                         <i className="fas fa-arrow-up"></i>
                                     </button>
@@ -327,7 +327,7 @@ const Home = () => {
                                             e.stopPropagation();
                                             window.dispatchEvent(new CustomEvent('miron:open-live-session'));
                                         }}
-                                        title="Start Voice Session with Miron (Beta)"
+                                        title={t('home_voice_miron_tip', userProfile?.sex, 'Start Voice Session with Miron (Beta)')}
                                         style={{ position: 'relative' }}
                                     >
                                         <i className="fas fa-microphone"></i>
@@ -340,7 +340,7 @@ const Home = () => {
                             <button 
                                 type="button"
                                 className="miron-chip-btn"
-                                onClick={() => shell.openMiron("Explain the key concepts of our current course chapters", true)}
+                                onClick={() => shell.openMiron(t('home_summarize_prompt', userProfile?.sex, 'Explain the key concepts of our current course chapters'), true)}
                             >
                                 <i className="fas fa-sparkles"></i>
                                 <span>{t('home_summarize_chapter', userProfile?.sex, 'Summarize Chapter')}</span>
@@ -348,7 +348,7 @@ const Home = () => {
                             <button 
                                 type="button"
                                 className="miron-chip-btn"
-                                onClick={() => shell.openMiron("Generate 5 practice quiz questions from my textbooks", true)}
+                                onClick={() => shell.openMiron(t('home_quiz_prompt', userProfile?.sex, 'Generate 5 practice quiz questions from my textbooks'), true)}
                             >
                                 <i className="fas fa-brain"></i>
                                 <span>{t('home_quiz_me', userProfile?.sex, 'Quiz Me')}</span>
