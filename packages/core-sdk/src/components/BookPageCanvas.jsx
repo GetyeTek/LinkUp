@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getComponent } from '../ComponentRegistry.js';
 import './BookPageCanvas.css';
 
 const baseCanvasWidth = 794;
@@ -6,6 +7,9 @@ const baseCanvasWidth = 794;
 const BookPageCanvas = ({
     blocks = [],
     pageNumber = 1,
+    pageOffset = 0,
+    isCover = false,
+    watermark = true,
     bookTitle = '',
     courseCode = '',
     prefix = '',
@@ -19,6 +23,16 @@ const BookPageCanvas = ({
     const layerRef = useRef(null);
     const [scale, setScale] = useState(1);
     const [layoutReady, setLayoutReady] = useState(false);
+
+    const RegisteredPageRenderer = getComponent('book-page-renderer');
+    const resolvePrefix = getComponent('book-prefix-resolver');
+    const activeEnginePrefix = resolvePrefix
+        ? resolvePrefix(courseCode, bookTitle, prefix)
+        : (prefix || '');
+    const engineClass = activeEnginePrefix
+        ? (activeEnginePrefix === 'emte' ? 'engine-emte engine-emerging' : `engine-${activeEnginePrefix}`)
+        : '';
+    const watermarkClass = (activeEnginePrefix === 'history' && watermark !== false) ? 'history-watermark' : '';
 
     useEffect(() => {
         const updateScale = () => {
@@ -64,31 +78,49 @@ const BookPageCanvas = ({
     return (
         <div className={`bpc-viewport ${className}`} ref={viewportRef}>
             <div className="bpc-scroll-container" ref={scrollContainerRef} style={{ opacity: layoutReady ? 1 : 0 }}>
-                <div className="bpc-layer" ref={layerRef}>
-                    <div className="bpc-page-wrapper" data-page-number={pageNumber}>
-                        <div className={`bpc-page-canvas ${isSpotlightActive ? 'is-spotlight-active' : ''}`}>
-                            {blocks.map((block, idx) => {
-                                const isFocused = idx === focusedBlockIndex;
-                                return (
-                                    <div
-                                        key={idx}
-                                        id={`bpc-block-${idx}`}
-                                        className={`bpc-block-target block-target-wrapper ${isFocused ? 'is-focused' : 'is-dimmed'}`}
-                                    >
-                                        {renderBlock ? (
-                                            renderBlock(block, idx, { bookTitle, courseCode, prefix })
-                                        ) : (
-                                            <div className="book-block type-paragraph">
-                                                <div className="book-block-body">{block?.body || ''}</div>
+                <div className={`bpc-layer ${engineClass} ${watermarkClass}`.trim()} ref={layerRef}>
+                    <div className={`bpc-page-wrapper page-wrapper ${engineClass}`.trim()} data-page-number={pageNumber}>
+                        <div className={`bpc-page-canvas page-canvas ${engineClass} ${watermarkClass} ${isSpotlightActive ? 'is-spotlight-active' : ''}`.trim()}>
+                            {RegisteredPageRenderer ? (
+                                <RegisteredPageRenderer
+                                    blocks={blocks}
+                                    pageNumber={pageNumber}
+                                    pageOffset={pageOffset}
+                                    isCover={isCover}
+                                    bookTitle={bookTitle}
+                                    courseCode={courseCode}
+                                    prefix={activeEnginePrefix}
+                                    focusedBlockIndex={focusedBlockIndex}
+                                    isSpotlightActive={isSpotlightActive}
+                                    blockIdPrefix="bpc-block-"
+                                    renderBlock={renderBlock}
+                                />
+                            ) : (
+                                <>
+                                    {blocks.map((block, idx) => {
+                                        const isFocused = idx === focusedBlockIndex;
+                                        return (
+                                            <div
+                                                key={idx}
+                                                id={`bpc-block-${idx}`}
+                                                className={`bpc-block-target block-target-wrapper ${isFocused ? 'is-focused' : 'is-dimmed'}`}
+                                            >
+                                                {renderBlock ? (
+                                                    renderBlock(block, idx, { bookTitle, courseCode, prefix: activeEnginePrefix })
+                                                ) : (
+                                                    <div className="book-block type-paragraph">
+                                                        <div className="book-block-body">{block?.body || ''}</div>
+                                                    </div>
+                                                )}
                                             </div>
-                                        )}
+                                        );
+                                    })}
+                                    <div className="book-footer univ-footer">
+                                        <span className="footer-title">{bookTitle}</span>
+                                        <span className="footer-page">{pageNumber}</span>
                                     </div>
-                                );
-                            })}
-                            <div className="book-footer univ-footer">
-                                <span className="footer-title">{bookTitle}</span>
-                                <span className="footer-page">{pageNumber}</span>
-                            </div>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>
