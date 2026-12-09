@@ -954,23 +954,18 @@ svg.vis-mobile,
     100% { transform: scale(1) translate3d(0, 0, 0); }
 }
 
-/* SVG Spotlight Dimming & Active Node Glow */
+/* SVG Spotlight Dimming & Active Node Focus (Lightweight GPU-friendly rendering) */
 .vis-card .vis-node {
-    transition: opacity 0.38s ease, filter 0.38s ease, transform 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: opacity 0.26s ease, transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
     transform-box: fill-box;
     transform-origin: center;
 }
 .vis-card[data-active-node] .vis-node:not(.is-focused) {
     opacity: 0.2;
-    filter: saturate(0.45);
 }
 .vis-card[data-active-node] .vis-node.is-focused {
     opacity: 1;
-    transform: scale(1.08);
-    filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.72)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55)) brightness(1.08);
-}
-.theme-light .vis-card[data-active-node] .vis-node.is-focused {
-    filter: drop-shadow(0 0 14px rgba(2, 132, 199, 0.45)) drop-shadow(0 4px 10px rgba(15, 23, 42, 0.16));
+    transform: scale(1.06);
 }
 @media (min-width: 769px) {
     .ml-cinema-stage .ml-stage-diagram-pane.is-hero .vis-box,
@@ -1308,7 +1303,7 @@ mark.miron-active-sentence,
         object-fit: contain;
     }
     .vis-card[data-active-node] .vis-node:not(.is-focused) {
-        opacity: 0;
+        opacity: 0.16;
         pointer-events: none;
     }
     .vis-card[data-active-node] .vis-node.is-focused {
@@ -1581,6 +1576,32 @@ mark.miron-active-sentence,
     cursor: pointer; transition: height 0.15s;
 }
 .ml-scrub-track:hover { height: 9px; }
+@keyframes mlScrubShimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(220%); }
+}
+.ml-scrub-track.is-buffering {
+    overflow: hidden;
+}
+.ml-scrub-track.is-buffering::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.55) 50%, transparent 100%);
+    animation: mlScrubShimmer 1.15s ease-in-out infinite;
+    pointer-events: none;
+}
+.theme-light .ml-scrub-track.is-buffering::after {
+    background: linear-gradient(90deg, transparent 0%, rgba(2, 132, 199, 0.45) 50%, transparent 100%);
+}
+.ml-quiz-chevron-btn:disabled,
+.ml-quiz-continue-btn:disabled {
+    opacity: 0.38 !important;
+    cursor: not-allowed !important;
+    pointer-events: none;
+    filter: grayscale(0.4);
+}
 .ml-scrub-fill {
     height: 100%; background: #38bdf8; border-radius: 99px; position: relative;
     box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
