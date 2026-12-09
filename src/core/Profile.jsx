@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase, usePlatform, GoldBadge } from '@linkup-platform/sdk-core';
 import ProfileEditor from './components/ProfileEditor.jsx';
 import ObservatoryOverlay from './components/ObservatoryOverlay.jsx';
@@ -12,6 +13,8 @@ const Profile = () => {
     const { user: userProfile, sessionUser, theme, language, t, updateUserProfile } = usePlatform();
     const [overlays, setOverlays] = useState({ observatory: false, mission: false, privacy: false, appearance: false });
     const [isEditingProfile, setIsEditingProfile] = useState(false);
+    const [isAvatarFullscreen, setIsAvatarFullscreen] = useState(false);
+    const [observatoryStats, setObservatoryStats] = useState(null);
     const [hasPassword, setHasPassword] = useState(true);
     const [privacyTarget, setPrivacyTarget] = useState(null);
     const [editorHighlightTarget, setEditorHighlightTarget] = useState(null);
@@ -61,6 +64,15 @@ const Profile = () => {
     };
 
     const [completionData, setCompletionData] = useState({ score: 0, next_action: null });
+    useEffect(() => {
+        if (sessionUser?.id) {
+            supabase.rpc('get_personal_observatory_data', { p_user_id: sessionUser.id })
+                .then(({ data, error }) => {
+                    if (!error && data) setObservatoryStats(data);
+                })
+                .catch(() => {});
+        }
+    }, [sessionUser?.id, overlays.observatory]);
 
     useEffect(() => {
         if (sessionUser?.id) {
@@ -116,7 +128,14 @@ const Profile = () => {
                                         }}
                                     />
                                 </svg>
-                                <img src={userProfile?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(userProfile?.full_name || 'Scholar')}&background=1e1e1e&color=42d7b8`} alt="Profile" className="profile-avatar-large" />
+                                <img
+                                    src={userProfile?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(userProfile?.full_name || 'Scholar')}&background=1e1e1e&color=42d7b8`}
+                                    alt="Profile"
+                                    className="profile-avatar-large"
+                                    onClick={() => setIsAvatarFullscreen(true)}
+                                    style={{ cursor: 'pointer' }}
+                                    title={t('common_view', userProfile?.sex, 'View Photo')}
+                                />
                                 <div className={`profile-completion-badge ${completionScore === 100 ? 'complete' : ''}`}>
                                     {completionScore === 100 ? <i className="fas fa-check"></i> : `${completionScore}%`}
                                 </div>
@@ -149,9 +168,20 @@ const Profile = () => {
                             {userProfile?.username && (
                                 <div className="profile-handle-tag">@{userProfile.username}</div>
                             )}
-                            <div className="linkoin-balance-hero" title="LinkUp Credits">
-                                <i className="fas fa-coins linkoin-icon-sm"></i>
-                                <span>{userProfile?.linkoin_balance ?? 0} {t('credits', userProfile?.sex, 'Credits')}</span>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginTop: '0.5rem' }}>
+                                <div className="linkoin-balance-hero" style={{ marginTop: 0 }} title="LinkUp Credits">
+                                    <i className="fas fa-coins linkoin-icon-sm"></i>
+                                    <span>{userProfile?.linkoin_balance ?? 0} {t('credits', userProfile?.sex, 'Credits')}</span>
+                                </div>
+                                <div
+                                    className="linkoin-balance-hero"
+                                    style={{ marginTop: 0, cursor: 'pointer', borderColor: 'rgba(66, 215, 184, 0.35)' }}
+                                    onClick={() => toggleOverlay('observatory', true)}
+                                    title={t('study_analytics', userProfile?.sex, 'Study Analytics')}
+                                >
+                                    <i className="fas fa-chart-line" style={{ color: 'var(--accent-teal)' }}></i>
+                                    <span>{observatoryStats ? `${observatoryStats.mastery_rating ?? 0} ${t('obs_pts', 'pts')}` : `-- ${t('obs_pts', 'pts')}`}</span>
+                                </div>
                             </div>
                         </div>
 
@@ -185,7 +215,14 @@ const Profile = () => {
                                 </svg>
                             </div>
                             <div className="portal-content">
-                                <h2 className="portal-title">{t('study_analytics', userProfile?.sex, 'Study Analytics')}</h2>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                                    <h2 className="portal-title" style={{ margin: 0 }}>{t('study_analytics', userProfile?.sex, 'Study Analytics')}</h2>
+                                    {observatoryStats && (
+                                        <span style={{ fontSize: '0.78rem', fontWeight: 700, fontFamily: 'Roboto Mono, monospace', color: 'var(--accent-teal)', background: 'rgba(66, 215, 184, 0.12)', border: '1px solid rgba(66, 215, 184, 0.3)', padding: '2px 9px', borderRadius: '99px' }}>
+                                            {observatoryStats.mastery_rating ?? 0} {t('obs_pts', 'pts')}{!observatoryStats.my_standing?.is_hidden && observatoryStats.my_standing?.rank ? ` • #${observatoryStats.my_standing.rank}` : ''}
+                                        </span>
+                                    )}
+                                </div>
                                 <p className="portal-subtitle">{t('study_analytics_desc', userProfile?.sex, 'View your study stats and global rank')}</p>
                             </div>
                         </div>
@@ -214,6 +251,7 @@ const Profile = () => {
                             <a href="#" className="list-item" onClick={(e) => { e.preventDefault(); setIsEditingProfile(true); }}>
                                 <i className="fas fa-user-pen list-item-icon"></i><span className="list-item-text">{t('account_settings', userProfile?.sex, 'Account Settings')}</span><i className="fas fa-chevron-right list-item-chevron"></i>
                             </a>
+                            <a href="#" className="list-item" onClick={(e) => { e.preventDefault(); toggleOverlay('privacy', true); }}><i className="fas fa-shield-halved list-item-icon"></i><span className="list-item-text">{t('privacy_security', userProfile?.sex, 'Privacy & Security')}</span><i className="fas fa-chevron-right list-item-chevron"></i></a>
                             <a href="#" className="list-item" onClick={(e) => { e.preventDefault(); toggleOverlay('appearance', true); }}>
                                 <i className="fas fa-palette list-item-icon"></i>
                                 <span className="list-item-text">{t('appearance', userProfile?.sex, 'Appearance')}</span>
@@ -222,7 +260,6 @@ const Profile = () => {
                                 </span>
                                 <i className="fas fa-chevron-right list-item-chevron"></i>
                             </a>
-                            <a href="#" className="list-item" onClick={(e) => { e.preventDefault(); toggleOverlay('privacy', true); }}><i className="fas fa-shield-halved list-item-icon"></i><span className="list-item-text">{t('privacy_security', userProfile?.sex, 'Privacy & Security')}</span><i className="fas fa-chevron-right list-item-chevron"></i></a>
                             <a href="#" className="list-item" onClick={(e) => { e.preventDefault(); window.dispatchEvent(new CustomEvent('open-support-modal')); }}><i className="fas fa-info-circle list-item-icon"></i><span className="list-item-text">{t('support_about', userProfile?.sex, 'Support & About')}</span><i className="fas fa-chevron-right list-item-chevron"></i></a>
                             <a href="#" className="list-item" onClick={handleLogout} style={{ color: '#ff4757' }}><i className="fas fa-sign-out-alt list-item-icon" style={{ color: '#ff4757' }}></i><span className="list-item-text">{t('logout', userProfile?.sex, 'Log Out')}</span></a>
                         </div>
@@ -252,6 +289,28 @@ const Profile = () => {
                 initialTarget={privacyTarget}
             />
             <AppearanceOverlay isActive={overlays.appearance} onClose={() => toggleOverlay('appearance', false)} />
+
+            {isAvatarFullscreen && createPortal(
+                <div
+                    style={{ position: 'fixed', inset: 0, zIndex: 99999, background: 'rgba(0, 0, 0, 0.92)', backdropFilter: 'blur(14px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}
+                    onClick={() => setIsAvatarFullscreen(false)}
+                >
+                    <button
+                        type="button"
+                        onClick={() => setIsAvatarFullscreen(false)}
+                        style={{ position: 'absolute', top: '20px', right: '20px', width: '42px', height: '42px', borderRadius: '50%', border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.1)', color: '#fff', fontSize: '1.1rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                        <i className="fas fa-times"></i>
+                    </button>
+                    <img
+                        src={userProfile?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(userProfile?.full_name || 'Scholar')}&background=1e1e1e&color=42d7b8&size=512`}
+                        alt="Profile Fullscreen"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ maxWidth: '92vw', maxHeight: '78vh', borderRadius: '20px', objectFit: 'contain', boxShadow: '0 25px 60px rgba(0, 0, 0, 0.8)' }}
+                    />
+                </div>,
+                document.body
+            )}
         </div>
     );
 };
