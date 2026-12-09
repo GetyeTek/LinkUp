@@ -292,6 +292,7 @@ const App = () => {
           message: friendlyMsg
         });
       });
+  }, [isCheckingAuth, session?.user?.id]);
 
   useEffect(() => {
     // 0. Conduit OAuth Popup Interceptor
@@ -630,7 +631,7 @@ const App = () => {
   const Fallback = () => (
     <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#42d7b8', flexDirection: 'column', gap: '1rem' }}>
       <i className="fas fa-circle-notch fa-spin" style={{ fontSize: '2rem' }}></i>
-      <div style={{ fontFamily: 'Roboto Mono, monospace', fontSize: '0.9rem', letterSpacing: '2px' }}>LOADING MODULE</div>
+      <div style={{ fontFamily: 'Roboto Mono, monospace', fontSize: '0.9rem', letterSpacing: '2px' }}>{t('app_loading_module', 'LOADING MODULE')}</div>
     </div>
   );
 
