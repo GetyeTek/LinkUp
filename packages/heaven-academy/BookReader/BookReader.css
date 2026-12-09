@@ -260,9 +260,20 @@
 }
 
 .book-graphic-img {
+    width: auto;
     max-width: 100%;
     height: auto;
+    display: block;
+    margin: 0 auto;
     border-radius: 4px;
+}
+
+.book-cover-container img,
+.glaf-trio-item img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 0 auto;
 }
 
 .book-graphic-caption {
