@@ -16,24 +16,24 @@ const typeOrder = {
     'workout': 7
 };
 
-const typeTitles = {
-    'true_false': 'Part: True or False',
-    'matching': 'Part: Matching',
-    'reading_comprehension': 'Part: Reading Comprehension',
-    'multiple_choice': 'Part: Multiple Choice',
-    'fill_in_the_blank': 'Part: Fill in the Blanks',
-    'short_answer': 'Part: Short Answer',
-    'workout': 'Part: Workout'
+const typeTitleKeys = {
+    'true_false': ['ac_sec_tf', 'Part: True or False'],
+    'matching': ['ac_sec_match', 'Part: Matching'],
+    'reading_comprehension': ['ac_sec_rc', 'Part: Reading Comprehension'],
+    'multiple_choice': ['ac_sec_mc', 'Part: Multiple Choice'],
+    'fill_in_the_blank': ['ac_sec_fib', 'Part: Fill in the Blanks'],
+    'short_answer': ['ac_sec_short', 'Part: Short Answer'],
+    'workout': ['ac_sec_workout', 'Part: Workout']
 };
 
-const typeInstructions = {
-    'true_false': 'Read each statement carefully and decide whether it is True or False.',
-    'matching': 'Match the items in Column A with the correct items in Column B.',
-    'reading_comprehension': 'Read the passage and answer the questions that follow.',
-    'multiple_choice': 'Choose the best answer from the given alternatives.',
-    'fill_in_the_blank': 'Fill in the blank spaces with the appropriate word or phrase.',
-    'short_answer': 'Provide a concise and accurate answer for each question.',
-    'workout': 'Show all necessary steps and clearly state your final answer.'
+const typeInstructionKeys = {
+    'true_false': ['ac_inst_tf', 'Read each statement carefully and decide whether it is True or False.'],
+    'matching': ['ac_inst_match', 'Match the items in Column A with the correct items in Column B.'],
+    'reading_comprehension': ['ac_inst_rc', 'Read the passage and answer the questions that follow.'],
+    'multiple_choice': ['ac_inst_mc', 'Choose the best answer from the given alternatives.'],
+    'fill_in_the_blank': ['ac_inst_fib', 'Fill in the blank spaces with the appropriate word or phrase.'],
+    'short_answer': ['ac_inst_short', 'Provide a concise and accurate answer for each question.'],
+    'workout': ['ac_inst_workout', 'Show all necessary steps and clearly state your final answer.']
 };
 
 const getNormalizedType = (q) => {
@@ -103,12 +103,17 @@ const ExamSession = ({ exam, onClose }) => {
 
                 const sortedKeys = Object.keys(grouped).sort((a, b) => (typeOrder[a] || 99) - (typeOrder[b] || 99));
                 
-                const virtualSections = sortedKeys.map((typeKey) => ({
-                    id: `virtual-sec-${typeKey}`,
-                    title: typeTitles[typeKey] || `Part: ${typeKey.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}`,
-                    instructions: typeInstructions[typeKey] || '',
-                    questions: grouped[typeKey]
-                }));
+                const virtualSections = sortedKeys.map((typeKey) => {
+                    const tPair = typeTitleKeys[typeKey];
+                    const iPair = typeInstructionKeys[typeKey];
+                    return {
+                        id: `virtual-sec-${typeKey}`,
+                        typeKey,
+                        title: tPair ? t(tPair[0], tPair[1]) : `Part: ${typeKey.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}`,
+                        instructions: iPair ? t(iPair[0], iPair[1]) : '',
+                        questions: grouped[typeKey]
+                    };
+                });
 
                 setSections(virtualSections);
                 setExamMeta({ name: data.course_name, code: data.course_code });
@@ -328,7 +333,7 @@ const ExamSession = ({ exam, onClose }) => {
 
             <main className="exam-viewport">
                 {loading ? (
-                    <div style={{padding: '2rem', textAlign: 'center'}}>Assembling Exam Papers...</div>
+                    <div style={{padding: '2rem', textAlign: 'center'}}>{t('ac_assembling_exam', 'Assembling Exam Papers...')}</div>
                 ) : sections.map((section) => (
                     <div key={section.id} className="section-wrap">
                         <div className="section-header-display" style={{padding: '1rem 0', borderBottom: '1px solid rgba(255,255,255,0.1)', marginBottom: '1rem'}}>
