@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { BookPageCanvas } from '@linkup-platform/sdk-core';
+import { BookPageCanvas, usePlatform } from '@linkup-platform/sdk-core';
 import { applySentenceHighlightToBlocks } from './useMironLecture.js';
 import './MironBookReviewStage.css';
 
@@ -37,6 +37,7 @@ const MironBookReviewStage = ({
     ccEnabled = false,
     onToggleCc
 }) => {
+    const { t } = usePlatform();
     const stageRef = useRef(null);
 
     const blockPills = useMemo(() => {
@@ -96,7 +97,7 @@ const MironBookReviewStage = ({
             <div className="ml-qa-visual-bar">
                 <span className="ml-qa-visual-pill">
                     <i className="fas fa-book-open"></i>
-                    PAGE {bookAsset.pageNumber} • {bookAsset.bookTitle || 'Textbook'}
+                    {t('ml_br_header', 'PAGE {p} • {title}').replace('{p}', String(bookAsset.pageNumber)).replace('{title}', bookAsset.bookTitle || t('ml_curriculum_book', 'Textbook'))}
                 </span>
                 <div className="ml-qa-visual-bar-right">
                     {hasDiagram && (
@@ -105,7 +106,7 @@ const MironBookReviewStage = ({
                             className="ml-qa-switch-vis-btn"
                             onClick={() => onSwitchVisualMode?.('diagram')}
                         >
-                            <i className="fas fa-diagram-project"></i> Diagram
+                            <i className="fas fa-diagram-project"></i> {t('ml_badge_diagram', 'Diagram')}
                         </button>
                     )}
                     {hasActiveVisual && (
@@ -114,14 +115,14 @@ const MironBookReviewStage = ({
                             className="ml-qa-switch-vis-btn"
                             onClick={() => onSwitchVisualMode?.('card')}
                         >
-                            <i className="fas fa-wand-magic-sparkles"></i> View Card
+                            <i className="fas fa-wand-magic-sparkles"></i> {t('ml_qa_view_card', 'View Card')}
                         </button>
                     )}
                     <button
                         type="button"
                         className={`ml-qa-cc-btn ${ccEnabled ? 'active' : ''}`}
                         onClick={() => onToggleCc?.()}
-                        title="Toggle Live Captions"
+                        title={t('ml_toggle_cc', 'Toggle Live Captions')}
                     >
                         CC
                     </button>
@@ -152,9 +153,9 @@ const MironBookReviewStage = ({
                     <button
                         type="button"
                         className="ml-qa-starter-chip is-primary"
-                        onClick={() => onAskQuestion?.('Walk me through this textbook page step by step.', { forceBookTour: true })}
+                        onClick={() => onAskQuestion?.(t('ml_br_walk_page_prompt', 'Walk me through this textbook page step by step.'), { forceBookTour: true })}
                     >
-                        <i className="fas fa-route"></i> Walk me through this page
+                        <i className="fas fa-route"></i> {t('ml_br_walk_page', 'Walk me through this page')}
                     </button>
                     {bookAsset.initialBlockIndex !== null && bookAsset.initialBlockIndex !== undefined ? (
                         <button
@@ -162,15 +163,15 @@ const MironBookReviewStage = ({
                             className="ml-qa-starter-chip"
                             onClick={() => onSelectBlock?.(bookAsset.initialBlockIndex)}
                         >
-                            <i className="fas fa-lightbulb"></i> Explain this paragraph
+                            <i className="fas fa-lightbulb"></i> {t('ml_br_explain_para', 'Explain this paragraph')}
                         </button>
                     ) : (
                         <button
                             type="button"
                             className="ml-qa-starter-chip"
-                            onClick={() => onAskQuestion?.('Summarize the key points on this page.')}
+                            onClick={() => onAskQuestion?.(t('ml_br_key_points_prompt', 'Summarize the key points on this page.'))}
                         >
-                            <i className="fas fa-lightbulb"></i> Key points here
+                            <i className="fas fa-lightbulb"></i> {t('ml_qa_key_takeaway_btn', 'Key points here')}
                         </button>
                     )}
                 </div>
@@ -183,7 +184,7 @@ const MironBookReviewStage = ({
                         className={`ml-qa-node-pill ${!hasFocusedBlock ? 'active' : ''}`}
                         onClick={() => onSelectBlock?.(null)}
                     >
-                        ↺ Overview
+                        {t('ml_qa_overview', '↺ Overview')}
                     </button>
                     {blockPills.map((pill) => (
                         <button
