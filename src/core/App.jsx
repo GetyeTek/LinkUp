@@ -33,7 +33,10 @@ const App = () => {
         const [unreadCount, setUnreadCount] = useState(0);
   const [routePayload, setRoutePayload] = useState(null);
   const [isMironLive, setIsMironLive] = useState(false);
+  const [isMironSheetOpen, setIsMironSheetOpen] = useState(true);
   const [mironLiveBook, setMironLiveBook] = useState(null);
+  const [mironFromBook, setMironFromBook] = useState(false);
+  const [mironRestoreNonce, setMironRestoreNonce] = useState(0);
   const [hasActiveLive, setHasActiveLive] = useState(false);
   const [theme, setThemeState] = useState(localStorage.getItem('linkup_theme') || 'dark');
   const [language, setLanguageState] = useState(localStorage.getItem('linkup_language') || 'en');
@@ -129,11 +132,35 @@ const App = () => {
 
         useEffect(() => {
     const handleOpenLive = (e) => {
-      setMironLiveBook(e?.detail?.book || null);
+      const incomingBook = e?.detail?.book || null;
+      const incomingFromBook = Boolean(e?.detail?.fromBook);
+      setMironFromBook(incomingFromBook);
+      setMironLiveBook(prevBook => {
+        if (incomingBook && prevBook?.id && incomingBook.id === prevBook.id) {
+          return prevBook;
+        }
+        return incomingBook;
+      });
+      setIsMironSheetOpen(true);
       setIsMironLive(true);
+      setMironRestoreNonce(n => n + 1);
+    };
+    const handleBookClosed = () => {
+      setIsMironSheetOpen(prevOpen => {
+        if (!prevOpen) {
+          setIsMironLive(false);
+          setMironLiveBook(null);
+          setMironFromBook(false);
+        }
+        return prevOpen;
+      });
     };
     window.addEventListener('miron:open-live-session', handleOpenLive);
-    return () => window.removeEventListener('miron:open-live-session', handleOpenLive);
+    window.addEventListener('miron:book-reader-closed', handleBookClosed);
+    return () => {
+      window.removeEventListener('miron:open-live-session', handleOpenLive);
+      window.removeEventListener('miron:book-reader-closed', handleBookClosed);
+    };
   }, []);
 
   useEffect(() => {
@@ -1002,9 +1029,15 @@ const App = () => {
                   {isMironLive && (
                       <MironLiveSession 
                         initialBook={mironLiveBook}
+                        fromBook={mironFromBook}
+                        isSheetOpen={isMironSheetOpen}
+                        restoreNonce={mironRestoreNonce}
+                        onMinimizeToBook={() => setIsMironSheetOpen(false)}
                         onClose={() => {
                           setIsMironLive(false);
+                          setIsMironSheetOpen(true);
                           setMironLiveBook(null);
+                          setMironFromBook(false);
                         }} 
                         mironAvatarUrl={mironAvatarUrl} 
                       />
