@@ -314,7 +314,8 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 bookId: selectedBook?.id || '',
                 bookTitle: selectedBook?.title || 'Curriculum Book',
                 courseCode: selectedBook?.course_code || '',
-                prefix: selectedBook?.prefix || '',
+                prefix: getComponent('book-prefix-resolver')?.(selectedBook?.course_code, selectedBook?.title, selectedBook?.prefix) || selectedBook?.prefix || '',
+                pageOffset: selectedBook?.page_offset || 0,
                 pageNumber: activeBlock.page,
                 initialBlockIndex: activeBlock.blockIndex ?? null,
                 blocks: cleanBookBlocks
@@ -503,23 +504,33 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
         }
     }, []);
 
-    // 2. Dynamic Custom Book CSS Injection for Anchor Mode
+    // 2. Dynamic Custom Book CSS Injection (Exact BookReader Normalization)
     useEffect(() => {
+        const styleId = 'ml-lecture-book-css';
+        let styleTag = document.getElementById(styleId);
+
         if (selectedBook?.custom_css) {
-            let styleTag = document.getElementById('ml-lecture-book-css');
             if (!styleTag) {
                 styleTag = document.createElement('style');
-                styleTag.id = 'ml-lecture-book-css';
+                styleTag.id = styleId;
                 document.head.appendChild(styleTag);
             }
-            styleTag.textContent = selectedBook.custom_css;
+            const normalizeCss = getComponent('book-css-normalizer');
+            styleTag.textContent = normalizeCss
+                ? normalizeCss(selectedBook.custom_css)
+                : selectedBook.custom_css
+                    .replace(/(border(?:-[a-z]+)?\s*:\s*[^;}]*?)(#000000|#000|black)\b/gi, '$1var(--book-border, #000)')
+                    .replace(/\b(background(?:-color)?\s*:\s*)(#ffffff|#fff|white)\s*;/gi, '$1var(--page-bg);')
+                    .replace(/\b(color\s*:\s*)(#000000|#000|#111111|#111|#222222|#222|black)\s*;/gi, '$1var(--text-color);');
+        } else if (styleTag) {
+            styleTag.remove();
         }
 
         return () => {
-            const el = document.getElementById('ml-lecture-book-css');
+            const el = document.getElementById(styleId);
             if (el) el.remove();
         };
-    }, [selectedBook]);
+    }, [selectedBook?.id, selectedBook?.custom_css]);
 
     // Build Script-Driven Chapters List for a Book
     const getChaptersForBook = (book) => {
@@ -691,8 +702,20 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 })
                 : Promise.resolve();
 
-            const [activeLesson, assetMap] = await Promise.all([lessonPromise, assetsPromise, initialPagePromise]);
+            const bookMetaPromise = (targetBook.id && !targetBook.custom_css)
+                ? supabase
+                    .from('books')
+                    .select('custom_css, page_offset, prefix, friendly_name')
+                    .eq('id', targetBook.id)
+                    .maybeSingle()
+                    .then(({ data }) => data || null)
+                : Promise.resolve(null);
+
+            const [activeLesson, assetMap, , hydratedBookMeta] = await Promise.all([lessonPromise, assetsPromise, initialPagePromise, bookMetaPromise]);
             if (activeChapterLoadRef.current !== loadId) return;
+            if (hydratedBookMeta) {
+                setSelectedBook(prev => prev && prev.id === targetBook.id ? { ...prev, ...hydratedBookMeta } : prev);
+            }
 
             if (!activeLesson) {
                 setChapterLessons([]);
