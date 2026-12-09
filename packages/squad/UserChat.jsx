@@ -497,7 +497,7 @@ const UserChat = ({ chat, currentUser, isHidden, isOnline, targetMessageId, onCl
                             </h2>
                             <p style={{ color: (isOnline || isOtherTyping) ? '#42d7b8' : '#888' }}>
                                 {isOtherTyping ? (
-                                    <span>typing<span className="blink-cursor">...</span></span>
+                                    <span>{t('sq_typing', 'typing')}<span className="blink-cursor">...</span></span>
                                 ) : (
                                     isOnline ? t('connect_online', 'Online') : formatLastSeen(chat.other_user_last_seen)
                                 )}
