@@ -13,7 +13,9 @@ const MironQuizReviewStage = ({
     questions = [],
     focusedStep = null,
     onSelectQuestion,
-    isSpeaking = false
+    isSpeaking = false,
+    ccEnabled = false,
+    onToggleCc
 }) => {
     if (!Array.isArray(questions) || questions.length === 0) return null;
 
@@ -38,11 +40,21 @@ const MironQuizReviewStage = ({
                     <i className="fas fa-brain"></i>
                     QUIZ REVIEW • MISSED {activeQIdx + 1} OF {questions.length}
                 </span>
-                {isSpeaking && (
-                    <span className="ml-qa-voice-wave">
-                        <span></span><span></span><span></span><span></span>
-                    </span>
-                )}
+                <div className="ml-qa-visual-bar-right">
+                    <button
+                        type="button"
+                        className={`ml-qa-cc-btn ${ccEnabled ? 'active' : ''}`}
+                        onClick={() => onToggleCc?.()}
+                        title="Toggle Live Captions"
+                    >
+                        CC
+                    </button>
+                    {isSpeaking && (
+                        <span className="ml-qa-voice-wave">
+                            <span></span><span></span><span></span><span></span>
+                        </span>
+                    )}
+                </div>
             </div>
 
             <div className="ml-qr-body">
