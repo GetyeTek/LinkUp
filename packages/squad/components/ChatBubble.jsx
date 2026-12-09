@@ -1,5 +1,5 @@
 import React from 'react';
-import { getAvatarFallback, GoldBadge } from '@linkup-platform/sdk-core';
+import { getAvatarFallback, GoldBadge, usePlatform } from '@linkup-platform/sdk-core';
 import ChatMediaGallery from './ChatMediaGallery.jsx';
 import InteractivePoll from './InteractivePoll.jsx';
 
@@ -23,6 +23,7 @@ const ChatBubble = ({
     resolvedReplyName,
     getMessageStatusIcon
 }) => {
+    const { t } = usePlatform();
     const hasMedia = msg.attachments && msg.attachments.length > 0;
     const isNaked = hasMedia && (!msg.text || msg.text.trim() === '');
     const isMenuOpen = activeMenu?.msg?.id === msg.id;
@@ -60,7 +61,7 @@ const ChatBubble = ({
             <div className="forward-indicator" onClick={(e) => { e.stopPropagation(); onOriginClick(msg.forward_meta); }}>
                 <div className="forward-bar"></div>
                 <div className="forward-info">
-                    <span className="forward-label">Forwarded message</span>
+                    <span className="forward-label">{t('forwarded_message', 'Forwarded message')}</span>
                     <span className="forward-from">
                         <img src={msg.forward_meta.original_sender_avatar || getAvatarFallback(msg.forward_meta.original_sender_name)} onError={(e) => { e.target.onerror = null; e.target.src = getAvatarFallback(msg.forward_meta.original_sender_name); }} className="forward-avatar" alt="Avatar"/>
                         {msg.forward_meta.original_sender_name}
@@ -87,8 +88,8 @@ const ChatBubble = ({
                 <div className={isGroup ? "squad-reply-quote is-deleted" : "reply-quote is-deleted"}>
                     {!isGroup && <div className="reply-quote-bar"></div>}
                     <div className={isGroup ? "sq-quote-content" : "reply-quote-content"}>
-                        <div className={isGroup ? "sq-quote-user" : "reply-quote-user"}>System</div>
-                        <div className={isGroup ? "sq-quote-text" : "reply-quote-text"}><i>Original message deleted</i></div>
+                        <div className={isGroup ? "sq-quote-user" : "reply-quote-user"}>{t('sq_system', 'System')}</div>
+                        <div className={isGroup ? "sq-quote-text" : "reply-quote-text"}><i>{t('sq_orig_deleted', 'Original message deleted')}</i></div>
                     </div>
                 </div>
             );
@@ -117,10 +118,10 @@ const ChatBubble = ({
                     <div className="chat-book-quote-card">
                         <div className="cbq-topbar">
                             <div className="cbq-book-info">
-                                <span className="cbq-type-badge"><i className="fas fa-bookmark"></i> TEXTBOOK EXCERPT</span>
-                                <span className="cbq-title">{bookQuoteAttachment.book_title || bookQuoteAttachment.course_code || 'Textbook'}</span>
+                                <span className="cbq-type-badge"><i className="fas fa-bookmark"></i> {t('textbook_excerpt', 'TEXTBOOK EXCERPT')}</span>
+                                <span className="cbq-title">{bookQuoteAttachment.book_title || bookQuoteAttachment.course_code || t('ml_curriculum_book', 'Textbook')}</span>
                             </div>
-                            <span className="cbq-page-pill">Page {bookQuoteAttachment.page_number}</span>
+                            <span className="cbq-page-pill">{t('ml_badge_page', 'Page {p}').replace('{p}', String(bookQuoteAttachment.page_number))}</span>
                         </div>
                         <div className="cbq-body">
                             <p className="cbq-text">{bookQuoteAttachment.text}</p>
@@ -144,18 +145,19 @@ const ChatBubble = ({
                                     }));
                                 }}
                             >
-                                <span>Read in Book</span>
-                                <i className="fas fa-arrow-right"></i>
-                            </div>
-                        )}
-                    </div>
+                                >
+                                    <span>{t('read_in_book', 'Read in Book')}</span>
+                                    <i className="fas fa-arrow-right"></i>
+                                </div>
+                            )}
+                        </div>
+                    )}
                     {msg.text && !msg.text.startsWith('📖 Quote:') && !msg.text.startsWith('[Quote:') && (
                         <div className="bubble-text-content" style={{ marginTop: '8px' }}>{msg.text}</div>
                     )}
                     {isGroup && (
                         <div className={`squad-time-meta ${isMine ? 'mine-meta' : ''}`}>
-                            {msg.is_edited && <span>edited</span>}
-                            {formatTime(msg.created_at)}
+                            {msg.is_edited && <span>{t('sq_edited', 'edited')}</span>}
                             {isMine && (
                                 msg.status === 'pending' ? <i className="fa-solid fa-clock" style={{fontSize: '0.6rem'}}></i> : 
                                 msg.status === 'failed' ? <i className="fa-solid fa-circle-exclamation" style={{color: '#ff5f5f', fontSize: '0.7rem'}} title="Message Failed"></i> : 
@@ -177,7 +179,7 @@ const ChatBubble = ({
                 
                 {isGroup && (
                     <div className={`squad-time-meta ${isMine ? 'mine-meta' : ''}`}>
-                        {msg.is_edited && <span>edited</span>}
+                        {msg.is_edited && <span>{t('sq_edited', 'edited')}</span>}
                         {formatTime(msg.created_at)}
                         {isMine && (
                             msg.status === 'pending' ? <i className="fa-solid fa-clock" style={{fontSize: '0.6rem'}}></i> : 
@@ -224,7 +226,7 @@ const ChatBubble = ({
         >
             {renderBubbleContent('prism-bubble')}
             <div className="prism-time">
-                {msg.is_edited && <span className="edited-label">edited</span>}
+                {msg.is_edited && <span className="edited-label">{t('sq_edited', 'edited')}</span>}
                 {formatTime(msg.created_at)}
                 {isMine && <span style={{ marginLeft: '6px' }}>{getMessageStatusIcon(msg)}</span>}
             </div>
