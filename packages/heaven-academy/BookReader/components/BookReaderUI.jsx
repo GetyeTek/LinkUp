@@ -68,7 +68,7 @@ const BookReaderUI = ({
                 <div className="ui-bar reader-header">
                     <div className="header-left">
                         <div className="icon-btn" onClick={onClose}><i className="fa-solid fa-chevron-left"></i></div>
-                        <div className="header-title">{book?.title || 'Loading Document'}</div>
+                        <div className="header-title">{book?.title || t('ac_loading_doc', 'Loading Document')}</div>
                     </div>
 
                     {/* Desktop Toolbar: Dynamically Hugs Book Right Shoulder */}
@@ -122,11 +122,11 @@ const BookReaderUI = ({
                     
                     {viewMode !== 'text' ? (
                         visualSheets && visualSheets.length > 0 && visualSheets.length <= 6 ? (
-                            <div className="visual-segmented-scrubber" title="Jump between Visual Sheets">
+                            <div className="visual-segmented-scrubber" title={t('ac_jump_sheets', 'Jump between Visual Sheets')}>
                                 {visualSheets.map((sheet, sIdx) => {
                                     const isPast = sIdx < activeVisualSheetIndex;
                                     const isCurrent = sIdx === activeVisualSheetIndex;
-                                    const sheetTitle = sheet?.topic_title || `Sheet ${sIdx + 1}`;
+                                    const sheetTitle = sheet?.topic_title || t('ac_sheet_n', 'Sheet {n}').replace('{n}', String(sIdx + 1));
                                     return (
                                         <div 
                                             key={sIdx}
@@ -137,7 +137,7 @@ const BookReaderUI = ({
                                                 <div className="segment-fill"></div>
                                             </div>
                                             <div className="segment-tooltip">
-                                                <span className="st-num">Sheet {sIdx + 1}</span>
+                                                <span className="st-num">{t('ac_sheet_n', 'Sheet {n}').replace('{n}', String(sIdx + 1))}</span>
                                                 <span className="st-title">{sheetTitle}</span>
                                             </div>
                                         </div>
