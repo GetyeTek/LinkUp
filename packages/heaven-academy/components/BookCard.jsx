@@ -1,4 +1,5 @@
 import React from 'react';
+import { usePlatform } from '@linkup-platform/sdk-core';
 import './BookCard.css';
 
 export const universityIconMap = new Proxy({}, {
@@ -12,6 +13,7 @@ export const getBookColor = (title) => {
 };
 
 const BookCard = ({ item, isUniversity, isExamTrigger, isFlashcardTrigger, previewMode, onClick }) => {
+    const { t } = usePlatform();
     const hasCover = Boolean(item.cover_url);
     const shouldShowCover = hasCover && !isUniversity;
 
@@ -29,14 +31,14 @@ const BookCard = ({ item, isUniversity, isExamTrigger, isFlashcardTrigger, previ
                 !hasCover ? (
                     <div className="exam-stack-content">
                         <div className="emblem"><i className="fas fa-university"></i></div>
-                        <div className="stack-title">EXAMS</div>
+                        <div className="stack-title">{t('exams', 'EXAMS')}</div>
                     </div>
                 ) : null
             ) : isFlashcardTrigger ? (
                 !hasCover ? (
                     <div className="flashcard-stack-content">
                         <div className="emblem"><i className="fas fa-bolt"></i></div>
-                        <div className="stack-title">CARDS</div>
+                        <div className="stack-title">{t('ac_cards_word', 'CARDS')}</div>
                     </div>
                 ) : null
             ) : isUniversity ? (
@@ -46,7 +48,7 @@ const BookCard = ({ item, isUniversity, isExamTrigger, isFlashcardTrigger, previ
                         <i className={`fa-solid ${item.icon || 'fa-graduation-cap'}`}></i>
                     </div>
                     <div className="heritage-content">
-                        <div className="heritage-label">Collection</div>
+                        <div className="heritage-label">{t('ac_collection', 'Collection')}</div>
                         <div className="heritage-title">{item.title}</div>
                     </div>
                     <div className="tilet-border-sm bottom"></div>
