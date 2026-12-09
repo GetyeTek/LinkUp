@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useDeferredValue } from 'react';
 import { getCachedBook } from '@linkup-platform/sdk-core';
 import { proxyUrl } from './useMironLecture.js';
 
@@ -39,15 +39,20 @@ const MironCatalogView = ({
         }
     }, [isSearchOpen]);
 
-    const filteredBooks = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
-        if (!q) return books;
-        return books.filter(b =>
-            String(b.title || '').toLowerCase().includes(q) ||
-            String(b.course_code || '').toLowerCase().includes(q) ||
-            String(b.friendly_name || '').toLowerCase().includes(q)
-        );
-    }, [books, searchQuery]);
+    const deferredQuery = useDeferredValue(searchQuery);
+
+    const matchedBookIds = useMemo(() => {
+        const q = deferredQuery.trim().toLowerCase();
+        if (!q) return null;
+        const ids = new Set();
+        books.forEach(b => {
+            const hay = `${b.title || ''} ${b.course_code || ''} ${b.friendly_name || ''}`.toLowerCase();
+            if (hay.includes(q)) ids.add(b.id);
+        });
+        return ids;
+    }, [books, deferredQuery]);
+
+    const matchedCount = matchedBookIds ? matchedBookIds.size : books.length;
 
     const hasResumable = Boolean(resumeProgress?.bookId);
 
@@ -110,7 +115,7 @@ const MironCatalogView = ({
                                     <i className="fas fa-times-circle"></i>
                                 </button>
                             )}
-                            <span className="ml-catalog-search-count">{filteredBooks.length}</span>
+                            <span className="ml-catalog-search-count">{matchedCount}</span>
                         </div>
                     )}
 
@@ -134,7 +139,7 @@ const MironCatalogView = ({
                         </div>
                     )}
 
-                    {filteredBooks.length === 0 ? (
+                    {matchedCount === 0 && (
                         <div className="ml-catalog-empty-search">
                             <i className="fas fa-book-open"></i>
                             <p>No courses matched "{searchQuery.trim()}".</p>
@@ -146,14 +151,15 @@ const MironCatalogView = ({
                                 Clear Search
                             </button>
                         </div>
-                    ) : (
-                    <div className="ml-courses-grid">
-                        {filteredBooks.map(b => {
+                    )}
+                    <div className="ml-courses-grid" style={matchedCount === 0 ? { display: 'none' } : undefined}>
+                        {books.map(b => {
                             const readySections = readyCountByBook[b.id] || 0;
+                            const isMatch = !matchedBookIds || matchedBookIds.has(b.id);
                             return (
                                 <div 
                                     key={b.id} 
-                                    className="ml-course-card" 
+                                    className={`ml-course-card ${isMatch ? '' : 'is-hidden-by-search'}`}
                                     onClick={() => onSelectCourse(b)}
                                     style={b.cover_url ? {
                                         backgroundImage: `linear-gradient(145deg, rgba(14, 14, 18, 0.70) 0%, rgba(10, 10, 14, 0.88) 100%), url("${proxyUrl(b.cover_url)}")`,
@@ -185,7 +191,6 @@ const MironCatalogView = ({
                             );
                         })}
                     </div>
-                    )}
                 </div>
             )}
 
