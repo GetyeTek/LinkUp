@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
+import { usePlatform } from '@linkup-platform/sdk-core';
 import './ChatSearchOverlay.css';
 
 const ChatSearchOverlay = ({ isSearchActive, setIsSearchActive, messages, scrollToMessage, formatTime, resolveSenderName }) => {
+    const { t } = usePlatform();
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState([]);
     const [currentSearchIndex, setCurrentSearchIndex] = useState(-1);
@@ -67,7 +69,7 @@ const ChatSearchOverlay = ({ isSearchActive, setIsSearchActive, messages, scroll
                         className="chat-search-input" 
                         value={searchQuery} 
                         onChange={(e) => executeSearch(e.target.value)} 
-                        placeholder="Search..." 
+                        placeholder={t('common_search', 'Search...')} 
                         autoFocus 
                     />
                     <span className="search-count">
@@ -85,12 +87,12 @@ const ChatSearchOverlay = ({ isSearchActive, setIsSearchActive, messages, scroll
                 <div className="chat-search-modal-overlay" onClick={() => setShowSearchList(false)}>
                     <div className="chat-search-modal" onClick={e => e.stopPropagation()}>
                         <div className="csm-header">
-                            <h3>Search Results</h3>
+                            <h3>{t('sq_search_results', 'Search Results')}</h3>
                             <button className="icon-button" onClick={() => setShowSearchList(false)}><i className="fas fa-times"></i></button>
                         </div>
                         <div className="csm-body">
                             {searchResults.length === 0 ? (
-                                <div className="csm-empty">No matching records found.</div>
+                                <div className="csm-empty">{t('sq_no_matches', 'No matching records found.')}</div>
                             ) : searchResults.map((m, idx) => (
                                 <div key={m.id} className="csm-snippet-card" onClick={() => {
                                     setCurrentSearchIndex(idx);
