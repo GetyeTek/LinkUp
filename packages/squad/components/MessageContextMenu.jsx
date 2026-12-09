@@ -1,4 +1,5 @@
 import React from 'react';
+import { usePlatform } from '@linkup-platform/sdk-core';
 import './MessageContextMenu.css';
 
 const MessageContextMenu = ({
@@ -17,6 +18,7 @@ const MessageContextMenu = ({
     canPin = false,
     canDeleteAny = false
 }) => {
+    const { t } = usePlatform();
     if (!activeMenu) return null;
     const { msg, isMine, x, y } = activeMenu;
 
@@ -24,12 +26,12 @@ const MessageContextMenu = ({
         <div className="unified-ctx-menu" style={{ left: x, top: y }}>
             {!isMine && (
                 <button className="unified-ctx-btn" onClick={() => { onReply(msg); onClose(); }}>
-                    <i className="fa-solid fa-reply"></i> Reply
+                    <i className="fa-solid fa-reply"></i> {t('sq_ctx_reply', 'Reply')}
                 </button>
             )}
             {msg.text && (
                 <button className="unified-ctx-btn" onClick={() => { onCopy(msg.text); onClose(); }}>
-                    <i className="fa-solid fa-copy"></i> Copy Text
+                    <i className="fa-solid fa-copy"></i> {t('sq_ctx_copy', 'Copy Text')}
                 </button>
             )}
             {(() => {
@@ -43,26 +45,26 @@ const MessageContextMenu = ({
                         }
                         onClose();
                     }}>
-                        <i className="fa-solid fa-download"></i> {downloadableAttachments.length > 1 ? 'Download All Files' : 'Download File'}
+                        <i className="fa-solid fa-download"></i> {downloadableAttachments.length > 1 ? t('sq_ctx_dl_all', 'Download All Files') : t('sq_ctx_dl_file', 'Download File')}
                     </button>
                 );
             })()}
             {canForward && (
                 <button className="unified-ctx-btn" onClick={() => { onForward(msg); onClose(); }}>
-                    <i className="fa-solid fa-share"></i> Forward
+                    <i className="fa-solid fa-share"></i> {t('sq_ctx_forward', 'Forward')}
                 </button>
             )}
             {(() => {
                 const isBookQuote = msg.attachments?.some(a => a?.type === 'book_quote');
                 return isMine && !isBookQuote && (
                     <button className="unified-ctx-btn" onClick={() => { onEdit(msg); onClose(); }}>
-                        <i className="fa-solid fa-pen"></i> Edit
+                        <i className="fa-solid fa-pen"></i> {t('common_edit', 'Edit')}
                     </button>
                 );
             })()}
             {canPin && (
                 <button className="unified-ctx-btn" onClick={() => { onPin(msg); onClose(); }}>
-                    <i className="fa-solid fa-thumbtack"></i> Pin
+                    <i className="fa-solid fa-thumbtack"></i> {t('mod_pin', 'Pin')}
                 </button>
             )}
             {(() => {
@@ -71,13 +73,13 @@ const MessageContextMenu = ({
                 // Security: RLS restricts UPDATE to sender. Admins should use "Admin Delete" instead of "Stop Poll".
                 return isPoll && isMine && !pollData?.is_stopped && (
                     <button className="unified-ctx-btn" onClick={() => { onDeleteRequest(msg.id, true); onClose(); }}>
-                        <i className="fa-solid fa-stop-circle"></i> Stop Poll
+                        <i className="fa-solid fa-stop-circle"></i> {t('stop_poll', 'Stop Poll')}
                     </button>
                 );
             })()}
             {(isMine || canDeleteAny) && (
                 <button className="unified-ctx-btn delete" onClick={() => { onDeleteRequest(msg.id, false); onClose(); }}>
-                    <i className="fa-solid fa-trash"></i> {isMine ? 'Delete' : 'Admin Delete'}
+                    <i className="fa-solid fa-trash"></i> {isMine ? t('common_delete', 'Delete') : t('sq_ctx_admin_del', 'Admin Delete')}
                 </button>
             )}
         </div>
