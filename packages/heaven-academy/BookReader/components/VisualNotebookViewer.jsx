@@ -112,7 +112,7 @@ const VisualNotebookViewer = ({
   targetSheetIndex = null,
   currentTheme = 'dark'
 }) => {
-  const { user: userProfile } = usePlatform();
+  const { user: userProfile, t } = usePlatform();
   const [requestCount, setRequestCount] = useState(0);
   const [hasVoted, setHasVoted] = useState(false);
   const [isVoting, setIsVoting] = useState(false);
@@ -533,12 +533,12 @@ const VisualNotebookViewer = ({
           >
             <div className="v-sheet-anchor-bar">
               <span className="anchor-pill">
-                <i className="fas fa-bookmark"></i> Textbook Page {sheet.page_number}
+                <i className="fas fa-bookmark"></i> {t('ac_textbook_page_n', 'Textbook Page {p}').replace('{p}', String(sheet.page_number))}
               </span>
               {sheet.topic_title && (
                 <span className="anchor-title">
                   {sheet.topic_title}
-                  {isLocked && <span className="vn-outline-lock" style={{marginLeft: '8px', color: 'rgba(241, 196, 15, 0.8)'}} title="Requires LinkUp Gold"><i className="fa-solid fa-lock"></i></span>}
+                  {isLocked && <span className="vn-outline-lock" style={{marginLeft: '8px', color: 'rgba(241, 196, 15, 0.8)'}} title={t('miron_gold_required', 'Requires LinkUp Gold')}><i className="fa-solid fa-lock"></i></span>}
                 </span>
               )}
             </div>
