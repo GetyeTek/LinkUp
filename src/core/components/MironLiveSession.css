@@ -7,10 +7,22 @@
 .ml-overlay {
     position: absolute; inset: 0; z-index: 12000;
     background: #090e18; display: flex; flex-direction: column;
-    animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     overflow: hidden;
     color: #f8fafc;
     font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+    transform: translateY(0);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease, visibility 0s linear 0s;
+    will-change: transform, opacity;
+}
+.ml-overlay.is-sheet-hidden {
+    transform: translateY(100%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease, visibility 0s linear 0.28s;
 }
 .ml-ambient {
     position: absolute; inset: 0;
@@ -501,9 +513,37 @@
 .ml-player-column {
     flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative;
 }
-.ml-sidebar-toggle-btn,
-.ml-header-minimize-btn {
+.ml-sidebar-toggle-btn {
     display: none;
+}
+.ml-header-minimize-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid #1e293b;
+    color: #cbd5e1;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+.ml-header-minimize-btn:hover {
+    border-color: #38bdf8;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+}
+.ml-sheet-minimize-btn {
+    color: #cbd5e1;
+}
+.theme-light .ml-header-minimize-btn {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #475569;
+}
+.theme-light .ml-sheet-minimize-btn {
+    color: #0f172a;
 }
 .ml-desktop-sidebar {
     display: none;
@@ -1860,7 +1900,7 @@ mark.miron-active-sentence,
     .ml-showcase-cover-wrapper { width: 55px; height: 80px; margin-bottom: 0; }
     .ml-showcase-details { align-items: flex-start; }
     .ml-showcase-prompt-tip { display: none; }
-    .ml-studio-section-name { max-width: 185px; }
+    .ml-studio-section-name { max-width: 225px; }
 }
 
 @media (max-width: 768px) {
