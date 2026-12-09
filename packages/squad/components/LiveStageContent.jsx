@@ -11,7 +11,7 @@ import InteractiveBoard from '../../../src/core/components/InteractiveBoard.jsx'
 import { invokeSocial } from '../api.js';
 
 const LiveStageContent = ({ conversationId, chatInfo, members, liveState, setLiveState, onLeave, currentUser, pendingChunks, setShowMironSetup, devBoardPayload, setDevBoardPayload }) => {
-    const { user: userProfile } = usePlatform();
+    const { user: userProfile, t } = usePlatform();
     const isProUser = Boolean(userProfile?.is_pro);
     const hasEnoughCredits = (userProfile?.linkoin_balance || 0) >= 20;
     const needsPremium = !isProUser && !hasEnoughCredits;
@@ -461,11 +461,12 @@ const LiveStageContent = ({ conversationId, chatInfo, members, liveState, setLiv
             
             {showEndConfirm && (
                 <GenericConfirmModal
-                    title="End Live Session"
-                    description="Are you sure you want to end the broadcast? This will disconnect all listeners and close the stage."
+                    title={t('sq_live_end_title', 'End Live Session')}
+                    description={t('sq_live_end_desc', 'Are you sure you want to end the broadcast? This will disconnect all listeners and close the stage.')}
                     onConfirm={() => { setShowEndConfirm(false); onLeave(true); }}
                     onCancel={() => setShowEndConfirm(false)}
-                    confirmText="End Session"
+                    confirmText={t('live_end_session', 'End Session')}
+                    cancelText={t('common_cancel', 'Cancel')}
                     isDanger={true}
                 />
             )}
@@ -493,7 +494,7 @@ const LiveStageContent = ({ conversationId, chatInfo, members, liveState, setLiv
                     <div className="stage-title-wrap">
                         <h2 className="stage-topic-title" title={chatInfo.metadata?.live_topic || chatInfo.title}>{chatInfo.metadata?.live_topic || chatInfo.title}</h2>
                         <div className="stage-meta-indicator">
-                            <span className="stage-live-dot"></span> {participants.length} Attending
+                            <span className="stage-live-dot"></span> {t('sq_live_attending', '{count} Attending').replace('{count}', String(participants.length))}
                         </div>
                     </div>
                 </div>
@@ -503,7 +504,7 @@ const LiveStageContent = ({ conversationId, chatInfo, members, liveState, setLiv
                         <button 
                             className="minimize-stage-btn" 
                             onClick={() => setBoardMode(true)}
-                            title="View Blackboard"
+                            title={t('sq_live_view_board', 'View Blackboard')}
                             style={{ 
                                 color: 'var(--accent-teal)',
                                 background: 'rgba(66, 215, 184, 0.1)',
@@ -561,7 +562,7 @@ const LiveStageContent = ({ conversationId, chatInfo, members, liveState, setLiv
                     <button 
                         className="minimize-stage-btn" 
                         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setLiveState('minimized'); }}
-                        title="Minimize to Floating Orb"
+                        title={t('ml_minimize_orb', 'Minimize to Floating Orb')}
                     >
                         <i className="fas fa-chevron-down"></i>
                     </button>
@@ -618,7 +619,7 @@ const LiveStageContent = ({ conversationId, chatInfo, members, liveState, setLiv
 
                         <div className="stage-host-label">
                             <h2>{isAiHosting ? 'Miron Athena' : hostInfo.name}</h2>
-                            <p>{isAiHosting ? 'AI Study Guide • Hosting' : (isHostPaused ? "Connecting..." : "Broadcasting • Host")}</p>
+                            <p>{isAiHosting ? t('sq_live_miron_hosting', 'AI Study Guide • Hosting') : (isHostPaused ? t('sq_live_connecting', 'Connecting...') : t('sq_live_broadcasting', 'Broadcasting • Host'))}</p>
                         </div>
                     </>
                 )}
@@ -630,7 +631,7 @@ const LiveStageContent = ({ conversationId, chatInfo, members, liveState, setLiv
                             onClick={() => setStageMicEnabled(!stageMicEnabled)}
                         >
                             <i className={`fas fa-microphone${stageMicEnabled ? '' : '-slash'}`}></i> 
-                            {stageMicEnabled ? 'Transmitting Audio...' : 'Tap to Start Talking'}
+                            {stageMicEnabled ? t('sq_live_transmitting', 'Transmitting Audio...') : t('sq_live_tap_talk', 'Tap to Start Talking')}
                         </button>
                     </div>
                 )}
@@ -638,20 +639,20 @@ const LiveStageContent = ({ conversationId, chatInfo, members, liveState, setLiv
                 {pinnedQ && (
                     <div className="pinned-hero-card">
                         <div className="ph-header">
-                            <span className="ph-label"><i className="fas fa-thumbtack"></i> Pinned Topic</span>
+                            <span className="ph-label"><i className="fas fa-thumbtack"></i> {t('sq_live_pinned_topic', 'Pinned Topic')}</span>
                             {isMeHost && (
                                 <button className="icon-button ph-unpin" onClick={() => handleModAction(pinnedQ.id, 'unpin', { is_pinned: false })} disabled={modLoading?.id === pinnedQ.id}>
                                     {modLoading?.id === pinnedQ.id && modLoading?.action === 'unpin' ? <i className="fas fa-circle-notch fa-spin"></i> : <i className="fas fa-times"></i>}
                                 </button>
                             )}
                         </div>
-                        <div className="ph-asker">{members[pinnedQ.sender_id]?.name || 'Student'} asks:</div>
+                        <div className="ph-asker">{t('sq_live_asks', '{name} asks:').replace('{name}', members[pinnedQ.sender_id]?.name || t('sq_live_student', 'Student'))}</div>
                         <div className="ph-text">{pinnedQ.text}</div>
                     </div>
                 )}
 
                 <div className="immersive-listeners-panel">
-                    <span className="listeners-title">{participants.length} Listening</span>
+                    <span className="listeners-title">{t('sq_live_listening', '{count} Listening').replace('{count}', String(participants.length))}</span>
                     <div className="listeners-row">
                         {participants.slice(0, 4).map((p, i) => (
                             <img key={p.identity || i} src={members[p.identity]?.avatar || 'https://via.placeholder.com/150'} alt="Listener" />
@@ -686,7 +687,7 @@ const LiveStageContent = ({ conversationId, chatInfo, members, liveState, setLiv
                         <textarea 
                             ref={stageQInputRef}
                             rows="1"
-                            placeholder={`Shoot a question to ${hostInfo.name.split(' ')[0]}...`} 
+                            placeholder={t('sq_live_shoot_q', 'Shoot a question to {name}...').replace('{name}', hostInfo.name.split(' ')[0])} 
                             value={qInput} 
                             onChange={e => setQInput(e.target.value)} 
                             onKeyDown={(e) => {
