@@ -263,6 +263,24 @@ const MironChat = ({
             mironTextareaRef.current.style.height = `${Math.min(mironTextareaRef.current.scrollHeight, 220)}px`;
         }
     }, [input]);
+    useEffect(() => {
+        if (!isOpen) return;
+        const focusComposer = () => {
+            const el = mironTextareaRef.current;
+            if (!el) return;
+            const prevActive = document.activeElement;
+            el.focus({ preventScroll: true });
+            if (prevActive && prevActive !== el && prevActive !== document.body && typeof prevActive.blur === 'function') {
+                prevActive.blur();
+            }
+        };
+        const rafId = requestAnimationFrame(focusComposer);
+        const timerId = setTimeout(focusComposer, 60);
+        return () => {
+            cancelAnimationFrame(rafId);
+            clearTimeout(timerId);
+        };
+    }, [isOpen]);
 
     // Track Dwell Time in Telemetry
     useEffect(() => {
