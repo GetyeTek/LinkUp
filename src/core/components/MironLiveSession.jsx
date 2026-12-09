@@ -390,16 +390,11 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
             upcomingContext,
             onResume: () => {
                 const rewindTime = Math.max(0, pausedAt - 1.5);
-            onResume: () => {
-                const rewindTime = Math.max(0, pausedAt - 1.5);
                 lectureEngine.seekToTime(rewindTime, { preserveCompletedQuizzes: true });
-                lectureEngine.playLecture();
-            }
                 lectureEngine.playLecture();
             }
         });
     };
-
     const handleSkipLiveQABridge = () => {
         liveQA.skipBridgeAndResume();
     };
