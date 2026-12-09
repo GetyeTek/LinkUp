@@ -9,7 +9,7 @@ const timeAgo = (isoString) => {
     return `${Math.floor(hrs/24)}d ago`;
 };
 
-import { MIRON_AVATAR_URL } from '@linkup-platform/sdk-core';
+import { MIRON_AVATAR_URL, MironVoiceIcon } from '@linkup-platform/sdk-core';
 
 const Home = () => {
     const { shell, user: userProfile, unreadCount, language, t } = usePlatform();
@@ -328,9 +328,9 @@ const Home = () => {
                                             window.dispatchEvent(new CustomEvent('miron:open-live-session'));
                                         }}
                                         title={t('home_voice_miron_tip', userProfile?.sex, 'Start Voice Session with Miron (Beta)')}
-                                        style={{ position: 'relative' }}
+                                        style={{ position: 'relative', padding: 0, background: 'transparent' }}
                                     >
-                                        <i className="fas fa-microphone"></i>
+                                        <MironVoiceIcon style={{ width: '100%', height: '100%', display: 'block' }} />
                                         <span className="miron-voice-mini-beta">BETA</span>
                                     </button>
                                 )}
