@@ -1222,6 +1222,17 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                             </div>
                             <button
                                 type="button"
+                                className={`ml-cc-btn ${lectureEngine.ccEnabled ? 'active' : ''}`}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    lectureEngine.setCcEnabled(prev => !prev);
+                                }}
+                                title="Toggle Live Captions (C)"
+                            >
+                                CC
+                            </button>
+                            <button
+                                type="button"
                                 data-note-target={isDesktopViewport && !isSidebarOpen ? 'desktop-header-notes' : undefined}
                                 className={`ml-sidebar-toggle-btn ${isSidebarOpen ? 'active' : ''} ${isDesktopViewport && !isSidebarOpen && lectureEngine.justLandedNoteKey ? 'is-receiving-note' : ''}`}
                                 onClick={(e) => { e.stopPropagation(); setIsSidebarOpen(prev => !prev); }}
@@ -1235,8 +1246,9 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                             </button>
                         </>
                     )}
-                    <button 
-                        className="ml-debug-sim-btn" 
+                    <button
+                        className="ml-debug-sim-btn"
+                        style={{ display: 'none' }}
                         onClick={(e) => { e.stopPropagation(); setIsDebugOpen(true); }}
                         title="Open Raw Script Visual Simulator"
                     >
@@ -1261,7 +1273,6 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
             <main
                 className={`ml-classroom-body ${stage}`}
                 onClick={(e) => {
-                    if (lectureEngine.activeQuizData) return;
                     if (e.target.closest('.ml-quiz-card-wrapper, button, a, input, select, textarea, [role="button"]')) return;
                     if (stage === 'studio' && !lectureEngine.isChromeVisible) {
                         lectureEngine.resetInactivityTimer();
