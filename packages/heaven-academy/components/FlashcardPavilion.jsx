@@ -47,20 +47,20 @@ const FlashcardPavilion = ({ onClose }) => {
 
             if (!data || data.length === 0) {
                 setNotice({
-                    title: "Mistake Vault Empty",
-                    msg: "You haven't missed any questions yet! When you complete practice exams and textbook checkpoints, questions you miss will be transformed into recall flashcards here."
+                    title: t('flashcards_empty_vault_title', 'Mistake Vault Empty'),
+                    msg: t('flashcards_empty_vault_desc', "You haven't missed any questions yet! When you complete practice exams and textbook checkpoints, questions you miss will be transformed into recall flashcards here.")
                 });
                 return;
             }
 
             // Hand off to FlashcardArena to synthesize the mistake queue via the unified SRS engine
             setActiveSession({
-                deck: { course_code: 'VAULT', title: 'Mistake Vault' }
+                deck: { course_code: 'VAULT', title: t('flashcards_mistake_vault', 'Mistake Vault') }
             });
         } catch (err) {
             setNotice({
-                title: "Unable to Load Cards",
-                msg: err.message || "Failed to load your mistake cards. Please check your connection."
+                title: t('ac_load_cards_err_title', 'Unable to Load Cards'),
+                msg: err.message || t('ac_load_cards_err_msg', 'Failed to load your mistake cards. Please check your connection.')
             });
         } finally {
             setOpeningDeckId(null);
@@ -81,8 +81,8 @@ const FlashcardPavilion = ({ onClose }) => {
 
             if (!count || count === 0) {
                 setNotice({
-                    title: "Deck Not Generated Yet",
-                    msg: `No flashcards have been published for ${title || courseCode} yet. Curriculum decks are being processed.`
+                    title: t('flashcards_deck_in_prep_title', 'Deck Not Generated Yet'),
+                    msg: t('flashcards_deck_in_prep_desc', 'No flashcards have been published for {title} yet. Curriculum decks are being processed.').replace('{title}', title || courseCode)
                 });
                 return;
             }
@@ -93,8 +93,8 @@ const FlashcardPavilion = ({ onClose }) => {
             });
         } catch (err) {
             setNotice({
-                title: "Unable to Load Deck",
-                msg: err.message || "Failed to load course flashcards. Please check your connection."
+                title: t('ac_load_deck_err_title', 'Unable to Load Deck'),
+                msg: err.message || t('ac_load_deck_err_msg', 'Failed to load course flashcards. Please check your connection.')
             });
         } finally {
             setOpeningDeckId(null);
@@ -136,7 +136,7 @@ const FlashcardPavilion = ({ onClose }) => {
                 ) : stats.course_decks.length === 0 ? (
                     <div className="fcp-empty-decks">
                         <i className="fas fa-layer-group"></i>
-                        <p>No course flashcard decks available yet.<br />Decks will appear here as textbook sections are processed.</p>
+                        <p style={{ whiteSpace: 'pre-line' }}>{t('ac_no_decks_yet', 'No course flashcard decks available yet.\nDecks will appear here as textbook sections are processed.')}</p>
                     </div>
                 ) : (
                     stats.course_decks.map((d) => {
@@ -164,7 +164,7 @@ const FlashcardPavilion = ({ onClose }) => {
                                 <div className="fcp-cdc-info">
                                     <div className="fcp-cdc-code">{d.course_code}</div>
                                     <div className="fcp-cdc-title">{d.title}</div>
-                                    <div className="fcp-cdc-desc">{d.total_cards} {t('flashcards_reviewed_count', 'Cards')}</div>
+                                    <div className="fcp-cdc-desc">{d.total_cards} {t('ac_cards_word', 'Cards')}</div>
                                 </div>
                                 <div className="fcp-badge-teal">
                                     {t('flashcards_due_badge', '{count} Due').replace('{count}', String(d.due_cards || 0))}
@@ -185,7 +185,7 @@ const FlashcardPavilion = ({ onClose }) => {
                         <h3>{notice.title}</h3>
                         <p>{notice.msg}</p>
                         <button className="fcp-notice-btn" onClick={() => setNotice(null)}>
-                            Okay
+                            {t('common_ok', 'Okay')}
                         </button>
                     </div>
                 </div>
