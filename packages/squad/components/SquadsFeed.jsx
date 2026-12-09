@@ -32,11 +32,11 @@ const SquadsFeed = ({
 
     const handlePreviewJoin = (chat) => {
         if (forwardTargetMsg) {
-            setToastNotice("You must join this group first to forward messages.");
+            setToastNotice(t('sq_join_before_forward', 'You must join this group first to forward messages.'));
             return;
         }
         if (chat.metadata?.privacy === 'private') {
-            setGlobalNotice("This group is private. You need an invite link to join.");
+            setGlobalNotice(t('sq_private_group_notice', 'This group is private. You need an invite link to join.'));
             return;
         }
         const previewChat = {
