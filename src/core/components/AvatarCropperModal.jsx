@@ -20,7 +20,7 @@ const AvatarCropperModal = ({ imageFile, onCancel, onSave }) => {
   const handleImageLoad = (e) => {
       const nw = e.target.naturalWidth || 256;
       const nh = e.target.naturalHeight || 256;
-      const scaleBase = Math.min(256 / nw, 256 / nh);
+      const scaleBase = Math.max(256 / nw, 256 / nh);
       setDim({ w: nw * scaleBase, h: nh * scaleBase });
       setZoom(1);
       setPos({ x: 0, y: 0 });
@@ -101,7 +101,7 @@ const AvatarCropperModal = ({ imageFile, onCancel, onSave }) => {
               </div>
               <div className="cropper-controls">
                   <i className="fas fa-search-minus"></i>
-                  <input type="range" min="0.6" max="3" step="0.01" value={zoom} onChange={e => setZoom(parseFloat(e.target.value))} />
+                  <input type="range" min="1" max="3" step="0.01" value={zoom} onChange={e => setZoom(parseFloat(e.target.value))} />
                   <i className="fas fa-search-plus"></i>
               </div>
               <div className="cropper-actions">
