@@ -330,7 +330,7 @@ const Home = () => {
                                         title={t('home_voice_miron_tip', userProfile?.sex, 'Start Voice Session with Miron (Beta)')}
                                         style={{ position: 'relative', padding: 0, background: 'transparent' }}
                                     >
-                                        <MironVoiceIcon style={{ width: '100%', height: '100%', display: 'block' }} />
+                                        <MironVoiceIcon size={38} />
                                         <span className="miron-voice-mini-beta">BETA</span>
                                     </button>
                                 )}
