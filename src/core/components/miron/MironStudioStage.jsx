@@ -433,10 +433,13 @@ const MironStudioStage = ({
                             data-has-image={Boolean(activeImageAsset) ? "true" : "false"}
                             data-note-dwelling={Boolean(dwellingNote && !activeQuizData && !activeCardData) ? "true" : "false"}
                             data-dual-stage={isDualStage ? "true" : "false"}
-                            data-has-book={Boolean(activeBlockData && !isDualStage && !(activeDiagramAsset && activeImageAsset)) ? "true" : "false"}
+                            data-has-quiz={Boolean(activeQuizData) ? "true" : "false"}
+                            data-has-card={Boolean(!activeQuizData && activeCardData) ? "true" : "false"}
+                            data-has-book={Boolean(!activeQuizData && !activeCardData && activeBlockData && !isDualStage && !(activeDiagramAsset && activeImageAsset)) ? "true" : "false"}
                             onClick={(e) => {
-                                if (e.target.closest('.ml-quiz-card-wrapper, button, a, input, select, textarea, [role="button"]')) return;
+                                if (e.target.closest('.ml-quiz-card, button, a, input, select, textarea, [role="button"]')) return;
                                 if (stage === 'studio') {
+                                    e.stopPropagation();
                                     setIsChromeVisible(prev => {
                                         const next = !prev;
                                         if (next && isSpeakingActive) resetInactivityTimer();
