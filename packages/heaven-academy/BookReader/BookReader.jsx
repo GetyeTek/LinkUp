@@ -896,6 +896,23 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                 visualSheets={visualSheets}
                 activeVisualSheetIndex={activeVisualSheetIndex}
                 onJumpToVisualSheet={handleJumpToVisualSheet}
+                onOpenAudio={() => {
+                    window.dispatchEvent(new CustomEvent('miron:open-live-session', {
+                        detail: {
+                            book: {
+                                id: book?.id,
+                                title: book?.title,
+                                course_code: book?.course_code,
+                                cover_url: book?.cover_url || null,
+                                toc: tocData?.length ? tocData : (book?.toc || []),
+                                page_offset: pageOffset || book?.page_offset || 0,
+                                prefix: activeEnginePrefix || book?.prefix || '',
+                                icon: book?.icon || null,
+                                friendly_name: book?.friendly_name || null
+                            }
+                        }
+                    }));
+                }}
             />
         </div>
     );
