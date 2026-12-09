@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform } from '@linkup-platform/sdk-core';
 import './InteractivePoll.css';
 
 const InteractivePoll = ({ pollData, msgId, currentUser }) => {
+    const { t } = usePlatform();
     const [votes, setVotes] = useState([]);
     const [currentTime, setCurrentTime] = useState(Date.now());
 
@@ -75,15 +76,15 @@ const InteractivePoll = ({ pollData, msgId, currentUser }) => {
     };
 
     const formatDeadline = (iso, isStopped) => {
-        if (isStopped) return 'Poll Ended';
+        if (isStopped) return t('poll_ended', 'Poll Ended');
         if (!iso) return null;
         const ms = new Date(iso).getTime() - currentTime;
-        if (ms <= 0) return 'Poll Ended';
+        if (ms <= 0) return t('poll_ended', 'Poll Ended');
         const hrs = Math.floor(ms / 3600000);
         const mins = Math.floor((ms % 3600000) / 60000);
-        if (hrs > 24) return `Ends in ${Math.floor(hrs/24)}d`;
-        if (hrs > 0) return `Ends in ${hrs}h ${mins}m`;
-        return `Ends in ${mins}m`;
+        if (hrs > 24) return t('sq_poll_ends_d', 'Ends in {d}d').replace('{d}', String(Math.floor(hrs/24)));
+        if (hrs > 0) return t('sq_poll_ends_hm', 'Ends in {h}h {m}m').replace('{h}', String(hrs)).replace('{m}', String(mins));
+        return t('sq_poll_ends_m', 'Ends in {m}m').replace('{m}', String(mins));
     };
 
     return (
@@ -91,7 +92,7 @@ const InteractivePoll = ({ pollData, msgId, currentUser }) => {
             <div className="poll-header">
                 <div className="poll-meta-tag">
                     <i className="fas fa-chart-bar"></i>
-                    Poll
+                    {t('sq_poll_tag', 'Poll')}
                 </div>
                 <div className="poll-question">{pollData.question}</div>
                 {pollData.description && <div className="poll-description">{pollData.description}</div>}
@@ -135,7 +136,7 @@ const InteractivePoll = ({ pollData, msgId, currentUser }) => {
             </div>
 
             <div className="poll-footer-meta">
-                <span>{totalVotes} {totalVotes === 1 ? 'vote' : 'votes'}</span>
+                <span>{totalVotes === 1 ? t('poll_vote_singular', '1 vote') : t('poll_vote_plural', '{count} votes').replace('{count}', String(totalVotes))}</span>
                 {(pollData.deadline || pollData.is_stopped) && <span>{formatDeadline(pollData.deadline, pollData.is_stopped)}</span>}
             </div>
         </div>
