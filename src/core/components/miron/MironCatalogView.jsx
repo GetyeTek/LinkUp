@@ -174,7 +174,7 @@ const MironCatalogView = ({
                                         <div className="ml-card-top-tags">
                                             {readySections > 0 && (
                                                 <span className="ml-voice-cue-chip" title={t('ml_audio_ready_tip', 'Audio Studio Ready')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                                    <MironVoiceIcon variant="glyph" size={13} /> {readySections}
+                                                    <MironVoiceIcon size={15} /> {readySections}
                                                 </span>
                                             )}
                                             <span className="ml-card-code-tag">{b.course_code || 'COURSE'}</span>
