@@ -6,7 +6,7 @@ import MironConnectionRing from './MironConnectionRing.jsx';
 import MironCatalogView from './miron/MironCatalogView.jsx';
 import MironStudioStage from './miron/MironStudioStage.jsx';
 import MironSimulatorModal from './miron/MironSimulatorModal.jsx';
-import { useMironLecture, proxyUrl, ensureBlockArray } from './miron/useMironLecture.js';
+import { useMironLecture, proxyUrl, ensureBlockArray, stripMironMarks } from './miron/useMironLecture.js';
 import { useMironLiveQA } from './miron/useMironLiveQA.js';
 import MironLiveQAOverlay from './miron/MironLiveQAOverlay.jsx';
 import './MironLiveSession.css';
@@ -101,6 +101,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
     const overlayRef = useRef(null);
     const qaPausedTimeRef = useRef(0);
     const [qaDiagramAsset, setQaDiagramAsset] = useState(null);
+    const [qaBookAsset, setQaBookAsset] = useState(null);
     const liveQA = useMironLiveQA();
 
     useEffect(() => {
@@ -283,6 +284,27 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 : Array.from(new Set(Array.from(String(activeDiag.content_payload || '').matchAll(/data-node=["']([^"']+)["']/g)).map(m => m[1]))).length)
             : 0;
 
+        const activeBlock = lectureEngine.activeBlockData || (
+            viewMode === 'anchor' && Array.isArray(sectionPages) && sectionPages.length > 0
+                ? { page: selectedSection?.page || audioLesson?.page_number || 1, blockIndex: pinnedBlockIndex, blocks: sectionPages }
+                : null
+        );
+        const rawBookBlocks = activeBlock
+            ? (cachedPageBlocks[activeBlock.page] || activeBlock.blocks || [])
+            : [];
+        const cleanBookBlocks = stripMironMarks(rawBookBlocks);
+        const bookAssetForQa = (activeBlock && cleanBookBlocks.length > 0 && (selectedBook?.id || selectedBook?.course_code))
+            ? {
+                bookId: selectedBook?.id || '',
+                bookTitle: selectedBook?.title || 'Curriculum Book',
+                courseCode: selectedBook?.course_code || '',
+                prefix: selectedBook?.prefix || '',
+                pageNumber: activeBlock.page,
+                initialBlockIndex: activeBlock.blockIndex ?? null,
+                blocks: cleanBookBlocks
+            }
+            : null;
+
         console.group('🎙️ [AskMiron] Button Tapped -> Launch Signal');
         console.log('pausedAt:', pausedAt);
         console.log('activeDiagramAsset:', lectureEngine.activeDiagramAsset ? {
@@ -291,30 +313,36 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
             title: lectureEngine.activeDiagramAsset.title,
             payloadLen: lectureEngine.activeDiagramAsset.content_payload?.length || 0
         } : null);
-        console.log('activeImageAsset:', lectureEngine.activeImageAsset ? {
-            id: lectureEngine.activeImageAsset.id,
-            asset_type: lectureEngine.activeImageAsset.asset_type,
-            image_url: lectureEngine.activeImageAsset.image_url
-        } : null);
-        console.log('activeBlockData:', lectureEngine.activeBlockData ? {
-            page: lectureEngine.activeBlockData.page,
-            blockIndex: lectureEngine.activeBlockData.blockIndex
+        console.log('activeBookAsset:', bookAssetForQa ? {
+            bookId: bookAssetForQa.bookId,
+            pageNumber: bookAssetForQa.pageNumber,
+            initialBlockIndex: bookAssetForQa.initialBlockIndex,
+            blockCount: bookAssetForQa.blocks.length
         } : null);
         console.log('Signal -> openSession:', {
             diagramId: activeDiag?.id || '',
             deviceType,
             diagramNodeCount: nodeCount,
+            bookId: bookAssetForQa?.bookId || '',
+            pageNumber: bookAssetForQa?.pageNumber || null,
+            blockIndex: bookAssetForQa?.initialBlockIndex ?? null,
             contextBeforeChars: contextBefore.length,
             contextBeforePreview: contextBefore.slice(-160)
         });
         console.groupEnd();
 
         setQaDiagramAsset(activeDiag);
+        setQaBookAsset(bookAssetForQa);
         liveQA.openSession({
             contextBefore,
             diagramId: activeDiag?.id || '',
             deviceType,
-            diagramNodeCount: nodeCount
+            diagramNodeCount: nodeCount,
+            bookId: bookAssetForQa?.bookId || '',
+            courseCode: bookAssetForQa?.courseCode || '',
+            pageNumber: bookAssetForQa?.pageNumber || null,
+            blockIndex: bookAssetForQa?.initialBlockIndex ?? null,
+            bookBlockCount: bookAssetForQa?.blocks?.length || 0
         });
     };
 
@@ -349,6 +377,7 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
 
         const { contextBefore } = extractSurroundingContext(pausedAt);
         setQaDiagramAsset(null);
+        setQaBookAsset(null);
         liveQA.openQuizReview({
             missedQuestions: missed,
             contextBefore
@@ -1114,7 +1143,11 @@ const MironLiveSession = ({ onClose, mironAvatarUrl }) => {
                 activeVisual={liveQA.activeVisual}
                 diagramAsset={qaDiagramAsset}
                 focusedNodeId={liveQA.focusedNodeId}
-                onSelectDiagramNode={liveQA.setFocusedNodeId}
+                onSelectDiagramNode={liveQA.jumpToDiagramNode}
+                bookAsset={qaBookAsset}
+                focusedBookStep={liveQA.focusedBookStep}
+                onSelectBookBlock={liveQA.jumpToBookBlock}
+                renderBookBlock={renderBookBlock}
                 visualMode={liveQA.visualMode}
                 setVisualMode={liveQA.setVisualMode}
                 quizQuestions={liveQA.quizQuestions}
