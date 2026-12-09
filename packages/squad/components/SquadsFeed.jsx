@@ -87,7 +87,7 @@ const SquadsFeed = ({
                                     <div className="message-info">
                                         <div className="name" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                             {chat.title} 
-                                            <span className="squad-type-pill class-pill"><i className="fas fa-graduation-cap"></i> CLASS</span>
+                                            <span className="squad-type-pill class-pill"><i className="fas fa-graduation-cap"></i> {t('class_singular', 'CLASS')}</span>
                                         </div>
                                         <div className="last-message">{chat.last_message_text || t('connect_class_established', 'Class established')}</div>
                                     </div>
@@ -115,11 +115,11 @@ const SquadsFeed = ({
                                     <div className="message-info">
                                         <div className="name" style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-primary-dark)' }}>
                                             {chat.title} 
-                                            <span className="squad-type-pill class-pill"><i className="fas fa-graduation-cap"></i> CLASS</span>
+                                            <span className="squad-type-pill class-pill"><i className="fas fa-graduation-cap"></i> {t('class_singular', 'CLASS')}</span>
                                             {chat.relevance_score >= 10 ? (
-                                                <span style={{ fontSize: '0.65rem', background: 'rgba(255, 171, 64, 0.15)', color: '#ffab40', padding: '2px 6px', borderRadius: '4px' }}>Friend</span>
+                                                <span style={{ fontSize: '0.65rem', background: 'rgba(255, 171, 64, 0.15)', color: '#ffab40', padding: '2px 6px', borderRadius: '4px' }}>{t('sq_friend_badge', 'Friend')}</span>
                                             ) : chat.relevance_score >= 5 ? (
-                                                <span style={{ fontSize: '0.65rem', background: 'rgba(66, 215, 184, 0.15)', color: 'var(--accent-teal)', padding: '2px 6px', borderRadius: '4px' }}>Department</span>
+                                                <span style={{ fontSize: '0.65rem', background: 'rgba(66, 215, 184, 0.15)', color: 'var(--accent-teal)', padding: '2px 6px', borderRadius: '4px' }}>{t('sq_dept_badge', 'Department')}</span>
                                             ) : null}
                                         </div>
                                         <div className="last-message" style={{color: '#888'}}>
@@ -201,7 +201,7 @@ const SquadsFeed = ({
                                         </div>
                                     </div>
                                     <button className="squad-join-btn" style={{ minWidth: '70px', textAlign: 'center' }} onClick={(e) => handleJoinSquad(chat.conversation_id, e)} disabled={joiningSquadId === chat.conversation_id}>
-                                        {joiningSquadId === chat.conversation_id ? <i className="fas fa-circle-notch fa-spin"></i> : 'Join'}
+                                        {joiningSquadId === chat.conversation_id ? <i className="fas fa-circle-notch fa-spin"></i> : t('join', 'Join')}
                                     </button>
                                 </div>
                             ))
