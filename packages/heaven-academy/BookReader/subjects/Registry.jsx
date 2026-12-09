@@ -102,7 +102,7 @@ const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode, fallback
     const resolvedUrl = resolveAssetUrl(src, bookTitle);
     if (!resolvedUrl) return null;
 
-    const imgStyle = { ...style };
+    const imgStyle = style ? { ...style } : {};
     delete imgStyle.height;
 
     return (
@@ -111,7 +111,7 @@ const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode, fallback
             alt={alt || ""} 
             className={className} 
             decoding="async"
-            style={{ width: 'auto', maxWidth: '100%', height: 'auto', display: 'block', margin: '0 auto', ...imgStyle }}
+            style={Object.keys(imgStyle).length > 0 ? imgStyle : undefined}
             onError={() => setHasError(true)}
         />
     );
