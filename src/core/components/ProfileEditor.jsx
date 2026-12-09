@@ -357,30 +357,31 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                                     )}
                                 </div>
                                 {userProfile?.registered_with_telegram ? (
-                                    <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                                        <span style={{ fontSize: '0.72rem', color: '#888' }}>
-                                            {t('editor_verified_locked', 'Verified numbers are locked. To transfer to a new SIM, update via bot.')}
+                                    <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
+                                        <span style={{ fontSize: '0.72rem', color: '#888', lineHeight: 1.4 }}>
+                                            {t('editor_verified_locked', 'Verified numbers are locked. To transfer to a new SIM, update via Telegram.')}
                                         </span>
                                         <button
                                             type="button"
                                             disabled={isLinkingPhone}
                                             onClick={handleInitiateBotPhoneChange}
                                             style={{
+                                                alignSelf: 'flex-start',
                                                 background: 'rgba(41, 169, 234, 0.12)',
                                                 border: '1px solid rgba(41, 169, 234, 0.35)',
                                                 color: '#29A9EA',
-                                                padding: '5px 10px',
+                                                padding: '6px 12px',
                                                 borderRadius: '8px',
                                                 fontSize: '0.75rem',
                                                 fontWeight: 600,
                                                 cursor: 'pointer',
                                                 display: 'inline-flex',
                                                 alignItems: 'center',
-                                                gap: '5px',
+                                                gap: '6px',
                                                 whiteSpace: 'nowrap'
                                             }}
                                         >
-                                            {isLinkingPhone ? <i className="fas fa-circle-notch fa-spin"></i> : <><i className="fab fa-telegram"></i> {t('editor_change_via_bot', 'Change via Bot')}</>}
+                                            {isLinkingPhone ? <i className="fas fa-circle-notch fa-spin"></i> : <><i className="fab fa-telegram"></i> {t('editor_change_via_bot', 'Update via Telegram')}</>}
                                         </button>
                                     </div>
                                 ) : (
