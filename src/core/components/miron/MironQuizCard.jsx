@@ -34,8 +34,11 @@ const MironQuizCard = ({ quizData, onComplete }) => {
         }
     };
 
+    const allAnswered = questions.every((q, idx) => userAnswers[q.id || idx] !== undefined);
+
     const handleNext = (e) => {
         e.stopPropagation();
+        if (!isAnswered) return;
         if (currentIndex < questions.length - 1) {
             setCurrentIndex(prev => prev + 1);
             setShowHint(false);
@@ -48,6 +51,7 @@ const MironQuizCard = ({ quizData, onComplete }) => {
     const activeDescription = selectedOpt?.description || selectedOpt?.explanation || currentQ.explanation;
 
     const handleFinishQuiz = () => {
+        if (!isAnswered || !allAnswered) return;
         const missedQuestions = [];
         questions.forEach((q, qIdx) => {
             const qKey = String(q.id || `q_${qIdx}`);
@@ -203,9 +207,10 @@ const MironQuizCard = ({ quizData, onComplete }) => {
 
                     {isLastQuestion ? (
                         <button 
-                            className={`ml-quiz-continue-btn ${isAnswered ? 'is-ready' : ''}`}
+                            className={`ml-quiz-continue-btn ${isAnswered && allAnswered ? 'is-ready' : ''}`}
                             onClick={handleFinishQuiz}
-                            title="Continue Lecture"
+                            disabled={!isAnswered || !allAnswered}
+                            title={isAnswered && allAnswered ? 'Continue Lecture' : 'Select an answer first'}
                         >
                             <span>Continue Lecture</span>
                             <i className="fas fa-play"></i>
@@ -214,7 +219,8 @@ const MironQuizCard = ({ quizData, onComplete }) => {
                         <button 
                             className="ml-quiz-chevron-btn next" 
                             onClick={handleNext}
-                            title="Next Question"
+                            disabled={!isAnswered}
+                            title={isAnswered ? 'Next Question' : 'Select an answer first'}
                         >
                             <i className="fas fa-chevron-right"></i>
                         </button>
