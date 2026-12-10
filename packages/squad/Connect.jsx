@@ -31,7 +31,7 @@ const Connect = () => {
     const [activeChatId, setActiveChatId] = useState(null);
     const [isNotesOpen, setIsNotesOpen] = useState(false);
     const [groupCreatorMode, setGroupCreatorMode] = useState(null);
-    const [conversations, setConversations] = useState([]);
+    const [conversations, setConversations] = useState(() => Array.isArray(prefetchedConversations) ? prefetchedConversations : []);
     const [suggestedSquads, setSuggestedSquads] = useState([]);
     const [campusClasses, setCampusClasses] = useState([]);
     const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false);
@@ -48,7 +48,11 @@ const Connect = () => {
 
     useEffect(() => {
         myConvIdsRef.current = new Set(conversations.map(c => c.conversation_id));
-    }, [conversations]);
+        if (setConnectUnreadCount) {
+            const total = conversations.reduce((sum, c) => sum + (Number(c.unread_count) || 0), 0);
+            setConnectUnreadCount(total);
+        }
+    }, [conversations, setConnectUnreadCount]);
 
     useEffect(() => {
         if (!currentUser) return;
@@ -214,7 +218,11 @@ const Connect = () => {
 
         if (rawSquadId || shortSqCode) resolveSquad();
 
-        fetchConversations();
+        if (Array.isArray(prefetchedConversations) && prefetchedConversations.length > 0) {
+            setPrefetchedConversations?.(null);
+        } else {
+            fetchConversations();
+        }
         
         // 1. Scoped Realtime Handlers: In-memory preview patching with zero global RPC storms
         let msgDebounceTimer;
