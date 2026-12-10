@@ -1,5 +1,13 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { usePlatform } from '@linkup-platform/sdk-core';
+
+const getSquadDraft = (convId) => {
+    if (!convId) return '';
+    try {
+        const val = localStorage.getItem(`linkup_draft_${convId}`);
+        return val && val.trim() ? val.trim() : '';
+    } catch (e) { return ''; }
+};
 
 const SquadsFeed = ({
     activeView,
@@ -21,6 +29,13 @@ const SquadsFeed = ({
     activeChatId
 }) => {
     const { t } = usePlatform();
+    const [, setDraftTick] = useState(0);
+
+    useEffect(() => {
+        const refreshDrafts = () => setDraftTick(n => n + 1);
+        window.addEventListener('linkup:draft-changed', refreshDrafts);
+        return () => window.removeEventListener('linkup:draft-changed', refreshDrafts);
+    }, []);
     
     const myClasses = conversations
         .filter(c => c.type === 'group' && c.metadata?.focus === 'Class')
@@ -89,10 +104,16 @@ const SquadsFeed = ({
                                             {chat.title} 
                                             <span className="squad-type-pill class-pill"><i className="fas fa-graduation-cap"></i> {t('class_singular', 'CLASS')}</span>
                                         </div>
-                                        <div className="last-message">{chat.last_message_text || t('connect_class_established', 'Class established')}</div>
+                                        <div className="last-message">
+                                            {(() => {
+                                                const draft = getSquadDraft(chat.conversation_id);
+                                                return draft ? <><span className="draft-prefix">{t('connect_draft_prefix', 'Draft: ')}</span>{draft}</> : (chat.last_message_text || t('connect_class_established', 'Class established'));
+                                            })()}
+                                        </div>
                                     </div>
                                     <div className="message-meta">
                                         <span>{formatTime(chat.last_message_at)}</span>
+                                        {chat.unread_count > 0 && <div className="unread-badge">{chat.unread_count > 99 ? '99+' : chat.unread_count}</div>}
                                     </div>
                                 </div>
                             ))
@@ -168,10 +189,16 @@ const SquadsFeed = ({
                                             {chat.title} 
                                             <span className="squad-type-pill squad-pill"><i className="fas fa-layer-group"></i> {chat.metadata?.focus || 'SQUAD'}</span>
                                         </div>
-                                        <div className="last-message">{chat.last_message_text || t('connect_group_established', 'Group established')}</div>
+                                        <div className="last-message">
+                                            {(() => {
+                                                const draft = getSquadDraft(chat.conversation_id);
+                                                return draft ? <><span className="draft-prefix">{t('connect_draft_prefix', 'Draft: ')}</span>{draft}</> : (chat.last_message_text || t('connect_group_established', 'Group established'));
+                                            })()}
+                                        </div>
                                     </div>
                                     <div className="message-meta">
                                         <span>{formatTime(chat.last_message_at)}</span>
+                                        {chat.unread_count > 0 && <div className="unread-badge">{chat.unread_count > 99 ? '99+' : chat.unread_count}</div>}
                                     </div>
                                 </div>
                             ))
