@@ -622,9 +622,12 @@ const App = () => {
         checkDailyStreak(session.user.id);
         fetchProfile(session.user.id);
         fetchNotificationsCount(session.user.id);
+        fetchInitialConnectUnread(session.user.id);
         handleDeviceSync(false);
       } else {
         bootstrappedUserId = null;
+        setConnectUnreadCount(0);
+        setPrefetchedConversations(null);
         setUserProfile(null);
         setIsProfileLoaded(false);
         isDeviceSeatedRef.current = false;
