@@ -47,11 +47,11 @@ serve(async (req) => {
       }
     }
 
-    // 1. LIST BOOKS (Database Driven)
+    // 1. LIST BOOKS (Public Catalog Metadata Only - Zero CSS/Content Leaks)
     if (action === "list_books") {
       const { data: books, error } = await supabase
         .from('books')
-        .select('*')
+        .select('id, title, course_code, cover_url, icon, friendly_name, prefix, is_published, category')
         .eq('is_published', true)
         .order('title', { ascending: true });
         
