@@ -17,6 +17,19 @@ service = "miron-qa-worker"
 tag = "v2"
 deleted_classes = ["GeminiLiveAgent"]
 
+[cache]
+enabled = true
+
+[exports.default]
+type = "worker"
+[exports.default.cache]
+enabled = false
+
+[exports.CachedOrigin]
+type = "worker"
+[exports.CachedOrigin.cache]
+enabled = true
+
 [observability]
 enabled = true
 head_sampling_rate = 1
