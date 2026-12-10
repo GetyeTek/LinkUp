@@ -462,15 +462,18 @@ const GroupChat = ({ chat, currentUser, isHidden, targetMessageId, onClose, onMi
         const msgText = actualData ? actualData.text : input;
         const currentAttachments = actualData ? (actualData.attachments || []) : [...pendingAttachments];
         
-        setInput('');
-        setPendingAttachments([]);
-
         if (editingMessage) {
+            setInput('');
+            setPendingAttachments([]);
             setMessages(prev => prev.map(m => m.id === editingMessage.id ? { ...m, text: msgText, attachments: currentAttachments, is_edited: true } : m));
             await supabase.from('messages').update({ text: msgText, attachments: currentAttachments, is_edited: true }).eq('id', editingMessage.id);
             setEditingMessage(null);
             return;
         }
+
+        clearDraft();
+        setInput('');
+        setPendingAttachments([]);
 
         const currentReplyId = replyingTo?.id;
         setReplyingTo(null);
