@@ -34,6 +34,9 @@ const GroupChat = ({ chat, currentUser, isHidden, targetMessageId, onClose, onMi
     const [isLoading, setIsLoading] = useState(true);
     const [editingMessage, setEditingMessage] = useState(null);
     const [replyingTo, setReplyingTo] = useState(null);
+    const MESSAGE_PAGE_SIZE = 50;
+    const [hasOlderMessages, setHasOlderMessages] = useState(false);
+    const [isLoadingOlder, setIsLoadingOlder] = useState(false);
     const [fullscreenGallery, setFullscreenGallery] = useState(null);
     const fileInputRef = useRef(null);
 
@@ -135,18 +138,84 @@ const GroupChat = ({ chat, currentUser, isHidden, targetMessageId, onClose, onMi
             .from('messages')
             .select('*')
             .eq('conversation_id', chat.conversation_id)
-            .order('created_at', { ascending: true });
-        if (data) setMessages(data.map(m => ({ ...m, status: 'sent' })));
+            .order('created_at', { ascending: false })
+            .limit(MESSAGE_PAGE_SIZE);
+        if (data) {
+            setHasOlderMessages(data.length === MESSAGE_PAGE_SIZE);
+            setMessages([...data].reverse().map(m => ({ ...m, status: 'sent' })));
+        }
+    };
+
+    const loadOlderMessages = async () => {
+        if (!chat.conversation_id || isLoadingOlder || !hasOlderMessages || messages.length === 0) return;
+        const oldest = messages.find(m => m.created_at && !String(m.id).startsWith('temp-'));
+        if (!oldest) return;
+
+        setIsLoadingOlder(true);
+        const prevScrollHeight = flowRef.current ? flowRef.current.scrollHeight : 0;
+
+        try {
+            const { data: olderData } = await supabase
+                .from('messages')
+                .select('*')
+                .eq('conversation_id', chat.conversation_id)
+                .lt('created_at', oldest.created_at)
+                .order('created_at', { ascending: false })
+                .limit(MESSAGE_PAGE_SIZE);
+
+            if (olderData && olderData.length > 0) {
+                const orderedOlder = [...olderData].reverse().map(m => ({ ...m, status: 'sent' }));
+                const missingSenderIds = Array.from(new Set(orderedOlder.map(m => m.sender_id).filter(uid => uid && !members[uid])));
+
+                if (missingSenderIds.length > 0) {
+                    const { data: extraProfiles } = await supabase.rpc('get_public_profiles', { user_ids: missingSenderIds });
+                    if (extraProfiles && extraProfiles.length > 0) {
+                        setMembers(prev => {
+                            const next = { ...prev };
+                            extraProfiles.forEach(prof => {
+                                if (!next[prof.id]) {
+                                    next[prof.id] = {
+                                        role: null,
+                                        is_current_member: false,
+                                        name: prof.full_name || 'Unknown User',
+                                        avatar: prof.avatar_url || '',
+                                        is_pro: prof.is_pro || false
+                                    };
+                                }
+                            });
+                            return next;
+                        });
+                    }
+                }
+
+                setHasOlderMessages(olderData.length === MESSAGE_PAGE_SIZE);
+                setMessages(prev => {
+                    const existingIds = new Set(prev.map(m => m.id));
+                    const fresh = orderedOlder.filter(m => !existingIds.has(m.id));
+                    return [...fresh, ...prev];
+                });
+
+                requestAnimationFrame(() => {
+                    if (flowRef.current) {
+                        flowRef.current.scrollTop = flowRef.current.scrollHeight - prevScrollHeight;
+                    }
+                });
+            } else {
+                setHasOlderMessages(false);
+            }
+        } finally {
+            setIsLoadingOlder(false);
+        }
     };
 
     useEffect(() => {
         const fetchState = async () => {
-            // OPTIMIZATION: Fire the heavy queries in parallel instead of sequentially
             const [msgResponse, memResponse, convResponse] = await Promise.all([
                 supabase.from('messages')
                     .select('*')
                     .eq('conversation_id', chat.conversation_id)
-                    .order('created_at', { ascending: true }),
+                    .order('created_at', { ascending: false })
+                    .limit(MESSAGE_PAGE_SIZE),
                 supabase.from('conversation_members')
                     .select('user_id, role, muted_until')
                     .eq('conversation_id', chat.conversation_id),
@@ -165,15 +234,39 @@ const GroupChat = ({ chat, currentUser, isHidden, targetMessageId, onClose, onMi
                 }));
             }
 
+            const rawMsgs = msgResponse.data || [];
+            let hasMoreOlder = rawMsgs.length === MESSAGE_PAGE_SIZE;
+            let orderedMsgs = [...rawMsgs].reverse();
+
+            if (targetMessageId && !orderedMsgs.some(m => m.id === targetMessageId)) {
+                const { data: targetRow } = await supabase
+                    .from('messages')
+                    .select('created_at')
+                    .eq('id', targetMessageId)
+                    .maybeSingle();
+                if (targetRow?.created_at) {
+                    const { data: jumpMsgs } = await supabase
+                        .from('messages')
+                        .select('*')
+                        .eq('conversation_id', chat.conversation_id)
+                        .gte('created_at', targetRow.created_at)
+                        .order('created_at', { ascending: true })
+                        .limit(120);
+                    if (jumpMsgs && jumpMsgs.length > 0) {
+                        orderedMsgs = jumpMsgs;
+                        hasMoreOlder = true;
+                    }
+                }
+            }
+
             let memMap = {};
             const memberIds = memResponse.data ? memResponse.data.map(m => m.user_id) : [];
-            const senderIds = msgResponse.data ? msgResponse.data.map(m => m.sender_id).filter(Boolean) : [];
+            const senderIds = orderedMsgs.map(m => m.sender_id).filter(Boolean);
             
-            // Combine members and historical message senders to ensure we have profile data for everyone
+            // Combine members and visible message senders to ensure we have profile data for everyone
             const allUserIds = Array.from(new Set([...memberIds, ...senderIds]));
 
             if (allUserIds.length > 0) {
-                // Securely fetch public profiles bypassing RLS
                 const { data: profiles } = await supabase.rpc('get_public_profiles', { user_ids: allUserIds });
 
                 allUserIds.forEach(uid => {
@@ -200,10 +293,8 @@ const GroupChat = ({ chat, currentUser, isHidden, targetMessageId, onClose, onMi
                 setMembers(memMap);
             }
 
-            // Immediately set the messages that we fetched concurrently
-            if (msgResponse.data) {
-                setMessages(msgResponse.data.map(m => ({ ...m, status: 'sent' })));
-            }
+            setHasOlderMessages(hasMoreOlder);
+            setMessages(orderedMsgs.map(m => ({ ...m, status: 'sent' })));
             
             setIsLoading(false);
             markAsRead(); // Clear badges on load
@@ -899,7 +990,15 @@ const GroupChat = ({ chat, currentUser, isHidden, targetMessageId, onClose, onMi
                 setActiveMenu(null);
                 const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
                 isAutoScrollEnabled.current = scrollHeight - scrollTop - clientHeight < 250;
+                if (scrollTop < 100 && hasOlderMessages && !isLoadingOlder && !isLoading) {
+                    loadOlderMessages();
+                }
             }}>
+                {isLoadingOlder && (
+                    <div style={{ textAlign: 'center', padding: '0.6rem', color: 'var(--accent-teal)', fontSize: '0.8rem' }}>
+                        <i className="fas fa-circle-notch fa-spin"></i>
+                    </div>
+                )}
                 {isLoading ? (
                     <div className="squad-loading-state">
                         <i className="fas fa-circle-notch fa-spin"></i>
