@@ -72,8 +72,23 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
             setGroupsError(false);
 
             try {
+                let cachedGroups = null;
+                try {
+                    const rawG = JSON.parse(sessionStorage.getItem('linkup_target_tg_groups_v1') || 'null');
+                    if (rawG && Array.isArray(rawG.groups) && (Date.now() - (rawG.ts || 0) < 30 * 60 * 1000)) {
+                        cachedGroups = rawG;
+                    }
+                } catch (e) {}
+
                 const [groupsRes, txRes] = await Promise.all([
-                    invokePlatformSocial({ action: 'get_target_tg_groups' }),
+                    cachedGroups
+                        ? Promise.resolve(cachedGroups)
+                        : invokePlatformSocial({ action: 'get_target_tg_groups' }).then(res => {
+                            if (res?.success && Array.isArray(res.groups) && res.groups.length > 0) {
+                                try { sessionStorage.setItem('linkup_target_tg_groups_v1', JSON.stringify({ ...res, ts: Date.now() })); } catch (e) {}
+                            }
+                            return res;
+                        }),
                     supabase
                         .from('linkoin_transactions')
                         .select('idempotency_key')
@@ -124,15 +139,16 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
         }
     }, [isActive, checkTgMissionStatus]);
 
-    // The Window-Focus "Self-Healing" Hack
-    // If they tab out to Telegram and come back, it instantly reflects reality
+    // The Window-Focus "Self-Healing" Hack (only re-checks when verification is actively pending)
     useEffect(() => {
+        const hasPendingVerify = tgMissionState === 'unverified' || Object.values(groupMissionStates).some(s => s === 'verify');
+        if (!isActive || !hasPendingVerify) return;
         const handleFocus = () => {
-            if (isActive) checkTgMissionStatus();
+            checkTgMissionStatus();
         };
         window.addEventListener('focus', handleFocus);
         return () => window.removeEventListener('focus', handleFocus);
-    }, [isActive, checkTgMissionStatus]);
+    }, [isActive, tgMissionState, groupMissionStates, checkTgMissionStatus]);
 
     const handleTgMissionClick = async () => {
         if (tgMissionState === 'unverified') {
