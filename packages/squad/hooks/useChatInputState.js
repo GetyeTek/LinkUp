@@ -1,16 +1,53 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 
-export const useChatInputState = (presenceChannelRef, setAlertNotice) => {
-    const [input, setInput] = useState('');
+const readDraft = (draftKey) => {
+    if (!draftKey) return '';
+    try {
+        return localStorage.getItem(`linkup_draft_${draftKey}`) || '';
+    } catch (e) {
+        return '';
+    }
+};
+
+const writeDraft = (draftKey, text) => {
+    if (!draftKey) return;
+    try {
+        const storageKey = `linkup_draft_${draftKey}`;
+        if (text && text.trim().length > 0) {
+            localStorage.setItem(storageKey, text);
+        } else {
+            localStorage.removeItem(storageKey);
+        }
+        window.dispatchEvent(new CustomEvent('linkup:draft-changed', {
+            detail: { draftKey, text: text && text.trim().length > 0 ? text : '' }
+        }));
+    } catch (e) {}
+};
+
+export const useChatInputState = (presenceChannelRef, setAlertNotice, draftKey = null, isEditing = false) => {
+    const [input, setInput] = useState(() => readDraft(draftKey));
     const [pendingAttachments, setPendingAttachments] = useState([]);
     const [isUploading, setIsUploading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
     
     const typingTimeoutRef = useRef(null);
     const localTypingRef = useRef(false);
+    const prevDraftKeyRef = useRef(draftKey);
+
+    useEffect(() => {
+        if (prevDraftKeyRef.current !== draftKey) {
+            prevDraftKeyRef.current = draftKey;
+            if (!isEditing) {
+                setInput(readDraft(draftKey));
+            }
+        }
+    }, [draftKey, isEditing]);
 
     const handleInputChange = (val) => {
         setInput(val);
+        if (!isEditing && draftKey) {
+            writeDraft(draftKey, val);
+        }
         if (presenceChannelRef.current) {
             const isTypingNow = val.length > 0;
             
@@ -67,11 +104,15 @@ export const useChatInputState = (presenceChannelRef, setAlertNotice) => {
         }
     };
 
+    const clearDraft = () => {
+        if (draftKey) writeDraft(draftKey, '');
+    };
+
     return {
         input, setInput,
         pendingAttachments, setPendingAttachments,
         isUploading, setIsUploading,
         uploadProgress, setUploadProgress,
-        handleInputChange, handleFileSelect, clearTypingPresence
+        handleInputChange, handleFileSelect, clearTypingPresence, clearDraft
     };
 };
