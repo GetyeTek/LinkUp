@@ -1,6 +1,54 @@
 // ==============================================================================
 // 1. THE UNIFIED API GATEWAY & REVERSE PROXY
 // ==============================================================================
+import { WorkerEntrypoint } from 'cloudflare:workers';
+
+export class CachedOrigin extends WorkerEntrypoint {
+  async fetch(request) {
+    const upstreamUrl = request.headers.get('X-Upstream-Url');
+    const upstreamMethod = request.headers.get('X-Upstream-Method') || 'GET';
+    const upstreamBody = request.headers.get('X-Upstream-Body');
+    const upstreamApikey = request.headers.get('X-Upstream-Apikey');
+    const upstreamAuth = request.headers.get('X-Upstream-Auth');
+    const upstreamSecret = request.headers.get('X-Internal-Gateway-Secret');
+    const ttl = parseInt(request.headers.get('X-Cache-TTL') || '300', 10);
+    const swr = parseInt(request.headers.get('X-Cache-SWR') || '60', 10);
+
+    if (!upstreamUrl) {
+      return new Response(JSON.stringify({ error: 'Missing X-Upstream-Url' }), { status: 400 });
+    }
+
+    const headers = new Headers();
+    if (upstreamApikey) headers.set('apikey', upstreamApikey);
+    if (upstreamAuth) headers.set('Authorization', upstreamAuth);
+    if (upstreamSecret) headers.set('X-Internal-Gateway-Secret', upstreamSecret);
+    if (upstreamMethod !== 'GET' && upstreamMethod !== 'HEAD') {
+      headers.set('Content-Type', 'application/json');
+    }
+
+    const upstreamRes = await fetch(upstreamUrl, {
+      method: upstreamMethod,
+      headers,
+      body: (upstreamMethod !== 'GET' && upstreamMethod !== 'HEAD' && upstreamBody) ? upstreamBody : undefined
+    });
+
+    const resHeaders = new Headers(upstreamRes.headers);
+    resHeaders.delete('Vary');
+    resHeaders.delete('Set-Cookie');
+
+    if (upstreamRes.status === 200) {
+      resHeaders.set('Cache-Control', `public, max-age=${ttl}, s-maxage=${ttl}, stale-while-revalidate=${swr}`);
+    } else {
+      resHeaders.set('Cache-Control', 'no-store');
+    }
+
+    return new Response(upstreamRes.body, {
+      status: upstreamRes.status,
+      statusText: upstreamRes.statusText,
+      headers: resHeaders
+    });
+  }
+}
 // ==============================================================================
 // 0. BOOK SHIELD: INVISIBLE USER WATERMARKING (#4) + AES-GCM WIRE SCRAMBLING (#3A)
 // ==============================================================================
@@ -154,31 +202,30 @@ async function resolveShieldUserId(request, env, ctx, supabaseUrl, anonKey) {
 
   const tokenDigestBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
   const tokenKey = bytesToHex(new Uint8Array(tokenDigestBuf));
-  const authCacheKey = new Request(`https://cache.linkup.internal/auth-uid/${tokenKey}`, { method: 'GET' });
-  const edgeCache = caches.default;
 
-  const cached = await edgeCache.match(authCacheKey);
-  if (cached) {
-    try {
-      const info = await cached.json();
-      if (info?.uid) return info.uid;
-    } catch (e) {}
+  let res;
+  if (ctx?.exports?.CachedOrigin) {
+    const cacheReq = new Request(`https://cache.linkup.internal/auth-uid/${tokenKey}`, {
+      method: 'GET',
+      headers: {
+        'X-Upstream-Url': `${supabaseUrl}/auth/v1/user`,
+        'X-Upstream-Method': 'GET',
+        'X-Upstream-Auth': `Bearer ${token}`,
+        'X-Upstream-Apikey': anonKey,
+        'X-Cache-TTL': '300',
+        'X-Cache-SWR': '60'
+      }
+    });
+    res = await ctx.exports.CachedOrigin.fetch(cacheReq);
+  } else {
+    res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: { 'Authorization': `Bearer ${token}`, 'apikey': anonKey }
+    });
   }
 
-  const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: { 'Authorization': `Bearer ${token}`, 'apikey': anonKey }
-  });
   if (!res.ok) return null;
   const userData = await res.json();
-  const uid = userData?.id || null;
-  if (uid) {
-    const toCache = new Response(JSON.stringify({ uid }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300, s-maxage=300' }
-    });
-    ctx.waitUntil(edgeCache.put(authCacheKey, toCache));
-  }
-  return uid;
+  return userData?.id || null;
 }
 export default {
   async fetch(request, env, ctx) {
@@ -617,23 +664,28 @@ export default {
     }
 
     // --- CLOUDFLARE GLOBAL EDGE CACHING LAYER (FREE TIER DEFENSE) ---
-    const edgeCache = caches.default;
     const hasBypassParam = url.searchParams.has('nocache') || url.searchParams.has('cb') || url.searchParams.has('purge');
+    const resolvedApikey = modifiedHeaders.get('apikey') || REAL_ANON_KEY;
+    const gatewaySecret = env.INTERNAL_GATEWAY_SECRET || 'linkup-internal-worker-secret-2026';
 
     // 1. Synthetic Cache Key & Book Shield Resolver for POST Book & Lecture Page Payloads
-    let postCacheKey = null;
+    let postCacheUrl = null;
+    let postBodyStr = null;
+    let postTtl = 86400;
+    let postSwr = 3600;
     let isShieldedBookPayload = false;
     let shieldUserId = null;
     const isBookReaderPost = request.method === 'POST' && url.pathname === '/functions/v1/book-reader';
     const isBookPageRpcPost = request.method === 'POST' && url.pathname === '/rest/v1/rpc/get_book_page_blocks';
 
     if (isBookReaderPost) {
-      modifiedHeaders.set('X-Internal-Gateway-Secret', env.INTERNAL_GATEWAY_SECRET || 'linkup-internal-worker-secret-2026');
+      modifiedHeaders.set('X-Internal-Gateway-Secret', gatewaySecret);
     }
 
     if (isBookReaderPost || isBookPageRpcPost) {
       try {
-        const bodyClone = await request.clone().json();
+        postBodyStr = await request.clone().text();
+        const bodyClone = JSON.parse(postBodyStr);
         const shieldedActions = ['get_book_pages', 'get_book_mapped_questions', 'get_question_hint'];
         isShieldedBookPayload = isBookPageRpcPost || (isBookReaderPost && shieldedActions.includes(bodyClone?.action));
 
@@ -652,10 +704,12 @@ export default {
 
         if (!hasBypassParam) {
           if (isBookReaderPost) {
-            const cacheableActions = ['get_book_pages', 'list_books', 'list_universities', 'get_book_mapped_questions', 'get_question_hint'];
+            const cacheableActions = ['get_book_pages', 'list_books', 'list_universities', 'list_exams', 'get_book_mapped_questions', 'get_question_hint'];
             if (bodyClone.action && cacheableActions.includes(bodyClone.action)) {
               const sortedParams = Object.keys(bodyClone).sort().map(k => `${k}=${encodeURIComponent(String(bodyClone[k]))}`).join('&');
-              postCacheKey = new Request(`https://cache.linkup.internal/book-reader-cache?${sortedParams}`, { method: 'GET' });
+              postCacheUrl = `https://cache.linkup.internal/book-reader-cache?${sortedParams}`;
+              postTtl = bodyClone.action === 'list_exams' ? 3600 : 86400;
+              postSwr = 3600;
             }
           } else if (isBookPageRpcPost) {
             const pagesKey = Array.isArray(bodyClone.p_page_numbers)
@@ -663,46 +717,13 @@ export default {
               : '';
             if (pagesKey) {
               const rpcKey = `book=${encodeURIComponent(String(bodyClone.p_book_id || ''))}&course=${encodeURIComponent(String(bodyClone.p_course_code || ''))}&pages=${pagesKey}`;
-              postCacheKey = new Request(`https://cache.linkup.internal/book-page-rpc?${rpcKey}`, { method: 'GET' });
+              postCacheUrl = `https://cache.linkup.internal/book-page-rpc?${rpcKey}`;
+              postTtl = 86400;
+              postSwr = 3600;
             }
           }
         }
       } catch (e) {}
-    }
-
-    // A. Intercept & Serve Cached POST Book Payload (0ms Supabase Egress + Per-User Shield)
-    if (postCacheKey) {
-      const cachedPostRes = await edgeCache.match(postCacheKey);
-      if (cachedPostRes) {
-        console.log(`[Gateway] ⚡ EDGE CACHE HIT (POST BOOK): ${url.pathname}`);
-        const hitHeaders = new Headers(cachedPostRes.headers);
-        if (isExplicitOrigin && isOriginAllowed) {
-          hitHeaders.set('Access-Control-Allow-Origin', incomingOrigin);
-          hitHeaders.set('Access-Control-Allow-Credentials', 'true');
-        }
-        hitHeaders.set('Access-Control-Expose-Headers', 'x-supabase-api-version, content-range, content-length, x-linkup-cache');
-        hitHeaders.set('X-LinkUp-Cache', isShieldedBookPayload ? 'HIT-EDGE-SHIELD' : 'HIT-EDGE-POST');
-
-        if (isShieldedBookPayload) {
-          const cachedJson = await cachedPostRes.json();
-          const watermarked = applyWatermarkToBookPayload(cachedJson, shieldUserId);
-          const envelope = await encryptBookPayload(watermarked);
-          hitHeaders.delete('content-length');
-          hitHeaders.set('Content-Type', 'application/json');
-          hitHeaders.set('Cache-Control', 'no-store');
-          return new Response(JSON.stringify(envelope), {
-            status: cachedPostRes.status,
-            statusText: cachedPostRes.statusText,
-            headers: hitHeaders
-          });
-        }
-
-        return new Response(cachedPostRes.body, {
-          status: cachedPostRes.status,
-          statusText: cachedPostRes.statusText,
-          headers: hitHeaders
-        });
-      }
     }
 
     // 2. Identify Public Cacheable GET Endpoints (Storage Assets, News Feed & Public Curriculum REST)
@@ -710,73 +731,78 @@ export default {
     const isPublicCurriculumRest = request.method === 'GET' && (
       url.pathname === '/rest/v1/books' ||
       url.pathname === '/rest/v1/book_audio_lessons' ||
-      url.pathname === '/rest/v1/course_visual_assets'
+      url.pathname === '/rest/v1/course_visual_assets' ||
+      url.pathname === '/rest/v1/universities' ||
+      url.pathname === '/rest/v1/courses' ||
+      url.pathname === '/rest/v1/featured_events'
     );
 
     const hasRange = request.headers.has('range') || request.headers.has('Range');
     const isCacheableGet = !hasBypassParam && !hasRange && request.method === 'GET' && (isPublicStorage || isPublicNewsFeed || isPublicCurriculumRest);
-    const isCfPopCacheableGet = !hasBypassParam && request.method === 'GET' && (isPublicStorage || isPublicNewsFeed || isPublicCurriculumRest);
-    let getCacheKey = null;
-
-    // B. Intercept & Serve Cached GET Assets
-    if (isCacheableGet) {
-      getCacheKey = new Request(url.toString(), { method: 'GET' });
-      const cachedGetRes = await edgeCache.match(getCacheKey);
-      if (cachedGetRes) {
-        console.log(`[Gateway] ⚡ EDGE CACHE HIT (GET): ${url.pathname}`);
-        if (isAudioReq) {
-          console.log(`[AudioDebug] ◀ CACHE HIT status=${cachedGetRes.status} type=${cachedGetRes.headers.get('content-type')} length=${cachedGetRes.headers.get('content-length')}`);
-        }
-        const hitHeaders = new Headers(cachedGetRes.headers);
-        if (isPublicStorage) {
-          hitHeaders.set('Access-Control-Allow-Origin', '*');
-          hitHeaders.delete('Access-Control-Allow-Credentials');
-        } else if (isExplicitOrigin && isOriginAllowed) {
-          hitHeaders.set('Access-Control-Allow-Origin', incomingOrigin);
-          hitHeaders.set('Access-Control-Allow-Credentials', 'true');
-        }
-        hitHeaders.set('Access-Control-Expose-Headers', 'x-supabase-api-version, content-range, content-length, x-linkup-cache');
-        hitHeaders.set('X-LinkUp-Cache', 'HIT-EDGE-GET');
-        return new Response(cachedGetRes.body, {
-          status: cachedGetRes.status,
-          statusText: cachedGetRes.statusText,
-          headers: hitHeaders
-        });
-      }
-    }
-
-    console.log(`[Gateway] 🔀 Proxying ${request.method} to: ${targetUrl.toString()}`);
-
-    const init = {
-      method: request.method,
-      headers: modifiedHeaders,
-      redirect: 'manual'
-    };
-
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      init.body = request.body;
-    }
-
-    // Direct Cloudflare edge cache directives (handles 206 byte-range audio slicing natively at POP)
-    if (isCfPopCacheableGet) {
-      const getTtl = isPublicStorage ? 2592000 : isPublicCurriculumRest ? 300 : 90;
-      init.cf = {
-        cacheEverything: true,
-        cacheTtl: getTtl,
-        cacheTtlByStatus: { "200-299": getTtl, 404: 1, "500-599": 0 }
-      };
-    }
 
     try {
-      const response = await fetch(targetUrl.toString(), init);
-      console.log(`[Gateway] ✅ Backend responded with HTTP ${response.status}`);
-      if (isAudioReq) {
-        console.log(`[AudioDebug] ◀ UPSTREAM status=${response.status} type=${response.headers.get('content-type')} length=${response.headers.get('content-length')} range=${response.headers.get('content-range')} accept-ranges=${response.headers.get('accept-ranges')}`);
-        if (response.status >= 400) {
-          response.clone().text().then(t => console.error(`[AudioDebug] ❌ upstream error body: ${t.slice(0, 300)}`)).catch(() => {});
+      let response;
+      let cacheStatusTag = 'MISS-UPSTREAM';
+
+      if (ctx?.exports?.CachedOrigin && (postCacheUrl || isCacheableGet)) {
+        let syntheticUrl;
+        let ttl = 90;
+        let swr = 60;
+        let upMethod = 'GET';
+        let upBody = null;
+
+        if (postCacheUrl) {
+          syntheticUrl = postCacheUrl;
+          ttl = postTtl;
+          swr = postSwr;
+          upMethod = 'POST';
+          upBody = postBodyStr;
+        } else {
+          const cleanCacheUrl = new URL(url.toString());
+          cleanCacheUrl.searchParams.delete('apikey');
+          syntheticUrl = `https://cache.linkup.internal${cleanCacheUrl.pathname}${cleanCacheUrl.search}`;
+          ttl = isPublicStorage ? 2592000 : isPublicCurriculumRest ? 300 : 90;
+          swr = isPublicStorage ? 86400 : isPublicCurriculumRest ? 300 : 120;
         }
+
+        const cacheHeaders = new Headers({
+          'X-Upstream-Url': targetUrl.toString(),
+          'X-Upstream-Method': upMethod,
+          'X-Upstream-Apikey': resolvedApikey,
+          'X-Cache-TTL': String(ttl),
+          'X-Cache-SWR': String(swr)
+        });
+        if (isBookReaderPost) cacheHeaders.set('X-Internal-Gateway-Secret', gatewaySecret);
+        if (upBody !== null) cacheHeaders.set('X-Upstream-Body', upBody);
+
+        response = await ctx.exports.CachedOrigin.fetch(new Request(syntheticUrl, {
+          method: 'GET',
+          headers: cacheHeaders
+        }));
+
+        const cfStatus = (response.headers.get('Cf-Cache-Status') || '').toUpperCase();
+        if (cfStatus === 'HIT' || cfStatus === 'STALE' || cfStatus === 'REVALIDATED') {
+          cacheStatusTag = isShieldedBookPayload ? 'HIT-EDGE-SHIELD' : `HIT-EDGE-${cfStatus}`;
+        } else {
+          cacheStatusTag = `MISS-EDGE-${cfStatus || 'STORED'}`;
+        }
+      } else {
+        console.log(`[Gateway] 🔀 Proxying ${request.method} to: ${targetUrl.toString()}`);
+        const init = {
+          method: request.method,
+          headers: modifiedHeaders,
+          redirect: 'manual'
+        };
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+          init.body = postBodyStr !== null ? postBodyStr : request.body;
+        }
+        response = await fetch(targetUrl.toString(), init);
       }
-      
+
+      if (isAudioReq) {
+        console.log(`[AudioDebug] ◀ status=${response.status} cache=${cacheStatusTag} type=${response.headers.get('content-type')} length=${response.headers.get('content-length')}`);
+      }
+
       if (response.status === 101) return response;
 
       const responseHeaders = new Headers(response.headers);
@@ -787,64 +813,18 @@ export default {
         responseHeaders.set('Access-Control-Allow-Origin', incomingOrigin);
         responseHeaders.set('Access-Control-Allow-Credentials', 'true');
       }
-      responseHeaders.set('Access-Control-Expose-Headers', 'x-supabase-api-version, content-range, content-length, x-linkup-cache');
-      responseHeaders.set('X-LinkUp-Cache', 'MISS-UPSTREAM');
+      responseHeaders.set('Access-Control-Expose-Headers', 'x-supabase-api-version, content-range, content-length, x-linkup-cache, cf-cache-status');
+      responseHeaders.set('X-LinkUp-Cache', cacheStatusTag);
 
-      // Populate Edge Cache on successful responses
       if (response.status === 200) {
-        // Caching for Immutable Public Storage Assets
         if (isPublicStorage) {
-          if (hasBypassParam) {
-            responseHeaders.set('Cache-Control', 'no-cache, no-store, must-revalidate');
-          } else {
-            responseHeaders.set('Cache-Control', 'public, max-age=31536000, s-maxage=2592000, immutable');
-            if (getCacheKey) {
-              const toStore = new Response(response.clone().body, {
-                status: response.status,
-                statusText: response.statusText,
-                headers: responseHeaders
-              });
-              ctx.waitUntil(edgeCache.put(getCacheKey, toStore));
-              console.log(`[Gateway] 💾 Edge Cached Storage Asset: ${url.pathname}`);
-            }
-          }
-        }
-
-        // Caching for Public News Feed (90 seconds edge shield)
-        if (isPublicNewsFeed && getCacheKey && !hasBypassParam) {
+          responseHeaders.set('Cache-Control', hasBypassParam
+            ? 'no-cache, no-store, must-revalidate'
+            : 'public, max-age=31536000, s-maxage=2592000, immutable');
+        } else if (isPublicNewsFeed && !hasBypassParam) {
           responseHeaders.set('Cache-Control', 'public, max-age=30, s-maxage=90');
-          const toStore = new Response(response.clone().body, {
-            status: response.status,
-            statusText: response.statusText,
-            headers: responseHeaders
-          });
-          ctx.waitUntil(edgeCache.put(getCacheKey, toStore));
-          console.log(`[Gateway] 💾 Edge Cached News Feed: ${url.pathname}`);
-        }
-        // Caching for Public Curriculum REST Reads (5-minute edge shield)
-        if (isPublicCurriculumRest && getCacheKey && !hasBypassParam) {
+        } else if (isPublicCurriculumRest && !hasBypassParam) {
           responseHeaders.set('Cache-Control', 'public, max-age=60, s-maxage=300');
-          const toStore = new Response(response.clone().body, {
-            status: response.status,
-            statusText: response.statusText,
-            headers: responseHeaders
-          });
-          ctx.waitUntil(edgeCache.put(getCacheKey, toStore));
-          console.log(`[Gateway] 💾 Edge Cached Curriculum REST: ${url.pathname}`);
-        }
-
-        // Caching for Idempotent POST Book & Lecture Page Payloads (Stores Clean Payload Before User Shielding)
-        if (postCacheKey && !hasBypassParam) {
-          const maxAge = isBookPageRpcPost ? 3600 : 86400;
-          const sMaxAge = isBookPageRpcPost ? 86400 : 604800;
-          responseHeaders.set('Cache-Control', `public, max-age=${maxAge}, s-maxage=${sMaxAge}`);
-          const toStore = new Response(response.clone().body, {
-            status: response.status,
-            statusText: response.statusText,
-            headers: responseHeaders
-          });
-          ctx.waitUntil(edgeCache.put(postCacheKey, toStore));
-          console.log(`[Gateway] 💾 Edge Cached POST Payload: ${url.pathname}`);
         }
       }
 
@@ -871,7 +851,6 @@ export default {
         statusText: response.statusText,
         headers: responseHeaders
       });
-
     } catch (err) {
       console.error(`[Gateway] ❌ FATAL ERROR: ${err.message}`);
       return new Response(JSON.stringify({ error: "Gateway proxy error", details: err.message }), {
