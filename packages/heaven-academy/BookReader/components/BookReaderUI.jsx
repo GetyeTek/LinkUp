@@ -119,7 +119,7 @@ const BookReaderUI = ({
                                 onClick={onOpenAudio}
                                 title={t('reader_audio_miron', 'Audio Lecture with Miron')}
                             >
-                                <MironVoiceIcon size={22} className="variant-audio-icon" />
+                                <MironVoiceIcon size={28} className="variant-audio-icon" />
                                 <span className="variant-label">{t('reader_audio', 'Audio')}</span>
                             </button>
                         )}
