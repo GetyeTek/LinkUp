@@ -47,11 +47,52 @@ const LiveStageSetupModal = ({
 }) => {
     const { user: userProfile, t } = usePlatform();
     const [books, setBooks] = useState([]);
+    const [loadingBooks, setLoadingBooks] = useState(false);
+    const [booksError, setBooksError] = useState(null);
     const [selectedBook, setSelectedBook] = useState(null);
     const [selectedNode, setSelectedNode] = useState(null);
     const [isGenerating, setIsGenerating] = useState(false);
     const [genError, setGenError] = useState(null);
     const [courseOptions, setCourseOptions] = useState(() => getAvailableCourseTags());
+
+    const fetchMironBooks = async (forceRefresh = false) => {
+        const CACHE_KEY = 'linkup_miron_live_books_v1';
+        const CACHE_TTL = 6 * 60 * 60 * 1000;
+        setBooksError(null);
+
+        if (!forceRefresh) {
+            try {
+                const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+                if (Array.isArray(cached?.books) && cached.books.length > 0 && (Date.now() - (cached.ts || 0) < CACHE_TTL)) {
+                    setBooks(cached.books);
+                    setLoadingBooks(false);
+                    return;
+                }
+            } catch (e) {}
+        }
+
+        setLoadingBooks(true);
+        try {
+            const { data, error } = await supabase
+                .from('books')
+                .select('id, title, course_code, toc, cover_url')
+                .eq('is_published', true)
+                .order('title');
+            if (error) throw error;
+            const list = Array.isArray(data) ? data : [];
+            setBooks(list);
+            if (list.length > 0) {
+                try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), books: list })); } catch (e) {}
+            } else {
+                setBooksError('No published textbooks found.');
+            }
+        } catch (err) {
+            console.error('[LiveStageSetupModal] Books fetch error:', err);
+            setBooksError(err.message || 'Could not load textbook library.');
+        } finally {
+            setLoadingBooks(false);
+        }
+    };
 
     useEffect(() => {
         if (courseOptions.length === 0) {
@@ -82,14 +123,13 @@ const LiveStageSetupModal = ({
                     onClose();
                     return;
                 }
-                supabase.from('books').select('id, title, course_code, toc, cover_url').eq('is_published', true).order('title').then(({ data }) => {
-                    if (data) setBooks(data);
-                });
+                fetchMironBooks(false);
             }
         } else {
             setSelectedBook(null);
             setSelectedNode(null);
             setGenError(null);
+            setBooksError(null);
         }
     }, [show, mode, userProfile?.is_pro, userProfile?.linkoin_balance]);
 
@@ -199,7 +239,20 @@ const LiveStageSetupModal = ({
                                             </div>
                                         </div>
                                     ))}
-                                    {books.length === 0 && <p style={{color: '#888', gridColumn: 'span 2', textAlign: 'center', margin: '2rem 0'}}>Loading library...</p>}
+                                    {books.length === 0 && (
+                                        <div style={{ color: '#888', gridColumn: 'span 2', textAlign: 'center', margin: '2rem 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+                                            {loadingBooks ? (
+                                                <><i className="fas fa-circle-notch fa-spin" style={{ color: 'var(--accent-teal)', fontSize: '1.3rem' }}></i><span>Loading library...</span></>
+                                            ) : (
+                                                <>
+                                                    <span>{booksError || 'Unable to load library.'}</span>
+                                                    <button type="button" className="squad-join-btn" onClick={() => fetchMironBooks(true)}>
+                                                        <i className="fas fa-rotate-right"></i> Retry
+                                                    </button>
+                                                </>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                             ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
