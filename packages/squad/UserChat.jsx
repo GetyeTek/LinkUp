@@ -37,11 +37,12 @@ const UserChat = ({ chat, currentUser, isHidden, isOnline, targetMessageId, onCl
     const isAutoScrollEnabled = useRef(true);
     const roomChannelRef = useRef(null);
 
+    const draftKey = activeConvId || (chat.other_user_id ? `dm_${chat.other_user_id}` : null);
     const {
         input, setInput, pendingAttachments, setPendingAttachments,
         isUploading, setIsUploading, uploadProgress, setUploadProgress,
-        handleInputChange, handleFileSelect, clearTypingPresence
-    } = useChatInputState(roomChannelRef, setAlertNotice);
+        handleInputChange, handleFileSelect, clearTypingPresence, clearDraft
+    } = useChatInputState(roomChannelRef, setAlertNotice, draftKey, Boolean(editingMessage));
 
     const isOtherUserDeleted = chat.type === 'dm' && !chat.other_user_id;
     const [peerPro, setPeerPro] = useState(false);
