@@ -10,7 +10,7 @@ const tabIndex = {
     profile: 4
 };
 
-const BottomNavigation = ({ activeTab, setActiveTab, hasActiveLive = false }) => {
+const BottomNavigation = ({ activeTab, setActiveTab, hasActiveLive = false, connectUnreadCount = 0 }) => {
     const { t, user } = usePlatform();
 
     return (
@@ -62,8 +62,13 @@ const BottomNavigation = ({ activeTab, setActiveTab, hasActiveLive = false }) =>
                     <a>
                         <span className="icon">
                             <i className="fas fa-users"></i>
+                            {connectUnreadCount > 0 && (
+                                <span className="nav-unread-badge" title={`${connectUnreadCount} unread`}>
+                                    {connectUnreadCount > 99 ? '99+' : connectUnreadCount}
+                                </span>
+                            )}
                             {hasActiveLive && (
-                                <span className="nav-live-indicator" title="Live Stage Active">
+                                <span className={`nav-live-indicator ${connectUnreadCount > 0 ? 'shifted' : ''}`} title="Live Stage Active">
                                     <i className="fas fa-microphone-alt"></i>
                                 </span>
                             )}
