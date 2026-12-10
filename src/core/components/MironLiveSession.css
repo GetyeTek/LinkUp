@@ -355,29 +355,54 @@
     display: grid; grid-template-columns: 380px 1fr; gap: 2rem; width: 100%; height: 100%; min-height: 0;
 }
 .ml-toc-book-showcase {
-    background: #111827; border: 1px solid #1e293b; border-radius: 22px; padding: 2rem;
+    background: linear-gradient(145deg, #0b1326 0%, #0a182e 55%, #070d1b 100%);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 22px; padding: 2rem;
     display: flex; flex-direction: column; align-items: center; text-align: center;
     position: relative; overflow: hidden; justify-content: center;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.ml-toc-book-showcase::after {
+    content: "";
+    position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    background:
+        radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.18) 0%, transparent 55%),
+        linear-gradient(125deg, rgba(8, 14, 28, 0.88) 18%, rgba(12, 32, 56, 0.64) 60%, rgba(7, 12, 24, 0.90) 100%);
 }
 .ml-showcase-backdrop-blur {
-    position: absolute; inset: -20px; background: var(--bg-cover, none); background-size: cover;
-    filter: blur(40px) brightness(0.2); opacity: 0.7; z-index: 0;
+    position: absolute; inset: -16px;
+    background-image: var(--bg-cover, none);
+    background-size: cover;
+    background-position: center;
+    filter: blur(10px) saturate(1.35) contrast(1.06);
+    transform: scale(1.08);
+    opacity: 0.36;
+    z-index: 0;
 }
 .ml-showcase-cover-wrapper {
-    position: relative; width: 220px; height: 310px; margin-bottom: 1.25rem; z-index: 1;
+    position: relative; width: 210px; height: 296px; margin-bottom: 1.25rem; z-index: 1;
 }
 .ml-showcase-cover {
-    width: 100%; height: 100%; border-radius: 12px; object-fit: cover;
-    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.8), 0 0 35px rgba(56, 189, 248, 0.2);
-    border: 2px solid rgba(255, 255, 255, 0.15);
+    width: 100%; height: 100%; border-radius: 13px; object-fit: cover;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.8), 0 0 32px rgba(56, 189, 248, 0.24);
+    border: 1.5px solid rgba(255, 255, 255, 0.18);
 }
 .ml-showcase-fallback-cover {
-    width: 100%; height: 100%; border-radius: 12px; background: #1e293b;
+    width: 100%; height: 100%; border-radius: 13px;
+    background: linear-gradient(145deg, #162238, #0f172a);
+    border: 1px solid rgba(56, 189, 248, 0.25);
     display: flex; align-items: center; justify-content: center; color: #38bdf8; font-size: 3.5rem;
 }
-.ml-showcase-details { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.ml-showcase-title { font-size: 1.3rem; font-weight: 800; color: #fff; margin: 4px 0 2px; }
-.ml-showcase-meta { font-size: 0.8rem; color: #94a3b8; }
+.ml-showcase-details { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.ml-toc-book-showcase .ml-card-code-tag {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    padding: 3px 9px;
+    border-radius: 99px;
+}
+.ml-showcase-title { font-size: 1.32rem; font-weight: 800; color: #fff; margin: 2px 0; line-height: 1.2; }
+.ml-showcase-meta { font-size: 0.82rem; font-weight: 600; color: #cbd5e1; margin: 0; }
 .ml-showcase-prompt-tip {
     display: inline-flex; align-items: center; gap: 8px; margin-top: 12px;
     background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25);
@@ -414,40 +439,51 @@
 
 .ml-chapters-list { display: flex; flex-direction: column; gap: 12px; }
 .ml-chapter-card {
-    background: #111827; border: 1px solid #1e293b; border-radius: 16px;
-    padding: 16px 18px; display: flex; flex-direction: column; gap: 10px;
-    transition: all 0.2s ease;
+    background: linear-gradient(160deg, rgba(17, 25, 43, 0.94) 0%, rgba(11, 16, 30, 0.98) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.14); border-radius: 17px;
+    padding: 15px 16px; display: flex; flex-direction: column; gap: 10px;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
 }
 .ml-chapter-card.is-ready { cursor: pointer; }
 .ml-chapter-card.is-ready:hover {
-    border-color: #38bdf8; transform: translateY(-2px);
+    border-color: rgba(56, 189, 248, 0.55); transform: translateY(-2px);
     box-shadow: 0 10px 26px rgba(56, 189, 248, 0.16);
+}
+.ml-chapter-card.is-ready:active {
+    transform: scale(0.985);
 }
 .ml-chapter-card.is-upcoming { opacity: 0.55; cursor: not-allowed; }
 .ml-chapter-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.ml-chapter-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ml-chapter-badges { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .ml-chapter-index-pill {
     font-family: 'Roboto Mono', monospace; font-size: 0.65rem; font-weight: 800;
-    color: #38bdf8; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.25);
-    padding: 2px 8px; border-radius: 6px;
+    color: #38bdf8; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.28);
+    padding: 3px 8px; border-radius: 6px;
 }
 .ml-chapter-upcoming-badge {
     font-size: 0.64rem; font-weight: 700; color: #94a3b8;
     background: rgba(255, 255, 255, 0.05); border: 1px solid #1e293b;
-    padding: 2px 8px; border-radius: 6px;
+    padding: 3px 8px; border-radius: 6px;
 }
 .ml-chapter-launch-btn {
-    font-size: 0.76rem; font-weight: 800; color: #38bdf8;
-    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 0.72rem; font-weight: 800; color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.28);
+    padding: 4px 10px; border-radius: 99px;
+    display: inline-flex; align-items: center; gap: 5px;
 }
-.ml-chapter-card-title { margin: 0; font-size: 1rem; font-weight: 800; color: #f8fafc; line-height: 1.3; }
+.ml-chapter-card-title { margin: 0; font-size: 0.98rem; font-weight: 800; color: #f8fafc; line-height: 1.32; }
 .ml-chapter-preview-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ml-chapter-sec-chip {
     font-family: 'Roboto Mono', monospace; font-size: 0.65rem; font-weight: 700;
-    color: #cbd5e1; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
-    padding: 2px 7px; border-radius: 5px;
+    color: #cbd5e1; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.09);
+    padding: 2px 8px; border-radius: 6px;
 }
-.ml-chapter-sec-chip.is-more { color: #38bdf8; }
+.ml-chapter-sec-chip.is-more {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.10);
+    border-color: rgba(56, 189, 248, 0.26);
+}
 .ml-chapter-progress-wrap { display: flex; align-items: center; gap: 10px; }
 .ml-chapter-progress-track {
     flex: 1; height: 5px; background: #1e293b; border-radius: 99px; overflow: hidden;
@@ -482,7 +518,9 @@
 .ml-toc-sec-actions { display: flex; align-items: center; gap: 8px; }
 .ml-lesson-ready-badge {
     font-size: 0.62rem; font-weight: 800; text-transform: uppercase;
-    background: #065f46; color: #6ee7b7; border: 1px solid #059669; padding: 2px 6px; border-radius: 4px;
+    background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.32);
+    padding: 3px 8px; border-radius: 6px;
+    display: inline-flex; align-items: center; gap: 4px;
 }
 .ml-toc-sec-arrow { font-size: 0.7rem; color: #38bdf8; display: flex; align-items: center; gap: 4px; }
 
@@ -1895,10 +1933,37 @@ mark.miron-active-sentence,
 
 /* RESPONSIVE MOBILE ADAPTATIONS */
 @media (max-width: 860px) {
-    .ml-toc-split-layout { grid-template-columns: 1fr; }
-    .ml-toc-book-showcase { flex-direction: row; padding: 14px; gap: 14px; text-align: left; }
-    .ml-showcase-cover-wrapper { width: 55px; height: 80px; margin-bottom: 0; }
-    .ml-showcase-details { align-items: flex-start; }
+    .ml-toc-split-layout {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        height: auto;
+    }
+    .ml-toc-interactive-pane {
+        overflow: visible;
+        padding-right: 0;
+    }
+    .ml-toc-book-showcase {
+        flex-direction: row;
+        justify-content: flex-start;
+        padding: 15px 16px;
+        gap: 15px;
+        text-align: left;
+        border-radius: 18px;
+    }
+    .ml-showcase-cover-wrapper {
+        width: 68px;
+        height: 96px;
+        margin-bottom: 0;
+        flex-shrink: 0;
+    }
+    .ml-showcase-cover {
+        border-radius: 10px;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65), 0 0 20px rgba(56, 189, 248, 0.22);
+    }
+    .ml-showcase-details { align-items: flex-start; gap: 5px; }
+    .ml-showcase-title { font-size: 1.18rem; margin: 1px 0; }
+    .ml-showcase-meta { font-size: 0.78rem; color: #cbd5e1; }
     .ml-showcase-prompt-tip { display: none; }
     .ml-studio-section-name { max-width: 225px; }
 }
@@ -2001,6 +2066,12 @@ mark.miron-active-sentence,
 }
 .theme-light .ml-card-name { color: #0f172a; }
 .theme-light .ml-card-count { color: #64748b; }
+.theme-light .ml-course-card[style*="background-image"] .ml-card-name { color: #f8fafc; }
+.theme-light .ml-course-card[style*="background-image"] .ml-card-count { color: #cbd5e1; }
+.theme-light .ml-course-card[style*="background-image"] .ml-card-code-tag {
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.14);
+}
 .theme-light .ml-card-code-tag {
     color: #334155;
     background: rgba(0, 0, 0, 0.06);
@@ -2042,12 +2113,24 @@ mark.miron-active-sentence,
 
 /* Stage 1: TOC Light Theme */
 .theme-light .ml-toc-book-showcase {
-    background: #ffffff;
-    border-color: #e2e8f0;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+    background: linear-gradient(145deg, #f0f9ff 0%, #ffffff 55%, #e0f2fe 100%);
+    border-color: rgba(2, 132, 199, 0.25);
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+}
+.theme-light .ml-toc-book-showcase::after {
+    background: linear-gradient(125deg, rgba(255, 255, 255, 0.88) 20%, rgba(224, 242, 254, 0.72) 65%, rgba(248, 250, 252, 0.92) 100%);
+}
+.theme-light .ml-showcase-backdrop-blur {
+    opacity: 0.28;
+    filter: blur(8px) saturate(1.25);
+}
+.theme-light .ml-toc-book-showcase .ml-card-code-tag {
+    color: #0284c7;
+    background: rgba(2, 132, 199, 0.12);
+    border-color: rgba(2, 132, 199, 0.28);
 }
 .theme-light .ml-showcase-title { color: #0f172a; }
-.theme-light .ml-showcase-meta { color: #64748b; }
+.theme-light .ml-showcase-meta { color: #475569; }
 .theme-light .ml-toc-chapter-card {
     background: #ffffff;
     border-color: #e2e8f0;
