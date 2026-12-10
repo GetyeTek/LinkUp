@@ -297,7 +297,18 @@ const UserChat = ({ chat, currentUser, isHidden, isOnline, targetMessageId, onCl
         const msgText = actualData ? actualData.text : input;
         const currentAttachments = actualData ? (actualData.attachments || []) : [...pendingAttachments];
         let currentConvId = activeConvId;
-        
+
+        if (!editingMessage) {
+            clearDraft();
+            if (chat.other_user_id) {
+                try {
+                    localStorage.removeItem(`linkup_draft_dm_${chat.other_user_id}`);
+                    window.dispatchEvent(new CustomEvent('linkup:draft-changed', {
+                        detail: { draftKey: `dm_${chat.other_user_id}`, text: '' }
+                    }));
+                } catch (e) {}
+            }
+        }
         setInput('');
         setPendingAttachments([]);
 
