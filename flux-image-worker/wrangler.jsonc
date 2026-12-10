@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "flux-image-worker",
+  "name": "image-gen-worker",
   "main": "src/index.js",
   "compatibility_date": "2025-02-15",
   "compatibility_flags": [
