@@ -1294,14 +1294,16 @@ const MironLiveSession = ({
                         </button>
                     )}
                     {fromBook ? (
-                        <button
-                            type="button"
-                            className="athena-close ml-sheet-minimize-btn"
-                            onClick={handleMinimizeBackToBook}
-                            title={t('ml_back_to_book', 'Minimize back to Book')}
-                        >
-                            <i className="fas fa-chevron-down"></i>
-                        </button>
+                        stage === 'studio' && (
+                            <button
+                                type="button"
+                                className="athena-close ml-sheet-minimize-btn"
+                                onClick={handleMinimizeBackToBook}
+                                title={t('ml_back_to_book', 'Minimize back to Book')}
+                            >
+                                <i className="fas fa-chevron-down"></i>
+                            </button>
+                        )
                     ) : (
                         <button className="athena-close" onClick={handleClose} style={{ color: '#ff5f5f' }} title={t('common_close', 'Close')}>
                             <i className="fas fa-times"></i>
