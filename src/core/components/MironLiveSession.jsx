@@ -64,9 +64,14 @@ const MironLiveSession = ({
 
     useEffect(() => {
         if (!initialBook) return;
+        const isSameBook = Boolean(selectedBook?.id && selectedBook.id === initialBook.id);
         const matched = books.find(b => b.id === initialBook.id);
         setSelectedBook(matched ? { ...matched, ...initialBook, custom_css: initialBook.custom_css || matched.custom_css, cover_url: initialBook.cover_url || matched.cover_url, toc: (initialBook.toc?.length ? initialBook.toc : matched.toc) } : initialBook);
-        setStage('toc_select');
+        if (!isSameBook) {
+            if (lectureEngine.audioRef.current) lectureEngine.audioRef.current.pause();
+            lectureEngine.setIsPlaying(false);
+            setStage('toc_select');
+        }
     }, [initialBook?.id]);
 
     useEffect(() => {
@@ -1153,17 +1158,9 @@ const MironLiveSession = ({
         }
     };
 
-    if (viewState === 'minimized') {
-        return (
-            <FloatingMironOrb
-                mironAvatarUrl={mironAvatarUrl}
-                isConnected={lectureEngine.isSpeakingActive}
-                onClick={() => setViewState('full')}
-            />
-        );
-    }
+    const isShellVisible = isSheetOpen && viewState !== 'minimized';
     const renderSessionShell = (enableMotion) => (
-        <div className={`ml-overlay ${isSheetOpen ? 'is-open' : 'is-sheet-hidden'}`} ref={overlayRef}>
+        <div className={`ml-overlay ${isShellVisible ? 'is-open' : 'is-sheet-hidden'}`} ref={overlayRef}>
             <div className="ml-ambient"></div>
 
             {/* Hidden Native Audio Element with Diagnostic Probe */}
@@ -1428,17 +1425,26 @@ const MironLiveSession = ({
 
     return (
         <MironMotionSafeRoot>
-            {(enableMotion) =>
-                enableMotion ? (
-                    <MotionConfig reducedMotion="user">
-                        <LayoutGroup id="miron-studio-flight">
-                            {renderSessionShell(true)}
-                        </LayoutGroup>
-                    </MotionConfig>
-                ) : (
-                    renderSessionShell(false)
-                )
-            }
+            {(enableMotion) => (
+                <>
+                    {enableMotion ? (
+                        <MotionConfig reducedMotion="user">
+                            <LayoutGroup id="miron-studio-flight">
+                                {renderSessionShell(true)}
+                            </LayoutGroup>
+                        </MotionConfig>
+                    ) : (
+                        renderSessionShell(false)
+                    )}
+                    {viewState === 'minimized' && (
+                        <FloatingMironOrb
+                            mironAvatarUrl={mironAvatarUrl}
+                            isConnected={lectureEngine.isSpeakingActive}
+                            onClick={() => setViewState('full')}
+                        />
+                    )}
+                </>
+            )}
         </MironMotionSafeRoot>
     );
 };
