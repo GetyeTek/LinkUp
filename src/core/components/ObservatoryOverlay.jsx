@@ -38,12 +38,25 @@ const ObservatoryOverlay = ({ isActive, onClose }) => {
 
     useEffect(() => {
         if (!isActive || !sessionUser?.id) return;
-        setLoading(true);
+        const cacheKey = `linkup_obs_stats_${sessionUser.id}`;
+        try {
+            const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+            if (cached?.data) {
+                setData(cached.data);
+                setLoading(false);
+                if (Date.now() - (cached.ts || 0) < 2 * 60 * 1000) return;
+            } else {
+                setLoading(true);
+            }
+        } catch (e) {
+            setLoading(true);
+        }
 
         supabase.rpc('get_personal_observatory_data', { p_user_id: sessionUser.id })
             .then(({ data: res, error }) => {
                 if (!error && res) {
                     setData(res);
+                    try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data: res })); } catch (e) {}
                 }
                 setLoading(false);
             })
