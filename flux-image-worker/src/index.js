@@ -10,7 +10,7 @@
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Auth-Key',
 };
 
 const BUCKET_NAME = 'public_assets';
@@ -106,6 +106,43 @@ function resolveModelId(requestedModel) {
   return trimmed;
 }
 
+function clampSteps(val, min, max, fallback) {
+  const n = parseInt(val, 10);
+  if (Number.isNaN(n)) return fallback;
+  return Math.min(Math.max(n, min), max);
+}
+
+async function toArrayBuffer(data) {
+  if (data instanceof ArrayBuffer) return data;
+  if (ArrayBuffer.isView(data)) {
+    return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+  }
+  return await new Response(data).arrayBuffer();
+}
+
+function detectImageMime(buffer) {
+  const bytes = new Uint8Array(buffer);
+  if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) {
+    return 'image/png';
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
+    return 'image/jpeg';
+  }
+  if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) {
+    return 'image/webp';
+  }
+  return 'image/png';
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
 async function generateSingleImage(ai, prompt, requestedModel = DEFAULT_MODEL, options = {}) {
   const model = resolveModelId(requestedModel);
   let result;
@@ -122,7 +159,7 @@ async function generateSingleImage(ai, prompt, requestedModel = DEFAULT_MODEL, o
       form.append('seed', String(options.seed));
     }
     if (options.steps !== undefined && model.includes('flux-2-dev')) {
-      form.append('steps', String(options.steps));
+      form.append('steps', String(clampSteps(options.steps, 1, 50, 25)));
     }
 
     const formResponse = new Response(form);
@@ -137,7 +174,7 @@ async function generateSingleImage(ai, prompt, requestedModel = DEFAULT_MODEL, o
   } else if (model.includes('leonardo')) {
     const payload = {
       prompt,
-      num_steps: options.steps || 20,
+      num_steps: clampSteps(options.steps, 1, 50, 20),
       width: options.width || 1024,
       height: options.height || 1024,
       guidance: options.guidance || 3.5,
@@ -147,12 +184,13 @@ async function generateSingleImage(ai, prompt, requestedModel = DEFAULT_MODEL, o
   } else {
     const payload = {
       prompt,
-      steps: options.steps || 4,
+      steps: clampSteps(options.steps, 1, 8, 4),
     };
     if (options.seed !== undefined) payload.seed = options.seed;
     result = await ai.run(model, payload);
   }
 
+  let buffer = null;
   if (result && result.image) {
     const binary = atob(result.image);
     const len = binary.length;
@@ -160,17 +198,20 @@ async function generateSingleImage(ai, prompt, requestedModel = DEFAULT_MODEL, o
     for (let i = 0; i < len; i++) {
       bytes[i] = binary.charCodeAt(i);
     }
-    return { buffer: bytes.buffer, modelUsed: model };
+    buffer = bytes.buffer;
   } else if (result instanceof ReadableStream || result instanceof ArrayBuffer) {
-    return { buffer: result, modelUsed: model };
+    buffer = await toArrayBuffer(result);
   } else if (result && typeof result.arrayBuffer === 'function') {
-    return { buffer: await result.arrayBuffer(), modelUsed: model };
+    buffer = await result.arrayBuffer();
   }
 
-  throw new Error(`Unrecognized image format returned from Workers AI for model: ${model}`);
-}
+  if (!buffer) {
+    throw new Error(`Unrecognized image format returned from Workers AI for model: ${model}`);
+  }
 
-async function uploadToSupabase({ url, key, courseFolder, fileName, buffer }) {
+  return { buffer, mimeType: detectImageMime(buffer), modelUsed: model };
+}
+async function uploadToSupabase({ url, key, courseFolder, fileName, buffer, mimeType = 'image/png' }) {
   const storagePath = `${ROOT_FOLDER}/${courseFolder}/${fileName}`;
   const uploadEndpoint = `${url}/storage/v1/object/${BUCKET_NAME}/${storagePath}`;
 
@@ -179,7 +220,7 @@ async function uploadToSupabase({ url, key, courseFolder, fileName, buffer }) {
     headers: {
       'Authorization': `Bearer ${key}`,
       'apikey': key,
-      'Content-Type': 'image/png',
+      'Content-Type': mimeType,
       'x-upsert': 'true',
     },
     body: buffer,
@@ -283,11 +324,35 @@ export default {
       // 1. Single Image Generation & Supabase Upload
       if (path === '/api/generate' && request.method === 'POST') {
         const body = await request.json();
-        const { course_code, name, prompt, description, model, options } = body;
+        const { course_code, name, prompt, description, model, options, test_mode } = body;
         const finalPrompt = prompt || description;
+        const isTestMode = Boolean(test_mode);
 
-        if (!finalPrompt || !name) {
-          return jsonResponse({ error: 'Missing prompt or image name' }, 400);
+        if (!finalPrompt || (!isTestMode && !name)) {
+          return jsonResponse({ error: isTestMode ? 'Missing prompt' : 'Missing prompt or image name' }, 400);
+        }
+
+        const { buffer, mimeType, modelUsed } = await generateSingleImage(
+          env.AI,
+          finalPrompt,
+          model || DEFAULT_MODEL,
+          options || {}
+        );
+
+        const courseFolder = sanitizeSegment(course_code || 'MISC');
+        const fileName = sanitizeSegment(name || `test_${Date.now()}.png`);
+
+        if (isTestMode) {
+          const base64 = arrayBufferToBase64(buffer);
+          return jsonResponse({
+            success: true,
+            test_mode: true,
+            model: modelUsed,
+            filename: fileName,
+            mime_type: mimeType,
+            data_url: `data:${mimeType};base64,${base64}`,
+            url: null,
+          });
         }
 
         const { url: supaUrl, key: supaKey } = getSupabaseConfig(env, body);
@@ -295,22 +360,13 @@ export default {
           return jsonResponse({ error: 'Supabase credentials missing in Worker environment' }, 500);
         }
 
-        const courseFolder = sanitizeSegment(course_code || 'MISC');
-        const fileName = sanitizeSegment(name);
-
-        const { buffer, modelUsed } = await generateSingleImage(
-          env.AI,
-          finalPrompt,
-          model || DEFAULT_MODEL,
-          options || {}
-        );
-
         const { storagePath, publicUrl } = await uploadToSupabase({
           url: supaUrl,
           key: supaKey,
           courseFolder,
           fileName,
           buffer,
+          mimeType,
         });
 
         await recordAssetInSupabase({
@@ -326,6 +382,7 @@ export default {
 
         return jsonResponse({
           success: true,
+          test_mode: false,
           model: modelUsed,
           filename: fileName,
           course: courseFolder,
@@ -337,14 +394,15 @@ export default {
       // 2. Batch Generation & Upload
       if (path === '/api/batch-generate' && request.method === 'POST') {
         const body = await request.json();
-        const { course_code, images, model: batchDefaultModel, options: batchOptions } = body;
+        const { course_code, images, model: batchDefaultModel, options: batchOptions, test_mode } = body;
+        const isTestMode = Boolean(test_mode);
 
         if (!Array.isArray(images) || images.length === 0) {
           return jsonResponse({ error: 'Payload must include an images array' }, 400);
         }
 
         const { url: supaUrl, key: supaKey } = getSupabaseConfig(env, body);
-        if (!supaUrl || !supaKey) {
+        if (!isTestMode && (!supaUrl || !supaKey)) {
           return jsonResponse({ error: 'Supabase credentials missing in Worker environment' }, 500);
         }
 
@@ -358,12 +416,25 @@ export default {
           const itemOptions = { ...(batchOptions || {}), ...(item.options || {}) };
 
           try {
-            const { buffer, modelUsed } = await generateSingleImage(
+            const { buffer, mimeType, modelUsed } = await generateSingleImage(
               env.AI,
               finalPrompt,
               itemModel,
               itemOptions
             );
+
+            if (isTestMode) {
+              results.push({
+                status: 'fulfilled',
+                test_mode: true,
+                model: modelUsed,
+                name: fileName,
+                mime_type: mimeType,
+                data_url: `data:${mimeType};base64,${arrayBufferToBase64(buffer)}`,
+                url: null,
+              });
+              continue;
+            }
 
             const { storagePath, publicUrl } = await uploadToSupabase({
               url: supaUrl,
@@ -371,6 +442,7 @@ export default {
               courseFolder,
               fileName,
               buffer,
+              mimeType,
             });
 
             await recordAssetInSupabase({
@@ -386,6 +458,7 @@ export default {
 
             results.push({
               status: 'fulfilled',
+              test_mode: false,
               model: modelUsed,
               name: fileName,
               storage_path: storagePath,
@@ -402,12 +475,12 @@ export default {
 
         return jsonResponse({
           success: true,
+          test_mode: isTestMode,
           course: courseFolder,
           total: images.length,
           results,
         });
       }
-
       // 3. Browse Stored Images in Supabase public_assets
       if (path === '/api/browse' && request.method === 'GET') {
         const { url: supaUrl, key: supaKey } = getSupabaseConfig(env);
