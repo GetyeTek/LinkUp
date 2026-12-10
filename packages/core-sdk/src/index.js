@@ -9,6 +9,7 @@ export { GoldBadge } from './components/GoldBadge.jsx';
 export { default as FullscreenMediaGallery } from './components/FullscreenMediaGallery.jsx';
 export { default as BookPageCanvas } from './components/BookPageCanvas.jsx';
 export { default as MironVoiceIcon } from './components/MironVoiceIcon.jsx';
+export { unpackBookPayload } from './bookShield.js';
 export * from './deviceSession.js';
 import translations from './translations.json';
 export { translations };
