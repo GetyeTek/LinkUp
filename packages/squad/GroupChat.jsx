@@ -104,8 +104,8 @@ const GroupChat = ({ chat, currentUser, isHidden, targetMessageId, onClose, onMi
     const {
         input, setInput, pendingAttachments, setPendingAttachments,
         isUploading, setIsUploading, uploadProgress, setUploadProgress,
-        handleInputChange, handleFileSelect, clearTypingPresence
-    } = useChatInputState(channelRef, setAlertNotice);
+        handleInputChange, handleFileSelect, clearTypingPresence, clearDraft
+    } = useChatInputState(channelRef, setAlertNotice, chat.conversation_id, Boolean(editingMessage));
 
     const heartBeatTime = localChatInfo.metadata?.live_heartbeat ? new Date(localChatInfo.metadata.live_heartbeat).getTime() : Date.now(); 
     const isHostOnline = localChatInfo.metadata?.ai_hosting || (currentUser.id === localChatInfo.metadata?.live_host_id) || (onlineUsers && onlineUsers.has(localChatInfo.metadata?.live_host_id));
