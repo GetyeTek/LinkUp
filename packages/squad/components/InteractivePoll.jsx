@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase, usePlatform } from '@linkup-platform/sdk-core';
 import './InteractivePoll.css';
 
@@ -6,15 +6,38 @@ const InteractivePoll = ({ pollData, msgId, currentUser }) => {
     const { t } = usePlatform();
     const [votes, setVotes] = useState([]);
     const [currentTime, setCurrentTime] = useState(Date.now());
+    const [isNearViewport, setIsNearViewport] = useState(false);
+    const pollContainerRef = useRef(null);
+
+    const isExpired = pollData.is_stopped || (pollData.deadline && new Date(pollData.deadline).getTime() < currentTime);
 
     useEffect(() => {
-        if (String(msgId).startsWith('temp-')) return;
+        const el = pollContainerRef.current;
+        if (!el || isNearViewport) return;
+        if (typeof IntersectionObserver === 'undefined') {
+            setIsNearViewport(true);
+            return;
+        }
+        const obs = new IntersectionObserver((entries) => {
+            if (entries.some(e => e.isIntersecting)) {
+                setIsNearViewport(true);
+                obs.disconnect();
+            }
+        }, { rootMargin: '250px' });
+        obs.observe(el);
+        return () => obs.disconnect();
+    }, [isNearViewport]);
+
+    useEffect(() => {
+        if (!isNearViewport || String(msgId).startsWith('temp-')) return;
 
         const fetchVotes = async () => {
             const { data } = await supabase.from('poll_votes').select('user_id, option_index').eq('message_id', msgId);
             if (data) setVotes(data);
         };
         fetchVotes();
+
+        if (isExpired) return;
 
         const channel = supabase.channel(`poll_${msgId}`)
             .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'poll_votes', filter: `message_id=eq.${msgId}` }, (payload) => {
@@ -25,16 +48,13 @@ const InteractivePoll = ({ pollData, msgId, currentUser }) => {
             })
             .subscribe();
 
-        // Timer for deadlines
         const timer = setInterval(() => setCurrentTime(Date.now()), 60000);
 
         return () => {
             supabase.removeChannel(channel);
             clearInterval(timer);
         };
-    }, [msgId]);
-
-    const isExpired = pollData.is_stopped || (pollData.deadline && new Date(pollData.deadline).getTime() < currentTime);
+    }, [msgId, isNearViewport, isExpired]);
     const myVotes = votes.filter(v => v.user_id === currentUser.id).map(v => v.option_index);
     const hasVoted = myVotes.length > 0;
     const totalVotes = votes.length;
@@ -88,7 +108,7 @@ const InteractivePoll = ({ pollData, msgId, currentUser }) => {
     };
 
     return (
-        <div className="poll-bubble-container">
+        <div className="poll-bubble-container" ref={pollContainerRef}>
             <div className="poll-header">
                 <div className="poll-meta-tag">
                     <i className="fas fa-chart-bar"></i>
