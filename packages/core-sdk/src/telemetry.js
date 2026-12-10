@@ -10,6 +10,7 @@ class TelemetryEngine {
         this.flushInterval = null;
         this.initialized = false;
         this.bookContext = null;
+        this.bookContextDirty = false;
         this.idleThresholdMs = 3 * 60 * 1000; // 3-minute AFK cutoff
     }
 
@@ -26,8 +27,12 @@ class TelemetryEngine {
             window.addEventListener(evt, recordActivity, { passive: true });
         });
 
-        // Auto-flush every 30 seconds
-        this.flushInterval = setInterval(() => this.flush(), 30000);
+        // Auto-flush every 60 seconds only when tab is visible
+        this.flushInterval = setInterval(() => {
+            if (document.visibilityState !== 'hidden') {
+                this.flush();
+            }
+        }, 60000);
 
         // Immediate flush on tab blur; reset on wake to eliminate sleep-warp
         window.addEventListener('visibilitychange', () => {
@@ -51,11 +56,13 @@ class TelemetryEngine {
 
     setBookContext(context) {
         this.bookContext = context;
+        this.bookContextDirty = true;
         this.lastActiveTime = Date.now();
     }
 
     clearBookContext() {
         this.bookContext = null;
+        this.bookContextDirty = false;
     }
 
     switchFeature(newFeature) {
@@ -94,9 +101,10 @@ class TelemetryEngine {
         const durationSec = Math.max(0, Math.min(rawDuration, 60));
         const interactions = this.pendingInteractions;
 
-        if (durationSec <= 0 && interactions === 0 && !this.bookContext) return;
+        if (durationSec <= 0 && interactions === 0 && !this.bookContextDirty) return;
 
         this.pendingInteractions = 0;
+        this.bookContextDirty = false;
 
         const feature = this.currentFeature;
         const bookCtx = this.bookContext ? { ...this.bookContext } : null;
