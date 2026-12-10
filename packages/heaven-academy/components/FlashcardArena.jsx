@@ -141,9 +141,26 @@ const FlashcardArena = ({ deck, initialCards = [], onClose }) => {
             setLoadingChapters(true);
             try {
                 let availableChapters = [];
-                const { data: chaptersData, error } = await supabase.rpc('get_course_flashcard_chapters', { 
-                    p_course_code: deck.course_code 
-                });
+                let chaptersData = null;
+                let error = null;
+                const chCacheKey = `linkup_fc_chapters_${deck.course_code}`;
+                try {
+                    const cachedCh = JSON.parse(localStorage.getItem(chCacheKey) || 'null');
+                    if (Array.isArray(cachedCh?.chapters) && (Date.now() - (cachedCh.ts || 0) < 6 * 60 * 60 * 1000)) {
+                        chaptersData = cachedCh.chapters;
+                    }
+                } catch (e) {}
+
+                if (!chaptersData) {
+                    const res = await supabase.rpc('get_course_flashcard_chapters', { 
+                        p_course_code: deck.course_code 
+                    });
+                    chaptersData = res.data;
+                    error = res.error;
+                    if (!error && Array.isArray(chaptersData) && chaptersData.length > 0) {
+                        try { localStorage.setItem(chCacheKey, JSON.stringify({ ts: Date.now(), chapters: chaptersData })); } catch (e) {}
+                    }
+                }
 
                 if (!error && chaptersData && chaptersData.length > 0) {
                     availableChapters = chaptersData.map((ch, idx) => ({
