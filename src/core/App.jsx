@@ -27,17 +27,27 @@ const App = () => {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isProfileLoaded, setIsProfileLoaded] = useState(false);
   const [requiresPasswordReset, setRequiresPasswordReset] = useState(false);
-  const [activeTab, setActiveTab] = useState('home');
+  const [activeTab, setActiveTab] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return (params.has('squad') || params.has('sq') || params.has('invite')) ? 'connect' : 'home';
+  });
+  const [visitedTabs, setVisitedTabs] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const initial = (params.has('squad') || params.has('sq') || params.has('invite')) ? 'connect' : 'home';
+    return new Set([initial]);
+  });
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [showOfflineBanner, setShowOfflineBanner] = useState(!navigator.onLine);
-        const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [routePayload, setRoutePayload] = useState(null);
   const [isMironLive, setIsMironLive] = useState(false);
   const [isMironSheetOpen, setIsMironSheetOpen] = useState(true);
   const [mironLiveBook, setMironLiveBook] = useState(null);
   const [mironFromBook, setMironFromBook] = useState(false);
   const [mironRestoreNonce, setMironRestoreNonce] = useState(0);
-  const [hasActiveLive, setHasActiveLive] = useState(false);
+  const [liveStudySessions, setLiveStudySessions] = useState([]);
+  const [liveSessionsLoading, setLiveSessionsLoading] = useState(true);
+  const hasActiveLive = liveStudySessions.length > 0;
   const [theme, setThemeState] = useState(localStorage.getItem('linkup_theme') || 'dark');
   const [language, setLanguageState] = useState(localStorage.getItem('linkup_language') || 'en');
   const mironAvatarUrl = "https://linkup-gateway.getyeteklu2.workers.dev/storage/v1/object/public/avatars/Miron/20260706_101739.png";
@@ -46,10 +56,17 @@ const App = () => {
   const [primaryTransferPrompt, setPrimaryTransferPrompt] = useState(null);
   const [leaseConflict, setLeaseConflict] = useState(null);
   const isDeviceSeatedRef = useRef(false);
+  const isSyncingDeviceRef = useRef(false);
+  const lastDeviceSyncAtRef = useRef(0);
+  const justMarkedReadAtRef = useRef(0);
   const [tgOidcModal, setTgOidcModal] = useState(null);
   const handledTgStateRef = useRef(null);
 
   const handleDeviceSync = async (forceTransfer = false) => {
+      if (!forceTransfer && (isSyncingDeviceRef.current || Date.now() - lastDeviceSyncAtRef.current < 5000)) {
+          return;
+      }
+      isSyncingDeviceRef.current = true;
       try {
           console.groupCollapsed(`🔍 [Diagnostic:DeviceGuard] Syncing Device Session`);
           console.log("Device ID:", getDeviceId());
@@ -58,6 +75,7 @@ const App = () => {
           console.log("Sync Response:", syncRes);
           console.groupEnd();
 
+          lastDeviceSyncAtRef.current = Date.now();
           if (syncRes?.status === 'requires_primary_confirmation') {
               isDeviceSeatedRef.current = false;
               setPrimaryTransferPrompt(syncRes.current_primary_name);
@@ -68,6 +86,8 @@ const App = () => {
       } catch (e) {
           console.warn('[DeviceGuard] Seat sync warning:', e.message);
           console.groupEnd();
+      } finally {
+          isSyncingDeviceRef.current = false;
       }
   };
 
@@ -164,30 +184,67 @@ const App = () => {
   }, []);
 
   useEffect(() => {
+    setVisitedTabs(prev => {
+      if (prev.has(activeTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeTab);
+      return next;
+    });
+  }, [activeTab]);
+
+  useEffect(() => {
     if (!session?.user?.id) return;
+    let isMounted = true;
+    let debounceTimer = null;
+    let pendingRefresh = false;
+
     const checkLiveSessions = async () => {
+      if (document.visibilityState === 'hidden') {
+        pendingRefresh = true;
+        return;
+      }
+      pendingRefresh = false;
       try {
         const { data } = await supabase.rpc('get_live_study_sessions', { req_user_id: session.user.id });
-        setHasActiveLive(Array.isArray(data) && data.length > 0);
+        if (isMounted) {
+          setLiveStudySessions(Array.isArray(data) ? data : []);
+          setLiveSessionsLoading(false);
+        }
       } catch (e) {
-        setHasActiveLive(false);
+        if (isMounted) {
+          setLiveStudySessions([]);
+          setLiveSessionsLoading(false);
+        }
       }
     };
     checkLiveSessions();
 
-    const liveChannel = supabase.channel('global_live_stage_indicator')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'live_study_sessions' }, () => {
+    const triggerDebounced = () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(checkLiveSessions, 800);
+    };
+
+    const handleVisChange = () => {
+      if (document.visibilityState === 'visible' && pendingRefresh) {
         checkLiveSessions();
-      })
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisChange);
+
+    const liveChannel = supabase.channel('global_live_stage_indicator')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'live_study_sessions' }, triggerDebounced)
       .subscribe();
 
     return () => {
+      isMounted = false;
+      clearTimeout(debounceTimer);
+      document.removeEventListener('visibilitychange', handleVisChange);
       supabase.removeChannel(liveChannel);
     };
   }, [session?.user?.id]);
 
-      useEffect(() => {
-        const handleOnline = () => { 
+  useEffect(() => {
+    const handleOnline = () => { 
         setIsOffline(false); 
         setTimeout(() => setShowOfflineBanner(false), 3000); 
     };
@@ -201,14 +258,6 @@ const App = () => {
         window.removeEventListener('online', handleOnline);
         window.removeEventListener('offline', handleOffline);
     };
-  }, []);
-
-  // Intercept Deep Links on Boot
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.has('squad') || params.has('sq') || params.has('invite')) {
-        setActiveTab('connect');
-    }
   }, []);
 
   // Global Tab Navigation Listener
@@ -476,6 +525,7 @@ const App = () => {
         };
 
     const updateLastSeen = async () => {
+      if (document.visibilityState === 'hidden') return;
       const { data: { session } } = await supabase.auth.getSession();
       if (session) {
         await supabase.from('profiles').update({ last_seen_at: new Date().toISOString() }).eq('id', session.user.id);
@@ -493,19 +543,38 @@ const App = () => {
     const resolveReferralStorage = (sessionObj) => {
         const refUsername = localStorage.getItem('linkup_ref');
         if (sessionObj && refUsername) {
-            // Silently link the referral on the backend and clear the cache
             supabase.rpc('register_referral', { referrer_username: refUsername }).then(() => {
                 localStorage.removeItem('linkup_ref');
             });
         }
     };
 
+    const checkDailyStreak = (userId) => {
+        if (!userId) return;
+        try {
+            const todayAddis = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Addis_Ababa' });
+            const streakKey = `linkup_streak_${userId}`;
+            if (localStorage.getItem(streakKey) === todayAddis) return;
+            supabase.rpc('update_user_streak').then(({ error }) => {
+                if (!error) {
+                    try { localStorage.setItem(streakKey, todayAddis); } catch (e) {}
+                } else {
+                    console.error("Streak init failed:", error);
+                }
+            });
+        } catch (e) {}
+    };
+
+    let bootstrappedUserId = null;
+
     // 1. Check active session on load & sync device seat
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       setSession(session);
       if (session) {
+        bootstrappedUserId = session.user.id;
         telemetry.init();
         resolveReferralStorage(session);
+        checkDailyStreak(session.user.id);
         fetchProfile(session.user.id);
         updateLastSeen();
         fetchNotificationsCount(session.user.id);
@@ -515,15 +584,10 @@ const App = () => {
       setIsCheckingAuth(false);
     });
 
-    // Sync last seen every 2 minutes while active
+    // Sync last seen every 5 minutes only while tab is visible
     const presenceInterval = setInterval(() => {
       updateLastSeen();
-    }, 120000);
-
-    // Initial streak bump on load
-    supabase.rpc('update_user_streak').then(({ error }) => {
-        if (error) console.error("Streak init failed:", error);
-    });
+    }, 300000);
 
     // 2. Listen for login/logout events in realtime
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -532,11 +596,21 @@ const App = () => {
         setRequiresPasswordReset(true);
       }
       if (session) {
+        if ((_event === 'INITIAL_SESSION' || _event === 'SIGNED_IN') && bootstrappedUserId === session.user.id) {
+          return;
+        }
+        if (_event === 'TOKEN_REFRESHED') {
+          return;
+        }
+        bootstrappedUserId = session.user.id;
+        telemetry.init();
         resolveReferralStorage(session);
+        checkDailyStreak(session.user.id);
         fetchProfile(session.user.id);
         fetchNotificationsCount(session.user.id);
         handleDeviceSync(false);
       } else {
+        bootstrappedUserId = null;
         setUserProfile(null);
         setIsProfileLoaded(false);
         isDeviceSeatedRef.current = false;
@@ -555,11 +629,22 @@ const App = () => {
   // Realtime Notifications & Profile Sync Listener
   useEffect(() => {
       if (!session?.user?.id) return;
+      let notifDebounce = null;
       const notifChannel = supabase.channel('global_notifications')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${session.user.id}` }, () => {
-            supabase.from('notifications').select('*', { count: 'exact', head: true }).eq('user_id', session.user.id).eq('is_read', false)
-            .then(({ count }) => setUnreadCount(count || 0));
-        }).subscribe();
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${session.user.id}` }, (payload) => {
+            if (!payload.new?.is_read) {
+                setUnreadCount(prev => prev + 1);
+            }
+        })
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `user_id=eq.${session.user.id}` }, () => {
+            if (Date.now() - justMarkedReadAtRef.current < 5000) return;
+            clearTimeout(notifDebounce);
+            notifDebounce = setTimeout(() => {
+                supabase.from('notifications').select('*', { count: 'exact', head: true }).eq('user_id', session.user.id).eq('is_read', false)
+                    .then(({ count }) => setUnreadCount(count || 0));
+            }, 1500);
+        })
+        .subscribe();
 
       const profileChannel = supabase.channel(`live_profile_sync_${session.user.id}`)
         .on('postgres_changes', { 
@@ -572,24 +657,23 @@ const App = () => {
         }).subscribe();
 
       return () => {
+          clearTimeout(notifDebounce);
           supabase.removeChannel(notifChannel);
           supabase.removeChannel(profileChannel);
       };
-  }, [session]);
+  }, [session?.user?.id]);
 
-  // Active Device Concurrency & Heartbeat Guardian (Anti-Freelord Loop)
+  // Active Device Concurrency & Heartbeat Guardian (Visibility-Aware Anti-Freelord Loop)
   useEffect(() => {
       if (!session?.user?.id) return;
 
       const runHeartbeat = async () => {
-          // Never run eviction check if this device hasn't seated or is awaiting user confirmation
-          if (!isDeviceSeatedRef.current) return;
+          if (!isDeviceSeatedRef.current || document.visibilityState === 'hidden') return;
 
           try {
               const res = await heartbeatDeviceLease();
               if (res?.status === 'evicted') {
                   isDeviceSeatedRef.current = false;
-                  // Silent eviction: Immediately sign out displaced devices without disruptive modals
                   await supabase.auth.signOut();
               } else if (res?.status === 'lease_conflict') {
                   setLeaseConflict(res.holder_name);
@@ -601,8 +685,18 @@ const App = () => {
           }
       };
 
-      const timer = setInterval(runHeartbeat, 20000);
-      return () => clearInterval(timer);
+      const handleVisibilityReturn = () => {
+          if (document.visibilityState === 'visible') {
+              runHeartbeat();
+          }
+      };
+
+      const timer = setInterval(runHeartbeat, 35000);
+      document.addEventListener('visibilitychange', handleVisibilityReturn);
+      return () => {
+          clearInterval(timer);
+          document.removeEventListener('visibilitychange', handleVisibilityReturn);
+      };
   }, [session?.user?.id]);
 
   // 3. BACKGROUND PREFETCHING (The Enterprise Secret)
@@ -625,7 +719,12 @@ const App = () => {
   const [isPremiumOpen, setIsPremiumOpen] = useState(false);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
   const [isMironOpen, setIsMironOpen] = useState(false);
+  const [hasOpenedMiron, setHasOpenedMiron] = useState(false);
   const [mironContext, setMironContext] = useState(null);
+
+  useEffect(() => {
+    if (isMironOpen) setHasOpenedMiron(true);
+  }, [isMironOpen]);
 
   useEffect(() => {
     const handleOpenPremium = () => setIsPremiumOpen(true);
@@ -669,21 +768,31 @@ const App = () => {
   const renderContent = () => {
     return (
       <>
-        <div style={{ display: activeTab === 'home' ? 'flex' : 'none', height: '100%', width: '100%', flexDirection: 'column' }}>
-          <Suspense fallback={<Fallback />}><Home /></Suspense>
-        </div>
-        <div style={{ display: activeTab === 'discover' ? 'flex' : 'none', height: '100%', width: '100%', flexDirection: 'column' }}>
-          <Suspense fallback={<Fallback />}><Discover /></Suspense>
-        </div>
-        <div style={{ display: activeTab === 'study' ? 'flex' : 'none', height: '100%', width: '100%', flexDirection: 'column' }}>
-          <Suspense fallback={<Fallback />}><Study /></Suspense>
-        </div>
-        <div style={{ display: activeTab === 'connect' ? 'flex' : 'none', height: '100%', width: '100%', flexDirection: 'column' }}>
-          <Suspense fallback={<Fallback />}><Connect /></Suspense>
-        </div>
-        <div style={{ display: activeTab === 'profile' ? 'flex' : 'none', height: '100%', width: '100%', flexDirection: 'column' }}>
-          <Suspense fallback={<Fallback />}><Profile /></Suspense>
-        </div>
+        {(visitedTabs.has('home') || activeTab === 'home') && (
+          <div style={{ display: activeTab === 'home' ? 'flex' : 'none', height: '100%', width: '100%', flexDirection: 'column' }}>
+            <Suspense fallback={<Fallback />}><Home /></Suspense>
+          </div>
+        )}
+        {(visitedTabs.has('discover') || activeTab === 'discover') && (
+          <div style={{ display: activeTab === 'discover' ? 'flex' : 'none', height: '100%', width: '100%', flexDirection: 'column' }}>
+            <Suspense fallback={<Fallback />}><Discover /></Suspense>
+          </div>
+        )}
+        {(visitedTabs.has('study') || activeTab === 'study') && (
+          <div style={{ display: activeTab === 'study' ? 'flex' : 'none', height: '100%', width: '100%', flexDirection: 'column' }}>
+            <Suspense fallback={<Fallback />}><Study /></Suspense>
+          </div>
+        )}
+        {(visitedTabs.has('connect') || activeTab === 'connect') && (
+          <div style={{ display: activeTab === 'connect' ? 'flex' : 'none', height: '100%', width: '100%', flexDirection: 'column' }}>
+            <Suspense fallback={<Fallback />}><Connect /></Suspense>
+          </div>
+        )}
+        {(visitedTabs.has('profile') || activeTab === 'profile') && (
+          <div style={{ display: activeTab === 'profile' ? 'flex' : 'none', height: '100%', width: '100%', flexDirection: 'column' }}>
+            <Suspense fallback={<Fallback />}><Profile /></Suspense>
+          </div>
+        )}
       </>
     );
   };
@@ -808,7 +917,7 @@ const App = () => {
               </button>
               <video 
                   className="video-tour-player"
-                  src="https://ryaxynjczfwqyqvpmorl.supabase.co/storage/v1/object/public/public_assets/LinkUp.mp4"
+                  src="https://linkup-gateway.getyeteklu2.workers.dev/storage/v1/object/public/public_assets/LinkUp.mp4"
                   autoPlay
                   playsInline
                   disablePictureInPicture
@@ -990,6 +1099,8 @@ const App = () => {
           language,
           changeLanguage,
           t,
+          liveStudySessions,
+          liveSessionsLoading,
           clearRoutePayload: () => setRoutePayload(null),
           updateUserProfile: (updates) => setUserProfile(prev => ({ ...prev, ...updates })),
           shell: { 
@@ -998,10 +1109,12 @@ const App = () => {
                   if (text) {
                       setMironContext({ text, autoSend, key: Date.now() });
                   }
+                  setHasOpenedMiron(true);
                   setIsMironOpen(true);
               },
               closeMiron: () => setIsMironOpen(false),
               markNotificationsRead: async () => {
+                  justMarkedReadAtRef.current = Date.now();
                   setUnreadCount(0); // Optimistic UI
                   await supabase.from('notifications').update({ is_read: true }).eq('user_id', session?.user?.id).eq('is_read', false);
               }
@@ -1019,12 +1132,14 @@ const App = () => {
       {isActivityOpen && <ActivityHub onClose={() => setIsActivityOpen(false)} />}
       {isPremiumOpen && <PremiumUpgradeOverlay isActive={isPremiumOpen} onClose={() => setIsPremiumOpen(false)} />}
       {isSupportOpen && <SupportAboutOverlay isActive={isSupportOpen} onClose={() => setIsSupportOpen(false)} />}
-                                  <MironChat 
-                    isOpen={isMironOpen}
-                    contextPayload={mironContext}
-                    onClearContext={() => setMironContext(null)}
-                    onClose={() => setIsMironOpen(false)} 
-                  />
+      {hasOpenedMiron && (
+        <MironChat 
+          isOpen={isMironOpen}
+          contextPayload={mironContext}
+          onClearContext={() => setMironContext(null)}
+          onClose={() => setIsMironOpen(false)} 
+        />
+      )}
 
                   {isMironLive && (
                       <MironLiveSession 
