@@ -46,9 +46,21 @@ const ExamPavilion = ({
     const [activeSession, setActiveSession] = useState(null);
     const [expandedUnis, setExpandedUnis] = useState({});
 
-    // Fetch all exams once on mount
+    // Fetch all exams once on mount (with 6-hour localStorage cache)
     useEffect(() => {
         let isMounted = true;
+        const EXAMS_CACHE_KEY = 'linkup_exams_catalog_v1';
+        const EXAMS_TTL_MS = 6 * 60 * 60 * 1000;
+
+        try {
+            const cached = JSON.parse(localStorage.getItem(EXAMS_CACHE_KEY) || 'null');
+            if (Array.isArray(cached?.exams) && cached.exams.length > 0 && (Date.now() - (cached.ts || 0) < EXAMS_TTL_MS)) {
+                setAllExams(cached.exams);
+                setLoading(false);
+                return () => { isMounted = false; };
+            }
+        } catch (e) {}
+
         setLoading(true);
 
         const loadExams = async () => {
@@ -77,6 +89,9 @@ const ExamPavilion = ({
                 }
 
                 if (isMounted) {
+                    if (loaded.length > 0 && !isDirectFallback) {
+                        try { localStorage.setItem(EXAMS_CACHE_KEY, JSON.stringify({ ts: Date.now(), exams: loaded })); } catch (e) {}
+                    }
                     setAllExams(loaded);
                     setLoading(false);
                 }
