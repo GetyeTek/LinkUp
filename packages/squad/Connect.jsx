@@ -12,7 +12,7 @@ import SquadsFeed from './components/SquadsFeed.jsx';
 import MessagesFeed from './components/MessagesFeed.jsx';
 
 const Connect = () => {
-    const { shell, user: userProfile, sessionUser: currentUser, unreadCount, routePayload, clearRoutePayload, t } = usePlatform();
+    const { shell, user: userProfile, sessionUser: currentUser, unreadCount, routePayload, clearRoutePayload, t, prefetchedConversations, setPrefetchedConversations, setConnectUnreadCount } = usePlatform();
     const [forwardTargetMsg, setForwardTargetMsg] = useState(null);
     const [forwardSourceChat, setForwardSourceChat] = useState(null);
     const [toastNotice, setToastNotice] = useState(null);
