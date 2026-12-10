@@ -10,7 +10,19 @@ const Notes = ({ currentUser, onClose, onForward }) => {
     const { t } = usePlatform();
     const [conversationId, setConversationId] = useState(null);
     const [messages, setMessages] = useState([]);
-    const [input, setInput] = useState('');
+    const [input, setInput] = useState(() => {
+        try { return localStorage.getItem('linkup_draft_my_notes') || ''; } catch (e) { return ''; }
+    });
+    const handleNoteInputChange = (val) => {
+        setInput(val);
+        try {
+            if (val && val.trim()) localStorage.setItem('linkup_draft_my_notes', val);
+            else localStorage.removeItem('linkup_draft_my_notes');
+            window.dispatchEvent(new CustomEvent('linkup:draft-changed', {
+                detail: { draftKey: 'my_notes', text: val && val.trim() ? val : '' }
+            }));
+        } catch (e) {}
+    };
     const MESSAGE_PAGE_SIZE = 50;
     const [hasOlderNotes, setHasOlderNotes] = useState(false);
     const [isLoadingOlder, setIsLoadingOlder] = useState(false);
@@ -138,7 +150,7 @@ const Notes = ({ currentUser, onClose, onForward }) => {
         if (!input.trim() || !conversationId) return;
 
         const msgText = input;
-        setInput('');
+        handleNoteInputChange('');
 
         // Optimistic UI
         const tempId = `temp-${Date.now()}`;
@@ -389,7 +401,7 @@ const Notes = ({ currentUser, onClose, onForward }) => {
                 handleFileUpload={handleFileUpload} 
                 isUploading={isUploading} 
                 input={input} 
-                setInput={setInput} 
+                setInput={handleNoteInputChange} 
                 handleSend={handleSend} 
             />
         </div>
