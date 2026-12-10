@@ -65,17 +65,17 @@
 }
 
 .variant-toggle-btn.audio-launch-btn {
-    padding: 2px 9px 2px 4px;
+    padding: 1px 9px 1px 2px;
 }
 
 .variant-toggle-btn.audio-launch-btn:hover {
-    background: rgba(30, 58, 138, 0.22);
+    background: rgba(37, 99, 235, 0.22);
     color: #ffffff;
 }
 
 .variant-audio-icon {
     border-radius: 50%;
-    box-shadow: 0 1px 6px rgba(30, 58, 138, 0.35);
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.45);
 }
 
 .theme-light .header-variant-toggle {
@@ -102,7 +102,7 @@
 
 @media (max-width: 580px) {
     .variant-toggle-btn.audio-launch-btn {
-        padding: 2px 4px;
+        padding: 1px 3px;
     }
 }
 
