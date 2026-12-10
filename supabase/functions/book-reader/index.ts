@@ -9,6 +9,14 @@ const corsHeaders = {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
+  const expectedGatewaySecret = Deno.env.get('INTERNAL_GATEWAY_SECRET') || 'linkup-internal-worker-secret-2026';
+  if (req.headers.get('X-Internal-Gateway-Secret') !== expectedGatewaySecret) {
+    return new Response(JSON.stringify({ error: 'Direct access forbidden. Use platform gateway.' }), {
+      status: 403,
+      headers: { ...corsHeaders, "Content-Type": "application/json" }
+    });
+  }
+
   try {
     const url = new URL(req.url);
     const body = req.method === "POST" ? await req.json() : {};
