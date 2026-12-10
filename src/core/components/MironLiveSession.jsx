@@ -45,7 +45,7 @@ const MironLiveSession = ({
 
     const BOOKS_CACHE_KEY = 'miron_books_catalog_v1';
     const READY_LESSONS_CACHE_KEY = 'miron_ready_lessons_v1';
-    const CATALOG_TTL_MS = 5 * 60 * 1000;
+    const CATALOG_TTL_MS = 60 * 60 * 1000;
 
     // Navigation & Data State: 'course_select' | 'toc_select' | 'studio'
     const [stage, setStage] = useState(initialBook ? 'toc_select' : 'course_select');
