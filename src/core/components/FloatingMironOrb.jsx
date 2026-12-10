@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import './FloatingMironOrb.css';
 
 const FloatingMironOrb = ({ mironAvatarUrl, isConnected, onClick }) => {
@@ -53,21 +54,26 @@ const FloatingMironOrb = ({ mironAvatarUrl, isConnected, onClick }) => {
         onClick?.();
     };
 
-    return (
+    const orbNode = (
         <div 
-            className="floating-live-orb" 
+            className="floating-miron-orb" 
             ref={orbRef} 
-            style={{ left: pos.x, top: pos.y, display: 'flex' }}
+            style={{ left: pos.x, top: pos.y, display: 'flex', zIndex: 25000 }}
             onPointerDown={handlePointerDown} 
             onPointerMove={handlePointerMove} 
             onPointerUp={handlePointerUp}
             onClick={handleOrbClick}
         >
-            {isConnected && <div className="orb-pulse-ring"></div>}
-            <img src={mironAvatarUrl} className="floating-orb-host" alt="Live Host" />
-            <div className="orb-expand-badge"><i className="fas fa-expand-alt"></i></div>
+            {isConnected && <div className="miron-orb-pulse-ring"></div>}
+            <img src={mironAvatarUrl} className="floating-miron-orb-host" alt="Miron Studio" />
+            <div className="miron-orb-expand-badge"><i className="fas fa-expand-alt"></i></div>
         </div>
     );
+
+    if (typeof document !== 'undefined' && document.body) {
+        return createPortal(orbNode, document.body);
+    }
+    return orbNode;
 };
 
 export default FloatingMironOrb;
