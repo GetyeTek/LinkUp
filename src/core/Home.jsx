@@ -12,7 +12,7 @@ const timeAgo = (isoString) => {
 import { MIRON_AVATAR_URL, MironVoiceIcon } from '@linkup-platform/sdk-core';
 
 const Home = () => {
-    const { shell, user: userProfile, unreadCount, language, t } = usePlatform();
+    const { shell, user: userProfile, unreadCount, language, t, liveStudySessions = [], liveSessionsLoading = false } = usePlatform();
     const onOpenActivity = shell.openActivity;
     const [greeting, setGreeting] = useState('Hello');
     const [punctuation, setPunctuation] = useState('.');
@@ -21,11 +21,6 @@ const Home = () => {
     const firstName = userProfile?.full_name?.split(' ')[0] || 'Scholar';
     const avatarUrl = userProfile?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(userProfile?.full_name || 'Scholar')}&background=1e1e1e&color=42d7b8`;
     const streak = userProfile?.streak ?? userProfile?.current_streak ?? 0;
-    // Dynamic Live Stages Data
-    const [whatsNextData, setWhatsNextData] = useState({
-        live: [],
-        loading: true
-    });
     const [deadlines, setDeadlines] = useState([]);
     const [selectedDeadline, setSelectedDeadline] = useState(null);
 
@@ -135,44 +130,6 @@ const Home = () => {
         const displayDate = ethioDateStr ? `${ethioDateStr} (${datePart})` : datePart;
         return `${displayDate} • ${habeshaPeriod} ${habeshaHour}:${minutes} (${westernTime})`;
     };
-
-    useEffect(() => {
-        if (!userProfile?.id) return;
-        let isMounted = true;
-        
-        const fetchLiveSessions = () => {
-            supabase.rpc('get_live_study_sessions', { req_user_id: userProfile.id })
-                .then((liveRes) => {
-                    if (isMounted) {
-                        setWhatsNextData({
-                            live: liveRes.data || [],
-                            loading: false
-                        });
-                    }
-                });
-        };
-
-        fetchLiveSessions();
-
-        let debounceTimer;
-        const triggerUpdate = () => {
-            clearTimeout(debounceTimer);
-            debounceTimer = setTimeout(() => {
-                if (isMounted) fetchLiveSessions();
-            }, 600);
-        };
-
-        const channel = supabase.channel(`home_live_${Date.now()}`)
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'live_study_sessions' }, triggerUpdate)
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, triggerUpdate)
-            .subscribe();
-
-        return () => {
-            isMounted = false;
-            clearTimeout(debounceTimer);
-            supabase.removeChannel(channel);
-        };
-    }, [userProfile?.id]);
 
     useEffect(() => {
         if (!userProfile?.id) return;
@@ -489,7 +446,7 @@ const Home = () => {
 
                     {/* CONDITIONAL LIVE STAGES CAROUSEL */}
                     {/* CONDITIONAL LIVE STAGES CAROUSEL */}
-                    {(!whatsNextData.loading && whatsNextData.live.length > 0) && (
+                    {(!liveSessionsLoading && liveStudySessions.length > 0) && (
                         <section className="discovery-section">
                             <div className="section-label-row">
                                 <h2 className="section-label" style={{margin: 0, display: 'flex', alignItems: 'center', gap: '8px'}}>
@@ -497,12 +454,12 @@ const Home = () => {
                                     {t('live_now', userProfile?.sex, 'Live Now')}
                                 </h2>
                                 <span style={{fontSize: '0.75rem', color: 'var(--accent-teal)', fontFamily: 'Roboto Mono, monospace', fontWeight: 600}}>
-                                    {whatsNextData.live.length === 1 ? t('home_active_room_single', userProfile?.sex, '1 Active Room') : t('home_active_rooms_plural', userProfile?.sex, '{count} Active Rooms').replace('{count}', whatsNextData.live.length)}
+                                    {liveStudySessions.length === 1 ? t('home_active_room_single', userProfile?.sex, '1 Active Room') : t('home_active_rooms_plural', userProfile?.sex, '{count} Active Rooms').replace('{count}', liveStudySessions.length)}
                                 </span>
                             </div>
 
                             <div className="discovery-scroll-container">
-                                {whatsNextData.live.map((session) => (
+                                {liveStudySessions.map((session) => (
                                     <div 
                                         key={session.id}
                                         className="live-orb-wrapper" 
