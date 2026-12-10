@@ -1,4 +1,4 @@
-import { supabase } from '@linkup-platform/sdk-core';
+import { supabase, unpackBookPayload } from '@linkup-platform/sdk-core';
 
 // Dedicated endpoint for Education/RAG Services
 const ACADEMY_GATEWAY = 'https://linkup-gateway.getyeteklu2.workers.dev';
@@ -17,7 +17,8 @@ export const invokeBookReader = async (payload, signal = null) => {
         signal
     };
     const response = await fetch(`${ACADEMY_GATEWAY}/functions/v1/book-reader`, options);
-    return response.json();
+    const data = await response.json();
+    return unpackBookPayload(data);
 };
 
 export const invokeMiron = async (payload) => {
