@@ -1,6 +1,185 @@
 // ==============================================================================
 // 1. THE UNIFIED API GATEWAY & REVERSE PROXY
 // ==============================================================================
+// ==============================================================================
+// 0. BOOK SHIELD: INVISIBLE USER WATERMARKING (#4) + AES-GCM WIRE SCRAMBLING (#3A)
+// ==============================================================================
+const ZW_CHARS = ['\u200B', '\u200C', '\u200D', '\u2060'];
+const WM_PREFIX = '\u200B\u2060\u200C\u200D';
+const WM_SUFFIX = '\u200D\u200C\u2060\u200B';
+
+const getBookShieldSeed = () => {
+  const bytes = [0x4c, 0x69, 0x6e, 0x6b, 0x55, 0x70, 0x2d, 0x42, 0x6f, 0x6f, 0x6b, 0x2d, 0x53, 0x68, 0x69, 0x65, 0x6c, 0x64, 0x2d, 0x32, 0x30, 0x32, 0x36];
+  return String.fromCharCode(...bytes);
+};
+
+function encodeUserWatermark(userId) {
+  const hex = String(userId || '').replace(/[^a-f0-9]/gi, '').toLowerCase().slice(0, 32).padEnd(32, '0');
+  let encoded = '';
+  for (let i = 0; i < hex.length; i++) {
+    const val = parseInt(hex[i], 16) || 0;
+    encoded += ZW_CHARS[(val >> 2) & 3] + ZW_CHARS[val & 3];
+  }
+  return WM_PREFIX + encoded + WM_SUFFIX;
+}
+
+function injectWatermarkIntoText(text, wm) {
+  if (typeof text !== 'string' || text.length < 18) return text;
+  const clean = text.replace(/[\u200B\u200C\u200D\u2060\uFEFF]/g, '');
+  // Slip into a safe plain-text sentence boundary outside HTML tags or bracket formulas if possible
+  const match = clean.match(/^([^<>\[\]{}]{18,}?[.!?]\s+)([A-Z0-9])/);
+  if (match) {
+    const splitPos = match[1].length;
+    return clean.slice(0, splitPos) + wm + clean.slice(splitPos);
+  }
+  return clean + wm;
+}
+
+function watermarkBlockList(blocks, wm) {
+  if (!Array.isArray(blocks)) return blocks;
+  let stamped = 0;
+  return blocks.map((b) => {
+    if (!b || typeof b !== 'object' || b.type === 'spacer' || b.type === 'divider') return b;
+    if (stamped >= 4) return b;
+    if (typeof b.body === 'string' && b.body.length >= 18) {
+      stamped++;
+      return { ...b, body: injectWatermarkIntoText(b.body, wm) };
+    }
+    if (typeof b.text === 'string' && b.text.length >= 18) {
+      stamped++;
+      return { ...b, text: injectWatermarkIntoText(b.text, wm) };
+    }
+    return b;
+  });
+}
+
+function watermarkPageEntry(page, wm) {
+  if (!page || typeof page !== 'object') return page;
+  let cj = page.content_json;
+  if (typeof cj === 'string') {
+    try {
+      const parsed = JSON.parse(cj);
+      if (Array.isArray(parsed)) {
+        return { ...page, content_json: watermarkBlockList(parsed, wm) };
+      }
+      if (parsed && Array.isArray(parsed.blocks)) {
+        return { ...page, content_json: { ...parsed, blocks: watermarkBlockList(parsed.blocks, wm) } };
+      }
+      if (parsed && Array.isArray(parsed.content)) {
+        return { ...page, content_json: { ...parsed, content: watermarkBlockList(parsed.content, wm) } };
+      }
+    } catch (e) {}
+    return page;
+  }
+  if (Array.isArray(cj)) {
+    return { ...page, content_json: watermarkBlockList(cj, wm) };
+  }
+  if (cj && Array.isArray(cj.blocks)) {
+    return { ...page, content_json: { ...cj, blocks: watermarkBlockList(cj.blocks, wm) } };
+  }
+  if (cj && Array.isArray(cj.content)) {
+    return { ...page, content_json: { ...cj, content: watermarkBlockList(cj.content, wm) } };
+  }
+  return page;
+}
+
+function applyWatermarkToBookPayload(payload, userId) {
+  if (!payload || !userId) return payload;
+  const wm = encodeUserWatermark(userId);
+  if (Array.isArray(payload)) {
+    return payload.map((entry) => watermarkPageEntry(entry, wm));
+  }
+  if (typeof payload !== 'object') return payload;
+  const out = { ...payload };
+  if (Array.isArray(out.pages)) {
+    out.pages = out.pages.map((p) => watermarkPageEntry(p, wm));
+  }
+  if (out.block && typeof out.block === 'object') {
+    out.block = watermarkBlockList([out.block], wm)[0];
+  }
+  if (typeof out.snippet === 'string' && out.snippet.length >= 18) {
+    out.snippet = injectWatermarkIntoText(out.snippet, wm);
+  }
+  if (Array.isArray(out.questions)) {
+    out.questions = out.questions.map((q) => {
+      if (!q || typeof q !== 'object') return q;
+      const copy = { ...q };
+      if (typeof copy.explanation === 'string' && copy.explanation.length >= 18) {
+        copy.explanation = injectWatermarkIntoText(copy.explanation, wm);
+      }
+      return copy;
+    });
+  }
+  return out;
+}
+
+function bytesToBase64(bytes) {
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function bytesToHex(bytes) {
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+async function encryptBookPayload(payload) {
+  const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+  const ivBytes = crypto.getRandomValues(new Uint8Array(12));
+  const keyMaterial = new TextEncoder().encode(`${getBookShieldSeed()}:${bytesToHex(saltBytes)}`);
+  const keyDigest = await crypto.subtle.digest('SHA-256', keyMaterial);
+  const aesKey = await crypto.subtle.importKey('raw', keyDigest, { name: 'AES-GCM' }, false, ['encrypt']);
+  const plainBytes = new TextEncoder().encode(JSON.stringify(payload));
+  const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: ivBytes }, aesKey, plainBytes);
+  return {
+    _v: 1,
+    s: bytesToBase64(saltBytes),
+    n: bytesToBase64(ivBytes),
+    d: bytesToBase64(new Uint8Array(cipherBuf))
+  };
+}
+
+async function resolveShieldUserId(request, env, ctx, supabaseUrl, anonKey) {
+  const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token || token === anonKey) return null;
+
+  const tokenDigestBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  const tokenKey = bytesToHex(new Uint8Array(tokenDigestBuf));
+  const authCacheKey = new Request(`https://cache.linkup.internal/auth-uid/${tokenKey}`, { method: 'GET' });
+  const edgeCache = caches.default;
+
+  const cached = await edgeCache.match(authCacheKey);
+  if (cached) {
+    try {
+      const info = await cached.json();
+      if (info?.uid) return info.uid;
+    } catch (e) {}
+  }
+
+  const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    headers: { 'Authorization': `Bearer ${token}`, 'apikey': anonKey }
+  });
+  if (!res.ok) return null;
+  const userData = await res.json();
+  const uid = userData?.id || null;
+  if (uid) {
+    const toCache = new Response(JSON.stringify({ uid }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300, s-maxage=300' }
+    });
+    ctx.waitUntil(edgeCache.put(authCacheKey, toCache));
+  }
+  return uid;
+}
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -441,33 +620,57 @@ export default {
     const edgeCache = caches.default;
     const hasBypassParam = url.searchParams.has('nocache') || url.searchParams.has('cb') || url.searchParams.has('purge');
 
-    // 1. Synthetic Cache Key Resolver for Idempotent POST Book & Lecture Page Payloads
+    // 1. Synthetic Cache Key & Book Shield Resolver for POST Book & Lecture Page Payloads
     let postCacheKey = null;
+    let isShieldedBookPayload = false;
+    let shieldUserId = null;
     const isBookReaderPost = request.method === 'POST' && url.pathname === '/functions/v1/book-reader';
     const isBookPageRpcPost = request.method === 'POST' && url.pathname === '/rest/v1/rpc/get_book_page_blocks';
 
-    if ((isBookReaderPost || isBookPageRpcPost) && !hasBypassParam) {
+    if (isBookReaderPost) {
+      modifiedHeaders.set('X-Internal-Gateway-Secret', env.INTERNAL_GATEWAY_SECRET || 'linkup-internal-worker-secret-2026');
+    }
+
+    if (isBookReaderPost || isBookPageRpcPost) {
       try {
         const bodyClone = await request.clone().json();
-        if (isBookReaderPost) {
-          const cacheableActions = ['get_book_pages', 'list_books', 'list_universities', 'get_book_mapped_questions', 'get_question_hint'];
-          if (bodyClone.action && cacheableActions.includes(bodyClone.action)) {
-            const sortedParams = Object.keys(bodyClone).sort().map(k => `${k}=${encodeURIComponent(String(bodyClone[k]))}`).join('&');
-            postCacheKey = new Request(`https://cache.linkup.internal/book-reader-cache?${sortedParams}`, { method: 'GET' });
+        const shieldedActions = ['get_book_pages', 'get_book_mapped_questions', 'get_question_hint'];
+        isShieldedBookPayload = isBookPageRpcPost || (isBookReaderPost && shieldedActions.includes(bodyClone?.action));
+
+        if (isShieldedBookPayload) {
+          shieldUserId = await resolveShieldUserId(request, env, ctx, REAL_SUPABASE_URL, REAL_ANON_KEY);
+          if (!shieldUserId) {
+            return new Response(JSON.stringify({ error: 'Authentication required to access curriculum materials.' }), {
+              status: 401,
+              headers: {
+                'Content-Type': 'application/json',
+                ...(isExplicitOrigin && isOriginAllowed ? { 'Access-Control-Allow-Origin': incomingOrigin, 'Access-Control-Allow-Credentials': 'true' } : {})
+              }
+            });
           }
-        } else if (isBookPageRpcPost) {
-          const pagesKey = Array.isArray(bodyClone.p_page_numbers)
-            ? [...bodyClone.p_page_numbers].map(Number).filter(n => !isNaN(n)).sort((a, b) => a - b).join(',')
-            : '';
-          if (pagesKey) {
-            const rpcKey = `book=${encodeURIComponent(String(bodyClone.p_book_id || ''))}&course=${encodeURIComponent(String(bodyClone.p_course_code || ''))}&pages=${pagesKey}`;
-            postCacheKey = new Request(`https://cache.linkup.internal/book-page-rpc?${rpcKey}`, { method: 'GET' });
+        }
+
+        if (!hasBypassParam) {
+          if (isBookReaderPost) {
+            const cacheableActions = ['get_book_pages', 'list_books', 'list_universities', 'get_book_mapped_questions', 'get_question_hint'];
+            if (bodyClone.action && cacheableActions.includes(bodyClone.action)) {
+              const sortedParams = Object.keys(bodyClone).sort().map(k => `${k}=${encodeURIComponent(String(bodyClone[k]))}`).join('&');
+              postCacheKey = new Request(`https://cache.linkup.internal/book-reader-cache?${sortedParams}`, { method: 'GET' });
+            }
+          } else if (isBookPageRpcPost) {
+            const pagesKey = Array.isArray(bodyClone.p_page_numbers)
+              ? [...bodyClone.p_page_numbers].map(Number).filter(n => !isNaN(n)).sort((a, b) => a - b).join(',')
+              : '';
+            if (pagesKey) {
+              const rpcKey = `book=${encodeURIComponent(String(bodyClone.p_book_id || ''))}&course=${encodeURIComponent(String(bodyClone.p_course_code || ''))}&pages=${pagesKey}`;
+              postCacheKey = new Request(`https://cache.linkup.internal/book-page-rpc?${rpcKey}`, { method: 'GET' });
+            }
           }
         }
       } catch (e) {}
     }
 
-    // A. Intercept & Serve Cached POST Book Payload (0ms Supabase Egress)
+    // A. Intercept & Serve Cached POST Book Payload (0ms Supabase Egress + Per-User Shield)
     if (postCacheKey) {
       const cachedPostRes = await edgeCache.match(postCacheKey);
       if (cachedPostRes) {
@@ -478,7 +681,22 @@ export default {
           hitHeaders.set('Access-Control-Allow-Credentials', 'true');
         }
         hitHeaders.set('Access-Control-Expose-Headers', 'x-supabase-api-version, content-range, content-length, x-linkup-cache');
-        hitHeaders.set('X-LinkUp-Cache', 'HIT-EDGE-POST');
+        hitHeaders.set('X-LinkUp-Cache', isShieldedBookPayload ? 'HIT-EDGE-SHIELD' : 'HIT-EDGE-POST');
+
+        if (isShieldedBookPayload) {
+          const cachedJson = await cachedPostRes.json();
+          const watermarked = applyWatermarkToBookPayload(cachedJson, shieldUserId);
+          const envelope = await encryptBookPayload(watermarked);
+          hitHeaders.delete('content-length');
+          hitHeaders.set('Content-Type', 'application/json');
+          hitHeaders.set('Cache-Control', 'no-store');
+          return new Response(JSON.stringify(envelope), {
+            status: cachedPostRes.status,
+            statusText: cachedPostRes.statusText,
+            headers: hitHeaders
+          });
+        }
+
         return new Response(cachedPostRes.body, {
           status: cachedPostRes.status,
           statusText: cachedPostRes.statusText,
@@ -615,7 +833,7 @@ export default {
           console.log(`[Gateway] 💾 Edge Cached Curriculum REST: ${url.pathname}`);
         }
 
-        // Caching for Idempotent POST Book & Lecture Page Payloads
+        // Caching for Idempotent POST Book & Lecture Page Payloads (Stores Clean Payload Before User Shielding)
         if (postCacheKey && !hasBypassParam) {
           const maxAge = isBookPageRpcPost ? 3600 : 86400;
           const sMaxAge = isBookPageRpcPost ? 86400 : 604800;
@@ -627,6 +845,24 @@ export default {
           });
           ctx.waitUntil(edgeCache.put(postCacheKey, toStore));
           console.log(`[Gateway] 💾 Edge Cached POST Payload: ${url.pathname}`);
+        }
+      }
+
+      if (isShieldedBookPayload && response.status === 200) {
+        try {
+          const rawJson = await response.json();
+          const watermarked = applyWatermarkToBookPayload(rawJson, shieldUserId);
+          const envelope = await encryptBookPayload(watermarked);
+          responseHeaders.delete('content-length');
+          responseHeaders.set('Content-Type', 'application/json');
+          responseHeaders.set('Cache-Control', 'no-store');
+          return new Response(JSON.stringify(envelope), {
+            status: response.status,
+            statusText: response.statusText,
+            headers: responseHeaders
+          });
+        } catch (shieldErr) {
+          console.error(`[Gateway] ❌ Book Shield processing failed: ${shieldErr.message}`);
         }
       }
 
