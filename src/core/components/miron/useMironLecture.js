@@ -90,6 +90,7 @@ export const parseBulletItem = (rawText) => {
 const normalizeQuoteText = (str) => {
     if (!str) return '';
     return String(str)
+        .replace(/[\u200B\u200C\u200D\u2060\uFEFF]/g, '')
         .replace(/[\u201C\u201D]/g, '"')
         .replace(/[\u2018\u2019]/g, "'")
         .replace(/[\u2013\u2014]/g, '-')
