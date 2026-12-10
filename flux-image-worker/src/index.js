@@ -1,5 +1,10 @@
 /**
- * FLUX.1 Worker with Supabase Storage (public_assets/tutor_images/)
+ * FLUX / Workers AI Image Worker with Supabase Storage (public_assets/tutor_images/)
+ * - GET /api/models -> Curated list of supported image models (no extra secrets required)
+ * - POST /api/generate -> Single image generation + upload + DB record
+ * - POST /api/batch-generate -> Batch image generation + upload + DB record
+ * - GET /api/browse -> List stored images in Supabase bucket
+ * - DELETE /api/delete -> Delete an image from Supabase bucket
  */
 
 const CORS_HEADERS = {
@@ -10,6 +15,59 @@ const CORS_HEADERS = {
 
 const BUCKET_NAME = 'public_assets';
 const ROOT_FOLDER = 'tutor_images';
+
+const DEFAULT_MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
+
+const AVAILABLE_MODELS = [
+  {
+    id: '@cf/black-forest-labs/flux-2-klein-4b',
+    name: 'FLUX.2 [klein] 4B',
+    family: 'flux-2',
+    inputFormat: 'multipart',
+    approxFreeDailyImages: '75-95',
+    notes: 'Fast distilled FLUX.2 model; best free-tier bulk balance.',
+  },
+  {
+    id: '@cf/black-forest-labs/flux-2-klein-9b',
+    name: 'FLUX.2 [klein] 9B',
+    family: 'flux-2',
+    inputFormat: 'multipart',
+    approxFreeDailyImages: '7-15',
+    notes: 'Stronger layout and text rendering on FLUX.2 architecture.',
+  },
+  {
+    id: '@cf/black-forest-labs/flux-2-dev',
+    name: 'FLUX.2 [dev]',
+    family: 'flux-2',
+    inputFormat: 'multipart',
+    approxFreeDailyImages: '3-8',
+    notes: 'High-fidelity FLUX.2 model with JSON prompt support; higher Neuron burn.',
+  },
+  {
+    id: '@cf/leonardo/phoenix-1.0',
+    name: 'Leonardo Phoenix 1.0',
+    family: 'leonardo',
+    inputFormat: 'json',
+    approxFreeDailyImages: '3-14',
+    notes: 'Strong stylized illustrations and prompt adherence.',
+  },
+  {
+    id: '@cf/leonardo/lucid-origin',
+    name: 'Leonardo Lucid Origin',
+    family: 'leonardo',
+    inputFormat: 'json',
+    approxFreeDailyImages: '3-12',
+    notes: 'High-detail visual generation on JSON payload.',
+  },
+  {
+    id: '@cf/black-forest-labs/flux-1-schnell',
+    name: 'FLUX.1 [schnell]',
+    family: 'flux-1',
+    inputFormat: 'json',
+    approxFreeDailyImages: '180-230',
+    notes: 'Ultra-fast 4-step generation; highest volume, weaker dense text.',
+  },
+];
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -34,11 +92,66 @@ function getSupabaseConfig(env, body = {}) {
   return { url, key };
 }
 
-async function generateSingleImage(ai, prompt) {
-  const result = await ai.run('@cf/black-forest-labs/flux-1-schnell', {
-    prompt: prompt,
-    steps: 4,
-  });
+function resolveModelId(requestedModel) {
+  if (!requestedModel || typeof requestedModel !== 'string') {
+    return DEFAULT_MODEL;
+  }
+  const trimmed = requestedModel.trim();
+  const byId = AVAILABLE_MODELS.find(m => m.id === trimmed);
+  if (byId) return byId.id;
+
+  const byName = AVAILABLE_MODELS.find(m => m.name.toLowerCase() === trimmed.toLowerCase());
+  if (byName) return byName.id;
+
+  return trimmed;
+}
+
+async function generateSingleImage(ai, prompt, requestedModel = DEFAULT_MODEL, options = {}) {
+  const model = resolveModelId(requestedModel);
+  let result;
+
+  if (model.includes('flux-2')) {
+    const form = new FormData();
+    form.append('prompt', prompt);
+    form.append('width', String(options.width || 1024));
+    form.append('height', String(options.height || 1024));
+    if (options.guidance !== undefined) {
+      form.append('guidance', String(options.guidance));
+    }
+    if (options.seed !== undefined) {
+      form.append('seed', String(options.seed));
+    }
+    if (options.steps !== undefined && model.includes('flux-2-dev')) {
+      form.append('steps', String(options.steps));
+    }
+
+    const formResponse = new Response(form);
+    const formContentType = formResponse.headers.get('content-type') || 'multipart/form-data';
+
+    result = await ai.run(model, {
+      multipart: {
+        body: formResponse.body,
+        contentType: formContentType,
+      },
+    });
+  } else if (model.includes('leonardo')) {
+    const payload = {
+      prompt,
+      num_steps: options.steps || 20,
+      width: options.width || 1024,
+      height: options.height || 1024,
+      guidance: options.guidance || 3.5,
+    };
+    if (options.seed !== undefined) payload.seed = options.seed;
+    result = await ai.run(model, payload);
+  } else {
+    const payload = {
+      prompt,
+      steps: options.steps || 4,
+    };
+    if (options.seed !== undefined) payload.seed = options.seed;
+    result = await ai.run(model, payload);
+  }
 
   if (result && result.image) {
     const binary = atob(result.image);
@@ -47,13 +160,14 @@ async function generateSingleImage(ai, prompt) {
     for (let i = 0; i < len; i++) {
       bytes[i] = binary.charCodeAt(i);
     }
-    return bytes.buffer;
+    return { buffer: bytes.buffer, modelUsed: model };
   } else if (result instanceof ReadableStream || result instanceof ArrayBuffer) {
-    return result;
+    return { buffer: result, modelUsed: model };
   } else if (result && typeof result.arrayBuffer === 'function') {
-    return await result.arrayBuffer();
+    return { buffer: await result.arrayBuffer(), modelUsed: model };
   }
-  throw new Error('Unrecognized image format returned from Workers AI');
+
+  throw new Error(`Unrecognized image format returned from Workers AI for model: ${model}`);
 }
 
 async function uploadToSupabase({ url, key, courseFolder, fileName, buffer }) {
@@ -95,7 +209,7 @@ function parseFilenameMeta(fileName) {
   return { unit_number: null, section_tag: null, title: fileName };
 }
 
-async function recordAssetInSupabase({ url, key, courseFolder, fileName, storagePath, publicUrl, prompt }) {
+async function recordAssetInSupabase({ url, key, courseFolder, fileName, storagePath, publicUrl, prompt, modelUsed }) {
   const meta = parseFilenameMeta(fileName);
   const endpoint = `${url}/rest/v1/course_visual_assets`;
 
@@ -108,7 +222,7 @@ async function recordAssetInSupabase({ url, key, courseFolder, fileName, storage
     title: meta.title,
     storage_path: storagePath,
     image_url: publicUrl,
-    metadata: { prompt: prompt || '' },
+    metadata: { prompt: prompt || '', model: modelUsed || DEFAULT_MODEL },
     updated_at: new Date().toISOString(),
   };
 
@@ -143,10 +257,33 @@ export default {
     }
 
     try {
+      // 0. List Curated Available Models (No extra secrets needed)
+      if (path === '/api/models' && request.method === 'GET') {
+        const search = (url.searchParams.get('search') || '').trim().toLowerCase();
+        const family = (url.searchParams.get('family') || '').trim().toLowerCase();
+
+        const filtered = AVAILABLE_MODELS.filter((m) => {
+          const matchesSearch =
+            !search ||
+            m.id.toLowerCase().includes(search) ||
+            m.name.toLowerCase().includes(search) ||
+            m.notes.toLowerCase().includes(search);
+          const matchesFamily = !family || m.family.toLowerCase() === family;
+          return matchesSearch && matchesFamily;
+        });
+
+        return jsonResponse({
+          success: true,
+          default_model: DEFAULT_MODEL,
+          count: filtered.length,
+          models: filtered,
+        });
+      }
+
       // 1. Single Image Generation & Supabase Upload
       if (path === '/api/generate' && request.method === 'POST') {
         const body = await request.json();
-        const { course_code, name, prompt, description } = body;
+        const { course_code, name, prompt, description, model, options } = body;
         const finalPrompt = prompt || description;
 
         if (!finalPrompt || !name) {
@@ -161,7 +298,13 @@ export default {
         const courseFolder = sanitizeSegment(course_code || 'MISC');
         const fileName = sanitizeSegment(name);
 
-        const buffer = await generateSingleImage(env.AI, finalPrompt);
+        const { buffer, modelUsed } = await generateSingleImage(
+          env.AI,
+          finalPrompt,
+          model || DEFAULT_MODEL,
+          options || {}
+        );
+
         const { storagePath, publicUrl } = await uploadToSupabase({
           url: supaUrl,
           key: supaKey,
@@ -178,10 +321,12 @@ export default {
           storagePath,
           publicUrl,
           prompt: finalPrompt,
+          modelUsed,
         });
 
         return jsonResponse({
           success: true,
+          model: modelUsed,
           filename: fileName,
           course: courseFolder,
           storage_path: storagePath,
@@ -189,10 +334,10 @@ export default {
         });
       }
 
-      // 2. Batch Concurrent Generation & Upload
+      // 2. Batch Generation & Upload
       if (path === '/api/batch-generate' && request.method === 'POST') {
         const body = await request.json();
-        const { course_code, images } = body;
+        const { course_code, images, model: batchDefaultModel, options: batchOptions } = body;
 
         if (!Array.isArray(images) || images.length === 0) {
           return jsonResponse({ error: 'Payload must include an images array' }, 400);
@@ -209,9 +354,17 @@ export default {
         for (const item of images) {
           const finalPrompt = item.prompt || item.description;
           const fileName = sanitizeSegment(item.name || `image_${Date.now()}.png`);
+          const itemModel = item.model || batchDefaultModel || DEFAULT_MODEL;
+          const itemOptions = { ...(batchOptions || {}), ...(item.options || {}) };
 
           try {
-            const buffer = await generateSingleImage(env.AI, finalPrompt);
+            const { buffer, modelUsed } = await generateSingleImage(
+              env.AI,
+              finalPrompt,
+              itemModel,
+              itemOptions
+            );
+
             const { storagePath, publicUrl } = await uploadToSupabase({
               url: supaUrl,
               key: supaKey,
@@ -228,10 +381,12 @@ export default {
               storagePath,
               publicUrl,
               prompt: finalPrompt,
+              modelUsed,
             });
 
             results.push({
               status: 'fulfilled',
+              model: modelUsed,
               name: fileName,
               storage_path: storagePath,
               url: publicUrl,
