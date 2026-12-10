@@ -42,6 +42,24 @@ const Connect = () => {
     const [presenceSynced, setPresenceSynced] = useState(false);
     const activeChatRef = useRef(null);
     const shareMountTimeRef = useRef(0);
+    const myConvIdsRef = useRef(new Set());
+    const squadsLoadedRef = useRef(false);
+    const classesLoadedRef = useRef(false);
+
+    useEffect(() => {
+        myConvIdsRef.current = new Set(conversations.map(c => c.conversation_id));
+    }, [conversations]);
+
+    useEffect(() => {
+        if (!currentUser) return;
+        if (activeView === 'squads' && !squadsLoadedRef.current) {
+            squadsLoadedRef.current = true;
+            fetchSuggestedSquads();
+        } else if (activeView === 'class' && !classesLoadedRef.current) {
+            classesLoadedRef.current = true;
+            fetchCampusClasses();
+        }
+    }, [activeView, currentUser]);
     
     const [targetMessageId, setTargetMessageId] = useState(null); // Deep link scroller
     const [privateInviteData, setPrivateInviteData] = useState(null);
@@ -197,38 +215,66 @@ const Connect = () => {
         if (rawSquadId || shortSqCode) resolveSquad();
 
         fetchConversations();
-        fetchSuggestedSquads();
-        fetchCampusClasses();
         
-        // 1. Decoupled Realtime Handlers: Message updates vs Group directory changes
+        // 1. Scoped Realtime Handlers: In-memory preview patching with zero global RPC storms
         let msgDebounceTimer;
         const triggerMsgUpdate = () => {
             clearTimeout(msgDebounceTimer);
             msgDebounceTimer = setTimeout(() => {
                 fetchConversations();
-            }, 500);
+            }, 600);
         };
 
-        let directoryDebounceTimer;
-        const triggerDirectoryUpdate = () => {
-            clearTimeout(directoryDebounceTimer);
-            directoryDebounceTimer = setTimeout(() => {
-                fetchConversations();
-                fetchSuggestedSquads();
-                fetchCampusClasses();
-            }, 1000);
-        };
+        const msgChannel = supabase.channel(`chat_list_${currentUser.id}`)
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
+                const msg = payload.new;
+                if (!msg?.conversation_id || !myConvIdsRef.current.has(msg.conversation_id)) return;
+                const isOpen = activeChatRef.current?.conversation_id === msg.conversation_id;
 
-        const msgChannel = supabase.channel(`chat_list_${Date.now()}`)
-            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, triggerMsgUpdate)
+                let previewText = msg.text || '';
+                if (!previewText && Array.isArray(msg.attachments) && msg.attachments.length > 0) {
+                    const first = msg.attachments[0];
+                    if (first?.type === 'poll') previewText = '📊 Poll';
+                    else if (first?.type?.startsWith('image/')) previewText = '📷 Photo';
+                    else if (first?.type?.startsWith('video/')) previewText = '🎥 Video';
+                    else if (first?.type?.startsWith('audio/')) previewText = '🎵 Audio';
+                    else previewText = '📎 ' + (first?.name || 'File');
+                }
+
+                setConversations(prev => {
+                    const updated = prev.map(c => {
+                        if (c.conversation_id !== msg.conversation_id) return c;
+                        const incUnread = (!isOpen && msg.sender_id !== currentUser.id) ? 1 : 0;
+                        return {
+                            ...c,
+                            last_message_at: msg.created_at,
+                            last_message_text: previewText,
+                            unread_count: isOpen ? 0 : (Number(c.unread_count || 0) + incUnread)
+                        };
+                    });
+                    return updated.sort((a, b) => new Date(b.last_message_at || 0) - new Date(a.last_message_at || 0));
+                });
+            })
             .on('postgres_changes', { 
-                event: 'UPDATE', 
+                event: '*', 
                 schema: 'public', 
                 table: 'conversation_members',
                 filter: `user_id=eq.${currentUser.id}` 
-            }, triggerDirectoryUpdate)
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, triggerDirectoryUpdate)
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'live_study_sessions' }, triggerMsgUpdate)
+            }, (payload) => {
+                if (payload.eventType === 'UPDATE' && activeChatRef.current?.conversation_id === payload.new?.conversation_id) {
+                    return;
+                }
+                triggerMsgUpdate();
+            })
+            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations' }, (payload) => {
+                const updatedConv = payload.new;
+                if (!updatedConv?.id || !myConvIdsRef.current.has(updatedConv.id)) return;
+                setConversations(prev => prev.map(c =>
+                    c.conversation_id === updatedConv.id
+                        ? { ...c, title: updatedConv.title ?? c.title, avatar_url: updatedConv.avatar_url ?? c.avatar_url, metadata: updatedConv.metadata ?? c.metadata }
+                        : c
+                ));
+            })
             .subscribe();
 
         // 2. Global Presence (Who is Online?)
@@ -256,7 +302,6 @@ const Connect = () => {
             window.removeEventListener('beforeunload', handleBeforeUnload);
             presenceChannel.untrack(); // Force drop presence
             if (typeof msgDebounceTimer !== 'undefined') clearTimeout(msgDebounceTimer);
-            if (typeof directoryDebounceTimer !== 'undefined') clearTimeout(directoryDebounceTimer);
             supabase.removeChannel(msgChannel);
             supabase.removeChannel(presenceChannel);
         };
@@ -421,8 +466,8 @@ const Connect = () => {
         });
         if (activeChatId === id) setActiveChatId(null);
         fetchConversations();
-        fetchCampusClasses();
-        fetchSuggestedSquads();
+        if (classesLoadedRef.current) fetchCampusClasses();
+        if (squadsLoadedRef.current) fetchSuggestedSquads();
     };
 
     const minimizeChat = () => {
