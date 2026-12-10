@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Edge Image Studio - Workers AI</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     :root {
       --bg: #0b0f19;
@@ -37,7 +38,7 @@
 
     .container {
       width: 100%;
-      max-width: 960px;
+      max-width: 1140px;
       display: flex;
       flex-direction: column;
       gap: 1.5rem;
@@ -427,7 +428,199 @@
       color: var(--test);
       display: none;
     }
-  </style>
+      .compare-section {
+      display: none;
+    }
+
+    .compare-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    .compare-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .compare-title-group h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .compare-summary {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1rem;
+    }
+
+    .compare-card {
+      background: #0b1120;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .compare-card-head {
+      padding: 0.75rem 0.9rem;
+      border-bottom: 1px solid var(--card-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+
+    .compare-model-name {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .compare-model-id {
+      font-size: 0.72rem;
+      color: var(--muted);
+      word-break: break-all;
+      margin-top: 2px;
+    }
+
+    .compare-status {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.2rem 0.55rem;
+      border-radius: 9999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .compare-status.running {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--test);
+    }
+
+    .compare-status.success {
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--success);
+    }
+
+    .compare-status.error {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+    }
+
+    .compare-img-wrap {
+      min-height: 240px;
+      background: #070a13;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.5rem;
+    }
+
+    .compare-img-wrap img {
+      max-width: 100%;
+      max-height: 340px;
+      height: auto;
+      border-radius: 6px;
+      cursor: zoom-in;
+      display: none;
+    }
+
+    .compare-err-text {
+      font-size: 0.8rem;
+      color: #fca5a5;
+      text-align: center;
+      padding: 1rem;
+      display: none;
+    }
+
+    .compare-card-foot {
+      padding: 0.65rem 0.9rem;
+      border-top: 1px solid var(--card-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .compare-filename {
+      font-size: 0.75rem;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .btn-sm {
+      padding: 0.45rem 0.75rem;
+      font-size: 0.8rem;
+    }
+
+    .btn-zip {
+      background: var(--success);
+      color: #042f2e;
+    }
+
+    .btn-zip:hover:not(:disabled) {
+      background: #34d399;
+    }
+
+    .btn-zip:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .lightbox-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      z-index: 1000;
+    }
+
+    .lightbox-box {
+      max-width: 960px;
+      width: 100%;
+      max-height: 92vh;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .lightbox-box img {
+      width: 100%;
+      max-height: calc(92vh - 70px);
+      object-fit: contain;
+      background: #000;
+    }
+
+    .lightbox-foot {
+      padding: 0.75rem 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      border-top: 1px solid var(--card-border);
+    }
+</style>
 </head>
 <body>
   <div class="container">
@@ -504,13 +697,14 @@
         <button id="generateBtn" class="btn-primary" type="button">
           <span id="btnText">Generate & Save Image</span>
         </button>
+        <button id="compareBtn" class="btn-secondary" type="button" title="Send prompt to all models and compare side by side">⚖️ Compare All Models</button>
         <button id="randomBtn" class="btn-secondary" type="button" title="Insert a sample educational prompt">🎲 Sample Prompt</button>
       </div>
     </div>
 
     <div id="alertBox" class="alert alert-error"></div>
 
-    <div class="card">
+    <div id="singlePreviewCard" class="card">
       <div class="preview-box">
         <div id="spinner" class="spinner"></div>
         <div id="placeholder" class="preview-placeholder">
@@ -530,6 +724,27 @@
           <button id="copyUrlBtn" class="btn-secondary" type="button">Copy URL</button>
           <button id="downloadBtn" class="btn-secondary" type="button">⬇ Download</button>
         </div>
+      </div>
+    </div>
+
+    <div id="compareSection" class="card compare-section">
+      <div class="compare-header">
+        <div class="compare-title-group">
+          <h2>Side-by-Side Model Comparison</h2>
+          <span id="compareSummary" class="compare-summary">Ready to compare models</span>
+        </div>
+        <button id="exportZipBtn" class="btn-zip" type="button" disabled>📦 Export All ZIP</button>
+      </div>
+      <div id="compareGrid" class="compare-grid"></div>
+    </div>
+  </div>
+
+  <div id="lightboxModal" class="lightbox-modal">
+    <div class="lightbox-box">
+      <img id="lightboxImg" src="" alt="Expanded Preview" />
+      <div class="lightbox-foot">
+        <span id="lightboxTitle" style="font-size: 0.9rem; font-weight: 600;"></span>
+        <button id="closeLightboxBtn" class="btn-secondary btn-sm" type="button">Close</button>
       </div>
     </div>
   </div>
@@ -612,10 +827,21 @@
     const testSavedNote = document.getElementById("testSavedNote");
     const copyUrlBtn = document.getElementById("copyUrlBtn");
     const downloadBtn = document.getElementById("downloadBtn");
+    const compareBtn = document.getElementById("compareBtn");
+    const singlePreviewCard = document.getElementById("singlePreviewCard");
+    const compareSection = document.getElementById("compareSection");
+    const compareGrid = document.getElementById("compareGrid");
+    const compareSummary = document.getElementById("compareSummary");
+    const exportZipBtn = document.getElementById("exportZipBtn");
+    const lightboxModal = document.getElementById("lightboxModal");
+    const lightboxImg = document.getElementById("lightboxImg");
+    const lightboxTitle = document.getElementById("lightboxTitle");
+    const closeLightboxBtn = document.getElementById("closeLightboxBtn");
 
     let modelsCache = [...FALLBACK_MODELS];
     let currentImageUrl = null;
     let currentDownloadName = "image.png";
+    let compareResults = [];
 
     function normalizeBaseUrl(raw) {
       return (raw || "").trim().replace(/\/+$/, "");
@@ -813,7 +1039,10 @@
         return;
       }
 
+      singlePreviewCard.style.display = "block";
+      compareSection.style.display = "none";
       generateBtn.disabled = true;
+      compareBtn.disabled = true;
       btnText.textContent = isTestMode ? "Testing Model..." : "Generating...";
       spinner.style.display = "block";
       placeholder.style.display = "none";
@@ -869,6 +1098,7 @@
       } finally {
         spinner.style.display = "none";
         generateBtn.disabled = false;
+        compareBtn.disabled = false;
         btnText.textContent = testModeToggle.checked ? "Generate Preview (Test Mode)" : "Generate & Save Image";
       }
     });
@@ -911,6 +1141,268 @@
         window.open(currentImageUrl, "_blank", "noopener,noreferrer");
       }
     });
-  </script>
+      function getModelSlug(modelId) {
+      const tail = (modelId || "model").split("/").pop() || modelId;
+      return tail.replace(/[^a-zA-Z0-9._-]+/g, "_");
+    }
+
+    function getExtFromMime(mimeType, fallbackUrl = "") {
+      if (mimeType === "image/jpeg") return "jpg";
+      if (mimeType === "image/webp") return "webp";
+      if (mimeType === "image/png") return "png";
+      if (/\.jpe?g(\?|$)/i.test(fallbackUrl)) return "jpg";
+      if (/\.webp(\?|$)/i.test(fallbackUrl)) return "webp";
+      return "png";
+    }
+
+    function openLightbox(src, title) {
+      lightboxImg.src = src;
+      lightboxTitle.textContent = title;
+      lightboxModal.style.display = "flex";
+    }
+
+    function closeLightbox() {
+      lightboxModal.style.display = "none";
+      lightboxImg.src = "";
+    }
+
+    closeLightboxBtn.addEventListener("click", closeLightbox);
+    lightboxModal.addEventListener("click", (e) => {
+      if (e.target === lightboxModal) closeLightbox();
+    });
+
+    async function downloadSingleSource(src, filename) {
+      if (!src) return;
+      if (src.startsWith("data:")) {
+        const a = document.createElement("a");
+        a.href = src;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        return;
+      }
+      try {
+        const res = await fetch(src, { mode: "cors" });
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+      } catch {
+        window.open(src, "_blank", "noopener,noreferrer");
+      }
+    }
+
+    function updateCompareSummaryText(total) {
+      const doneCount = compareResults.filter((r) => r.status !== "running").length;
+      const okCount = compareResults.filter((r) => r.status === "success").length;
+      const modeTag = testModeToggle.checked ? "Test Mode (No Supabase)" : "Saved to Supabase";
+      compareSummary.textContent = `${modeTag} • ${doneCount}/${total} finished • ${okCount} ready`;
+      exportZipBtn.disabled = okCount === 0;
+    }
+
+    compareBtn.addEventListener("click", async () => {
+      clearError();
+      const baseUrl = normalizeBaseUrl(workerUrlInput.value);
+      const prompt = promptInput.value.trim();
+      const isTestMode = testModeToggle.checked;
+      const courseCode = courseCodeInput.value.trim() || "MISC";
+      const rawName = fileNameInput.value.trim().replace(/\.(png|jpg|jpeg|webp)$/i, "");
+      const baseSlug = rawName || "compare";
+      const steps = parseInt(stepsInput.value, 10);
+
+      if (!baseUrl) {
+        showError("Please specify your deployed Cloudflare Worker Base URL above.");
+        workerUrlInput.focus();
+        return;
+      }
+
+      if (!prompt) {
+        showError("Please enter a prompt to compare across models.");
+        promptInput.focus();
+        return;
+      }
+
+      const modelsToCompare = [...modelsCache];
+      if (modelSelect.value === CUSTOM_MODEL_OPTION) {
+        const customId = customModelInput.value.trim();
+        if (customId && !modelsToCompare.some((m) => m.id === customId)) {
+          modelsToCompare.push({ id: customId, name: customId });
+        }
+      }
+
+      const usedFileNames = new Set();
+      const makeUniqueModelFileName = (modelId, ext) => {
+        const slug = getModelSlug(modelId);
+        let candidate = `${slug}.${ext}`;
+        let n = 2;
+        while (usedFileNames.has(candidate)) {
+          candidate = `${slug}_${n}.${ext}`;
+          n++;
+        }
+        usedFileNames.add(candidate);
+        return candidate;
+      };
+
+      singlePreviewCard.style.display = "none";
+      compareSection.style.display = "block";
+      compareGrid.innerHTML = "";
+      generateBtn.disabled = true;
+      compareBtn.disabled = true;
+      exportZipBtn.disabled = true;
+
+      compareResults = modelsToCompare.map((m) => ({
+        id: m.id,
+        name: m.name || m.id,
+        status: "running",
+        imgSrc: null,
+        fileName: `${getModelSlug(m.id)}.png`,
+        elapsed: null,
+        error: null
+      }));
+
+      modelsToCompare.forEach((m, idx) => {
+        const card = document.createElement("div");
+        card.className = "compare-card";
+        card.innerHTML = `
+          <div class="compare-card-head">
+            <div>
+              <div class="compare-model-name">${m.name || m.id}</div>
+              <div class="compare-model-id">${m.id}</div>
+            </div>
+            <span id="cmp-status-${idx}" class="compare-status running">Running...</span>
+          </div>
+          <div class="compare-img-wrap">
+            <div id="cmp-spin-${idx}" class="spinner" style="display: block;"></div>
+            <img id="cmp-img-${idx}" alt="${m.name || m.id}" />
+            <div id="cmp-err-${idx}" class="compare-err-text"></div>
+          </div>
+          <div class="compare-card-foot">
+            <span id="cmp-file-${idx}" class="compare-filename">${getModelSlug(m.id)}</span>
+            <button id="cmp-dl-${idx}" class="btn-secondary btn-sm" type="button" disabled>⬇ Download</button>
+          </div>
+        `;
+        compareGrid.appendChild(card);
+      });
+
+      updateCompareSummaryText(modelsToCompare.length);
+
+      await Promise.allSettled(
+        modelsToCompare.map(async (m, idx) => {
+          const startedAt = performance.now();
+          const statusEl = document.getElementById(`cmp-status-${idx}`);
+          const spinEl = document.getElementById(`cmp-spin-${idx}`);
+          const imgEl = document.getElementById(`cmp-img-${idx}`);
+          const errEl = document.getElementById(`cmp-err-${idx}`);
+          const fileEl = document.getElementById(`cmp-file-${idx}`);
+          const dlEl = document.getElementById(`cmp-dl-${idx}`);
+
+          try {
+            const modelSlug = getModelSlug(m.id);
+            const res = await fetch(`${baseUrl}/api/generate`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                course_code: courseCode,
+                name: isTestMode ? `${modelSlug}.png` : `${baseSlug}_${modelSlug}.png`,
+                model: m.id,
+                prompt,
+                test_mode: isTestMode,
+                options: { steps }
+              })
+            });
+
+            const data = await res.json();
+            const imgSrc = data.test_mode ? data.data_url : data.url;
+            if (!res.ok || !data.success || !imgSrc) {
+              throw new Error(data.error || `Failed (${res.status})`);
+            }
+
+            const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
+            const ext = getExtFromMime(data.mime_type, imgSrc);
+            const zipFileName = makeUniqueModelFileName(m.id, ext);
+
+            compareResults[idx] = {
+              ...compareResults[idx],
+              status: "success",
+              imgSrc,
+              fileName: zipFileName,
+              elapsed
+            };
+
+            spinEl.style.display = "none";
+            imgEl.src = data.test_mode ? imgSrc : `${imgSrc}?t=${Date.now()}`;
+            imgEl.style.display = "block";
+            imgEl.onclick = () => openLightbox(imgEl.src, `${m.name || m.id} (${elapsed}s)`);
+
+            statusEl.className = "compare-status success";
+            statusEl.textContent = `${elapsed}s`;
+            fileEl.textContent = zipFileName;
+            dlEl.disabled = false;
+            dlEl.onclick = () => downloadSingleSource(imgSrc, zipFileName);
+          } catch (err) {
+            compareResults[idx] = {
+              ...compareResults[idx],
+              status: "error",
+              error: err.message
+            };
+            spinEl.style.display = "none";
+            statusEl.className = "compare-status error";
+            statusEl.textContent = "Failed";
+            errEl.textContent = err.message || "Generation failed";
+            errEl.style.display = "block";
+          } finally {
+            updateCompareSummaryText(modelsToCompare.length);
+          }
+        })
+      );
+
+      generateBtn.disabled = false;
+      compareBtn.disabled = false;
+    });
+
+    exportZipBtn.addEventListener("click", async () => {
+      const ready = compareResults.filter((r) => r.status === "success" && r.imgSrc);
+      if (ready.length === 0) return;
+
+      if (typeof JSZip === "undefined") {
+        showError("JSZip is still loading. Please try again in a moment.");
+        return;
+      }
+
+      const prevLabel = exportZipBtn.textContent;
+      exportZipBtn.disabled = true;
+      exportZipBtn.textContent = "⏳ Packing ZIP...";
+
+      try {
+        const zip = new JSZip();
+        for (const item of ready) {
+          const res = await fetch(item.imgSrc);
+          const blob = await res.blob();
+          zip.file(item.fileName, blob);
+        }
+
+        const zipBlob = await zip.generateAsync({ type: "blob" });
+        const blobUrl = URL.createObjectURL(zipBlob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = `model-comparison-${Date.now()}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+      } catch (err) {
+        showError(`ZIP export failed: ${err.message}`);
+      } finally {
+        exportZipBtn.disabled = false;
+        exportZipBtn.textContent = prevLabel;
+      }
+    });
+</script>
 </body>
 </html>
