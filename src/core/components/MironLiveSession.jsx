@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { MotionConfig, LayoutGroup, motion } from 'motion/react';
 import { usePlatform, supabase, getComponent } from '@linkup-platform/sdk-core';
+import { invokeBookReader } from '@linkup/heaven-academy/api.js';
 import FloatingMironOrb from './FloatingMironOrb.jsx';
 import MironConnectionRing from './MironConnectionRing.jsx';
 import MironCatalogView from './miron/MironCatalogView.jsx';
@@ -508,7 +509,7 @@ const MironLiveSession = ({
         if (shouldFetchBooks) {
             supabase
                 .from('books')
-                .select('id, title, course_code, toc, cover_url, page_offset, custom_css, icon, friendly_name, prefix')
+                .select('id, title, course_code, cover_url, page_offset, icon, friendly_name, prefix')
                 .eq('is_published', true)
                 .order('title', { ascending: true })
                 .then(({ data }) => {
@@ -738,12 +739,15 @@ const MironLiveSession = ({
                 : Promise.resolve();
 
             const bookMetaPromise = (targetBook.id && !targetBook.custom_css)
-                ? supabase
-                    .from('books')
-                    .select('custom_css, page_offset, prefix, friendly_name')
-                    .eq('id', targetBook.id)
-                    .maybeSingle()
-                    .then(({ data }) => data || null)
+                ? invokeBookReader({ action: 'get_book_pages', book_id: targetBook.id })
+                    .then((data) => data ? {
+                        custom_css: data.custom_css,
+                        page_offset: data.page_offset,
+                        prefix: data.prefix,
+                        friendly_name: data.friendly_name,
+                        toc: data.toc
+                    } : null)
+                    .catch(() => null)
                 : Promise.resolve(null);
 
             const [activeLesson, assetMap, , hydratedBookMeta] = await Promise.all([lessonPromise, assetsPromise, initialPagePromise, bookMetaPromise]);
