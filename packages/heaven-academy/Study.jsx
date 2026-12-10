@@ -50,38 +50,75 @@ const Study = () => {
         });
     };
 
-    // 1. Fetch Main Books, Universities, & Academic Pacing
+    // 1. Fetch Main Books & Universities (with 6-hour localStorage cache)
     useEffect(() => {
-        // Fetch Main Books & Mount Interactive Deck Triggers
-        invokeBookReader({ action: 'list_books' })
-            .then(data => {
-                if (data.books) {
-                    try {
-                        localStorage.setItem('linkup_books_catalog', JSON.stringify(data.books));
-                    } catch (e) {}
-                    const examBook = { 
-                        id: "exam-trigger-001",
-                        title: t('exams', 'Exams'), 
-                        isExamTrigger: true, 
-                        cover_url: "https://linkup-gateway.getyeteklu2.workers.dev/storage/v1/object/public/book-assets/covers/Exams.jpg" 
-                    };
-                    const flashcardBook = {
-                        id: "flashcard-trigger-001",
-                        title: t('flashcards', 'Flashcards'),
-                        isFlashcardTrigger: true,
-                        cover_url: "https://linkup-gateway.getyeteklu2.workers.dev/storage/v1/object/public/book-assets/covers/Flashcards.jpg"
-                    };
-                    setBooks([examBook, flashcardBook, ...data.books]);
-                }
-            })
-            .catch(err => console.error(err));
+        const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+        const mountCatalogBooks = (rawBooks) => {
+            const examBook = { 
+                id: "exam-trigger-001",
+                title: t('exams', 'Exams'), 
+                isExamTrigger: true, 
+                cover_url: "https://linkup-gateway.getyeteklu2.workers.dev/storage/v1/object/public/book-assets/covers/Exams.jpg" 
+            };
+            const flashcardBook = {
+                id: "flashcard-trigger-001",
+                title: t('flashcards', 'Flashcards'),
+                isFlashcardTrigger: true,
+                cover_url: "https://linkup-gateway.getyeteklu2.workers.dev/storage/v1/object/public/book-assets/covers/Flashcards.jpg"
+            };
+            setBooks([examBook, flashcardBook, ...rawBooks]);
+        };
 
-        // Fetch Universities
-        invokeBookReader({ action: 'list_universities' })
-            .then(data => { 
-                if (data.universities) setUniversities(data.universities); 
-            })
-            .catch(err => console.error(err));
+        let hasFreshBooks = false;
+        let hasFreshUnis = false;
+
+        try {
+            const cachedBooks = JSON.parse(localStorage.getItem('linkup_books_catalog') || 'null');
+            const cachedBooksTs = Number(localStorage.getItem('linkup_books_catalog_ts') || 0);
+            if (Array.isArray(cachedBooks) && cachedBooks.length > 0) {
+                mountCatalogBooks(cachedBooks);
+                if (Date.now() - cachedBooksTs < CACHE_TTL_MS) {
+                    hasFreshBooks = true;
+                }
+            }
+
+            const cachedUnis = JSON.parse(localStorage.getItem('linkup_universities_catalog') || 'null');
+            const cachedUnisTs = Number(localStorage.getItem('linkup_universities_catalog_ts') || 0);
+            if (Array.isArray(cachedUnis) && cachedUnis.length > 0) {
+                setUniversities(cachedUnis);
+                if (Date.now() - cachedUnisTs < CACHE_TTL_MS) {
+                    hasFreshUnis = true;
+                }
+            }
+        } catch (e) {}
+
+        if (!hasFreshBooks) {
+            invokeBookReader({ action: 'list_books' })
+                .then(data => {
+                    if (data.books) {
+                        try {
+                            localStorage.setItem('linkup_books_catalog', JSON.stringify(data.books));
+                            localStorage.setItem('linkup_books_catalog_ts', String(Date.now()));
+                        } catch (e) {}
+                        mountCatalogBooks(data.books);
+                    }
+                })
+                .catch(err => console.error(err));
+        }
+
+        if (!hasFreshUnis) {
+            invokeBookReader({ action: 'list_universities' })
+                .then(data => { 
+                    if (data.universities) {
+                        try {
+                            localStorage.setItem('linkup_universities_catalog', JSON.stringify(data.universities));
+                            localStorage.setItem('linkup_universities_catalog_ts', String(Date.now()));
+                        } catch (e) {}
+                        setUniversities(data.universities); 
+                    }
+                })
+                .catch(err => console.error(err));
+        }
     }, []);
 
     // 2. Search Focus Hook
