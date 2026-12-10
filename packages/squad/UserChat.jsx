@@ -20,6 +20,9 @@ const UserChat = ({ chat, currentUser, isHidden, isOnline, targetMessageId, onCl
     const [activeMenu, setActiveMenu] = useState(null);
     const [editingMessage, setEditingMessage] = useState(null);
     const [replyingTo, setReplyingTo] = useState(null);
+    const MESSAGE_PAGE_SIZE = 50;
+    const [hasOlderMessages, setHasOlderMessages] = useState(false);
+    const [isLoadingOlder, setIsLoadingOlder] = useState(false);
     const [fullscreenGallery, setFullscreenGallery] = useState(null);
     const [alertNotice, setAlertNotice] = useState(null);
     const [deleteConfirm, setDeleteConfirm] = useState(null);
@@ -191,9 +194,75 @@ const UserChat = ({ chat, currentUser, isHidden, isOnline, targetMessageId, onCl
             .from('messages')
             .select('*')
             .eq('conversation_id', activeConvId)
-            .order('created_at', { ascending: true });
-        if (data) setMessages(data.map(m => ({ ...m, status: 'sent' })));
+            .order('created_at', { ascending: false })
+            .limit(MESSAGE_PAGE_SIZE);
+
+        let hasMoreOlder = (data || []).length === MESSAGE_PAGE_SIZE;
+        let orderedMsgs = [...(data || [])].reverse();
+
+        if (targetMessageId && !orderedMsgs.some(m => m.id === targetMessageId)) {
+            const { data: targetRow } = await supabase
+                .from('messages')
+                .select('created_at')
+                .eq('id', targetMessageId)
+                .maybeSingle();
+            if (targetRow?.created_at) {
+                const { data: jumpMsgs } = await supabase
+                    .from('messages')
+                    .select('*')
+                    .eq('conversation_id', activeConvId)
+                    .gte('created_at', targetRow.created_at)
+                    .order('created_at', { ascending: true })
+                    .limit(120);
+                if (jumpMsgs && jumpMsgs.length > 0) {
+                    orderedMsgs = jumpMsgs;
+                    hasMoreOlder = true;
+                }
+            }
+        }
+
+        setHasOlderMessages(hasMoreOlder);
+        setMessages(orderedMsgs.map(m => ({ ...m, status: 'sent' })));
         setIsLoadingMsgs(false);
+    };
+
+    const loadOlderMessages = async () => {
+        if (!activeConvId || isLoadingOlder || !hasOlderMessages || messages.length === 0) return;
+        const oldest = messages.find(m => m.created_at && !String(m.id).startsWith('temp-'));
+        if (!oldest) return;
+
+        setIsLoadingOlder(true);
+        const prevScrollHeight = flowRef.current ? flowRef.current.scrollHeight : 0;
+
+        try {
+            const { data: olderData } = await supabase
+                .from('messages')
+                .select('*')
+                .eq('conversation_id', activeConvId)
+                .lt('created_at', oldest.created_at)
+                .order('created_at', { ascending: false })
+                .limit(MESSAGE_PAGE_SIZE);
+
+            if (olderData && olderData.length > 0) {
+                const orderedOlder = [...olderData].reverse().map(m => ({ ...m, status: 'sent' }));
+                setHasOlderMessages(olderData.length === MESSAGE_PAGE_SIZE);
+                setMessages(prev => {
+                    const existingIds = new Set(prev.map(m => m.id));
+                    const fresh = orderedOlder.filter(m => !existingIds.has(m.id));
+                    return [...fresh, ...prev];
+                });
+
+                requestAnimationFrame(() => {
+                    if (flowRef.current) {
+                        flowRef.current.scrollTop = flowRef.current.scrollHeight - prevScrollHeight;
+                    }
+                });
+            } else {
+                setHasOlderMessages(false);
+            }
+        } finally {
+            setIsLoadingOlder(false);
+        }
     };
 
     const fetchOtherReadReceipt = async () => {
@@ -512,7 +581,15 @@ const UserChat = ({ chat, currentUser, isHidden, isOnline, targetMessageId, onCl
                 setActiveMenu(null);
                 const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
                 isAutoScrollEnabled.current = scrollHeight - scrollTop - clientHeight < 250;
+                if (scrollTop < 100 && hasOlderMessages && !isLoadingOlder && !isLoadingMsgs) {
+                    loadOlderMessages();
+                }
             }}>
+                {isLoadingOlder && (
+                    <div style={{ textAlign: 'center', padding: '0.6rem', color: 'var(--accent-teal)', fontSize: '0.8rem' }}>
+                        <i className="fas fa-circle-notch fa-spin"></i>
+                    </div>
+                )}
                 {isLoadingMsgs ? (
                     <div style={{ textAlign: 'center', margin: 'auto', color: 'var(--accent-teal)' }}>
                         <i className="fas fa-circle-notch fa-spin fa-2x"></i>
