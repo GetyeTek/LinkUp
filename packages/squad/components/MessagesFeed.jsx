@@ -1,5 +1,16 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { getAvatarFallback, usePlatform } from '@linkup-platform/sdk-core';
+
+const getDraftPreview = (keys) => {
+    for (const k of keys) {
+        if (!k) continue;
+        try {
+            const val = localStorage.getItem(`linkup_draft_${k}`);
+            if (val && val.trim()) return val.trim();
+        } catch (e) {}
+    }
+    return '';
+};
 
 const MessagesFeed = ({
     activeView,
@@ -18,6 +29,16 @@ const MessagesFeed = ({
     isNotesOpen
 }) => {
     const { t } = usePlatform();
+    const [, setDraftTick] = useState(0);
+
+    useEffect(() => {
+        const refreshDrafts = () => setDraftTick(n => n + 1);
+        window.addEventListener('linkup:draft-changed', refreshDrafts);
+        return () => window.removeEventListener('linkup:draft-changed', refreshDrafts);
+    }, []);
+
+    const notesDraft = getDraftPreview(['my_notes']);
+
     return (
         <div id="messages-view" className={`hub-view ${activeView === 'messages' ? 'active' : ''}`} onScroll={handleScroll} style={{ overflowY: 'auto', height: '100%' }}>
             <div className="messages-list">
@@ -55,7 +76,9 @@ const MessagesFeed = ({
                     <div className="message-info">
                         <div className="name" style={{ color: '#42d7b8' }}>{t('my_notes', 'My Notes')}</div>
                         <div className="last-message">
-                            {(() => {
+                            {notesDraft ? (
+                                <><span className="draft-prefix">{t('connect_draft_prefix', 'Draft: ')}</span>{notesDraft}</>
+                            ) : (() => {
                                 const note = conversations.find(c => c.type === 'notes');
                                 if (!note) return t('my_notes_subtitle', 'Save thoughts, files, or links here...');
                                 return note.last_message_text?.trim() || t('my_notes_subtitle', 'Save thoughts, files, or links here...');
@@ -113,15 +136,20 @@ const MessagesFeed = ({
                                         )}
                                     </div>
                                     <div className="last-message">
-                                        {chat.last_message_text?.trim() 
-                                            ? chat.last_message_text 
-                                            : (isDm ? t('connect_no_messages_yet', 'No messages yet') : t('connect_group_established', 'Group established'))
-                                        }
+                                        {(() => {
+                                            const draft = getDraftPreview([chat.conversation_id, isDm && chat.other_user_id ? `dm_${chat.other_user_id}` : null]);
+                                            if (draft) {
+                                                return <><span className="draft-prefix">{t('connect_draft_prefix', 'Draft: ')}</span>{draft}</>;
+                                            }
+                                            return chat.last_message_text?.trim()
+                                                ? chat.last_message_text
+                                                : (isDm ? t('connect_no_messages_yet', 'No messages yet') : t('connect_group_established', 'Group established'));
+                                        })()}
                                     </div>
                                 </div>
                                 <div className="message-meta">
                                     <span>{formatTime(chat.last_message_at)}</span>
-                                    {chat.unread_count > 0 && <div className="unread-badge">{chat.unread_count}</div>}
+                                    {chat.unread_count > 0 && <div className="unread-badge">{chat.unread_count > 99 ? '99+' : chat.unread_count}</div>}
                                 </div>
                             </div>
                         )
