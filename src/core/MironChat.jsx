@@ -256,6 +256,7 @@ const MironChat = ({
     const touchStartY = useRef(0);
     const mironTextareaRef = useRef(null);
     const prevContextKeyRef = useRef(null);
+    const hasActiveSessionRef = useRef(false);
 
     useEffect(() => {
         if (mironTextareaRef.current) {
@@ -360,10 +361,12 @@ const MironChat = ({
                         const threadTitle = titleMatch ? titleMatch[1].trim() : "Textbook Study";
                         await createNewThread(threadTitle, null, initialContext);
                     }
-                } else {
+                } else if (!hasActiveSessionRef.current) {
                     // Mount directly onto the fresh greeting canvas
                     setActiveThread(null);
                     setMessages([]);
+                    setIsLoadingMessages(false);
+                } else {
                     setIsLoadingMessages(false);
                 }
             } catch (err) {
@@ -379,6 +382,7 @@ const MironChat = ({
     useEffect(() => {
         if (!contextPayload || contextPayload.key === prevContextKeyRef.current || !sessionUser?.id) return;
         prevContextKeyRef.current = contextPayload.key;
+        hasActiveSessionRef.current = true;
 
         const { text, autoSend: shouldAutoSend, preloadedHistory: history, title, courseCode } = contextPayload;
 
@@ -488,10 +492,11 @@ const MironChat = ({
                 .from('miron_messages')
                 .select('*')
                 .eq('thread_id', thread.id)
-                .order('created_at', { ascending: true });
+                .order('created_at', { ascending: false })
+                .limit(60);
 
             if (error) throw error;
-            setMessages((data || []).map(m => ({
+            setMessages([...(data || [])].reverse().map(m => ({
                 id: m.id,
                 side: m.role,
                 text: m.text,
@@ -629,6 +634,7 @@ const MironChat = ({
 
     const sendMessage = async (textToSend) => {
         if (!textToSend.trim() || isTyping) return;
+        hasActiveSessionRef.current = true;
         isAutoScrollEnabled.current = true;
         setIsTyping(true);
 
