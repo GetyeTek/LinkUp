@@ -247,6 +247,10 @@ export default {
       return handleMissionControlRequest(request, env, ctx);
     }
 
+    if (url.pathname === '/favicon.ico') {
+      return new Response(null, { status: 204 });
+    }
+
     // Security: Strict Origin Whitelist
     const ALLOWED_ORIGINS = [
       'https://linkup-one.pages.dev',
@@ -735,7 +739,7 @@ export default {
             const cacheableActions = ['get_book_pages', 'list_books', 'list_universities', 'list_exams', 'get_book_mapped_questions', 'get_question_hint'];
             if (bodyClone.action && cacheableActions.includes(bodyClone.action)) {
               const sortedParams = Object.keys(bodyClone).sort().map(k => `${k}=${encodeURIComponent(String(bodyClone[k]))}`).join('&');
-              postCacheUrl = `https://cache.linkup.internal/book-reader-cache?${sortedParams}`;
+              postCacheUrl = `https://cache.linkup.internal/v2/book-reader-cache?${sortedParams}`;
               postTtl = bodyClone.action === 'list_exams' ? 3600 : 86400;
               postSwr = 3600;
             }
@@ -745,7 +749,7 @@ export default {
               : '';
             if (pagesKey) {
               const rpcKey = `book=${encodeURIComponent(String(bodyClone.p_book_id || ''))}&course=${encodeURIComponent(String(bodyClone.p_course_code || ''))}&pages=${pagesKey}`;
-              postCacheUrl = `https://cache.linkup.internal/book-page-rpc?${rpcKey}`;
+              postCacheUrl = `https://cache.linkup.internal/v2/book-page-rpc?${rpcKey}`;
               postTtl = 86400;
               postSwr = 3600;
             }
@@ -754,14 +758,12 @@ export default {
       } catch (e) {}
     }
 
-    // 2. Identify Public Cacheable GET Endpoints (Storage Assets, News Feed & Public Curriculum REST)
+    // 2. Identify Public Cacheable GET Endpoints (Strictly anon-readable tables/assets only — never auth-RLS tables)
     const isPublicNewsFeed = request.method === 'GET' && url.pathname === '/functions/v1/news-feed';
     const isPublicCurriculumRest = request.method === 'GET' && (
-      url.pathname === '/rest/v1/books' ||
       url.pathname === '/rest/v1/book_audio_lessons' ||
       url.pathname === '/rest/v1/course_visual_assets' ||
       url.pathname === '/rest/v1/universities' ||
-      url.pathname === '/rest/v1/courses' ||
       url.pathname === '/rest/v1/featured_events'
     );
 
@@ -788,7 +790,7 @@ export default {
         } else {
           const cleanCacheUrl = new URL(url.toString());
           cleanCacheUrl.searchParams.delete('apikey');
-          syntheticUrl = `https://cache.linkup.internal${cleanCacheUrl.pathname}${cleanCacheUrl.search}`;
+          syntheticUrl = `https://cache.linkup.internal/v2${cleanCacheUrl.pathname}${cleanCacheUrl.search}`;
           ttl = isPublicStorage ? 2592000 : isPublicCurriculumRest ? 300 : 90;
           swr = isPublicStorage ? 86400 : isPublicCurriculumRest ? 300 : 120;
         }
