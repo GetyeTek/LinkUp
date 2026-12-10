@@ -2,11 +2,16 @@ name: Deploy Flux Image Worker
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - conduit-dev
+    paths:
+      - 'flux-image-worker/**'
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/conduit-dev'
+    if: github.ref == 'refs/heads/conduit-dev' || github.event_name == 'workflow_dispatch'
     name: Deploy to Cloudflare Workers
     steps:
       - name: Checkout
