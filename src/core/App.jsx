@@ -39,6 +39,8 @@ const App = () => {
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [showOfflineBanner, setShowOfflineBanner] = useState(!navigator.onLine);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [connectUnreadCount, setConnectUnreadCount] = useState(0);
+  const [prefetchedConversations, setPrefetchedConversations] = useState(null);
   const [routePayload, setRoutePayload] = useState(null);
   const [isMironLive, setIsMironLive] = useState(false);
   const [isMironSheetOpen, setIsMironSheetOpen] = useState(true);
@@ -540,6 +542,17 @@ const App = () => {
         setUnreadCount(count || 0);
     };
 
+    const fetchInitialConnectUnread = async (userId) => {
+        try {
+            const { data, error } = await supabase.rpc('get_user_conversations', { req_user_id: userId });
+            if (!error && Array.isArray(data)) {
+                setPrefetchedConversations(data);
+                const total = data.reduce((sum, c) => sum + (Number(c.unread_count) || 0), 0);
+                setConnectUnreadCount(total);
+            }
+        } catch (e) {}
+    };
+
     const resolveReferralStorage = (sessionObj) => {
         const refUsername = localStorage.getItem('linkup_ref');
         if (sessionObj && refUsername) {
@@ -578,6 +591,7 @@ const App = () => {
         fetchProfile(session.user.id);
         updateLastSeen();
         fetchNotificationsCount(session.user.id);
+        fetchInitialConnectUnread(session.user.id);
 
         await handleDeviceSync(false);
       }
@@ -1101,6 +1115,10 @@ const App = () => {
           t,
           liveStudySessions,
           liveSessionsLoading,
+          connectUnreadCount,
+          setConnectUnreadCount,
+          prefetchedConversations,
+          setPrefetchedConversations,
           clearRoutePayload: () => setRoutePayload(null),
           updateUserProfile: (updates) => setUserProfile(prev => ({ ...prev, ...updates })),
           shell: { 
@@ -1158,7 +1176,7 @@ const App = () => {
                       />
                   )}
 
-                  <BottomNavigation activeTab={activeTab} setActiveTab={handleTabChange} hasActiveLive={hasActiveLive} />
+                  <BottomNavigation activeTab={activeTab} setActiveTab={handleTabChange} hasActiveLive={hasActiveLive} connectUnreadCount={connectUnreadCount} />
           </PlatformProvider>
         </div>
       );
