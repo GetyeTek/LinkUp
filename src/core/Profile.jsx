@@ -16,8 +16,14 @@ const Profile = () => {
     const [isAvatarFullscreen, setIsAvatarFullscreen] = useState(false);
     const [quickAvatarFile, setQuickAvatarFile] = useState(null);
     const quickAvatarInputRef = useRef(null);
-    const [observatoryStats, setObservatoryStats] = useState(null);
-    const [hasPassword, setHasPassword] = useState(true);
+    const [observatoryStats, setObservatoryStats] = useState(() => {
+        try {
+            const uid = sessionUser?.id;
+            if (!uid) return null;
+            const cached = JSON.parse(localStorage.getItem(`linkup_obs_stats_${uid}`) || 'null');
+            return cached?.data || null;
+        } catch (e) { return null; }
+    });
     const [privacyTarget, setPrivacyTarget] = useState(null);
     const [editorHighlightTarget, setEditorHighlightTarget] = useState(null);
     
@@ -43,20 +49,6 @@ const Profile = () => {
         return () => window.removeEventListener('open-mission-control', handleOpenMission);
     }, []);
 
-    // Check ground-truth password status
-    useEffect(() => {
-        if (sessionUser?.id) {
-            supabase.rpc('user_has_password')
-                .then(({ data, error }) => {
-                    if (!error && typeof data === 'boolean') {
-                        const isSynthetic = sessionUser?.email?.endsWith('@linkup.invalid');
-                        setHasPassword(!isSynthetic && data);
-                    }
-                })
-                .catch(() => {});
-        }
-    }, [sessionUser?.id, sessionUser?.email, overlays.privacy]);
-
     // Helper to toggle overlays
     const toggleOverlay = (name, isOpen) => {
         setOverlays(prev => ({ ...prev, [name]: isOpen }));
@@ -65,28 +57,63 @@ const Profile = () => {
         }
     };
 
-    const [completionData, setCompletionData] = useState({ score: 0, next_action: null });
+    const [completionData, setCompletionData] = useState(() => {
+        try {
+            const cached = JSON.parse(sessionStorage.getItem(`linkup_profile_comp_${sessionUser?.id}`) || 'null');
+            return cached || { score: 0, next_action: null };
+        } catch (e) { return { score: 0, next_action: null }; }
+    });
+
+    // Hydrate Observatory score with 5-minute localStorage cache (no re-fetch on overlay close)
     useEffect(() => {
-        if (sessionUser?.id) {
-            supabase.rpc('get_personal_observatory_data', { p_user_id: sessionUser.id })
-                .then(({ data, error }) => {
-                    if (!error && data) setObservatoryStats(data);
-                })
-                .catch(() => {});
-        }
-    }, [sessionUser?.id, overlays.observatory]);
+        if (!sessionUser?.id) return;
+        const cacheKey = `linkup_obs_stats_${sessionUser.id}`;
+        try {
+            const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+            if (cached?.data) {
+                setObservatoryStats(cached.data);
+                if (Date.now() - (cached.ts || 0) < 5 * 60 * 1000) return;
+            }
+        } catch (e) {}
+
+        supabase.rpc('get_personal_observatory_data', { p_user_id: sessionUser.id })
+            .then(({ data, error }) => {
+                if (!error && data) {
+                    setObservatoryStats(data);
+                    try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data })); } catch (e) {}
+                }
+            })
+            .catch(() => {});
+    }, [sessionUser?.id]);
+
+    // Sync profile completion only when completion-relevant fields change (ignores last_seen_at/balance ticks)
+    const completionSignature = [
+        userProfile?.university_id,
+        userProfile?.department,
+        userProfile?.program,
+        userProfile?.freshman_stream,
+        userProfile?.target_department,
+        userProfile?.year,
+        userProfile?.avatar_url,
+        userProfile?.bio,
+        userProfile?.sex,
+        userProfile?.registered_with_telegram,
+        userProfile?.phone,
+        overlays.privacy,
+        isEditingProfile
+    ].join('|');
 
     useEffect(() => {
-        if (sessionUser?.id) {
-            supabase.rpc('get_profile_completion_status')
-                .then(({ data, error }) => {
-                    if (!error && data) {
-                        setCompletionData(data);
-                    }
-                })
-                .catch(() => {});
-        }
-    }, [sessionUser?.id, userProfile, overlays.privacy, isEditingProfile]);
+        if (!sessionUser?.id) return;
+        supabase.rpc('get_profile_completion_status')
+            .then(({ data, error }) => {
+                if (!error && data) {
+                    setCompletionData(data);
+                    try { sessionStorage.setItem(`linkup_profile_comp_${sessionUser.id}`, JSON.stringify(data)); } catch (e) {}
+                }
+            })
+            .catch(() => {});
+    }, [sessionUser?.id, completionSignature]);
 
     const completionScore = completionData?.score || 0;
     const nextAction = completionData?.next_action || null;
