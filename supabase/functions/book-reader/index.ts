@@ -29,23 +29,20 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     );
 
-    // 0. Extract caller authentication & Pro status for server-side paywalls
-    let authedUser: any = null;
-    let isProUser = false;
-    const authHeader = req.headers.get('Authorization');
-    if (authHeader) {
+    // Helper: Only verify auth & Pro status on endpoints that actually enforce paywalls
+    const resolveProUser = async () => {
+      const authHeader = req.headers.get('Authorization');
+      if (!authHeader) return false;
       const token = authHeader.replace('Bearer ', '').trim();
       const { data: userData } = await supabase.auth.getUser(token);
-      if (userData?.user) {
-        authedUser = userData.user;
-        const { data: prof } = await supabase
-          .from('profiles')
-          .select('is_pro, pro_expires_at')
-          .eq('id', authedUser.id)
-          .maybeSingle();
-        isProUser = Boolean(prof?.is_pro && (!prof?.pro_expires_at || new Date(prof.pro_expires_at) > new Date()));
-      }
-    }
+      if (!userData?.user) return false;
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('is_pro, pro_expires_at')
+        .eq('id', userData.user.id)
+        .maybeSingle();
+      return Boolean(prof?.is_pro && (!prof?.pro_expires_at || new Date(prof.pro_expires_at) > new Date()));
+    };
 
     // 1. LIST BOOKS (Public Catalog Metadata Only - Zero CSS/Content Leaks)
     if (action === "list_books") {
@@ -235,12 +232,15 @@ serve(async (req) => {
       const { exam_id } = body;
       if (!exam_id) throw new Error("Missing exam_id");
 
-      // Verify target exam details
-      const { data: targetExam, error: examErr } = await supabase
-        .from('exams')
-        .select('id, university_id, course_id, exam_type, date')
-        .eq('id', exam_id)
-        .single();
+      // Verify target exam details & caller Pro status in parallel
+      const [{ data: targetExam, error: examErr }, isProUser] = await Promise.all([
+        supabase
+          .from('exams')
+          .select('id, university_id, course_id, exam_type, date')
+          .eq('id', exam_id)
+          .single(),
+        resolveProUser()
+      ]);
 
       if (examErr || !targetExam) throw new Error("Exam not found");
 
