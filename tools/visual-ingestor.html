@@ -1057,7 +1057,7 @@
       </div>
       <div>
         <label>Flux Cloudflare Worker</label>
-        <input type="text" id="global-worker-url" value="https://flux-image-worker.getyeteklu2.workers.dev" placeholder="https://worker.dev" oninput="saveCredentials()">
+        <input type="text" id="global-worker-url" value="https://image-gen-worker.getyeteklu2.workers.dev" placeholder="https://image-gen-worker.getyeteklu2.workers.dev" oninput="saveCredentials()">
       </div>
       <div>
         <label>Supabase URL</label>
@@ -1465,7 +1465,10 @@
 
     if (savedUrl) document.getElementById('supa-url').value = savedUrl;
     if (savedKey) document.getElementById('supa-key').value = savedKey;
-    if (savedWorker) document.getElementById('global-worker-url').value = savedWorker;
+    const cleanWorker = savedWorker === 'https://flux-image-worker.getyeteklu2.workers.dev'
+      ? 'https://image-gen-worker.getyeteklu2.workers.dev'
+      : savedWorker;
+    if (cleanWorker) document.getElementById('global-worker-url').value = cleanWorker;
     if (savedCourse) {
       document.getElementById('global-course-code').value = savedCourse;
       handleGlobalCourseChange(savedCourse);
