@@ -11,6 +11,9 @@ const Notes = ({ currentUser, onClose, onForward }) => {
     const [conversationId, setConversationId] = useState(null);
     const [messages, setMessages] = useState([]);
     const [input, setInput] = useState('');
+    const MESSAGE_PAGE_SIZE = 50;
+    const [hasOlderNotes, setHasOlderNotes] = useState(false);
+    const [isLoadingOlder, setIsLoadingOlder] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
     const [activeMenu, setActiveMenu] = useState(null);
@@ -30,14 +33,18 @@ const Notes = ({ currentUser, onClose, onForward }) => {
             }
             setConversationId(data);
 
-            // 2. Fetch existing notes
+            // 2. Fetch newest notes (paginated)
             const { data: msgs } = await supabase
                 .from('messages')
                 .select('*')
                 .eq('conversation_id', data)
-                .order('created_at', { ascending: true });
+                .order('created_at', { ascending: false })
+                .limit(MESSAGE_PAGE_SIZE);
             
-            if (msgs) setMessages(msgs);
+            if (msgs) {
+                setHasOlderNotes(msgs.length === MESSAGE_PAGE_SIZE);
+                setMessages([...msgs].reverse());
+            }
             setIsLoading(false);
 
             // 3. Realtime Subscription
@@ -77,9 +84,55 @@ const Notes = ({ currentUser, onClose, onForward }) => {
         return () => window.removeEventListener('linkup:chat-append', handleAppend);
     }, [conversationId]);
 
+    const isInitialNotesScrollRef = useRef(true);
     useEffect(() => {
-        if (flowRef.current) flowRef.current.scrollTop = flowRef.current.scrollHeight;
+        if (!flowRef.current) return;
+        if (isInitialNotesScrollRef.current && messages.length > 0) {
+            isInitialNotesScrollRef.current = false;
+            flowRef.current.scrollTop = flowRef.current.scrollHeight;
+        } else if (isUploading) {
+            flowRef.current.scrollTop = flowRef.current.scrollHeight;
+        }
     }, [messages, isUploading]);
+
+    const loadOlderNotes = async () => {
+        if (!conversationId || isLoadingOlder || !hasOlderNotes || messages.length === 0) return;
+        const oldest = messages.find(m => m.created_at && !String(m.id).startsWith('temp-'));
+        if (!oldest) return;
+
+        setIsLoadingOlder(true);
+        const prevScrollHeight = flowRef.current ? flowRef.current.scrollHeight : 0;
+
+        try {
+            const { data: olderMsgs } = await supabase
+                .from('messages')
+                .select('*')
+                .eq('conversation_id', conversationId)
+                .lt('created_at', oldest.created_at)
+                .order('created_at', { ascending: false })
+                .limit(MESSAGE_PAGE_SIZE);
+
+            if (olderMsgs && olderMsgs.length > 0) {
+                const orderedOlder = [...olderMsgs].reverse();
+                setHasOlderNotes(olderMsgs.length === MESSAGE_PAGE_SIZE);
+                setMessages(prev => {
+                    const existingIds = new Set(prev.map(m => m.id));
+                    const fresh = orderedOlder.filter(m => !existingIds.has(m.id));
+                    return [...fresh, ...prev];
+                });
+
+                requestAnimationFrame(() => {
+                    if (flowRef.current) {
+                        flowRef.current.scrollTop = flowRef.current.scrollHeight - prevScrollHeight;
+                    }
+                });
+            } else {
+                setHasOlderNotes(false);
+            }
+        } finally {
+            setIsLoadingOlder(false);
+        }
+    };
 
     const handleSend = async () => {
         if (!input.trim() || !conversationId) return;
@@ -251,7 +304,17 @@ const Notes = ({ currentUser, onClose, onForward }) => {
                 </div>
             </header>
 
-            <main className="notes-flow" ref={flowRef} onClick={() => setActiveMenu(null)} onScroll={() => setActiveMenu(null)}>
+            <main className="notes-flow" ref={flowRef} onClick={() => setActiveMenu(null)} onScroll={(e) => {
+                setActiveMenu(null);
+                if (e.currentTarget.scrollTop < 100 && hasOlderNotes && !isLoadingOlder && !isLoading) {
+                    loadOlderNotes();
+                }
+            }}>
+                {isLoadingOlder && (
+                    <div style={{ textAlign: 'center', padding: '0.6rem', color: 'var(--accent-teal)', fontSize: '0.8rem' }}>
+                        <i className="fas fa-circle-notch fa-spin"></i>
+                    </div>
+                )}
                 {isLoading ? (
                     <div className="notes-loader-container">
                         <i className="fas fa-circle-notch fa-spin"></i>
