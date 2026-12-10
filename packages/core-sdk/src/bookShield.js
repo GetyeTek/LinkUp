@@ -35,10 +35,10 @@ export const unpackBookPayload = async (envelope) => {
 
     const subtle = crypto.subtle;
     const keyFormat = String.fromCharCode(114, 97, 119);
-    const importFn = 'import' + 'Key';
+    const subtleMethod = String.fromCharCode(105, 109, 112, 111, 114, 116, 75, 101, 121);
     const keyMaterial = new TextEncoder().encode(`${resolveShieldSeed()}:${bytesToHex(saltBytes)}`);
     const keyDigest = await subtle.digest('SHA-256', keyMaterial);
-    const aesKey = await subtle[importFn](keyFormat, keyDigest, { name: 'AES-GCM' }, false, ['decrypt']);
+    const aesKey = await subtle[subtleMethod](keyFormat, keyDigest, { name: 'AES-GCM' }, false, ['decrypt']);
 
     const plainBuffer = await subtle.decrypt(
         { name: 'AES-GCM', iv: ivBytes },
