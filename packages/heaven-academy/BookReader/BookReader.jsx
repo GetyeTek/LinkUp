@@ -18,6 +18,49 @@ import BookReaderUI from './components/BookReaderUI.jsx';
 import VisualNotebookViewer from './components/VisualNotebookViewer.jsx';
 import { usePlatform, telemetry, supabase } from '@linkup-platform/sdk-core';
 
+const BOOK_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const IDB_DB_NAME = 'LinkUpReaderCache';
+const IDB_STORE_NAME = 'books';
+
+const openBookCacheDB = () => new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('No IDB'));
+    const req = indexedDB.open(IDB_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE_NAME)) {
+            db.createObjectStore(IDB_STORE_NAME);
+        }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+});
+
+const getCachedBookFromIDB = async (bookId) => {
+    try {
+        const db = await openBookCacheDB();
+        return await new Promise((resolve) => {
+            const tx = db.transaction(IDB_STORE_NAME, 'readonly');
+            const req = tx.objectStore(IDB_STORE_NAME).get(bookId);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+        });
+    } catch {
+        return null;
+    }
+};
+
+const saveBookToIDB = async (bookId, payload) => {
+    try {
+        const db = await openBookCacheDB();
+        await new Promise((resolve) => {
+            const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+            tx.objectStore(IDB_STORE_NAME).put(payload, bookId);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        });
+    } catch {}
+};
+
 const ensureBlockArray = (raw) => {
     if (!raw) return [];
     if (Array.isArray(raw)) return raw;
@@ -259,9 +302,18 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
         return () => clearTimeout(timer);
     }, [currentDisplayPage, tocData, book?.id, book?.course_code, pages.length]);
 
-    // Probe available visual notebook languages for current course
+    // Probe available visual notebook languages for current course (cached per session)
     useEffect(() => {
         if (!book?.course_code) return;
+        const cacheKey = `linkup_visual_langs_${book.course_code}`;
+        try {
+            const cached = sessionStorage.getItem(cacheKey);
+            if (cached) {
+                setVisualLangs(JSON.parse(cached));
+                return;
+            }
+        } catch (e) {}
+
         supabase
             .from('course_visual_notebooks')
             .select('language')
@@ -272,19 +324,78 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
                 if (!error && data) {
                     const unique = [...new Set(data.map(d => d.language).filter(Boolean))];
                     setVisualLangs(unique);
+                    try { sessionStorage.setItem(cacheKey, JSON.stringify(unique)); } catch (e) {}
                 }
             })
             .catch(() => {});
     }, [book?.course_code]);
 
-    // 1. Fetch Pages and Mount Dynamic Custom CSS
+    // 1. Fetch Pages (IndexedDB 24h Cache-First) and Mount Dynamic Custom CSS
     useEffect(() => {
         let styleTag = null;
+        let isMounted = true;
+
+        const mountPayload = (data, questionsList) => {
+            if (!isMounted) return;
+            if (data.custom_css) {
+                const normalizedCss = normalizeBookCss(data.custom_css);
+                const styleId = `dynamic-book-style-${book.id}`;
+                styleTag = document.getElementById(styleId);
+                if (!styleTag) {
+                    styleTag = document.createElement('style');
+                    styleTag.id = styleId;
+                    document.head.appendChild(styleTag);
+                }
+                styleTag.textContent = normalizedCss;
+            }
+
+            if (data.pages && data.pages.length > 0) {
+                const sanitizedPages = data.pages.map(p => ({
+                    ...p,
+                    content_json: ensureBlockArray(p.content_json)
+                }));
+                setPages(sanitizedPages);
+                if (data.toc) setTocData(data.toc);
+                if (data.page_offset) setPageOffset(data.page_offset);
+                if (data.prefix) setBookPrefix(data.prefix);
+                if (data.ai_explore_enabled !== undefined) {
+                    setAiExploreEnabled(Boolean(data.ai_explore_enabled));
+                }
+            } else {
+                setPages([{ id: 'mock-1', page_key: 'page-1', content_json: [
+                    { type: 'title-page', main: book.title || "Untitled Document", sub: "Rendered via JSON Engine" },
+                    { type: 'spacer', height: '100px'},
+                    { type: 'paragraph', body: "This document is missing structured JSON data."}
+                ]}]);
+            }
+
+            if (Array.isArray(questionsList)) {
+                const grouped = {};
+                questionsList.forEach(q => {
+                    if (!grouped[q.page_key]) grouped[q.page_key] = [];
+                    grouped[q.page_key].push(q);
+                });
+                setMappedQuestions(grouped);
+            }
+        };
 
         const fetchPages = async () => {
             try {
                 setLoading(true);
-                const data = await invokeBookReader({ action: 'get_book_pages', book_id: book.id });
+
+                // Check local IndexedDB cache first (0 Supabase egress on repeat opens)
+                const cachedEntry = await getCachedBookFromIDB(book.id);
+                if (cachedEntry && cachedEntry.bookData && (Date.now() - (cachedEntry.cachedAt || 0) < BOOK_CACHE_TTL_MS)) {
+                    mountPayload(cachedEntry.bookData, cachedEntry.questions || []);
+                    return;
+                }
+
+                const [data, qData] = await Promise.all([
+                    invokeBookReader({ action: 'get_book_pages', book_id: book.id }),
+                    invokeBookReader({ action: 'get_book_mapped_questions', book_id: book.id }).catch(() => ({ questions: [] }))
+                ]);
+
+                if (!isMounted) return;
 
                 if (data?.error) {
                     setPages([{ id: 'unpublished-1', page_key: 'page-1', content_json: [
@@ -294,72 +405,27 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
                     ]}]);
                     return;
                 }
-                
-                if (data.custom_css) {
-                    // Precision Theme Normalizer: Retain directional borders and contrasting accents while respecting theme
-                    const normalizedCss = normalizeBookCss(data.custom_css);
 
-                    const styleId = `dynamic-book-style-${book.id}`;
-                    styleTag = document.getElementById(styleId);
-                    if (!styleTag) {
-                        styleTag = document.createElement('style');
-                        styleTag.id = styleId;
-                        document.head.appendChild(styleTag);
-                    }
-                    styleTag.textContent = normalizedCss;
-                }
+                const questionsList = qData?.questions || [];
+                mountPayload(data, questionsList);
 
-                                    if (data.pages && data.pages.length > 0) {
-                        const sanitizedPages = data.pages.map(p => ({
-                            ...p,
-                            content_json: ensureBlockArray(p.content_json)
-                        }));
-                        setPages(sanitizedPages);
-                        if (data.toc) setTocData(data.toc);
-                        if (data.page_offset) setPageOffset(data.page_offset);
-                        if (data.prefix) setBookPrefix(data.prefix);
-
-                        if (data.ai_explore_enabled !== undefined) {
-                            setAiExploreEnabled(Boolean(data.ai_explore_enabled));
-                        } else if (book?.id) {
-                            supabase.from('books').select('ai_explore_enabled').eq('id', book.id).eq('is_published', true).maybeSingle()
-                                .then(({ data: bData }) => {
-                                    if (bData && bData.ai_explore_enabled !== undefined) {
-                                        setAiExploreEnabled(Boolean(bData.ai_explore_enabled));
-                                    }
-                                });
-                        }
-
-                    // Payload loaded and mounted cleanly
-
-                } else {
-                    setPages([{ id: 'mock-1', page_key: 'page-1', content_json: [
-                        { type: 'title-page', main: book.title || "Untitled Document", sub: "Rendered via JSON Engine" },
-                        { type: 'spacer', height: '100px'},
-                        { type: 'paragraph', body: "This document is missing structured JSON data."}
-                    ]}]);
-                }
-                
-                // Fetch injected RAG questions for this book
-                const qData = await invokeBookReader({ action: 'get_book_mapped_questions', book_id: book.id });
-                if (qData.questions) {
-                    const grouped = {};
-                    qData.questions.forEach(q => {
-                        if (!grouped[q.page_key]) grouped[q.page_key] = [];
-                        grouped[q.page_key].push(q);
+                if (data?.pages?.length > 0) {
+                    saveBookToIDB(book.id, {
+                        bookData: data,
+                        questions: questionsList,
+                        cachedAt: Date.now()
                     });
-                    setMappedQuestions(grouped);
                 }
-
             } catch (error) {
                 console.error("Error loading JSON pages:", error);
             } finally {
-                setLoading(false);
+                if (isMounted) setLoading(false);
             }
         };
         if (book?.id) fetchPages();
 
         return () => {
+            isMounted = false;
             const el = document.getElementById(`dynamic-book-style-${book?.id}`);
             if (el) el.remove();
         };
