@@ -12,15 +12,28 @@ const FlashcardPavilion = ({ onClose }) => {
     const [openingDeckId, setOpeningDeckId] = useState(null);
     const [notice, setNotice] = useState(null); // { title: string, msg: string }
 
-    const fetchDeckStats = async () => {
+    const fetchDeckStats = async (forceRefresh = false) => {
+        const STATS_KEY = 'linkup_fc_stats_v1';
+        if (!forceRefresh) {
+            try {
+                const cached = JSON.parse(sessionStorage.getItem(STATS_KEY) || 'null');
+                if (cached?.data && (Date.now() - (cached.ts || 0) < 2 * 60 * 1000)) {
+                    setStats(cached.data);
+                    setLoading(false);
+                    return;
+                }
+            } catch (e) {}
+        }
         try {
             setLoading(true);
             const { data, error } = await supabase.rpc('get_flashcard_deck_stats');
             if (!error && data && !data.error) {
-                setStats({
+                const nextStats = {
                     mistakes_due: data.mistakes_due || 0,
                     course_decks: data.course_decks || []
-                });
+                };
+                setStats(nextStats);
+                try { sessionStorage.setItem(STATS_KEY, JSON.stringify({ ts: Date.now(), data: nextStats })); } catch (e) {}
             }
         } catch (e) {
             console.warn('[Flashcards] Stats fetch warning:', e.message);
@@ -37,15 +50,13 @@ const FlashcardPavilion = ({ onClose }) => {
         if (openingDeckId) return;
         setOpeningDeckId('vault');
         try {
-            const { data, error } = await supabase
+            const { count, error } = await supabase
                 .from('user_mistake_flashcards')
-                .select('*')
-                .order('created_at', { ascending: false })
-                .limit(50);
+                .select('id', { count: 'exact', head: true });
 
             if (error) throw error;
 
-            if (!data || data.length === 0) {
+            if (!count || count === 0) {
                 setNotice({
                     title: t('flashcards_empty_vault_title', 'Mistake Vault Empty'),
                     msg: t('flashcards_empty_vault_desc', "You haven't missed any questions yet! When you complete practice exams and textbook checkpoints, questions you miss will be transformed into recall flashcards here.")
@@ -197,7 +208,7 @@ const FlashcardPavilion = ({ onClose }) => {
                     initialCards={activeSession.cards} 
                     onClose={() => {
                         setActiveSession(null);
-                        fetchDeckStats();
+                        fetchDeckStats(true);
                     }} 
                 />
             )}
