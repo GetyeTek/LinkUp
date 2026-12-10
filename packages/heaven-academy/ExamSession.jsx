@@ -89,10 +89,8 @@ const ExamSession = ({ exam, onClose }) => {
             setShowModeModal(true);
         }
 
-        console.log("[SESSION] Fetching real questions from DB...");
-        invokeBookReader({ action: 'get_exam_questions', exam_id: exam.id })
-        .then(data => {
-            if (data.sections) {
+        const mountExamPayload = (data) => {
+            if (data?.sections) {
                 let allQs = data.sections.flatMap(s => s.questions || []);
                 let grouped = {};
                 allQs.forEach(q => {
@@ -119,8 +117,28 @@ const ExamSession = ({ exam, onClose }) => {
                 setExamMeta({ name: data.course_name, code: data.course_code });
             }
             setLoading(false);
+        };
+
+        const cacheKey = `linkup_exam_q_${exam.id}`;
+        try {
+            const cachedExam = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
+            if (cachedExam?.sections) {
+                mountExamPayload(cachedExam);
+                return;
+            }
+        } catch (e) {}
+
+        invokeBookReader({ action: 'get_exam_questions', exam_id: exam.id })
+        .then(data => {
+            if (data?.sections) {
+                try { sessionStorage.setItem(cacheKey, JSON.stringify(data)); } catch (e) {}
+            }
+            mountExamPayload(data);
         })
-        .catch(err => console.error("[SESSION_ERROR]", err));
+        .catch(err => {
+            console.error("[SESSION_ERROR]", err);
+            setLoading(false);
+        });
     }, [exam.id]);
 
     useEffect(() => {
