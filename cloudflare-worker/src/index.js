@@ -2,6 +2,14 @@
 // 1. THE UNIFIED API GATEWAY & REVERSE PROXY
 // ==============================================================================
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import {
+  TelemetryHub,
+  handleMissionControlRequest,
+  classifySupabaseRoute,
+  wrapResponseWithTelemetry,
+  recordDirectTelemetry
+} from './telemetryHub.js';
+export { TelemetryHub };
 
 export class CachedOrigin extends WorkerEntrypoint {
   async fetch(request) {
@@ -229,9 +237,15 @@ async function resolveShieldUserId(request, env, ctx, supabaseUrl, anonKey) {
 }
 export default {
   async fetch(request, env, ctx) {
+    const reqStart = Date.now();
     const url = new URL(request.url);
     const REAL_SUPABASE_URL = env.SUPABASE_URL || 'https://ryaxynjczfwqyqvpmorl.supabase.co';
     const REAL_ANON_KEY = env.SUPABASE_ANON_KEY || 'sb_publishable_B9mxFwLJl8WWw_Y9C28LtA_AfKYATEc';
+
+    // NASA Mission Control HUD & Telemetry Stream
+    if (url.pathname === '/mission-control' || url.pathname.startsWith('/mission-control/')) {
+      return handleMissionControlRequest(request, env, ctx);
+    }
 
     // Security: Strict Origin Whitelist
     const ALLOWED_ORIGINS = [
@@ -629,7 +643,19 @@ export default {
           });
         }
 
-        return new Response(JSON.stringify(tokenData), {
+        const phoneJson = JSON.stringify(tokenData);
+        recordDirectTelemetry(request, env, ctx, {
+          reqStart,
+          method: request.method,
+          category: 'auth',
+          label: 'auth/phone-login',
+          path: url.pathname,
+          status: 200,
+          resBytes: new TextEncoder().encode(phoneJson).byteLength,
+          isHit: false,
+          cacheTag: 'ORIGIN'
+        });
+        return new Response(phoneJson, {
           status: 200,
           headers: {
             'Content-Type': 'application/json',
@@ -671,6 +697,7 @@ export default {
     // 1. Synthetic Cache Key & Book Shield Resolver for POST Book & Lecture Page Payloads
     let postCacheUrl = null;
     let postBodyStr = null;
+    let postActionName = null;
     let postTtl = 86400;
     let postSwr = 3600;
     let isShieldedBookPayload = false;
@@ -686,6 +713,7 @@ export default {
       try {
         postBodyStr = await request.clone().text();
         const bodyClone = JSON.parse(postBodyStr);
+        postActionName = bodyClone?.action || null;
         const shieldedActions = ['get_book_pages', 'get_book_mapped_questions', 'get_question_hint'];
         isShieldedBookPayload = isBookPageRpcPost || (isBookReaderPost && shieldedActions.includes(bodyClone?.action));
 
@@ -828,15 +856,35 @@ export default {
         }
       }
 
+      const routeInfo = classifySupabaseRoute(url, request.method, postActionName);
+      const isEdgeHit = cacheStatusTag.startsWith('HIT-EDGE');
+      const cleanPath = `${url.pathname}${url.search ? url.search.replace(/([?&])apikey=[^&]*/gi, '$1').replace(/[?&]$/, '') : ''}`;
+
       if (isShieldedBookPayload && response.status === 200) {
         try {
           const rawJson = await response.json();
           const watermarked = applyWatermarkToBookPayload(rawJson, shieldUserId);
           const envelope = await encryptBookPayload(watermarked);
+          const envelopeJson = JSON.stringify(envelope);
+          const envelopeBytes = new TextEncoder().encode(envelopeJson).byteLength;
           responseHeaders.delete('content-length');
           responseHeaders.set('Content-Type', 'application/json');
           responseHeaders.set('Cache-Control', 'no-store');
-          return new Response(JSON.stringify(envelope), {
+
+          recordDirectTelemetry(request, env, ctx, {
+            reqStart,
+            method: request.method,
+            category: routeInfo.category,
+            label: routeInfo.label,
+            path: cleanPath,
+            reqBytes: postBodyStr ? new TextEncoder().encode(postBodyStr).byteLength : 0,
+            resBytes: envelopeBytes,
+            status: response.status,
+            isHit: isEdgeHit,
+            cacheTag: cacheStatusTag
+          });
+
+          return new Response(envelopeJson, {
             status: response.status,
             statusText: response.statusText,
             headers: responseHeaders
@@ -846,10 +894,15 @@ export default {
         }
       }
 
-      return new Response(response.body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers: responseHeaders
+      return wrapResponseWithTelemetry(request, env, ctx, response, responseHeaders, {
+        reqStart,
+        method: request.method,
+        category: routeInfo.category,
+        label: routeInfo.label,
+        path: cleanPath,
+        reqBytes: postBodyStr ? new TextEncoder().encode(postBodyStr).byteLength : 0,
+        isHit: isEdgeHit,
+        cacheTag: cacheStatusTag
       });
     } catch (err) {
       console.error(`[Gateway] ❌ FATAL ERROR: ${err.message}`);
