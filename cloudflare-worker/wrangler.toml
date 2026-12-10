@@ -16,6 +16,13 @@ service = "miron-qa-worker"
 [[migrations]]
 tag = "v2"
 deleted_classes = ["GeminiLiveAgent"]
+[[durable_objects.bindings]]
+name = "TELEMETRY_HUB"
+class_name = "TelemetryHub"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["TelemetryHub"]
 
 [cache]
 enabled = true
