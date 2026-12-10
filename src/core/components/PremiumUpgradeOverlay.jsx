@@ -29,12 +29,27 @@ const PremiumUpgradeOverlay = ({ isActive, onClose }) => {
     const [accountsLoading, setAccountsLoading] = useState(true);
     const [accountsError, setAccountsError] = useState(null);
 
-    const fetchPaymentAccounts = async () => {
+    const fetchPaymentAccounts = async (forceRefresh = false) => {
         setAccountsLoading(true);
         setAccountsError(null);
         try {
-            const { data, error } = await supabase.rpc('get_payment_methods');
-            if (error) throw error;
+            let data = null;
+            if (!forceRefresh) {
+                try {
+                    const cached = JSON.parse(sessionStorage.getItem('linkup_payment_methods_v1') || 'null');
+                    if (cached?.data && (Date.now() - (cached.ts || 0) < 15 * 60 * 1000)) {
+                        data = cached.data;
+                    }
+                } catch (e) {}
+            }
+            if (!data) {
+                const res = await supabase.rpc('get_payment_methods');
+                if (res.error) throw res.error;
+                data = res.data;
+                if (data) {
+                    try { sessionStorage.setItem('linkup_payment_methods_v1', JSON.stringify({ ts: Date.now(), data })); } catch (e) {}
+                }
+            }
             if (data && (data.cbe?.account_number || data.telebirr?.phone_number)) {
                 const enriched = {
                     ...data,
@@ -140,9 +155,19 @@ const PremiumUpgradeOverlay = ({ isActive, onClose }) => {
         setReceiptPreview(URL.createObjectURL(file));
     };
 
-    // Fetch quote from backend whenever plan changes
+    // Fetch quote once per active session (RPC already returns both semester and annual plans)
     useEffect(() => {
         if (!sessionUser?.id || !isActive) return;
+        try {
+            const cachedQuote = JSON.parse(sessionStorage.getItem('linkup_membership_quote_v1') || 'null');
+            if (cachedQuote?.data && (Date.now() - (cachedQuote.ts || 0) < 15 * 60 * 1000)) {
+                setQuote(cachedQuote.data);
+                setQuoteLoading(false);
+                setQuoteError(null);
+                return;
+            }
+        } catch (e) {}
+
         setQuoteLoading(true);
         setQuoteError(null);
         supabase.rpc('calculate_membership_quote', {
@@ -154,6 +179,7 @@ const PremiumUpgradeOverlay = ({ isActive, onClose }) => {
                 setQuote(null);
             } else if (data) {
                 setQuote(data);
+                try { sessionStorage.setItem('linkup_membership_quote_v1', JSON.stringify({ ts: Date.now(), data })); } catch (e) {}
             }
         }).catch(err => {
             setQuoteError(err.message || "Pricing information is temporarily unavailable.");
@@ -161,7 +187,7 @@ const PremiumUpgradeOverlay = ({ isActive, onClose }) => {
         }).finally(() => {
             setQuoteLoading(false);
         });
-    }, [plan, sessionUser?.id, isActive]);
+    }, [sessionUser?.id, isActive]);
 
     // 1-Tap Copy Helper
     const copyToClipboard = (text, key) => {
