@@ -1,0 +1,2534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Omni AI Studio Image Factory</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0D1117; color: #E8EAED; font-family: ui-sans-serif, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: #0D1117; }
+        ::-webkit-scrollbar-thumb { background: #30363D; border-radius: 3px; }
+    </style>
+</head>
+<body class="p-3 sm:p-5 max-w-5xl mx-auto space-y-4 pb-28 text-gray-200">
+
+    <!-- Top Master Control Header -->
+    <div class="flex flex-wrap items-center justify-between border-b border-gray-800 pb-3 gap-3">
+        <div class="flex items-center gap-2.5">
+            <span class="text-2xl">🎨</span>
+            <div>
+                <h1 class="text-lg sm:text-xl font-black text-sky-400 flex items-center gap-2">
+                    Omni AI Studio Image Factory
+                </h1>
+                <p class="text-[11px] text-gray-400">1-Image-Per-Chat • Image-Only Quota Isolation • Course ZIP + Manifest</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2.5">
+            <span id="factory-badge" class="px-3 py-1 text-xs font-semibold rounded-full bg-gray-800 text-gray-300 border border-gray-700">
+                Factory Idle
+            </span>
+            <button id="btn-emergency-abort" class="hidden bg-rose-600 hover:bg-rose-500 text-white px-3 py-1 text-xs font-bold rounded-lg shadow transition">
+                🛑 Emergency Stop
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- DECK 1: MISSION CONTROL                                                   -->
+    <!-- ========================================================================= -->
+    <div id="deck-mission" class="deck-pane space-y-4">
+        <!-- Big Launch Card & Master Stats -->
+        <div class="bg-gradient-to-br from-[#161B22] to-[#0D1117] border border-gray-800 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <span>⚡</span> Visual Asset Production Pipeline
+                    </h2>
+                    <p id="deck-mission-sub" class="text-xs text-gray-400">Generates named illustrations 1-per-chat &amp; packs into &lt;course_code&gt;.zip + manifest.json</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="stat-imgs-saved" class="px-2.5 py-1 text-xs font-mono font-bold rounded-lg bg-emerald-950 text-emerald-300 border border-emerald-800">0 Imgs • 0.0 MB</span>
+                    <span id="stat-active-workers" class="px-2.5 py-1 text-xs font-mono font-bold rounded-lg bg-sky-950 text-sky-300 border border-sky-800">0 Active</span>
+                </div>
+            </div>
+
+            <!-- Master Progress Bars -->
+            <div class="space-y-2 bg-[#0D1117] p-3 rounded-xl border border-gray-800/80">
+                <div class="flex justify-between text-xs text-gray-300">
+                    <span id="label-job-prog">Queue: 0 Jobs</span>
+                    <span id="label-img-prog" class="text-sky-400 font-bold">0 of 0 Images</span>
+                </div>
+                <div class="w-full bg-gray-800 h-2 rounded-full overflow-hidden">
+                    <div id="bar-img-prog" class="bg-gradient-to-r from-sky-500 to-emerald-400 h-full w-0 transition-all duration-300"></div>
+                </div>
+            </div>
+
+            <!-- Big Action Buttons -->
+            <div class="flex flex-col sm:flex-row gap-2">
+                <button id="btn-master-launch" class="flex-1 bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-500 hover:to-cyan-400 text-white font-black text-sm py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2">
+                    <span>🚀</span> Launch Image Factory
+                </button>
+                <button id="btn-quick-goto-paste" class="bg-[#1C2330] hover:bg-[#242D3D] border border-sky-500/40 text-sky-300 font-bold text-xs px-4 py-3 rounded-xl transition flex items-center justify-center gap-1.5 shrink-0">
+                    <span>📋</span> Paste JSON
+                </button>
+            </div>
+
+            <!-- Power, Keep-Awake & OLED Night Dimmer Controls -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
+                <label class="flex items-center justify-between bg-[#0D1117] border border-gray-800 px-3 py-2 rounded-xl cursor-pointer">
+                    <div>
+                        <div class="font-bold text-gray-200 flex items-center gap-1.5"><span>☀️</span> Keep Screen Awake</div>
+                        <div class="text-[10px] text-gray-500">Prevents sleep so Chromium never freezes JS</div>
+                    </div>
+                    <input type="checkbox" id="check-keep-awake" class="accent-sky-500" checked />
+                </label>
+
+                <div class="flex items-center justify-between bg-[#0D1117] border border-gray-800 px-3 py-2 rounded-xl gap-2">
+                    <label class="flex items-center gap-2 cursor-pointer flex-1">
+                        <input type="checkbox" id="check-night-dimmer" class="accent-indigo-400" />
+                        <div>
+                            <div class="font-bold text-indigo-300 flex items-center gap-1.5"><span>🌙</span> OLED Night Dimmer</div>
+                            <div class="text-[10px] text-gray-500">Drops brightness to 1% + black shield</div>
+                        </div>
+                    </label>
+                    <button id="btn-night-dimmer-now" class="bg-indigo-950 hover:bg-indigo-900 text-indigo-300 border border-indigo-700/70 px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0">
+                        Dim Now
+                    </button>
+                </div>
+            </div>
+
+            <div id="overlay-perm-banner" class="hidden flex items-center justify-between bg-amber-950/50 border border-amber-700/60 px-3 py-2 rounded-xl text-xs gap-2">
+                <span class="text-amber-200">⚠️ Grant "Display over other apps" to keep workers running while using other apps &amp; for system-wide Night Dimmer.</span>
+                <button id="btn-grant-overlay" class="bg-amber-600 hover:bg-amber-500 text-white px-3 py-1 rounded-lg font-bold text-[11px] shrink-0">
+                    Grant
+                </button>
+            </div>
+        </div>
+
+        <!-- Live Worker Fleet Cards -->
+        <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-sky-400 uppercase tracking-wider">Active Sessions (Tap card to inspect &amp; preview)</span>
+                <span id="fleet-concurrency-note" class="text-gray-400 font-mono">Concurrency: 1 Worker</span>
+            </div>
+            <div id="worker-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                <div class="p-4 bg-[#161B22] border border-gray-800 rounded-xl text-xs text-gray-500 text-center col-span-full">
+                    Worker cards appear when factory is launched
+                </div>
+            </div>
+        </div>
+
+        <!-- Terminal Console -->
+        <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between text-xs gap-2">
+                <span class="font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <span>📋</span> Persistent Audit Terminal &amp; Disk Log
+                </span>
+                <div class="flex items-center gap-2">
+                    <button id="btn-copy-all-logs" class="bg-gray-800 hover:bg-gray-700 text-sky-400 border border-gray-700 px-2.5 py-1 rounded text-[11px] font-semibold transition">
+                        📋 Copy Logs
+                    </button>
+                    <label class="flex items-center gap-1.5 cursor-pointer text-gray-400 text-[11px]">
+                        <input type="checkbox" id="check-auto-scroll-terminal" class="accent-sky-500" checked />
+                        <span>Auto-scroll</span>
+                    </label>
+                    <button id="btn-clear-terminal" class="text-gray-500 hover:text-gray-300 text-[11px]">Clear</button>
+                </div>
+            </div>
+            <pre id="terminal" class="w-full h-56 bg-black/85 border border-gray-800 rounded-xl p-3 text-xs font-mono text-green-400 overflow-y-auto whitespace-pre-wrap leading-relaxed select-text">System ready. Paste your JSON in the Queue tab and launch.</pre>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- DECK 2: JSON PASTE, COURSE QUEUE & PROMPTS MATRIX                         -->
+    <!-- ========================================================================= -->
+    <div id="deck-pipeline" class="deck-pane hidden space-y-4">
+        <!-- JSON Paste Station -->
+        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">Paste Scene JSON</h2>
+                    <p class="text-[11px] text-gray-400">Accepts a single JSON object or an array of JSON jobs (markdown fences stripped automatically).</p>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-paste-clipboard-json" class="bg-sky-950 hover:bg-sky-900 border border-sky-700 text-sky-300 text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                        📋 Paste Clipboard
+                    </button>
+                    <button id="btn-clear-json-box" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-400 text-xs px-2.5 py-1.5 rounded-lg transition">
+                        Clear
+                    </button>
+                </div>
+            </div>
+
+            <textarea id="input-json-paste" rows="6" spellcheck="false"
+                placeholder='{"course_code": "PSYC_1011", "chapter": 1, "section": "...", "script": 1, "system_instruction": "...", "body": [{"filename": "...", "prompt": "..."}]}'
+                class="w-full bg-[#0D1117] border border-gray-700 rounded-xl p-3 text-xs font-mono text-gray-200 outline-none focus:border-sky-500 leading-relaxed"></textarea>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span id="json-parse-preview" class="text-[11px] font-mono text-gray-400">Paste JSON above to preview...</span>
+                <div class="flex items-center gap-2">
+                    <button id="btn-add-json-job" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-4 py-2 rounded-lg transition">
+                        + Add to Queue
+                    </button>
+                    <button id="btn-replace-json-job" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-2 rounded-lg transition" title="Replace entire queue with pasted JSON">
+                        ↻ Replace Queue
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Course / Script Queue (Matches Fusion.html Course Queue) -->
+        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">Courses &amp; Scripts Queue</h2>
+                    <p class="text-[11px] text-gray-400">Each pasted JSON acts as a course job. All images for the same course_code pack into &lt;course_code&gt;.zip.</p>
+                </div>
+                <label class="flex items-center gap-2 cursor-pointer bg-[#0D1117] border border-gray-800 px-3 py-1.5 rounded-lg text-xs">
+                    <input type="checkbox" id="check-chaining-enabled" class="accent-sky-500" checked />
+                    <span class="font-semibold text-gray-200">Auto-Advance Queue</span>
+                </label>
+            </div>
+
+            <div id="course-queue-container" class="space-y-2 pt-1"></div>
+        </div>
+
+        <!-- Selected Job Prompts Matrix -->
+        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 pb-3">
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 id="active-job-heading" class="text-sm font-bold text-sky-400 uppercase tracking-wider">
+                            Active Job Prompts Matrix
+                        </h2>
+                        <span id="active-job-stats-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-950 text-sky-300 border border-sky-800">0 Prompts</span>
+                    </div>
+                    <p id="active-job-meta-label" class="text-[11px] text-gray-400 font-mono mt-0.5">Select or paste a JSON job above</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button id="btn-run-this-job" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition">
+                        <span>⚡</span> Run Only This Job
+                    </button>
+                    <button id="btn-enable-all-prompts" class="bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-gray-700">
+                        Enable All
+                    </button>
+                    <button id="btn-cross-all-prompts" class="bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-gray-700">
+                        Cross All
+                    </button>
+                    <button id="btn-sync-from-zip" class="bg-gray-800 hover:bg-gray-700 text-sky-300 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-gray-700" title="Cross off items already verified inside the ZIP">
+                        📦 Sync ZIP
+                    </button>
+                </div>
+            </div>
+
+            <!-- Range Helper -->
+            <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[#0D1117] rounded-xl border border-gray-800 text-xs">
+                <span class="text-gray-400 font-semibold flex items-center gap-1"><span>🎯</span> Range Filter:</span>
+                <div class="flex items-center gap-2">
+                    <span class="text-gray-500">From #:</span>
+                    <input id="input-range-from" type="number" min="1" value="1" class="w-14 bg-[#161B22] border border-gray-700 rounded p-1 text-center font-bold text-sky-400 outline-none focus:border-sky-500" />
+                    <span class="text-gray-500">To #:</span>
+                    <input id="input-range-to" type="number" min="1" value="20" class="w-14 bg-[#161B22] border border-gray-700 rounded p-1 text-center font-bold text-sky-400 outline-none focus:border-sky-500" />
+                    <button id="btn-apply-range" class="bg-gray-800 hover:bg-gray-700 text-sky-400 border border-gray-700 px-3 py-1 rounded font-bold transition">
+                        Apply Range
+                    </button>
+                </div>
+            </div>
+
+            <!-- Prompts Cards Matrix -->
+            <div id="prompt-matrix-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-[28rem] overflow-y-auto pt-1">
+                <span class="text-xs text-gray-500">Paste a JSON job above to inspect its prompt cards</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- DECK 3: PARAMETERS & SYSTEM INSTRUCTION                                   -->
+    <!-- ========================================================================= -->
+    <div id="deck-params" class="deck-pane hidden space-y-4">
+        <!-- AI Studio Image Parameters -->
+        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+            <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">AI Studio Image &amp; Model Parameters</h2>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                    <label class="text-xs text-gray-400">Primary Image Model</label>
+                    <input id="input-model" type="text" list="image-model-suggestions" value="Nano Banana 2"
+                           placeholder="e.g. Nano Banana, gemini-2.5-flash-image"
+                           class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 outline-none focus:border-sky-500 font-bold mt-0.5" />
+                    <datalist id="image-model-suggestions">
+                        <option value="Nano Banana 2"></option>
+                        <option value="Nano Banana Pro"></option>
+                        <option value="Nano Banana"></option>
+                        <option value="gemini-2.5-flash-image"></option>
+                        <option value="gemini-3-pro-image-preview"></option>
+                        <option value="gemini-3.1-flash-image-preview"></option>
+                    </datalist>
+                </div>
+                <div>
+                    <label class="text-xs text-gray-400">Secondary Model (Image Quota Fallback)</label>
+                    <input id="input-secondary-model" type="text" list="image-model-suggestions" value=""
+                           placeholder="Optional fallback image model"
+                           class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-cyan-300 outline-none focus:border-cyan-500 font-bold mt-0.5" />
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div>
+                    <label class="text-xs text-gray-400">Output Format</label>
+                    <select id="select-output-format" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-emerald-400 font-bold outline-none focus:border-sky-500 mt-0.5">
+                        <option value="Images only" selected>Images only</option>
+                        <option value="Images & text">Images &amp; text</option>
+                        <option value="Default">Default</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs text-gray-400">Aspect Ratio</label>
+                    <select id="select-aspect-ratio" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-sky-300 font-bold outline-none focus:border-sky-500 mt-0.5">
+                        <option value="4:3" selected>4:3 (Hybrid)</option>
+                        <option value="16:9">16:9 (Wide)</option>
+                        <option value="1:1">1:1 (Square)</option>
+                        <option value="3:4">3:4 (Portrait)</option>
+                        <option value="9:16">9:16 (Vertical)</option>
+                        <option value="3:2">3:2</option>
+                        <option value="2:3">2:3</option>
+                        <option value="4:5">4:5</option>
+                        <option value="5:4">5:4</option>
+                        <option value="21:9">21:9</option>
+                        <option value="Default">Default</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs text-gray-400">Resolution</label>
+                    <select id="select-resolution" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 font-bold outline-none focus:border-sky-500 mt-0.5">
+                        <option value="1K" selected>1K</option>
+                        <option value="2K">2K</option>
+                        <option value="4K">4K</option>
+                        <option value="Default">Default</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs text-gray-400">Temperature</label>
+                    <input id="input-temperature" type="text" value="Default" placeholder="Default or 0.0 - 2.0"
+                           class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 font-mono outline-none focus:border-sky-500 mt-0.5" />
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                    <label class="text-xs text-gray-400">Thinking Level</label>
+                    <select id="select-thinking" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 outline-none focus:border-sky-500 font-bold mt-0.5">
+                        <option value="Default" selected>Default</option>
+                        <option value="Minimal">Minimal</option>
+                        <option value="Low">Low</option>
+                        <option value="Medium">Medium</option>
+                        <option value="High">High</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs text-gray-400">Temporary Chat</label>
+                    <select id="select-temp-chat" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 outline-none focus:border-sky-500 mt-0.5">
+                        <option value="false" selected>Disabled (Persistent)</option>
+                        <option value="true">Enabled (Incognito)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs text-gray-400">Delay Between Images (ms)</label>
+                    <input id="input-turn-delay" type="number" min="0" value="1500"
+                           class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 font-mono outline-none focus:border-sky-500 mt-0.5" />
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between text-xs pt-2 border-t border-gray-800 gap-2">
+                <label class="flex items-center gap-2 cursor-pointer text-gray-300">
+                    <input type="checkbox" id="check-preserve-session" class="accent-sky-500" checked />
+                    <span class="font-semibold text-sky-400">Preserve Warm WebView (Strict newChat() per image)</span>
+                </label>
+                <span class="text-[11px] text-gray-500">Always issues a clean new chat before every single image</span>
+            </div>
+        </div>
+
+        <!-- System Instruction & Preset Title -->
+        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+            <div>
+                <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">System Instruction &amp; Preset Title</h2>
+                <p class="text-[11px] text-gray-400">
+                    If you leave the Manual System Instruction box empty, each job automatically uses the JSON's <code class="text-sky-300">system_instruction</code>. If you type your own below, it will NEVER be overridden.
+                </p>
+            </div>
+
+            <div>
+                <label class="text-xs text-gray-400 flex items-center justify-between">
+                    <span>System Preset Title (Reused in AI Studio instead of creating duplicates)</span>
+                    <span class="text-[10px] text-sky-400">Saved &amp; matched by name</span>
+                </label>
+                <input id="input-sys-title" type="text"
+                       class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 text-xs text-sky-300 font-semibold outline-none focus:border-sky-500 mt-1"
+                       placeholder="e.g. NotebookLM Whiteboard Style (blank = auto-named from course)" />
+            </div>
+
+            <div>
+                <div class="flex items-center justify-between">
+                    <label class="text-xs text-gray-400">Manual System Instruction Override <span class="text-[10px] text-emerald-400">(optional)</span></label>
+                    <button id="btn-clear-sys-prompt" class="text-[11px] text-gray-400 hover:text-sky-300">Use JSON Default</button>
+                </div>
+                <textarea id="input-sys-prompt" rows="5"
+                          class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 text-xs text-gray-200 outline-none focus:border-sky-500 mt-1"
+                          placeholder="Leave EMPTY to auto-use the JSON's system_instruction. Anything typed here overrides the JSON and will never be overwritten."></textarea>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- DECK 4: FLEET, IMAGE-ONLY QUOTA & ZIP STORAGE                             -->
+    <!-- ========================================================================= -->
+    <div id="deck-hardware" class="deck-pane hidden space-y-4">
+        <!-- Concurrency & Throttle Control -->
+        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+            <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">Fleet Concurrency Stepper</h2>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 p-3 bg-[#0D1117] rounded-xl border border-gray-800">
+                <div>
+                    <div class="text-xs font-bold text-white">Simultaneous Active Profiles</div>
+                    <div class="text-[11px] text-gray-400">Default: 1 (rides one profile via newChat() until exhausted, then rotates). Raise if you want parallel image workers.</div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="btn-concurrency-minus" class="w-9 h-9 rounded-lg bg-gray-800 hover:bg-gray-700 text-sky-400 font-bold text-base flex items-center justify-center border border-gray-700">
+                        -
+                    </button>
+                    <input id="input-concurrency" type="number" min="1" value="1"
+                           class="w-16 bg-[#161B22] border border-gray-700 rounded-lg p-2 text-center text-sm font-black text-sky-400 outline-none focus:border-sky-500" />
+                    <button id="btn-concurrency-plus" class="w-9 h-9 rounded-lg bg-gray-800 hover:bg-gray-700 text-sky-400 font-bold text-base flex items-center justify-center border border-gray-700">
+                        +
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Profile Picker & Image-Only Quota Pool -->
+        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">Profile Picker &amp; Image Quota Pool</h2>
+                    <p class="text-[11px] text-gray-400">Text-chat quota NEVER excludes a profile here. Only image-generation quota errors quarantine a profile.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="btn-refresh-profiles" class="text-[11px] bg-gray-800 hover:bg-gray-700 text-sky-300 px-2.5 py-1 rounded-lg border border-gray-700 font-semibold">
+                        ↻ Refresh
+                    </button>
+                    <button id="btn-reset-img-quotas" class="text-[11px] bg-amber-950/70 hover:bg-amber-900 text-amber-300 px-2.5 py-1 rounded-lg border border-amber-700/60 font-semibold">
+                        🔄 Reset Image Quotas
+                    </button>
+                </div>
+            </div>
+            <div id="profiles-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
+                <span class="text-xs text-gray-500">Loading device profiles...</span>
+            </div>
+        </div>
+
+        <!-- ZIP & Storage Paths -->
+        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+            <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">ZIP Archive &amp; Storage Paths</h2>
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="text-gray-400 font-semibold">Output ZIP Directory (&lt;course_code&gt;.zip + audit logs)</label>
+                    <input id="input-output-dest" type="text" value="/storage/emulated/0/Download/Chapters/Image_Zips"
+                           class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 font-mono text-emerald-400 outline-none focus:border-emerald-500 mt-1 font-bold" />
+                    <span class="text-[10px] text-gray-500">Saves e.g. /storage/emulated/0/Download/Chapters/Image_Zips/PSYC_1011.zip with manifest.json inside.</span>
+                </div>
+
+                <label class="flex items-center justify-between bg-[#0D1117] border border-gray-800 px-3 py-2.5 rounded-xl cursor-pointer">
+                    <div>
+                        <div class="font-bold text-gray-200">Also Save Loose Copy of Images</div>
+                        <div class="text-[10px] text-gray-500">Writes an extra unpacked copy under &lt;outputDir&gt;/&lt;course_code&gt;_images/</div>
+                    </div>
+                    <input type="checkbox" id="check-save-loose-copy" class="accent-sky-500" />
+                </label>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span class="text-[11px] text-gray-400">Verify what is currently inside the selected job's ZIP archive:</span>
+                    <button id="btn-inspect-zip" class="bg-gray-800 hover:bg-gray-700 text-sky-300 border border-gray-700 px-3 py-1.5 rounded-lg text-xs font-bold">
+                        📦 Inspect Selected ZIP
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- FIXED BOTTOM NAVIGATION TAB BAR                                           -->
+    <!-- ========================================================================= -->
+    <nav class="fixed bottom-0 left-0 right-0 z-40 bg-[#161B22]/95 backdrop-blur-md border-t border-gray-800 px-2 py-1.5 shadow-2xl">
+        <div class="max-w-5xl mx-auto flex items-center gap-1 text-xs font-bold">
+            <button id="tab-btn-mission" class="deck-tab-btn flex-1 py-2 px-2 rounded-xl text-sky-400 bg-[#21262D] border border-sky-500/30 flex flex-col sm:flex-row items-center justify-center gap-1 transition">
+                <span class="text-sm">🚀</span>
+                <span class="text-[11px]">Mission</span>
+            </button>
+            <button id="tab-btn-pipeline" class="deck-tab-btn flex-1 py-2 px-2 rounded-xl text-gray-400 hover:text-white flex flex-col sm:flex-row items-center justify-center gap-1 transition">
+                <span class="text-sm">🎨</span>
+                <span class="text-[11px]">Queue</span>
+            </button>
+            <button id="tab-btn-params" class="deck-tab-btn flex-1 py-2 px-2 rounded-xl text-gray-400 hover:text-white flex flex-col sm:flex-row items-center justify-center gap-1 transition">
+                <span class="text-sm">🧠</span>
+                <span class="text-[11px]">Params</span>
+            </button>
+            <button id="tab-btn-hardware" class="deck-tab-btn flex-1 py-2 px-2 rounded-xl text-gray-400 hover:text-white flex flex-col sm:flex-row items-center justify-center gap-1 transition">
+                <span class="text-sm">⚙️</span>
+                <span class="text-[11px]">Fleet</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- In-Page Fallback OLED Night Curtain -->
+    <div id="oled-night-curtain" class="hidden fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center p-6 text-center select-none">
+        <div class="text-xs font-bold tracking-widest text-gray-700 uppercase">🌙 Night Shift OLED Curtain</div>
+        <div id="curtain-status-text" class="text-sm text-gray-600 font-mono mt-2 mb-6">Image Factory running...</div>
+        <button id="btn-wake-curtain" class="px-4 py-2 rounded-xl bg-[#0D1117] border border-gray-800 text-sky-500/80 text-xs font-bold">
+            ☀️ Wake Screen (or Double-Tap)
+        </button>
+    </div>
+
+    <!-- Live Worker Stream & Image Preview Modal -->
+    <div id="modal-worker-stream" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-[#161B22] border border-gray-700 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-4 border-b border-gray-800 flex items-center justify-between bg-[#0D1117]">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <div>
+                        <h3 id="modal-worker-title" class="text-sm font-bold text-white">Worker Inspect</h3>
+                        <p id="modal-worker-sub" class="text-xs text-sky-400">Loading...</p>
+                    </div>
+                </div>
+                <button id="btn-modal-close" class="text-gray-400 hover:text-white p-1 text-lg">✕</button>
+            </div>
+
+            <div class="px-4 py-2 bg-[#12161C] border-b border-gray-800 flex flex-wrap items-center justify-between text-xs text-gray-400 gap-2">
+                <div class="flex items-center gap-3">
+                    <span>State: <strong id="modal-state-label" class="text-amber-400 font-mono">Idle</strong></span>
+                    <span>Last Image: <strong id="modal-img-meta" class="text-emerald-400 font-mono">None</strong></span>
+                </div>
+                <label class="flex items-center gap-1.5 cursor-pointer text-gray-300">
+                    <input type="checkbox" id="modal-autoscroll" class="accent-sky-500" checked />
+                    <span>Auto-scroll</span>
+                </label>
+            </div>
+
+            <div class="p-4 overflow-y-auto space-y-3 flex-1 font-mono text-xs">
+                <div id="modal-image-box" class="hidden bg-[#0D1117] border border-emerald-800/60 rounded-xl p-3 space-y-2">
+                    <div class="flex items-center justify-between text-[11px] text-emerald-300 font-bold">
+                        <span>🖼️ Generated Image Preview</span>
+                        <span id="modal-img-filename" class="text-gray-400"></span>
+                    </div>
+                    <img id="modal-img-preview" class="w-full max-h-80 object-contain rounded-lg bg-black/50 border border-gray-800" alt="Generated preview" />
+                </div>
+
+                <div class="bg-[#0D1117] border border-gray-800 rounded-xl p-3 space-y-1">
+                    <div class="text-[11px] text-sky-400 font-bold">Prompt</div>
+                    <pre id="modal-prompt-text" class="text-gray-300 whitespace-pre-wrap text-[11px]"></pre>
+                </div>
+
+                <div id="modal-thoughts-box" class="hidden bg-[#0D1117] border border-gray-800 rounded-xl p-3 space-y-1.5">
+                    <div class="flex items-center justify-between text-[11px] text-gray-400">
+                        <span class="font-bold text-amber-400">🧠 Model Thoughts</span>
+                        <span id="modal-thoughts-count" class="text-gray-500">0 chars</span>
+                    </div>
+                    <pre id="modal-thoughts-content" class="text-gray-400 whitespace-pre-wrap max-h-36 overflow-y-auto text-[11px]"></pre>
+                </div>
+
+                <div id="modal-output-box" class="hidden space-y-1">
+                    <div class="text-[11px] text-gray-400 font-bold uppercase tracking-wider">Response Text</div>
+                    <pre id="modal-stream-content" class="w-full max-h-48 bg-black/70 border border-gray-800 rounded-xl p-3 text-gray-200 overflow-y-auto whitespace-pre-wrap leading-relaxed select-text"></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Playbook Autonomous Controller Script -->
+    <script>
+        // 0. Synchronous In-Page Omni Client SDK (Full Parity with StudioLabDefaults.kt)
+        (function() {
+            if (window.Omni) return;
+            const callbacks = new Map();
+
+            window.__omniRpcResolve = function(id, data) {
+                const cb = callbacks.get(id);
+                if (cb) { callbacks.delete(id); cb.resolve(data); }
+            };
+
+            window.__omniRpcReject = function(id, errorMsg) {
+                const cb = callbacks.get(id);
+                if (cb) { callbacks.delete(id); cb.reject(new Error(errorMsg)); }
+            };
+
+            window.__omniRpcProgress = function(id, data) {
+                const cb = callbacks.get(id);
+                if (cb && typeof cb.onProgress === 'function') {
+                    if (data && data.__isDelta) {
+                        if (data.dt) cb.thoughtsAcc += data.dt;
+                        if (data.do) cb.outputAcc += data.do;
+                        cb.onProgress({
+                            thoughts: cb.thoughtsAcc,
+                            output: cb.outputAcc,
+                            deltaThoughts: data.dt || '',
+                            deltaOutput: data.do || '',
+                            isFirst: !!data.isFirst
+                        });
+                    } else {
+                        cb.onProgress(data);
+                    }
+                }
+            };
+
+            window.__omniRpcInput = function(id, prompt) {
+                const cb = callbacks.get(id);
+                if (cb && typeof cb.onInput === 'function') {
+                    cb.onInput(prompt, function(val) {
+                        if (window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.pythonProvideInput) {
+                            window.__OmniStudioLabBridge.pythonProvideInput(id, String(val || ''));
+                        }
+                    });
+                }
+            };
+
+            function rpcCall(method, args, onProgress, onInput) {
+                return new Promise((resolve, reject) => {
+                    if (!window.__OmniStudioLabBridge) {
+                        return reject(new Error("OmniStudioLabBridge is not attached to this tab"));
+                    }
+                    const id = 'call_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+                    callbacks.set(id, { resolve, reject, onProgress, onInput, thoughtsAcc: '', outputAcc: '' });
+                    try {
+                        window.__OmniStudioLabBridge[method](id, ...(args || []));
+                    } catch(e) {
+                        callbacks.delete(id);
+                        reject(e);
+                    }
+                });
+            }
+
+            window.Omni = {
+                profiles: {
+                    list: function() { return rpcCall('profilesList', []); }
+                },
+                studio: {
+                    createSession: function(opts) {
+                        opts = opts || {};
+                        var profile = opts.profile || opts.profileId || 'default';
+                        var model = opts.model || '';
+                        var bootPromise = (opts.temporaryChat !== undefined && window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.studioCreateSessionWithOpts)
+                            ? rpcCall('studioCreateSessionWithOpts', [JSON.stringify(opts)])
+                            : rpcCall('studioCreateSession', [profile, model]);
+                        return bootPromise.then(function(res) {
+                            var sId = res.sessionId;
+                            var resolvedProf = res.profileId || profile;
+                            return {
+                                id: sId,
+                                profile: resolvedProf,
+                                configure: function(configOpts) {
+                                    return rpcCall('studioConfigureSession', [sId, JSON.stringify(configOpts || {})]);
+                                },
+                                send: function(turnOpts, onProgress) {
+                                    return rpcCall('studioSendSessionTurn', [sId, JSON.stringify(turnOpts || {})], onProgress);
+                                },
+                                newChat: function() {
+                                    return rpcCall('studioNewChatSession', [sId]);
+                                },
+                                close: function() {
+                                    return rpcCall('studioCloseSession', [sId]);
+                                }
+                            };
+                        });
+                    },
+                    init: function(profileId, model) { return rpcCall('studioInit', [profileId || 'default', model || '']); },
+                    configure: function(opts) { return rpcCall('studioConfigure', [JSON.stringify(opts || {})]); },
+                    send: function(opts, onProgress) { return rpcCall('studioSendTurn', [JSON.stringify(opts || {})], onProgress); },
+                    abort: function() { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.studioAbort(); },
+                    close: function() { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.studioClose(); }
+                },
+                python: {
+                    run: function(code, onProgress, onInput) { return rpcCall('pythonRun', [code], onProgress, onInput); },
+                    provideInput: function(callId, value) {
+                        if (window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.pythonProvideInput) {
+                            window.__OmniStudioLabBridge.pythonProvideInput(callId, String(value || ''));
+                        }
+                    }
+                },
+                ide: {
+                    pullFiles: function(project, files) { return rpcCall('idePullFiles', [project, JSON.stringify(files || [])]); },
+                    commitCxp: function(xml) { return rpcCall('ideCommitCxp', [xml]); }
+                },
+                fs: {
+                    read: function(path) { return rpcCall('fsRead', [path]); },
+                    write: function(path, content) { return rpcCall('fsWrite', [path, content]); },
+                    list: function(path) { return rpcCall('fsList', [path]); }
+                },
+                wakeLock: {
+                    acquire: function(tag) { return rpcCall('wakeLockAcquire', [tag || 'StudioLab']); },
+                    release: function() { return rpcCall('wakeLockRelease', []); }
+                },
+                screen: {
+                    keepAwake: function(enabled) { return rpcCall('screenKeepAwake', [!!enabled]); },
+                    setNightDimmer: function(enabled, statusText) { return rpcCall('nightDimmerSet', [!!enabled, String(statusText || '')]); },
+                    updateNightDimmer: function(statusText) {
+                        if (window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.nightDimmerUpdate) {
+                            window.__OmniStudioLabBridge.nightDimmerUpdate(String(statusText || ''));
+                        }
+                    }
+                },
+                overlay: {
+                    canDraw: function() {
+                        if (window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.canDrawOverlays) {
+                            return !!window.__OmniStudioLabBridge.canDrawOverlays();
+                        }
+                        return false;
+                    },
+                    request: function() {
+                        if (window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.requestOverlayPermission) {
+                            window.__OmniStudioLabBridge.requestOverlayPermission();
+                        }
+                    }
+                },
+                toast: function(msg) { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.toast(String(msg)); },
+                vibrate: function(ms) { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.vibrate(Number(ms) || 50); },
+                copy: function(text) { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.copyToClipboard(String(text)); },
+                getClipboard: function() { if (window.__OmniStudioLabBridge) return window.__OmniStudioLabBridge.getClipboardText(); return ""; }
+            };
+        })();
+
+        const terminalEl = document.getElementById('terminal');
+        const badgeEl = document.getElementById('factory-badge');
+        const btnEmergencyAbort = document.getElementById('btn-emergency-abort');
+        const btnMasterLaunch = document.getElementById('btn-master-launch');
+
+        let isAborted = false;
+        let isFactoryRunning = false;
+        let profileRotationIdx = 0;
+        let totalImagesSavedCount = 0;
+        let totalBytesSaved = 0;
+        const sessionThumbnails = {}; // itemKey -> dataUrl (for live preview in Matrix)
+
+        // 1. Dual-Layer State Persistence Engine
+        const STORAGE_KEY = 'omni_image_factory_state_v1';
+        let state = {
+            outputDest: '/storage/emulated/0/Download/Chapters/Image_Zips',
+            saveLooseCopy: false,
+            concurrencyLimit: 1,
+            autoAdvanceJobs: true,
+            preserveSession: true,
+            turnDelayMs: 1500,
+            keepScreenAwake: true,
+            nightDimmer: false,
+            model: 'Nano Banana 2',
+            secondaryModel: '',
+            outputFormat: 'Images only',
+            aspectRatio: '4:3',
+            resolution: '1K',
+            temperature: 'Default',
+            thinkingLevel: 'Default',
+            tempChat: false,
+            sysTitle: '',
+            sysPrompt: '',
+            jobs: [], // Parsed JSON courses/scripts
+            selectedJobId: '',
+            enabledProfileIds: ['default'],
+            itemCrossOffs: {}, // { [jobId]: { [itemKey]: true } }
+            imageQuotaState: {
+                dayKey: new Date().toISOString().slice(0, 10),
+                exhaustedProfiles: {}, // { [profileId]: { primaryDead, secondaryDead, hitAt } }
+            }
+        };
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function getTodayKey() {
+            return new Date().toISOString().slice(0, 10);
+        }
+
+        function ensureDailyImageQuotaFresh() {
+            const today = getTodayKey();
+            if (!state.imageQuotaState || state.imageQuotaState.dayKey !== today) {
+                state.imageQuotaState = { dayKey: today, exhaustedProfiles: {} };
+                saveState();
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                const diskPath = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '') + '/.image_factory_state.json';
+                if (window.Omni && Omni.fs) {
+                    Omni.fs.write(diskPath, JSON.stringify(state, null, 2)).catch(function(){});
+                }
+            } catch(_) {}
+        }
+
+        async function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    Object.assign(state, parsed);
+                } else if (window.Omni && Omni.fs) {
+                    const diskPath = state.outputDest.replace(/\/+$/, '') + '/.image_factory_state.json';
+                    const diskRaw = await Omni.fs.read(diskPath);
+                    if (diskRaw) {
+                        const parsedDisk = JSON.parse(diskRaw);
+                        Object.assign(state, parsedDisk);
+                    }
+                }
+            } catch(_) {}
+            ensureDailyImageQuotaFresh();
+            applyStateToUI();
+        }
+
+        function applyStateToUI() {
+            document.getElementById('input-output-dest').value = state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips';
+            document.getElementById('check-save-loose-copy').checked = !!state.saveLooseCopy;
+            document.getElementById('input-concurrency').value = state.concurrencyLimit || 1;
+            document.getElementById('fleet-concurrency-note').innerText = 'Concurrency: ' + (state.concurrencyLimit || 1) + ' Worker' + ((state.concurrencyLimit || 1) > 1 ? 's' : '');
+            document.getElementById('check-chaining-enabled').checked = state.autoAdvanceJobs !== false;
+            document.getElementById('check-preserve-session').checked = state.preserveSession !== false;
+            document.getElementById('input-turn-delay').value = state.turnDelayMs !== undefined ? state.turnDelayMs : 1500;
+            document.getElementById('check-keep-awake').checked = state.keepScreenAwake !== false;
+            document.getElementById('check-night-dimmer').checked = !!state.nightDimmer;
+            document.getElementById('input-model').value = state.model || 'Nano Banana 2';
+            document.getElementById('input-secondary-model').value = state.secondaryModel || '';
+            document.getElementById('select-output-format').value = state.outputFormat || 'Images only';
+            document.getElementById('select-aspect-ratio').value = state.aspectRatio || '4:3';
+            document.getElementById('select-resolution').value = state.resolution || '1K';
+            document.getElementById('input-temperature').value = state.temperature !== undefined ? String(state.temperature) : 'Default';
+            document.getElementById('select-thinking').value = state.thinkingLevel || 'Default';
+            document.getElementById('select-temp-chat').value = String(state.tempChat === true);
+            document.getElementById('input-sys-title').value = state.sysTitle || '';
+            document.getElementById('input-sys-prompt').value = state.sysPrompt || '';
+
+            renderJobQueue();
+            updateSelectedJobView();
+        }
+
+        // Persistent Audit Logging
+        const LOGS_STORAGE_KEY = 'omni_image_terminal_logs_v1';
+        let persistentLogLines = [];
+        let diskLogFlushTimeout = null;
+        let pendingDiskLogs = [];
+
+        function flushDiskLogs() {
+            if (pendingDiskLogs.length === 0 || !window.Omni || !Omni.fs) return;
+            const toWrite = pendingDiskLogs.join('\n') + '\n';
+            pendingDiskLogs = [];
+            const diskPath = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '') + '/image_factory_audit.log';
+            Omni.fs.read(diskPath).then(function(existing) {
+                const combined = (existing ? existing + '\n' : '') + toWrite;
+                return Omni.fs.write(diskPath, combined);
+            }).catch(function() {
+                Omni.fs.write(diskPath, toWrite).catch(function(){});
+            });
+        }
+
+        function restoreTerminalLogs() {
+            try {
+                const raw = localStorage.getItem(LOGS_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        persistentLogLines = parsed;
+                        terminalEl.innerHTML = '<div class="text-gray-500 font-bold border-b border-gray-800 pb-1 mb-2">--- [PREVIOUS SESSION AUDIT RESTORED (' + parsed.length + ' lines)] ---</div>';
+                        parsed.forEach(function(item) {
+                            terminalEl.innerHTML += item.html || ('<div class="text-gray-400">' + escapeHtml(item.plain) + '</div>');
+                        });
+                        terminalEl.innerHTML += '<div class="text-emerald-400 font-bold border-t border-gray-800 pt-1 mt-2">=== [CURRENT SESSION ACTIVE] ===</div>';
+                        terminalEl.scrollTop = terminalEl.scrollHeight;
+                    }
+                }
+            } catch(_) {}
+        }
+
+        function log(worker, msg, color) {
+            color = color || 'text-green-400';
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString();
+            const dateStr = now.toISOString().slice(0, 10);
+            const prefix = worker ? '[' + worker + '] ' : '';
+            const safeMsg = escapeHtml(msg);
+            const htmlLine = '<div class="' + color + '">[' + timeStr + '] ' + escapeHtml(prefix) + safeMsg + '</div>';
+            terminalEl.innerHTML += htmlLine;
+
+            const plainLine = '[' + dateStr + ' ' + timeStr + '] ' + prefix + msg;
+            persistentLogLines.push({ html: htmlLine, plain: plainLine });
+            if (persistentLogLines.length > 450) persistentLogLines.shift();
+
+            try { localStorage.setItem(LOGS_STORAGE_KEY, JSON.stringify(persistentLogLines.slice(-260))); } catch(_) {}
+
+            pendingDiskLogs.push(plainLine);
+            if (diskLogFlushTimeout) clearTimeout(diskLogFlushTimeout);
+            diskLogFlushTimeout = setTimeout(flushDiskLogs, 2500);
+
+            if (document.getElementById('check-auto-scroll-terminal')?.checked !== false) {
+                terminalEl.scrollTop = terminalEl.scrollHeight;
+            }
+        }
+
+        function setFactoryStatus(text, color) {
+            color = color || 'bg-sky-900 text-sky-300 border-sky-700';
+            badgeEl.className = 'px-3 py-1 text-xs font-semibold rounded-full border ' + color;
+            badgeEl.innerText = text;
+        }
+
+        document.getElementById('btn-clear-terminal').onclick = function() {
+            terminalEl.innerHTML = '<div class="text-gray-500 font-bold">Terminal logs cleared.</div>';
+            persistentLogLines = [];
+            try { localStorage.removeItem(LOGS_STORAGE_KEY); } catch(_) {}
+        };
+
+        document.getElementById('btn-copy-all-logs').onclick = function() {
+            if (persistentLogLines.length === 0) { Omni.toast('No logs recorded yet'); return; }
+            Omni.copy(persistentLogLines.map(l => l.plain).join('\n'));
+            Omni.toast('Copied ' + persistentLogLines.length + ' log entries!');
+        };
+
+        // 2. Bottom Tab Navigation
+        const tabBtns = {
+            mission: document.getElementById('tab-btn-mission'),
+            pipeline: document.getElementById('tab-btn-pipeline'),
+            params: document.getElementById('tab-btn-params'),
+            hardware: document.getElementById('tab-btn-hardware')
+        };
+        const deckPanes = {
+            mission: document.getElementById('deck-mission'),
+            pipeline: document.getElementById('deck-pipeline'),
+            params: document.getElementById('deck-params'),
+            hardware: document.getElementById('deck-hardware')
+        };
+
+        function switchDeck(deckName) {
+            Object.keys(deckPanes).forEach(function(k) {
+                deckPanes[k].classList.add('hidden');
+                tabBtns[k].className = 'deck-tab-btn flex-1 py-2 px-2 rounded-xl text-gray-400 hover:text-white flex flex-col sm:flex-row items-center justify-center gap-1 transition';
+            });
+            deckPanes[deckName].classList.remove('hidden');
+            tabBtns[deckName].className = 'deck-tab-btn flex-1 py-2 px-2 rounded-xl text-sky-400 bg-[#21262D] border border-sky-500/30 flex flex-col sm:flex-row items-center justify-center gap-1 transition font-bold';
+        }
+
+        tabBtns.mission.onclick = function() { switchDeck('mission'); };
+        tabBtns.pipeline.onclick = function() { switchDeck('pipeline'); };
+        tabBtns.params.onclick = function() { switchDeck('params'); };
+        tabBtns.hardware.onclick = function() { switchDeck('hardware'); };
+        document.getElementById('btn-quick-goto-paste').onclick = function() {
+            switchDeck('pipeline');
+            setTimeout(() => document.getElementById('input-json-paste').focus(), 100);
+        };
+
+        // 3. Concurrency Stepper Controls (Default 1)
+        const inputConcurrency = document.getElementById('input-concurrency');
+        document.getElementById('btn-concurrency-minus').onclick = function() {
+            let v = parseInt(inputConcurrency.value, 10) || 1;
+            if (v > 1) v--;
+            inputConcurrency.value = v;
+            state.concurrencyLimit = v;
+            document.getElementById('fleet-concurrency-note').innerText = 'Concurrency: ' + v + ' Worker' + (v > 1 ? 's' : '');
+            saveState();
+        };
+        document.getElementById('btn-concurrency-plus').onclick = function() {
+            let v = parseInt(inputConcurrency.value, 10) || 1;
+            v++;
+            inputConcurrency.value = v;
+            state.concurrencyLimit = v;
+            document.getElementById('fleet-concurrency-note').innerText = 'Concurrency: ' + v + ' Worker' + (v > 1 ? 's' : '');
+            saveState();
+        };
+        inputConcurrency.onchange = function() {
+            let v = parseInt(this.value, 10) || 1;
+            if (v < 1) v = 1;
+            this.value = v;
+            state.concurrencyLimit = v;
+            document.getElementById('fleet-concurrency-note').innerText = 'Concurrency: ' + v + ' Worker' + (v > 1 ? 's' : '');
+            saveState();
+        };
+
+        // 4. Auto-Save Parameter Listeners
+        document.getElementById('input-output-dest').onchange = function() { state.outputDest = this.value.trim(); saveState(); };
+        document.getElementById('check-save-loose-copy').onchange = function() { state.saveLooseCopy = this.checked; saveState(); };
+        document.getElementById('check-chaining-enabled').onchange = function() { state.autoAdvanceJobs = this.checked; saveState(); };
+        document.getElementById('check-preserve-session').onchange = function() { state.preserveSession = this.checked; saveState(); };
+        document.getElementById('input-turn-delay').onchange = function() { state.turnDelayMs = Math.max(0, parseInt(this.value, 10) || 0); saveState(); };
+        document.getElementById('input-model').onchange = function() { state.model = this.value.trim(); saveState(); };
+        document.getElementById('input-secondary-model').onchange = function() { state.secondaryModel = this.value.trim(); saveState(); };
+        document.getElementById('select-output-format').onchange = function() { state.outputFormat = this.value; saveState(); };
+        document.getElementById('select-aspect-ratio').onchange = function() { state.aspectRatio = this.value; saveState(); };
+        document.getElementById('select-resolution').onchange = function() { state.resolution = this.value; saveState(); };
+        document.getElementById('input-temperature').onchange = function() { state.temperature = this.value.trim() || 'Default'; saveState(); };
+        document.getElementById('select-thinking').onchange = function() { state.thinkingLevel = this.value; saveState(); };
+        document.getElementById('select-temp-chat').onchange = function() { state.tempChat = (this.value === 'true'); saveState(); };
+        document.getElementById('input-sys-title').oninput = function() { state.sysTitle = this.value; saveState(); };
+        document.getElementById('input-sys-prompt').oninput = function() { state.sysPrompt = this.value; saveState(); };
+        document.getElementById('btn-clear-sys-prompt').onclick = function() {
+            document.getElementById('input-sys-prompt').value = '';
+            state.sysPrompt = '';
+            saveState();
+            Omni.toast('Manual override cleared — will use JSON system_instruction');
+        };
+
+        // Screen Awake & Night Dimmer Controls
+        const curtainEl = document.getElementById('oled-night-curtain');
+        const curtainStatusEl = document.getElementById('curtain-status-text');
+        let lastCurtainTap = 0;
+
+        function updateInPageCurtainStatus(txt) {
+            if (curtainStatusEl && txt) curtainStatusEl.innerText = txt;
+        }
+
+        async function activateNightDimmer(statusMsg) {
+            updateInPageCurtainStatus(statusMsg || 'Image Factory Night Shift active...');
+            try {
+                if (window.Omni && Omni.screen) {
+                    const res = await Omni.screen.setNightDimmer(true, statusMsg || 'Image Factory Night Shift active...');
+                    if (!res || !res.overlayMode) curtainEl.classList.remove('hidden');
+                    return;
+                }
+            } catch(_) {}
+            curtainEl.classList.remove('hidden');
+        }
+
+        async function deactivateNightDimmer() {
+            curtainEl.classList.add('hidden');
+            try {
+                if (window.Omni && Omni.screen) await Omni.screen.setNightDimmer(false, '');
+            } catch(_) {}
+        }
+
+        function refreshOverlayBanner() {
+            const banner = document.getElementById('overlay-perm-banner');
+            if (!banner) return;
+            const canDraw = (window.Omni && Omni.overlay && Omni.overlay.canDraw) ? Omni.overlay.canDraw() : false;
+            if (canDraw) banner.classList.add('hidden');
+            else banner.classList.remove('hidden');
+        }
+
+        document.getElementById('btn-grant-overlay').onclick = function() {
+            if (window.Omni && Omni.overlay) Omni.overlay.request();
+        };
+        document.getElementById('check-keep-awake').onchange = async function() {
+            state.keepScreenAwake = this.checked;
+            saveState();
+            if (isFactoryRunning && window.Omni && Omni.screen) {
+                try { await Omni.screen.keepAwake(state.keepScreenAwake); } catch(_) {}
+            }
+        };
+        document.getElementById('check-night-dimmer').onchange = async function() {
+            state.nightDimmer = this.checked;
+            saveState();
+            if (isFactoryRunning) {
+                if (state.nightDimmer) await activateNightDimmer('Image Factory Night Shift running...');
+                else await deactivateNightDimmer();
+            }
+        };
+        document.getElementById('btn-night-dimmer-now').onclick = function() {
+            activateNightDimmer(document.getElementById('label-img-prog').innerText || 'Image Factory active...');
+        };
+        document.getElementById('btn-wake-curtain').onclick = deactivateNightDimmer;
+        curtainEl.onclick = function() {
+            const now = Date.now();
+            if (now - lastCurtainTap <= 650) deactivateNightDimmer();
+            else lastCurtainTap = now;
+        };
+        document.addEventListener('visibilitychange', refreshOverlayBanner);
+        window.addEventListener('focus', refreshOverlayBanner);
+
+        // 5. Profile Fleet Management & IMAGE-ONLY Quota Isolation
+        let deviceProfiles = [{ id: 'default', name: 'Default' }];
+        let profileHealthMap = {};
+        const sessionVerifyLockedProfiles = new Set();
+
+        function getImageQuotaEntry(profileId) {
+            ensureDailyImageQuotaFresh();
+            if (!state.imageQuotaState.exhaustedProfiles[profileId]) {
+                state.imageQuotaState.exhaustedProfiles[profileId] = { primaryDead: false, secondaryDead: false, hitAt: 0 };
+            }
+            return state.imageQuotaState.exhaustedProfiles[profileId];
+        }
+
+        function getActiveModelForProfile(profileId) {
+            ensureDailyImageQuotaFresh();
+            const m = state.imageQuotaState.exhaustedProfiles[profileId];
+            const sec = (state.secondaryModel || '').trim();
+            if (m && m.primaryDead && sec && !m.secondaryDead) {
+                return sec;
+            }
+            return (state.model || 'Nano Banana 2').trim();
+        }
+
+        function markProfileImageQuotaExhausted(profileId, modelUsed) {
+            const entry = getImageQuotaEntry(profileId);
+            const sec = (state.secondaryModel || '').trim();
+            if (sec && modelUsed === sec) {
+                entry.secondaryDead = true;
+            } else {
+                entry.primaryDead = true;
+            }
+            entry.hitAt = Date.now();
+            saveState();
+            renderProfileCards();
+
+            const canFallback = !!sec && entry.primaryDead && !entry.secondaryDead;
+            return canFallback;
+        }
+
+        function isProfileHealthyForImages(profileId) {
+            ensureDailyImageQuotaFresh();
+            if (sessionVerifyLockedProfiles.has(profileId)) return false;
+            const h = profileHealthMap[profileId];
+            if (h && h.needsVerification) return false;
+            // IMPORTANT: Do NOT exclude h.isQuotaExhausted from Omni.profiles.list() —
+            // that flag tracks regular text chat quota too! Only exclude if THIS image pipeline hit quota.
+            const m = state.imageQuotaState.exhaustedProfiles[profileId];
+            const sec = (state.secondaryModel || '').trim();
+            if (m && m.primaryDead && (!sec || m.secondaryDead)) return false;
+            return true;
+        }
+
+        function quarantineProfileVerify(profileId, detailMsg) {
+            sessionVerifyLockedProfiles.add(profileId);
+            if (!profileHealthMap[profileId]) profileHealthMap[profileId] = { id: profileId };
+            profileHealthMap[profileId].needsVerification = true;
+            profileHealthMap[profileId].verificationReason = detailMsg || 'Verification required';
+            renderProfileCards();
+        }
+
+        async function refreshProfileHealth() {
+            try {
+                if (window.Omni && Omni.profiles && Omni.profiles.list) {
+                    const list = await Omni.profiles.list();
+                    if (Array.isArray(list) && list.length > 0) {
+                        const nextMap = {};
+                        deviceProfiles = list.map(p => {
+                            nextMap[p.id] = p;
+                            return { id: p.id, name: p.name || p.id };
+                        });
+                        profileHealthMap = nextMap;
+                        renderProfileCards();
+                        return true;
+                    }
+                }
+            } catch(_) {}
+            return false;
+        }
+
+        function renderProfileCards() {
+            const container = document.getElementById('profiles-container');
+            if (!container) return;
+            container.innerHTML = '';
+            ensureDailyImageQuotaFresh();
+            const sec = (state.secondaryModel || '').trim();
+
+            deviceProfiles.forEach(function(p) {
+                const h = profileHealthMap[p.id] || {};
+                const isVerifyLocked = !!h.needsVerification || sessionVerifyLockedProfiles.has(p.id);
+                const imgQ = state.imageQuotaState.exhaustedProfiles[p.id];
+                const isImgQuotaDead = !!(imgQ && imgQ.primaryDead && (!sec || imgQ.secondaryDead));
+                const isImgPrimaryDead = !!(imgQ && imgQ.primaryDead && sec && !imgQ.secondaryDead);
+                const hasTextQuotaOnly = !!h.isQuotaExhausted && !isImgQuotaDead;
+                const todayCount = h.promptsSentToday || 0;
+
+                const wrapper = document.createElement('label');
+                wrapper.className = 'flex items-center justify-between gap-2 bg-[#0D1117] border p-2.5 rounded-lg cursor-pointer text-xs ' +
+                    (isVerifyLocked ? 'border-amber-600/70 opacity-75' :
+                     isImgQuotaDead ? 'border-rose-700/70 opacity-75' :
+                     'border-gray-800 hover:border-gray-700');
+
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-2 overflow-hidden';
+
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'profile-worker-checkbox accent-sky-500';
+                cb.value = p.id;
+                cb.checked = !state.enabledProfileIds || state.enabledProfileIds.includes(p.id);
+                cb.onchange = function() {
+                    state.enabledProfileIds = Array.from(document.querySelectorAll('.profile-worker-checkbox:checked')).map(c => c.value);
+                    saveState();
+                };
+
+                const span = document.createElement('span');
+                span.className = 'font-semibold text-gray-200 truncate';
+                span.textContent = p.name;
+
+                left.appendChild(cb);
+                left.appendChild(span);
+
+                const badge = document.createElement('span');
+                badge.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ' +
+                    (isVerifyLocked ? 'bg-amber-950 text-amber-300 border border-amber-700' :
+                     isImgQuotaDead ? 'bg-rose-950 text-rose-300 border border-rose-700' :
+                     isImgPrimaryDead ? 'bg-amber-950 text-amber-300 border border-amber-700' :
+                     'bg-emerald-950 text-emerald-300 border border-emerald-800');
+                badge.textContent = isVerifyLocked ? ('🔒 Verify • ' + todayCount) :
+                                    isImgQuotaDead ? ('🔴 Img Quota') :
+                                    isImgPrimaryDead ? ('🟡 Fallback Only') :
+                                    (hasTextQuotaOnly ? ('🟢 Img OK (💬txt-q)') : ('🟢 Img Ready • ' + todayCount));
+
+                wrapper.appendChild(left);
+                wrapper.appendChild(badge);
+                container.appendChild(wrapper);
+            });
+        }
+
+        document.getElementById('btn-refresh-profiles').onclick = async function() {
+            await refreshProfileHealth();
+            Omni.toast('Profiles refreshed');
+        };
+        document.getElementById('btn-reset-img-quotas').onclick = function() {
+            state.imageQuotaState = { dayKey: getTodayKey(), exhaustedProfiles: {} };
+            sessionVerifyLockedProfiles.clear();
+            saveState();
+            renderProfileCards();
+            log(null, '🔄 Image-only quota flags reset for all profiles.', 'text-amber-300');
+            Omni.toast('Image quotas reset!');
+        };
+
+        async function loadDeviceProfiles() {
+            const loadedFromRpc = await refreshProfileHealth();
+            if (!loadedFromRpc) {
+                try {
+                    const raw = await Omni.fs.read('config/profiles.json');
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (Array.isArray(parsed) && parsed.length > 0) {
+                            deviceProfiles = parsed.map(p => ({ id: p.id, name: p.name || p.id }));
+                        }
+                    }
+                } catch(_) {}
+                renderProfileCards();
+            }
+        }
+
+        function getEnabledProfiles() {
+            const checked = Array.from(document.querySelectorAll('.profile-worker-checkbox:checked')).map(cb => {
+                const found = deviceProfiles.find(p => p.id === cb.value);
+                return found || { id: cb.value, name: cb.value };
+            });
+            return checked.length > 0 ? checked : deviceProfiles;
+        }
+
+        function getHealthyEnabledProfiles() {
+            return getEnabledProfiles().filter(p => isProfileHealthyForImages(p.id));
+        }
+
+        function acquireNextFreeHealthyProfile(leasedSet, preferredProfileId) {
+            const healthy = getHealthyEnabledProfiles();
+            if (healthy.length === 0) return null;
+            // Stick with preferredProfileId until exhausted ("generate one image and issue new chat till that profile is exhausted")
+            if (preferredProfileId && !leasedSet.has(preferredProfileId)) {
+                const pref = healthy.find(p => p.id === preferredProfileId);
+                if (pref) {
+                    leasedSet.add(pref.id);
+                    return pref;
+                }
+            }
+            for (let offset = 0; offset < healthy.length; offset++) {
+                const candidate = healthy[(profileRotationIdx + offset) % healthy.length];
+                if (!leasedSet.has(candidate.id)) {
+                    profileRotationIdx = (profileRotationIdx + offset + 1) % healthy.length;
+                    leasedSet.add(candidate.id);
+                    return candidate;
+                }
+            }
+            return null;
+        }
+
+        // 6. JSON Parsing & Course Queue Manager
+        function stripMarkdownFences(raw) {
+            let s = String(raw || '').trim();
+            if (s.startsWith('```')) {
+                s = s.replace(/^```[a-zA-Z0-9_-]*\r?\n?/, '').replace(/\r?\n?```$/, '').trim();
+            }
+            return s;
+        }
+
+        function normalizeJobObject(obj, idxFallback) {
+            if (!obj || typeof obj !== 'object') return null;
+            const courseCode = String(obj.course_code || obj.courseCode || 'COURSE').trim().toUpperCase();
+            const chapter = obj.chapter !== undefined ? obj.chapter : 1;
+            const script = obj.script !== undefined ? obj.script : 1;
+            const section = String(obj.section || obj.title || ('Chapter ' + chapter + ' Script ' + script)).trim();
+            const systemInstruction = String(obj.system_instruction || obj.systemInstruction || '').trim();
+            const rawBody = Array.isArray(obj.body) ? obj.body : (Array.isArray(obj.prompts) ? obj.prompts : []);
+            const items = rawBody.map(function(entry, idx) {
+                const fn = String(entry.filename || entry.file || entry.name || ('ch' + chapter + '_sc' + script + '_img_' + (idx + 1))).trim();
+                const pr = String(entry.prompt || entry.text || '').trim();
+                return {
+                    index: idx + 1,
+                    key: fn + '::' + (idx + 1),
+                    filename: fn,
+                    prompt: pr
+                };
+            }).filter(x => x.prompt.length > 0);
+
+            if (items.length === 0) return null;
+            const id = courseCode + '_ch' + chapter + '_sc' + script + '_' + (idxFallback || 0);
+            const matchKey = courseCode + '__ch' + chapter + '__sc' + script;
+            return {
+                id: id,
+                matchKey: matchKey,
+                course_code: courseCode,
+                chapter: chapter,
+                section: section,
+                script: script,
+                system_instruction: systemInstruction,
+                items: items,
+                enabled: true,
+                completed: false
+            };
+        }
+
+        function parsePastedJsonToJobs(rawText) {
+            const clean = stripMarkdownFences(rawText);
+            if (!clean) return { jobs: [], error: 'Empty input' };
+            try {
+                const parsed = JSON.parse(clean);
+                const arr = Array.isArray(parsed) ? parsed : [parsed];
+                const jobs = [];
+                arr.forEach((o, i) => {
+                    const j = normalizeJobObject(o, Date.now() + i);
+                    if (j) jobs.push(j);
+                });
+                if (jobs.length === 0) return { jobs: [], error: 'No valid body[] prompts found in JSON' };
+                return { jobs: jobs, error: null };
+            } catch (e) {
+                return { jobs: [], error: e.message };
+            }
+        }
+
+        const pasteBox = document.getElementById('input-json-paste');
+        const parsePreviewEl = document.getElementById('json-parse-preview');
+
+        function updatePastePreview() {
+            const raw = pasteBox.value.trim();
+            if (!raw) {
+                parsePreviewEl.className = 'text-[11px] font-mono text-gray-400';
+                parsePreviewEl.innerText = 'Paste JSON above to preview...';
+                return;
+            }
+            const res = parsePastedJsonToJobs(raw);
+            if (res.error) {
+                parsePreviewEl.className = 'text-[11px] font-mono text-rose-400';
+                parsePreviewEl.innerText = '⚠️ Invalid JSON: ' + res.error;
+            } else {
+                const totalPrompts = res.jobs.reduce((acc, j) => acc + j.items.length, 0);
+                const first = res.jobs[0];
+                parsePreviewEl.className = 'text-[11px] font-mono text-emerald-400';
+                parsePreviewEl.innerText = '✅ Ready: ' + res.jobs.length + ' job(s) • ' + first.course_code + ' Ch ' + first.chapter + ' Sc ' + first.script + ' • ' + totalPrompts + ' prompt(s)' + (first.system_instruction ? ' • SysInstr ✓' : '');
+            }
+        }
+
+        pasteBox.addEventListener('input', updatePastePreview);
+        document.getElementById('btn-paste-clipboard-json').onclick = function() {
+            const clip = Omni.getClipboard();
+            if (!clip || !clip.trim()) { Omni.toast('Clipboard is empty'); return; }
+            pasteBox.value = clip;
+            updatePastePreview();
+            Omni.toast('Pasted JSON from clipboard');
+        };
+        document.getElementById('btn-clear-json-box').onclick = function() {
+            pasteBox.value = '';
+            updatePastePreview();
+        };
+
+        function addParsedJobs(replaceAll) {
+            const res = parsePastedJsonToJobs(pasteBox.value);
+            if (res.error) {
+                Omni.toast('Invalid JSON: ' + res.error);
+                return;
+            }
+            if (replaceAll) {
+                state.jobs = [];
+                state.itemCrossOffs = {};
+            }
+            res.jobs.forEach(function(newJob) {
+                const existingIdx = state.jobs.findIndex(j => j.matchKey === newJob.matchKey);
+                if (existingIdx >= 0) {
+                    const oldJob = state.jobs[existingIdx];
+                    newJob.id = oldJob.id;
+                    newJob.enabled = oldJob.enabled;
+                    const oldCross = state.itemCrossOffs[oldJob.id] || {};
+                    const nextCross = {};
+                    newJob.items.forEach(it => {
+                        if (oldCross[it.key] === true) nextCross[it.key] = true;
+                    });
+                    state.itemCrossOffs[oldJob.id] = nextCross;
+                    newJob.completed = newJob.items.every(it => nextCross[it.key] === true);
+                    state.jobs[existingIdx] = newJob;
+                } else {
+                    state.jobs.push(newJob);
+                    state.itemCrossOffs[newJob.id] = {};
+                }
+                state.selectedJobId = newJob.id;
+            });
+
+            saveState();
+            renderJobQueue();
+            updateSelectedJobView();
+            log(null, '📥 Loaded ' + res.jobs.length + ' JSON job(s) into queue (' + res.jobs.reduce((s, j) => s + j.items.length, 0) + ' prompts).', 'text-sky-300');
+            Omni.toast('Loaded ' + res.jobs.length + ' job(s)!');
+        }
+
+        document.getElementById('btn-add-json-job').onclick = function() { addParsedJobs(false); };
+        document.getElementById('btn-replace-json-job').onclick = function() { addParsedJobs(true); };
+
+        function getJobProgressCounts(job) {
+            const crossMap = state.itemCrossOffs[job.id] || {};
+            const doneCount = job.items.filter(it => crossMap[it.key] === true).length;
+            return { done: doneCount, total: job.items.length };
+        }
+
+        function renderJobQueue() {
+            const container = document.getElementById('course-queue-container');
+            container.innerHTML = '';
+
+            if (!state.jobs || state.jobs.length === 0) {
+                container.innerHTML = '<div class="text-xs text-gray-500 p-2">No JSON jobs queued yet. Paste one above and click "+ Add to Queue".</div>';
+                return;
+            }
+
+            state.jobs.forEach(function(job, idx) {
+                const counts = getJobProgressCounts(job);
+                const isSelected = job.id === state.selectedJobId;
+                const card = document.createElement('div');
+                card.className = 'flex flex-wrap items-center justify-between p-2.5 rounded-xl border transition text-xs gap-2 ' +
+                    (isSelected ? 'bg-[#1C2330] border-sky-500/80 shadow-md' : 'bg-[#0D1117] border-gray-800 hover:border-gray-700');
+
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-2.5 cursor-pointer flex-1 min-w-0';
+                left.onclick = function() {
+                    state.selectedJobId = job.id;
+                    saveState();
+                    renderJobQueue();
+                    updateSelectedJobView();
+                };
+
+                const numBadge = document.createElement('span');
+                numBadge.className = 'w-5 h-5 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 ' +
+                    (job.completed ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-gray-800 text-gray-300');
+                numBadge.innerText = job.completed ? '✓' : (idx + 1);
+
+                const textWrap = document.createElement('div');
+                textWrap.className = 'min-w-0 flex-1';
+
+                const titleLine = document.createElement('div');
+                titleLine.className = 'font-bold font-mono truncate ' + (job.enabled ? 'text-white' : 'text-gray-500 line-through');
+                titleLine.textContent = job.course_code + ' • Ch ' + job.chapter + ' • Sc ' + job.script;
+
+                const subLine = document.createElement('div');
+                subLine.className = 'text-[10px] text-gray-400 truncate';
+                subLine.textContent = job.section + ' (' + counts.done + '/' + counts.total + ' imgs)';
+
+                textWrap.appendChild(titleLine);
+                textWrap.appendChild(subLine);
+
+                left.appendChild(numBadge);
+                left.appendChild(textWrap);
+
+                const right = document.createElement('div');
+                right.className = 'flex items-center gap-2 shrink-0';
+
+                const toggleLabel = document.createElement('label');
+                toggleLabel.className = 'flex items-center gap-1 cursor-pointer text-gray-300 text-[11px]';
+                const toggle = document.createElement('input');
+                toggle.type = 'checkbox';
+                toggle.className = 'accent-sky-500';
+                toggle.checked = job.enabled !== false;
+                toggle.onchange = function(e) {
+                    e.stopPropagation();
+                    job.enabled = this.checked;
+                    saveState();
+                    renderJobQueue();
+                };
+                toggleLabel.appendChild(toggle);
+                toggleLabel.appendChild(document.createTextNode('Active'));
+
+                const btnUp = document.createElement('button');
+                btnUp.className = 'w-6 h-6 rounded flex items-center justify-center text-xs font-bold ' +
+                    (idx > 0 ? 'bg-gray-800 hover:bg-gray-700 text-sky-400 border border-gray-700' : 'text-gray-600 opacity-40 cursor-not-allowed');
+                btnUp.innerText = '▲';
+                btnUp.disabled = idx === 0;
+                btnUp.onclick = function(e) {
+                    e.stopPropagation();
+                    if (idx > 0) {
+                        const tmp = state.jobs[idx - 1];
+                        state.jobs[idx - 1] = state.jobs[idx];
+                        state.jobs[idx] = tmp;
+                        saveState();
+                        renderJobQueue();
+                    }
+                };
+
+                const btnDown = document.createElement('button');
+                btnDown.className = 'w-6 h-6 rounded flex items-center justify-center text-xs font-bold ' +
+                    (idx < state.jobs.length - 1 ? 'bg-gray-800 hover:bg-gray-700 text-sky-400 border border-gray-700' : 'text-gray-600 opacity-40 cursor-not-allowed');
+                btnDown.innerText = '▼';
+                btnDown.disabled = idx === state.jobs.length - 1;
+                btnDown.onclick = function(e) {
+                    e.stopPropagation();
+                    if (idx < state.jobs.length - 1) {
+                        const tmp = state.jobs[idx + 1];
+                        state.jobs[idx + 1] = state.jobs[idx];
+                        state.jobs[idx] = tmp;
+                        saveState();
+                        renderJobQueue();
+                    }
+                };
+
+                const btnView = document.createElement('button');
+                btnView.className = 'px-2 py-1 bg-gray-800 hover:bg-gray-700 text-sky-400 rounded text-[11px] font-semibold border border-gray-700';
+                btnView.innerText = 'Prompts';
+                btnView.onclick = function(e) {
+                    e.stopPropagation();
+                    state.selectedJobId = job.id;
+                    saveState();
+                    renderJobQueue();
+                    updateSelectedJobView();
+                };
+
+                const btnDel = document.createElement('button');
+                btnDel.className = 'text-rose-400 hover:text-rose-300 px-1 text-sm font-bold';
+                btnDel.innerText = '✕';
+                btnDel.onclick = function(e) {
+                    e.stopPropagation();
+                    delete state.itemCrossOffs[job.id];
+                    state.jobs.splice(idx, 1);
+                    if (state.selectedJobId === job.id) {
+                        state.selectedJobId = state.jobs[0] ? state.jobs[0].id : '';
+                    }
+                    saveState();
+                    renderJobQueue();
+                    updateSelectedJobView();
+                };
+
+                right.appendChild(btnUp);
+                right.appendChild(btnDown);
+                right.appendChild(toggleLabel);
+                right.appendChild(btnView);
+                right.appendChild(btnDel);
+
+                card.appendChild(left);
+                card.appendChild(right);
+                container.appendChild(card);
+            });
+        }
+
+        function getSelectedJob() {
+            if (!state.jobs || state.jobs.length === 0) return null;
+            return state.jobs.find(j => j.id === state.selectedJobId) || state.jobs[0];
+        }
+
+        function updateSelectedJobView() {
+            const job = getSelectedJob();
+            const heading = document.getElementById('active-job-heading');
+            const metaLabel = document.getElementById('active-job-meta-label');
+
+            if (!job) {
+                heading.innerText = 'No Job Selected';
+                metaLabel.innerText = 'Paste a JSON job above to begin';
+                document.getElementById('active-job-stats-badge').innerText = '0 Prompts';
+                document.getElementById('prompt-matrix-container').innerHTML = '<span class="text-xs text-gray-500">No job loaded</span>';
+                return;
+            }
+            state.selectedJobId = job.id;
+            heading.innerText = job.course_code + ' • Ch ' + job.chapter + ' • Sc ' + job.script;
+            metaLabel.innerText = job.section + (job.system_instruction ? ' • Has JSON system_instruction' : '');
+            renderPromptMatrix(job);
+        }
+
+        function renderPromptMatrix(job) {
+            const container = document.getElementById('prompt-matrix-container');
+            container.innerHTML = '';
+            if (!job || !job.items || job.items.length === 0) {
+                container.innerHTML = '<span class="text-xs text-gray-500">No prompts in this job.</span>';
+                return;
+            }
+
+            if (!state.itemCrossOffs[job.id]) state.itemCrossOffs[job.id] = {};
+            const crossMap = state.itemCrossOffs[job.id];
+            const doneCount = job.items.filter(it => crossMap[it.key] === true).length;
+            const queuedCount = job.items.length - doneCount;
+
+            document.getElementById('active-job-stats-badge').innerText = queuedCount + ' to generate • ' + doneCount + ' done';
+
+            const rangeFrom = document.getElementById('input-range-from');
+            const rangeTo = document.getElementById('input-range-to');
+            if (rangeFrom && rangeTo) {
+                rangeFrom.max = job.items.length;
+                rangeTo.max = job.items.length;
+                if (!rangeTo.value || parseInt(rangeTo.value, 10) > job.items.length || parseInt(rangeTo.value, 10) < 1) {
+                    rangeTo.value = job.items.length;
+                }
+            }
+
+            job.items.forEach(function(item) {
+                const isCrossed = crossMap[item.key] === true;
+                const thumbUrl = sessionThumbnails[job.id + '::' + item.key];
+
+                const card = document.createElement('div');
+                card.className = 'p-2.5 rounded-xl border flex flex-col justify-between space-y-2 transition text-xs ' +
+                    (isCrossed ? 'bg-[#0D1117] border-emerald-900/50 opacity-65' : 'bg-[#161B22] border-sky-500/30 hover:border-sky-500 shadow');
+
+                const top = document.createElement('div');
+                top.className = 'flex items-center justify-between cursor-pointer select-none gap-1.5';
+
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-2 overflow-hidden';
+
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'accent-emerald-500 shrink-0';
+                cb.checked = isCrossed;
+                cb.onclick = function(e) { e.stopPropagation(); };
+                cb.onchange = function() { toggleItemCross(job, item.key, this.checked); };
+
+                const fnSpan = document.createElement('span');
+                fnSpan.className = 'font-mono font-bold truncate ' + (isCrossed ? 'line-through text-gray-500' : 'text-gray-200');
+                fnSpan.textContent = '#' + item.index + ' ' + item.filename;
+
+                left.appendChild(cb);
+                left.appendChild(fnSpan);
+
+                const statusBadge = document.createElement('span');
+                statusBadge.className = 'text-[9px] px-1.5 py-0.5 rounded font-mono font-bold shrink-0 ' +
+                    (isCrossed ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-sky-950 text-sky-400 border border-sky-800');
+                statusBadge.innerText = isCrossed ? 'Generated ✓' : 'Queued';
+
+                top.appendChild(left);
+                top.appendChild(statusBadge);
+                top.onclick = function() {
+                    const nextVal = !isCrossed;
+                    cb.checked = nextVal;
+                    toggleItemCross(job, item.key, nextVal);
+                };
+
+                const bodyRow = document.createElement('div');
+                bodyRow.className = 'flex items-start gap-2 border-t border-gray-800/80 pt-1.5';
+
+                if (thumbUrl) {
+                    const imgEl = document.createElement('img');
+                    imgEl.src = thumbUrl;
+                    imgEl.className = 'w-14 h-11 object-cover rounded border border-emerald-700/60 shrink-0 bg-black cursor-pointer';
+                    imgEl.onclick = function(e) {
+                        e.stopPropagation();
+                        openStaticImageModal(job, item, thumbUrl);
+                    };
+                    bodyRow.appendChild(imgEl);
+                }
+
+                const pSnippet = document.createElement('div');
+                pSnippet.className = 'text-[10px] text-gray-400 line-clamp-3 leading-snug';
+                pSnippet.textContent = item.prompt;
+                bodyRow.appendChild(pSnippet);
+
+                card.appendChild(top);
+                card.appendChild(bodyRow);
+                container.appendChild(card);
+            });
+        }
+
+        function toggleItemCross(job, itemKey, isCrossed) {
+            if (!state.itemCrossOffs[job.id]) state.itemCrossOffs[job.id] = {};
+            state.itemCrossOffs[job.id][itemKey] = isCrossed;
+            job.completed = job.items.every(it => state.itemCrossOffs[job.id][it.key] === true);
+            saveState();
+            renderJobQueue();
+            renderPromptMatrix(job);
+        }
+
+        document.getElementById('btn-enable-all-prompts').onclick = function() {
+            const job = getSelectedJob();
+            if (!job) return;
+            state.itemCrossOffs[job.id] = {};
+            job.completed = false;
+            saveState();
+            renderJobQueue();
+            renderPromptMatrix(job);
+        };
+        document.getElementById('btn-cross-all-prompts').onclick = function() {
+            const job = getSelectedJob();
+            if (!job) return;
+            state.itemCrossOffs[job.id] = {};
+            job.items.forEach(it => { state.itemCrossOffs[job.id][it.key] = true; });
+            job.completed = true;
+            saveState();
+            renderJobQueue();
+            renderPromptMatrix(job);
+        };
+        document.getElementById('btn-apply-range').onclick = function() {
+            const job = getSelectedJob();
+            if (!job) return;
+            const fromNum = parseInt(document.getElementById('input-range-from').value, 10) || 1;
+            const toNum = parseInt(document.getElementById('input-range-to').value, 10) || job.items.length;
+            state.itemCrossOffs[job.id] = {};
+            job.items.forEach(it => {
+                const inRange = it.index >= fromNum && it.index <= toNum;
+                state.itemCrossOffs[job.id][it.key] = !inRange;
+            });
+            job.completed = job.items.every(it => state.itemCrossOffs[job.id][it.key] === true);
+            saveState();
+            renderJobQueue();
+            renderPromptMatrix(job);
+            Omni.toast('Queued #' + fromNum + ' to #' + toNum);
+        };
+
+        document.getElementById('btn-run-this-job').onclick = function() {
+            const job = getSelectedJob();
+            if (!job) { Omni.toast('Select a job first!'); return; }
+            state.autoAdvanceJobs = false;
+            document.getElementById('check-chaining-enabled').checked = false;
+            saveState();
+            launchImageFactory();
+        };
+
+        // 7. Live Worker Modal
+        const workerStreams = {};
+        let activeModalWorkerId = null;
+
+        const modalEl = document.getElementById('modal-worker-stream');
+        const modalTitleEl = document.getElementById('modal-worker-title');
+        const modalSubEl = document.getElementById('modal-worker-sub');
+        const modalStateLabelEl = document.getElementById('modal-state-label');
+        const modalImgMetaEl = document.getElementById('modal-img-meta');
+        const modalImgBox = document.getElementById('modal-image-box');
+        const modalImgPreview = document.getElementById('modal-img-preview');
+        const modalImgFilename = document.getElementById('modal-img-filename');
+        const modalPromptText = document.getElementById('modal-prompt-text');
+        const modalThoughtsBox = document.getElementById('modal-thoughts-box');
+        const modalThoughtsContent = document.getElementById('modal-thoughts-content');
+        const modalThoughtsCount = document.getElementById('modal-thoughts-count');
+        const modalOutputBox = document.getElementById('modal-output-box');
+        const modalStreamContent = document.getElementById('modal-stream-content');
+        const modalAutoScroll = document.getElementById('modal-autoscroll');
+
+        function updateModalContent(workerId) {
+            const s = workerStreams[workerId];
+            if (!s) return;
+            modalTitleEl.innerText = 'Worker: ' + s.workerName;
+            modalSubEl.innerText = s.jobLabel + ' • ' + s.filename;
+            modalStateLabelEl.innerText = s.state;
+            modalImgMetaEl.innerText = s.lastImageInfo || 'None yet';
+            modalPromptText.innerText = s.prompt || '';
+
+            if (s.dataUrl) {
+                modalImgBox.classList.remove('hidden');
+                modalImgPreview.src = s.dataUrl;
+                modalImgFilename.innerText = s.archiveFile || s.filename;
+            } else {
+                modalImgBox.classList.add('hidden');
+            }
+
+            if (s.thoughts && s.thoughts.trim().length > 0) {
+                modalThoughtsBox.classList.remove('hidden');
+                modalThoughtsContent.innerText = s.thoughts;
+                modalThoughtsCount.innerText = s.thoughts.length.toLocaleString() + ' chars';
+            } else {
+                modalThoughtsBox.classList.add('hidden');
+            }
+
+            if (s.output && s.output.trim().length > 0) {
+                modalOutputBox.classList.remove('hidden');
+                modalStreamContent.innerText = s.output;
+                if (modalAutoScroll.checked) modalStreamContent.scrollTop = modalStreamContent.scrollHeight;
+            } else {
+                modalOutputBox.classList.add('hidden');
+            }
+        }
+
+        function openWorkerStreamModal(workerId) {
+            activeModalWorkerId = workerId;
+            updateModalContent(workerId);
+            modalEl.classList.remove('hidden');
+        }
+
+        function openStaticImageModal(job, item, dataUrl) {
+            activeModalWorkerId = null;
+            modalTitleEl.innerText = item.filename;
+            modalSubEl.innerText = job.course_code + ' • Ch ' + job.chapter + ' • Sc ' + job.script;
+            modalStateLabelEl.innerText = 'Generated';
+            modalImgMetaEl.innerText = item.filename;
+            modalPromptText.innerText = item.prompt;
+            modalImgBox.classList.remove('hidden');
+            modalImgPreview.src = dataUrl;
+            modalImgFilename.innerText = item.filename;
+            modalThoughtsBox.classList.add('hidden');
+            modalOutputBox.classList.add('hidden');
+            modalEl.classList.remove('hidden');
+        }
+
+        document.getElementById('btn-modal-close').onclick = function() {
+            modalEl.classList.add('hidden');
+            activeModalWorkerId = null;
+        };
+
+        // 8. ZIP Packager (Nexus Python + Atomic Write Lock)
+        let zipWriteChain = Promise.resolve();
+        function withZipLock(fn) {
+            const next = zipWriteChain.then(fn, fn);
+            zipWriteChain = next.catch(function(){});
+            return next;
+        }
+
+        function getExtFromMime(mime) {
+            const m = String(mime || '').toLowerCase();
+            if (m.includes('jpeg') || m.includes('jpg')) return 'jpg';
+            if (m.includes('webp')) return 'webp';
+            if (m.includes('gif')) return 'gif';
+            return 'png';
+        }
+
+        function sanitizeArchiveName(rawName, ext) {
+            let base = String(rawName || 'image').trim().replace(/[\\/:*?"<>|]+/g, '_');
+            base = base.replace(/\.(png|jpg|jpeg|webp|gif)$/i, '');
+            if (!base) base = 'image';
+            return base + '.' + ext;
+        }
+
+        async function saveImageToCourseZip(job, item, imgObj, metaInfo) {
+            const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
+            const zipPath = outputDir + '/' + job.course_code + '.zip';
+            const ext = getExtFromMime(imgObj.mimeType);
+            const archiveFile = sanitizeArchiveName(item.filename, ext);
+            const stamp = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+            const tmpB64Path = outputDir + '/.tmp_img_' + stamp + '.b64';
+            const tmpMetaPath = outputDir + '/.tmp_meta_' + stamp + '.json';
+
+            const looseDir = state.saveLooseCopy ? (outputDir + '/' + job.course_code + '_images') : '';
+
+            const metaPayload = {
+                zip_path: zipPath,
+                b64_path: tmpB64Path,
+                loose_dir: looseDir,
+                archive_file: archiveFile,
+                section_record: {
+                    job_key: job.matchKey,
+                    course_code: job.course_code,
+                    chapter: job.chapter,
+                    section: job.section,
+                    script: job.script,
+                    system_instruction: metaInfo.effectiveSysPrompt || '',
+                    sys_preset_title: metaInfo.effectiveSysTitle || '',
+                    model: metaInfo.model || '',
+                    output_format: metaInfo.outputFormat || '',
+                    aspect_ratio: metaInfo.aspectRatio || '',
+                    resolution: metaInfo.resolution || '',
+                    temperature: metaInfo.temperature || 'Default'
+                },
+                image_record: {
+                    filename: item.filename,
+                    archive_file: archiveFile,
+                    index: item.index,
+                    course_code: job.course_code,
+                    chapter: job.chapter,
+                    section: job.section,
+                    script: job.script,
+                    prompt: item.prompt,
+                    mime_type: imgObj.mimeType || 'image/png',
+                    model: metaInfo.model || '',
+                    output_format: metaInfo.outputFormat || '',
+                    aspect_ratio: metaInfo.aspectRatio || '',
+                    resolution: metaInfo.resolution || '',
+                    profile_id: metaInfo.profileId || '',
+                    profile_name: metaInfo.profileName || '',
+                    created_at: new Date().toISOString()
+                }
+            };
+
+            return withZipLock(async function() {
+                await Omni.fs.write(tmpB64Path, imgObj.dataUrl);
+                await Omni.fs.write(tmpMetaPath, JSON.stringify(metaPayload));
+
+                const pyCode = [
+                    'import os, json, base64, zipfile',
+                    'from datetime import datetime, timezone',
+                    'meta_path = ' + JSON.stringify(tmpMetaPath),
+                    'with open(meta_path, "r", encoding="utf-8") as f:',
+                    '    meta = json.load(f)',
+                    'b64_path = meta["b64_path"]',
+                    'zip_path = meta["zip_path"]',
+                    'archive_file = meta["archive_file"]',
+                    'loose_dir = meta.get("loose_dir", "")',
+                    'os.makedirs(os.path.dirname(zip_path), exist_ok=True)',
+                    'with open(b64_path, "r", encoding="utf-8") as f:',
+                    '    raw_b64 = f.read().strip()',
+                    'if "," in raw_b64:',
+                    '    raw_b64 = raw_b64.split(",", 1)[1]',
+                    'img_bytes = base64.b64decode(raw_b64)',
+                    'if loose_dir:',
+                    '    os.makedirs(loose_dir, exist_ok=True)',
+                    '    with open(os.path.join(loose_dir, archive_file), "wb") as lf:',
+                    '        lf.write(img_bytes)',
+                    'manifest = {"course_code": meta["section_record"]["course_code"], "updated_at": "", "total_images": 0, "sections": [], "images": []}',
+                    'tmp_zip = zip_path + ".tmp"',
+                    'existing_entries = []',
+                    'if os.path.exists(zip_path):',
+                    '    with zipfile.ZipFile(zip_path, "r") as zin:',
+                    '        for info in zin.infolist():',
+                    '            if info.filename == "manifest.json":',
+                    '                try:',
+                    '                    manifest = json.loads(zin.read(info.filename).decode("utf-8"))',
+                    '                except Exception:',
+                    '                    pass',
+                    '            elif info.filename != archive_file:',
+                    '                existing_entries.append((info.filename, zin.read(info.filename)))',
+                    'sections = [s for s in manifest.get("sections", []) if s.get("job_key") != meta["section_record"]["job_key"]]',
+                    'sections.append(meta["section_record"])',
+                    'img_rec = meta["image_record"]',
+                    'img_rec["size_bytes"] = len(img_bytes)',
+                    'images = [im for im in manifest.get("images", []) if im.get("archive_file") != archive_file]',
+                    'images.append(img_rec)',
+                    'manifest["course_code"] = meta["section_record"]["course_code"]',
+                    'manifest["updated_at"] = datetime.now(timezone.utc).isoformat()',
+                    'manifest["total_images"] = len(images)',
+                    'manifest["sections"] = sections',
+                    'manifest["images"] = images',
+                    'with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zout:',
+                    '    for fname, data in existing_entries:',
+                    '        zout.writestr(fname, data)',
+                    '    zout.writestr(archive_file, img_bytes, compress_type=zipfile.ZIP_STORED)',
+                    '    zout.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False).encode("utf-8"))',
+                    'os.replace(tmp_zip, zip_path)',
+                    'for p in (b64_path, meta_path):',
+                    '    try:',
+                    '        os.remove(p)',
+                    '    except Exception:',
+                    '        pass',
+                    'print("ZIP_OK:" + json.dumps({"archiveFile": archive_file, "sizeBytes": len(img_bytes), "totalImages": len(images), "zipPath": zip_path}))'
+                ].join('\n');
+
+                const pyOut = await Omni.python.run(pyCode, function(){}, function(){});
+                const lines = String(pyOut || '').split(/\r?\n/);
+                const okLine = lines.find(l => l.startsWith('ZIP_OK:'));
+                if (!okLine) {
+                    throw new Error('ZIP packager did not confirm ZIP_OK. Output: ' + String(pyOut || '').slice(0, 200));
+                }
+                return JSON.parse(okLine.slice(7));
+            });
+        }
+
+        document.getElementById('btn-inspect-zip').onclick = async function() {
+            const job = getSelectedJob();
+            if (!job) { Omni.toast('Select a job in Queue tab first'); return; }
+            const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
+            const zipPath = outputDir + '/' + job.course_code + '.zip';
+            try {
+                const out = await Omni.python.run([
+                    'import os, json, zipfile',
+                    'zp = ' + JSON.stringify(zipPath),
+                    'if not os.path.exists(zp):',
+                    '    print("ZIP_MISSING")',
+                    'else:',
+                    '    with zipfile.ZipFile(zp, "r") as z:',
+                    '        names = z.namelist()',
+                    '        print("Files (" + str(len(names)) + "): " + ", ".join(names))',
+                    '        if "manifest.json" in names:',
+                    '            m = json.loads(z.read("manifest.json").decode("utf-8"))',
+                    '            print("Manifest images: " + str(m.get("total_images", 0)) + " | sections: " + str(len(m.get("sections", []))))'
+                ].join('\n'), function(){}, function(){});
+                log(null, '📦 ZIP Inspect [' + job.course_code + '.zip]:\n' + out, 'text-cyan-300');
+                switchDeck('mission');
+            } catch (e) {
+                Omni.toast('ZIP check error: ' + e.message);
+            }
+        };
+
+        document.getElementById('btn-sync-from-zip').onclick = async function() {
+            const job = getSelectedJob();
+            if (!job) return;
+            const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
+            const zipPath = outputDir + '/' + job.course_code + '.zip';
+            try {
+                const out = await Omni.python.run([
+                    'import os, json, zipfile',
+                    'zp = ' + JSON.stringify(zipPath),
+                    'if not os.path.exists(zp):',
+                    '    print("SYNC_FILES:[]")',
+                    'else:',
+                    '    with zipfile.ZipFile(zp, "r") as z:',
+                    '        names = [os.path.splitext(os.path.basename(n))[0] for n in z.namelist() if n != "manifest.json"]',
+                    '        print("SYNC_FILES:" + json.dumps(names))'
+                ].join('\n'), function(){}, function(){});
+                const line = String(out || '').split(/\r?\n/).find(l => l.startsWith('SYNC_FILES:'));
+                if (line) {
+                    const existingBases = new Set(JSON.parse(line.slice(11)));
+                    if (!state.itemCrossOffs[job.id]) state.itemCrossOffs[job.id] = {};
+                    let matched = 0;
+                    job.items.forEach(it => {
+                        const cleanBase = it.filename.replace(/\.(png|jpg|jpeg|webp|gif)$/i, '').replace(/[\\/:*?"<>|]+/g, '_');
+                        if (existingBases.has(cleanBase)) {
+                            state.itemCrossOffs[job.id][it.key] = true;
+                            matched++;
+                        }
+                    });
+                    job.completed = job.items.every(it => state.itemCrossOffs[job.id][it.key] === true);
+                    saveState();
+                    renderJobQueue();
+                    renderPromptMatrix(job);
+                    log(null, '📦 Synced from ' + job.course_code + '.zip: matched ' + matched + '/' + job.items.length + ' generated image(s).', 'text-emerald-300');
+                    Omni.toast('Synced ' + matched + ' from ZIP');
+                }
+            } catch (e) {
+                Omni.toast('Sync failed: ' + e.message);
+            }
+        };
+
+        // 9. Autonomous 1-Image-Per-Chat Execution Engine
+        function detectImageErrorType(errMsg) {
+            const low = String(errMsg || '').toLowerCase();
+            if (low.includes('verify-account') || low.includes('must be verified') ||
+                low.includes('unusual activity') || low.includes('verification required')) {
+                return 'VERIFY';
+            }
+            if (low.includes('quota exhausted') || low.includes('resource exhausted') ||
+                low.includes('resource_exhausted') || low.includes('rate limit') || low.includes('429')) {
+                return 'QUOTA';
+            }
+            if (low.includes('permission') || low.includes('caller does not have') ||
+                low.includes('unauthenticated') || low.includes('(403)') || low.includes('status 7')) {
+                return 'PERMISSION';
+            }
+            return 'TRANSIENT';
+        }
+
+        function buildConfigurePayload(job, activeModel) {
+            const manualSys = (state.sysPrompt || '').trim();
+            const jsonSys = (job.system_instruction || '').trim();
+            // Rule: Use JSON system_instruction automatically ONLY if user hasn't set one manually (never override user)
+            const effectiveSysPrompt = manualSys.length > 0 ? manualSys : jsonSys;
+            // Rule: Let user set System Preset Title so AI Studio picks it up instead of adding duplicates
+            const effectiveSysTitle = (state.sysTitle || '').trim() || (effectiveSysPrompt ? ('ImgPreset: ' + job.course_code) : '');
+
+            const cfg = {
+                thinkingLevel: state.thinkingLevel || 'Default',
+                temporaryChat: state.tempChat === true,
+                model: activeModel,
+                outputFormat: state.outputFormat || 'Images only',
+                aspectRatio: state.aspectRatio || '4:3',
+                resolution: state.resolution || '1K',
+                sysTitle: effectiveSysTitle,
+                sysPrompt: effectiveSysPrompt
+            };
+            const tempStr = String(state.temperature || '').trim();
+            if (tempStr && tempStr.toLowerCase() !== 'default') {
+                const parsedTemp = parseFloat(tempStr);
+                if (!isNaN(parsedTemp)) cfg.temperature = parsedTemp;
+            }
+            return { cfg, effectiveSysTitle, effectiveSysPrompt };
+        }
+
+        async function executeSingleImageTask(job, item, workerProfile, slotIdx, workerUI, warmWorkerSessions) {
+            const profileId = workerProfile.id;
+            const profileName = workerProfile.name;
+            const warmMap = warmWorkerSessions || {};
+            let activeModel = getActiveModelForProfile(profileId);
+            const stepLabel = job.course_code + ' Ch' + job.chapter + ' Sc' + job.script + ' #' + item.index + ' (' + item.filename + ')';
+
+            log(profileName, '🎨 Starting ' + stepLabel + ' | model=' + activeModel + ' | ' + (state.aspectRatio || '4:3') + ' | ' + (state.outputFormat || 'Images only'), 'text-sky-300');
+
+            if (workerUI) {
+                workerUI.badge.innerText = profileName;
+                workerUI.task.innerText = '#' + item.index + ' ' + item.filename;
+                workerUI.prog.innerText = 'Preparing fresh chat...';
+            }
+
+            workerStreams[slotIdx] = {
+                workerName: profileName + ' (Slot ' + (slotIdx + 1) + ')',
+                jobLabel: job.course_code + ' Ch ' + job.chapter + ' Sc ' + job.script,
+                filename: item.filename,
+                prompt: item.prompt,
+                thoughts: '',
+                output: '',
+                dataUrl: sessionThumbnails[job.id + '::' + item.key] || '',
+                archiveFile: '',
+                lastImageInfo: 'Generating...',
+                state: 'Preparing new chat...'
+            };
+            if (activeModalWorkerId === slotIdx) updateModalContent(slotIdx);
+
+            let session = warmMap[profileId] || null;
+
+            // STRICT RULE: "You generate one image and issue new chat till that profile is exhausted.
+            // Never try to use the same chat to generate more than one."
+            async function prepareCleanSingleImageChat(forceFreshSession, reasonLabel, targetModel) {
+                const modelToUse = targetModel || activeModel;
+                if (forceFreshSession && session) {
+                    try { await session.close(); } catch (_) {}
+                    session = null;
+                    warmMap[profileId] = null;
+                }
+                if (!session) {
+                    log(profileName, (reasonLabel ? (reasonLabel + ': ') : '') + 'Booting session (' + modelToUse + ')...', 'text-cyan-300');
+                    session = await Omni.studio.createSession({
+                        profile: profileId,
+                        model: modelToUse,
+                        temporaryChat: state.tempChat === true
+                    });
+                    if (state.preserveSession) {
+                        warmMap[profileId] = session;
+                    }
+                } else {
+                    log(profileName, '🆕 Issuing newChat() before image #' + item.index + ' (strict 1-image-per-chat)...', 'text-cyan-300');
+                    try {
+                        await session.newChat();
+                    } catch (ncErr) {
+                        log(profileName, '⚠️ newChat() failed (' + ncErr.message + '), spawning fresh session...', 'text-amber-300');
+                        try { await session.close(); } catch (_) {}
+                        session = await Omni.studio.createSession({
+                            profile: profileId,
+                            model: modelToUse,
+                            temporaryChat: state.tempChat === true
+                        });
+                        if (state.preserveSession) warmMap[profileId] = session;
+                    }
+                }
+
+                const { cfg, effectiveSysTitle, effectiveSysPrompt } = buildConfigurePayload(job, modelToUse);
+                await session.configure(cfg);
+                return { effectiveSysTitle, effectiveSysPrompt };
+            }
+
+            let attempts = 0;
+            const MAX_LOCAL_ATTEMPTS = 2;
+
+            while (attempts < MAX_LOCAL_ATTEMPTS && !isAborted) {
+                attempts++;
+                let forceNew = (attempts > 1);
+                let cfgMeta = null;
+
+                try {
+                    cfgMeta = await prepareCleanSingleImageChat(forceNew, attempts > 1 ? '🔄 Retry' : '', activeModel);
+
+                    if (workerUI) workerUI.prog.innerText = 'Generating image...';
+                    workerStreams[slotIdx].state = 'Generating image...';
+                    if (activeModalWorkerId === slotIdx) updateModalContent(slotIdx);
+
+                    const res = await session.send({
+                        prompt: item.prompt,
+                        attachments: [],
+                        label: stepLabel,
+                        saveImages: false,
+                        includeBase64: true,
+                        releaseImageMemory: true
+                    }, function(prog) {
+                        if (!prog) return;
+                        workerStreams[slotIdx].thoughts = prog.thoughts || '';
+                        workerStreams[slotIdx].output = prog.output || '';
+                        workerStreams[slotIdx].state = prog.thoughts ? 'Thinking / Rendering...' : 'Rendering image...';
+                        if (workerUI) {
+                            workerUI.prog.innerText = prog.thoughts ? ('🧠 ' + prog.thoughts.slice(-28)) : 'Rendering image...';
+                        }
+                        if (activeModalWorkerId === slotIdx) updateModalContent(slotIdx);
+                    });
+
+                    if (!res || !Array.isArray(res.images) || res.images.length === 0 || !res.images[0].dataUrl) {
+                        const snippet = res && res.output ? res.output.slice(0, 120) : '(no output)';
+                        throw new Error('No image returned by AI Studio. Output: ' + snippet);
+                    }
+
+                    const primaryImg = res.images[0];
+                    if (workerUI) workerUI.prog.innerText = 'Packing into ZIP...';
+                    workerStreams[slotIdx].state = 'Saving to ZIP...';
+                    workerStreams[slotIdx].dataUrl = primaryImg.dataUrl;
+                    if (activeModalWorkerId === slotIdx) updateModalContent(slotIdx);
+
+                    const zipInfo = await saveImageToCourseZip(job, item, primaryImg, {
+                        effectiveSysTitle: cfgMeta.effectiveSysTitle,
+                        effectiveSysPrompt: cfgMeta.effectiveSysPrompt,
+                        model: activeModel,
+                        outputFormat: state.outputFormat || 'Images only',
+                        aspectRatio: state.aspectRatio || '4:3',
+                        resolution: state.resolution || '1K',
+                        temperature: state.temperature || 'Default',
+                        profileId: profileId,
+                        profileName: profileName
+                    });
+
+                    sessionThumbnails[job.id + '::' + item.key] = primaryImg.dataUrl;
+                    totalImagesSavedCount++;
+                    totalBytesSaved += (zipInfo.sizeBytes || 0);
+                    document.getElementById('stat-imgs-saved').innerText =
+                        totalImagesSavedCount + ' Imgs • ' + (totalBytesSaved / (1024 * 1024)).toFixed(2) + ' MB';
+
+                    workerStreams[slotIdx].archiveFile = zipInfo.archiveFile;
+                    workerStreams[slotIdx].lastImageInfo = zipInfo.archiveFile + ' (' + (zipInfo.sizeBytes / 1024).toFixed(1) + ' KB)';
+                    workerStreams[slotIdx].state = 'Saved to ZIP ✓';
+                    if (activeModalWorkerId === slotIdx) updateModalContent(slotIdx);
+
+                    log(profileName, '✅ Saved ' + zipInfo.archiveFile + ' (' + (zipInfo.sizeBytes / 1024).toFixed(1) + ' KB) -> ' + job.course_code + '.zip (total: ' + zipInfo.totalImages + ' imgs)', 'text-emerald-300 font-semibold');
+
+                    if (!state.preserveSession && session) {
+                        try { await session.close(); } catch (_) {}
+                        warmMap[profileId] = null;
+                    }
+                    return { ok: true };
+
+                } catch (err) {
+                    const errType = detectImageErrorType(err.message);
+                    if (errType === 'QUOTA') {
+                        const hasFallback = markProfileImageQuotaExhausted(profileId, activeModel);
+                        if (hasFallback) {
+                            const nextModel = getActiveModelForProfile(profileId);
+                            log(profileName, '⚠️ [IMAGE QUOTA] ' + activeModel + ' hit quota during image gen! Failing over to ' + nextModel + '...', 'text-amber-300 font-bold');
+                            activeModel = nextModel;
+                            if (session) { try { await session.close(); } catch (_) {} }
+                            session = null;
+                            warmMap[profileId] = null;
+                            attempts = 0; // Give fallback model a clean shot
+                            continue;
+                        } else {
+                            log(profileName, '🔴 [IMAGE QUOTA EXHAUSTED] Excluding ' + profileName + ' from image generation.', 'text-rose-400 font-bold');
+                            if (session) { try { await session.close(); } catch (_) {} }
+                            warmMap[profileId] = null;
+                            return { ok: false, lockedProfile: true };
+                        }
+                    }
+                    if (errType === 'VERIFY') {
+                        quarantineProfileVerify(profileId, err.message);
+                        log(profileName, '🔒 [VERIFICATION LOCK] Quarantined ' + profileName + ': ' + err.message, 'text-rose-400 font-bold');
+                        if (session) { try { await session.close(); } catch (_) {} }
+                        warmMap[profileId] = null;
+                        return { ok: false, lockedProfile: true };
+                    }
+                    if (errType === 'PERMISSION') {
+                        log(profileName, '🚫 [PERMISSION_DENIED] ' + err.message + ' — closing session & retrying cleanly...', 'text-amber-300');
+                        if (session) { try { await session.close(); } catch (_) {} }
+                        session = null;
+                        warmMap[profileId] = null;
+                        await new Promise(r => setTimeout(r, 1200));
+                        continue;
+                    }
+
+                    log(profileName, '⚠️ Attempt ' + attempts + '/' + MAX_LOCAL_ATTEMPTS + ' failed on ' + item.filename + ': ' + err.message, 'text-rose-400');
+                    // Never reuse a dirty chat after an error; force newChat/close on next attempt
+                    if (session) {
+                        if (state.preserveSession) {
+                            try { await session.newChat(); } catch (_) {
+                                try { await session.close(); } catch (_) {}
+                                session = null;
+                                warmMap[profileId] = null;
+                            }
+                        } else {
+                            try { await session.close(); } catch (_) {}
+                            session = null;
+                            warmMap[profileId] = null;
+                        }
+                    }
+                    await new Promise(r => setTimeout(r, 1500));
+                }
+            }
+
+            if ((!state.preserveSession || !isProfileHealthyForImages(profileId)) && session) {
+                try { await session.close(); } catch (_) {}
+                warmMap[profileId] = null;
+            }
+            return { ok: false, lockedProfile: false };
+        }
+
+        async function runGlobalImageQueue(targetJobs, warmWorkerSessions) {
+            const globalQueue = [];
+            const jobStats = {};
+            const jobById = {};
+
+            targetJobs.forEach(function(job) {
+                jobById[job.id] = job;
+                if (!state.itemCrossOffs[job.id]) state.itemCrossOffs[job.id] = {};
+                const crossMap = state.itemCrossOffs[job.id];
+                const pendingItems = job.items.filter(it => crossMap[it.key] !== true);
+                jobStats[job.id] = { total: pendingItems.length, completed: 0, dropped: 0 };
+
+                if (pendingItems.length === 0) {
+                    if (job.items.length > 0 && !job.completed) {
+                        job.completed = true;
+                        saveState();
+                        renderJobQueue();
+                    }
+                    log(null, '✅ [' + job.course_code + ' Ch ' + job.chapter + ' Sc ' + job.script + '] All ' + job.items.length + ' image(s) already done.', 'text-emerald-400');
+                } else {
+                    log(null, '🎨 [' + job.course_code + ' Ch ' + job.chapter + ' Sc ' + job.script + '] Queued ' + pendingItems.length + ' image(s).', 'text-sky-400');
+                    pendingItems.forEach(it => globalQueue.push({ job: job, item: it }));
+                }
+            });
+
+            const globalTotal = globalQueue.length;
+            let globalCompleted = 0;
+            let jobsFinishedCount = targetJobs.filter(j => j.completed).length;
+
+            document.getElementById('label-job-prog').innerText = 'Jobs: ' + jobsFinishedCount + '/' + targetJobs.length;
+            document.getElementById('label-img-prog').innerText = '0 of ' + globalTotal + ' Images';
+            document.getElementById('bar-img-prog').style.width = '0%';
+
+            if (globalTotal === 0) {
+                log(null, '✅ All queued images are already completed!', 'text-emerald-400 font-bold');
+                return;
+            }
+
+            const limit = Math.max(1, parseInt(state.concurrencyLimit, 10) || 1);
+            const concurrencySlots = Math.min(limit, globalTotal);
+
+            const cardsGrid = document.getElementById('worker-cards-grid');
+            cardsGrid.innerHTML = '';
+            const slotUIs = [];
+
+            for (let i = 0; i < concurrencySlots; i++) {
+                const card = document.createElement('div');
+                card.className = 'bg-[#161B22] border border-gray-800 hover:border-sky-500/70 rounded-xl p-3 space-y-1.5 cursor-pointer transition shadow hover:shadow-sky-500/10';
+                card.innerHTML = '<div class="flex items-center justify-between text-xs">' +
+                                    '<span class="font-bold text-white flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>Slot ' + (i + 1) + '</span>' +
+                                    '<span class="slot-badge text-[10px] text-gray-400">Idle</span>' +
+                                 '</div>' +
+                                 '<div class="slot-task text-[11px] text-sky-400 font-semibold truncate">Waiting...</div>' +
+                                 '<div class="slot-prog text-[10px] text-gray-400 truncate">Tap to inspect</div>';
+                card.onclick = function() { openWorkerStreamModal(i); };
+                cardsGrid.appendChild(card);
+
+                slotUIs.push({
+                    badge: card.querySelector('.slot-badge'),
+                    task: card.querySelector('.slot-task'),
+                    prog: card.querySelector('.slot-prog')
+                });
+
+                workerStreams[i] = {
+                    workerName: 'Slot ' + (i + 1),
+                    jobLabel: 'Idle',
+                    filename: '',
+                    prompt: '',
+                    thoughts: '',
+                    output: '',
+                    dataUrl: '',
+                    archiveFile: '',
+                    lastImageInfo: 'None',
+                    state: 'Idle'
+                };
+            }
+
+            document.getElementById('stat-active-workers').innerText = concurrencySlots + ' Active';
+            log(null, '⚡ IMAGE FACTORY ARMED: ' + globalTotal + ' image(s) across ' + targetJobs.length + ' job(s) on ' + concurrencySlots + ' session(s)!', 'text-cyan-300 font-bold');
+
+            const leasedProfileIds = new Set();
+
+            async function workerSlotLoop(slotIdx) {
+                let assignedProfileId = null;
+                while (globalQueue.length > 0 && !isAborted) {
+                    await refreshProfileHealth();
+                    if (assignedProfileId && !isProfileHealthyForImages(assignedProfileId)) {
+                        const deadSess = warmWorkerSessions[assignedProfileId];
+                        if (deadSess) {
+                            try { await deadSess.close(); } catch(_) {}
+                            warmWorkerSessions[assignedProfileId] = null;
+                        }
+                        assignedProfileId = null;
+                    }
+
+                    const workerProfile = acquireNextFreeHealthyProfile(leasedProfileIds, assignedProfileId);
+                    if (!workerProfile) {
+                        if (getHealthyEnabledProfiles().length === 0) {
+                            log(null, '🛑 All enabled profiles hit image quota or verification lock! Pausing queue cleanly.', 'text-rose-400 font-bold');
+                            Omni.toast('🛑 All profiles hit image quota or verification!');
+                            break;
+                        }
+                        if (slotUIs[slotIdx]) {
+                            slotUIs[slotIdx].badge.innerText = 'Standby';
+                            slotUIs[slotIdx].prog.innerText = 'Waiting for free profile...';
+                        }
+                        await new Promise(r => setTimeout(r, 900));
+                        continue;
+                    }
+
+                    assignedProfileId = workerProfile.id;
+                    const task = globalQueue.shift();
+                    if (!task) {
+                        leasedProfileIds.delete(workerProfile.id);
+                        break;
+                    }
+
+                    let res = { ok: false, lockedProfile: false };
+                    try {
+                        res = await executeSingleImageTask(task.job, task.item, workerProfile, slotIdx, slotUIs[slotIdx], warmWorkerSessions);
+                    } finally {
+                        leasedProfileIds.delete(workerProfile.id);
+                    }
+
+                    if (!isProfileHealthyForImages(workerProfile.id)) {
+                        assignedProfileId = null;
+                    }
+
+                    const jStat = jobStats[task.job.id];
+                    if (res.ok) {
+                        // NEVER cross out unless successfully generated & zipped
+                        globalCompleted++;
+                        jStat.completed++;
+                        if (!state.itemCrossOffs[task.job.id]) state.itemCrossOffs[task.job.id] = {};
+                        state.itemCrossOffs[task.job.id][task.item.key] = true;
+                        task.job.completed = task.job.items.every(it => state.itemCrossOffs[task.job.id][it.key] === true);
+                        saveState();
+
+                        renderJobQueue();
+                        if (state.selectedJobId === task.job.id) {
+                            renderPromptMatrix(task.job);
+                        }
+
+                        if (task.job.completed) {
+                            jobsFinishedCount++;
+                            log(null, '🎉 JOB COMPLETE: ' + task.job.course_code + ' Ch ' + task.job.chapter + ' Sc ' + task.job.script + ' packed in ' + task.job.course_code + '.zip!', 'text-emerald-400 font-bold');
+                        }
+
+                        const pct = Math.round((globalCompleted / globalTotal) * 100);
+                        document.getElementById('label-job-prog').innerText = 'Jobs: ' + jobsFinishedCount + '/' + targetJobs.length + ' (' + task.job.course_code + ')';
+                        document.getElementById('label-img-prog').innerText = globalCompleted + ' of ' + globalTotal + ' Images (' + pct + '%)';
+                        document.getElementById('bar-img-prog').style.width = pct + '%';
+
+                        const dimStatus = task.job.course_code + ' • ' + globalCompleted + '/' + globalTotal + ' imgs (' + pct + '%)';
+                        updateInPageCurtainStatus(dimStatus);
+                        try { if (window.Omni && Omni.screen) Omni.screen.updateNightDimmer(dimStatus); } catch(_) {}
+
+                        const delayMs = Math.max(0, parseInt(state.turnDelayMs, 10) || 0);
+                        if (delayMs > 0 && globalQueue.length > 0 && !isAborted) {
+                            await new Promise(r => setTimeout(r, delayMs));
+                        }
+                    } else if (!isAborted) {
+                        if (res.lockedProfile || !isProfileHealthyForImages(workerProfile.id)) {
+                            log(workerProfile.name, '↪️ Re-queueing #' + task.item.index + ' ' + task.item.filename + ' onto next healthy profile.', 'text-amber-300');
+                            globalQueue.unshift(task);
+                        } else {
+                            task.item._failures = (task.item._failures || 0) + 1;
+                            if (task.item._failures <= 2) {
+                                log(workerProfile.name, '❌ Failed #' + task.item.index + ' ' + task.item.filename + ' (Attempt ' + task.item._failures + '/2). Re-queueing...', 'text-amber-400');
+                                globalQueue.push(task);
+                            } else {
+                                jStat.dropped++;
+                                log(workerProfile.name, '🛑 #' + task.item.index + ' ' + task.item.filename + ' failed 2 times. Left uncrossed & skipped.', 'text-rose-500 font-bold');
+                            }
+                        }
+                    }
+                }
+
+                if (slotUIs[slotIdx]) {
+                    slotUIs[slotIdx].badge.innerText = 'Done';
+                    slotUIs[slotIdx].task.innerText = 'All work finished';
+                    slotUIs[slotIdx].prog.innerText = 'Idle';
+                }
+            }
+
+            const runners = [];
+            for (let s = 0; s < concurrencySlots; s++) {
+                runners.push(workerSlotLoop(s));
+            }
+            await Promise.all(runners);
+        }
+
+        async function launchImageFactory() {
+            if (isFactoryRunning) return;
+
+            const enabledJobs = state.jobs.filter(j => j.enabled !== false && !j.completed);
+            const selectedJob = getSelectedJob();
+            const targetJobs = state.autoAdvanceJobs
+                ? (enabledJobs.length > 0 ? enabledJobs : state.jobs.filter(j => j.enabled !== false))
+                : (selectedJob ? [selectedJob] : []);
+
+            if (targetJobs.length === 0) {
+                Omni.toast('No active JSON jobs in Queue! Paste a JSON in the Queue tab first.');
+                switchDeck('pipeline');
+                return;
+            }
+
+            isFactoryRunning = true;
+            isAborted = false;
+            sessionVerifyLockedProfiles.clear();
+            await refreshProfileHealth();
+            switchDeck('mission');
+
+            btnMasterLaunch.classList.add('hidden');
+            btnEmergencyAbort.classList.remove('hidden');
+            setFactoryStatus('Image Factory Running', 'bg-emerald-900 text-emerald-300 border-emerald-700');
+            log(null, '🚀 IMAGE FACTORY LAUNCHED! Processing ' + targetJobs.length + ' job(s) @ concurrency ' + (state.concurrencyLimit || 1) + '...', 'text-sky-300 font-bold');
+
+            try {
+                if (window.Omni && window.Omni.wakeLock) {
+                    await Omni.wakeLock.acquire('Omni_ImageFactory');
+                    log(null, '🛡️ Hardware WakeLock engaged.', 'text-emerald-400');
+                }
+            } catch(_) {}
+
+            if (state.keepScreenAwake !== false) {
+                try {
+                    if (window.Omni && Omni.screen) {
+                        await Omni.screen.keepAwake(true);
+                        log(null, '☀️ Keep-Screen-Awake engaged.', 'text-sky-300');
+                    }
+                } catch(_) {}
+            }
+            if (state.nightDimmer) {
+                await activateNightDimmer('Starting Image Factory Night Shift...');
+            }
+
+            const warmWorkerSessions = {};
+
+            try {
+                await runGlobalImageQueue(targetJobs, warmWorkerSessions);
+
+                if (isAborted) {
+                    setFactoryStatus('Aborted', 'bg-rose-900 text-rose-300 border-rose-700');
+                    log(null, '🛑 Pipeline halted by user.', 'text-rose-400');
+                } else {
+                    setFactoryStatus('Run Complete', 'bg-emerald-900 text-emerald-300 border-emerald-700');
+                    log(null, '🏆 IMAGE FACTORY FINISHED! Saved ' + totalImagesSavedCount + ' image(s) into ZIP archive(s).', 'text-emerald-300 font-extrabold');
+                    Omni.toast('🎉 Image generation finished!');
+                    Omni.vibrate(250);
+                }
+            } catch (e) {
+                log(null, '💥 Pipeline Error: ' + e.message, 'text-rose-400');
+            } finally {
+                for (const s of Object.values(warmWorkerSessions)) {
+                    if (s) { try { await s.close(); } catch(_) {} }
+                }
+                await deactivateNightDimmer();
+                try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(false); } catch(_) {}
+                try {
+                    if (window.Omni && window.Omni.wakeLock) {
+                        await Omni.wakeLock.release();
+                        log(null, '🛡️ WakeLock released.', 'text-gray-400');
+                    }
+                } catch(_) {}
+
+                isFactoryRunning = false;
+                btnMasterLaunch.classList.remove('hidden');
+                btnEmergencyAbort.classList.add('hidden');
+                document.getElementById('stat-active-workers').innerText = '0 Active';
+            }
+        }
+
+        btnMasterLaunch.onclick = launchImageFactory;
+        btnEmergencyAbort.onclick = function() {
+            isAborted = true;
+            try { Omni.studio.abort(); } catch(_) {}
+            try { if (window.Omni && window.Omni.wakeLock) Omni.wakeLock.release(); } catch(_) {}
+            log(null, '🛑 Emergency Stop Triggered! Halting workers...', 'text-rose-400');
+            setFactoryStatus('Aborting...', 'bg-rose-900 text-rose-300 border-rose-700');
+        };
+
+        async function init() {
+            let attempts = 0;
+            while (!window.__OmniStudioLabBridge && attempts < 30) {
+                await new Promise(r => setTimeout(r, 40));
+                attempts++;
+            }
+            await loadState();
+            restoreTerminalLogs();
+            await loadDeviceProfiles();
+            refreshOverlayBanner();
+        }
+        init();
+    </script>
+</body>
+</html>
