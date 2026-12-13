@@ -1774,6 +1774,22 @@
 
         // 8. ZIP Packager (Nexus Python + Atomic Write Lock)
         let zipWriteChain = Promise.resolve();
+        async function runPythonCapture(code) {
+            let chunks = '';
+            let res = '';
+            try {
+                res = await Omni.python.run(code, function(chunk) {
+                    chunks += String(chunk || '');
+                }, function() {});
+            } catch (e) {
+                const msg = (e && e.message) ? e.message : String(e || 'Python error');
+                throw new Error(chunks ? (msg + ' | stdout: ' + chunks.slice(-300)) : msg);
+            }
+            const finalStr = String(res || '');
+            if (!chunks) return finalStr;
+            if (!finalStr || chunks.indexOf(finalStr) !== -1) return chunks;
+            return chunks + '\n' + finalStr;
+        }
         function withZipLock(fn) {
             const next = zipWriteChain.then(fn, fn);
             zipWriteChain = next.catch(function(){});
@@ -1907,7 +1923,7 @@
                     'print("ZIP_OK:" + json.dumps({"archiveFile": archive_file, "sizeBytes": len(img_bytes), "totalImages": len(images), "zipPath": zip_path}))'
                 ].join('\n');
 
-                const pyOut = await Omni.python.run(pyCode, function(){}, function(){});
+                const pyOut = await runPythonCapture(pyCode);
                 const lines = String(pyOut || '').split(/\r?\n/);
                 const okLine = lines.find(l => l.startsWith('ZIP_OK:'));
                 if (!okLine) {
@@ -1923,7 +1939,7 @@
             const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
             const zipPath = outputDir + '/' + job.course_code + '.zip';
             try {
-                const out = await Omni.python.run([
+                const out = await runPythonCapture([
                     'import os, json, zipfile',
                     'zp = ' + JSON.stringify(zipPath),
                     'if not os.path.exists(zp):',
@@ -1935,7 +1951,7 @@
                     '        if "manifest.json" in names:',
                     '            m = json.loads(z.read("manifest.json").decode("utf-8"))',
                     '            print("Manifest images: " + str(m.get("total_images", 0)) + " | sections: " + str(len(m.get("sections", []))))'
-                ].join('\n'), function(){}, function(){});
+                ].join('\n'));
                 log(null, '📦 ZIP Inspect [' + job.course_code + '.zip]:\n' + out, 'text-cyan-300');
                 switchDeck('mission');
             } catch (e) {
@@ -1949,7 +1965,7 @@
             const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
             const zipPath = outputDir + '/' + job.course_code + '.zip';
             try {
-                const out = await Omni.python.run([
+                const out = await runPythonCapture([
                     'import os, json, zipfile',
                     'zp = ' + JSON.stringify(zipPath),
                     'if not os.path.exists(zp):',
@@ -1958,7 +1974,7 @@
                     '    with zipfile.ZipFile(zp, "r") as z:',
                     '        names = [os.path.splitext(os.path.basename(n))[0] for n in z.namelist() if n != "manifest.json"]',
                     '        print("SYNC_FILES:" + json.dumps(names))'
-                ].join('\n'), function(){}, function(){});
+                ].join('\n'));
                 const line = String(out || '').split(/\r?\n/).find(l => l.startsWith('SYNC_FILES:'));
                 if (line) {
                     const existingBases = new Set(JSON.parse(line.slice(11)));
