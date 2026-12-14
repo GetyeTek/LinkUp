@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Miron Live — Math Buddy + Hot Standby</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #030306; color: #f3f4f6; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        canvas { touch-action: none; }
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-thumb { background: #2d2d3d; border-radius: 99px; }
+        .chalkboard-bg {
+            background-color: #05060b;
+            background-image: radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px);
+            background-size: 28px 28px;
+        }
+        @keyframes stepPop {
+            0% { opacity: 0; transform: translateY(14px) scale(0.97); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .step-pop { animation: stepPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .katex-display { margin: 0.25rem 0 !important; overflow-x: auto; overflow-y: hidden; }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col select-none">
+
+    <!-- Top Bar -->
+    <header class="flex items-center justify-between px-3 sm:px-4 py-2.5 bg-[#0b0b11]/95 border-b border-white/10 z-30 shrink-0 gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+            <span id="conn-dot" class="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"></span>
+            <h1 class="font-bold text-sm sm:text-base bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent truncate">
+                Miron Buddy
+            </h1>
+
+            <!-- Mode Toggle -->
+            <div class="flex items-center bg-[#13131c] border border-white/10 rounded-xl p-0.5 text-[11px] font-medium shrink-0">
+                <button id="btn-mode-math" class="px-2.5 py-1 rounded-lg bg-purple-600 text-white transition">
+                    Math
+                </button>
+                <button id="btn-mode-map" class="px-2.5 py-1 rounded-lg text-gray-400 hover:text-gray-200 transition">
+                    Map
+                </button>
+            </div>
+
+            <span id="standby-badge" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-white/5 text-gray-400 border border-white/10">
+                <span id="standby-dot" class="w-1.5 h-1.5 rounded-full bg-gray-500"></span>
+                <span id="standby-text">Standby: OFF</span>
+            </span>
+            <span id="tour-pill" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                Beat #1
+            </span>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2">
+            <input id="api-key-input" type="password" placeholder="Gemini API Key"
+                class="w-24 sm:w-44 bg-[#13131c] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-purple-500">
+
+            <button id="btn-stop-tour" class="hidden px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-medium transition">
+                Stop
+            </button>
+
+            <button id="btn-logs" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#151520] hover:bg-[#1e1e2d] border border-white/10 text-xs text-gray-300 transition relative">
+                Trace
+                <span id="log-count" class="ml-1 text-[10px] font-mono text-indigo-400">0</span>
+            </button>
+
+            <button id="btn-connect" class="px-3 sm:px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-semibold transition">
+                Connect
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Stage -->
+    <main class="flex-1 relative overflow-hidden">
+
+        <!-- Status & Controls Strip -->
+        <div class="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2 max-w-[95%] pointer-events-auto">
+            <div class="px-3.5 py-1.5 rounded-full bg-[#0d0d14]/90 backdrop-blur-md border border-white/10 text-xs text-gray-200 flex items-center gap-2 shadow-xl">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-gray-500"></span>
+                <span id="status-text">Disconnected</span>
+                <span class="text-white/20">|</span>
+                <span class="font-mono text-[11px] text-cyan-400" id="buf-text">buf 0ms</span>
+            </div>
+
+            <div class="hidden sm:flex px-3 py-1.5 rounded-full bg-[#0d0d14]/90 backdrop-blur-md border border-white/10 text-[11px] text-gray-300 items-center gap-2 shadow-xl">
+                <span>Failover:</span>
+                <input id="failover-range" type="range" min="2500" max="8000" step="500" value="4500" class="w-16 accent-rose-500">
+                <span id="failover-val" class="font-mono text-rose-300 w-10">4.5s</span>
+                <span class="text-white/20">|</span>
+                <span>Tickle:</span>
+                <input id="pre-tickle-range" type="range" min="0" max="2000" step="100" value="1100" class="w-16 accent-purple-500">
+                <span id="pre-tickle-val" class="font-mono text-purple-300 w-11">1100ms</span>
+            </div>
+        </div>
+
+        <!-- MATH BUDDY CHALKBOARD VIEW -->
+        <section id="math-view" class="w-full h-full chalkboard-bg overflow-y-auto pt-16 pb-44 px-3 sm:px-6 select-text">
+            <div class="max-w-2xl mx-auto flex flex-col gap-3.5">
+
+                <!-- Empty State -->
+                <div id="math-empty-state" class="mt-12 text-center py-10 px-6 rounded-3xl bg-white/[0.02] border border-white/10">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/15 border border-purple-500/30 text-purple-300 text-xs font-medium mb-3">
+                        50/50 Study Buddy Mode
+                    </div>
+                    <h2 class="text-lg sm:text-xl font-bold text-gray-100 mb-2">Drop any math problem below</h2>
+                    <p class="text-xs sm:text-sm text-gray-400 max-w-md mx-auto leading-relaxed">
+                        Miron writes one step at a time while talking you through it—and pauses on key steps so you can solve them together or ask follow-up questions anytime.
+                    </p>
+                </div>
+
+                <!-- Active Problem Card -->
+                <div id="math-problem-card" class="hidden rounded-2xl bg-[#0e0f19]/95 border border-purple-500/30 px-4 py-3.5 shadow-xl">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="text-[10px] font-mono uppercase tracking-wider text-purple-300">Current Problem</span>
+                        <span id="math-step-count" class="text-[11px] font-mono text-cyan-400">0 steps</span>
+                    </div>
+                    <div id="math-problem-title" class="text-sm sm:text-base font-semibold text-gray-100"></div>
+                    <div id="math-problem-eq" class="mt-2 text-lg sm:text-xl text-cyan-200 overflow-x-auto"></div>
+                </div>
+
+                <!-- Step-by-Step Stack -->
+                <div id="math-steps-list" class="flex flex-col gap-3"></div>
+
+                <!-- Your Turn Banner -->
+                <div id="math-turn-banner" class="hidden step-pop rounded-2xl bg-emerald-500/10 border border-emerald-400/40 px-4 py-3 flex items-center justify-between gap-3 shadow-lg">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
+                        <div>
+                            <div class="text-xs sm:text-sm font-semibold text-emerald-200">Your turn, Mister X!</div>
+                            <div class="text-[11px] text-emerald-300/80">Reply with your answer, ask a follow-up, or tap Hint / Next.</div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- VISUAL MAP CANVAS VIEW -->
+        <section id="map-view" class="hidden w-full h-full">
+            <canvas id="canvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+        </section>
+
+        <!-- Starter Prompts: Math -->
+        <div id="math-starters" class="absolute bottom-24 left-1/2 -translate-x-1/2 z-20 flex flex-wrap justify-center gap-2 w-[92%] max-w-xl">
+            <button class="starter-btn px-3 py-1.5 rounded-full bg-white/5 hover:bg-purple-600/25 border border-white/10 hover:border-purple-400/40 text-xs text-gray-300 transition" data-prompt="Solve 2x + 5 = 15">
+                Solve 2x + 5 = 15
+            </button>
+            <button class="starter-btn px-3 py-1.5 rounded-full bg-white/5 hover:bg-purple-600/25 border border-white/10 hover:border-purple-400/40 text-xs text-gray-300 transition" data-prompt="Factor x^2 - 5x + 6 = 0">
+                Factor x² - 5x + 6 = 0
+            </button>
+            <button class="starter-btn px-3 py-1.5 rounded-full bg-white/5 hover:bg-purple-600/25 border border-white/10 hover:border-purple-400/40 text-xs text-gray-300 transition" data-prompt="Find the derivative of f(x) = 3x^2 + 4x - 7">
+                Derivative of 3x² + 4x - 7
+            </button>
+        </div>
+
+        <!-- Starter Prompts: Map -->
+        <div id="map-starters" class="hidden absolute bottom-24 left-1/2 -translate-x-1/2 z-20 flex flex-wrap justify-center gap-2 w-[92%] max-w-xl">
+            <button class="starter-btn px-3 py-1.5 rounded-full bg-white/5 hover:bg-purple-600/25 border border-white/10 hover:border-purple-400/40 text-xs text-gray-300 transition" data-prompt="Explain photosynthesis visually">
+                Photosynthesis
+            </button>
+            <button class="starter-btn px-3 py-1.5 rounded-full bg-white/5 hover:bg-purple-600/25 border border-white/10 hover:border-purple-400/40 text-xs text-gray-300 transition" data-prompt="Explain how a jet engine works visually">
+                Jet Engine
+            </button>
+            <button class="starter-btn px-3 py-1.5 rounded-full bg-white/5 hover:bg-purple-600/25 border border-white/10 hover:border-purple-400/40 text-xs text-gray-300 transition" data-prompt="Explain how neural networks learn visually">
+                Neural Networks
+            </button>
+        </div>
+
+        <!-- Live Captions + Input Bar -->
+        <div class="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-2xl flex flex-col items-center gap-2">
+            <div id="caption-box" class="hidden px-4 py-2 rounded-2xl bg-[#0b0b12]/90 backdrop-blur-lg border border-white/10 text-xs sm:text-sm text-gray-100 text-center max-w-xl shadow-2xl"></div>
+
+            <div id="input-bar-shell" class="w-full flex items-center gap-2 bg-[#0e0e16]/95 backdrop-blur-xl px-3.5 py-2 rounded-2xl border border-white/15 shadow-2xl focus-within:border-purple-500/70 transition-colors">
+                <input id="user-input" type="text" placeholder="Ask a math problem, reply with an answer, or ask why..."
+                    class="flex-1 bg-transparent text-sm text-gray-100 placeholder-gray-500 focus:outline-none px-1" disabled>
+                <button id="btn-fit" class="hidden px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs text-gray-300 transition" title="Fit All Nodes">
+                    Fit
+                </button>
+                <button id="btn-hint" class="hidden px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-xs font-medium transition shrink-0">
+                    Hint / Next
+                </button>
+                <button id="btn-send" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold transition disabled:opacity-40 shrink-0" disabled>
+                    Send
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- Full Flight Recorder Drawer -->
+    <aside id="logs-drawer" class="fixed inset-y-0 right-0 w-full sm:w-[470px] bg-[#0b0b11] border-l border-white/10 z-50 transform translate-x-full transition-transform duration-300 flex flex-col shadow-2xl">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
+            <div>
+                <div class="text-sm font-bold text-gray-100">Orchestration Flight Recorder</div>
+                <div class="text-[10px] font-mono text-gray-500" id="log-stats-line">active=- | standby=- | failovers=0</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button id="btn-copy-trace" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">Copy Trace</button>
+                <button id="btn-copy-json" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-gray-200 text-xs font-medium">JSON</button>
+                <button id="btn-clear-trace" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400 text-xs">Clear</button>
+                <button id="btn-close-logs" class="px-2 py-1 rounded-lg text-gray-400 hover:text-white text-sm">✕</button>
+            </div>
+        </div>
+        <div id="logs-feed" class="flex-1 overflow-y-auto p-3 space-y-1.5 font-mono text-[11px] text-gray-300 select-text"></div>
+    </aside>
+
+    <script>
+        // =========================================================================
+        // CONFIGURATION & STATE
+        // =========================================================================
+        const MODEL = 'gemini-4-live';
+        const VOICE = 'Zephyr';
+        const STANDBY_REFRESH_MS = 450000;
+        const MAX_CONSECUTIVE_FAILOVERS = 5;
+
+        let currentMode = 'math'; // 'math' | 'map'
+        let apiKey = localStorage.getItem('gemini_api_key') || '';
+        let isConnected = false;
+        let isManualDisconnect = false;
+        let audioCtx = null;
+        let nextStartTime = 0;
+        let activeSources = new Set();
+
+        // Dual Socket Pool: 1 Active + 1 Hot Standby
+        let slotCounter = 0;
+        let activeSlot = null;
+        let standbySlot = null;
+        let standbyRefreshTimer = null;
+        let pendingHandoverMode = null; // null | 'BEAT' | 'SPEAK_ONLY'
+        let totalFailovers = 0;
+        let consecutiveFailovers = 0;
+
+        // Auto-Tickle Beat State
+        let tourActive = false;
+        let tourBeat = 0;
+        let tourTopic = '';
+        let currentTurnEnded = false;
+        let currentTurnFinishedTour = false;
+        let tickleDispatchedForBeat = false;
+        let waitingForUser = false;
+        let turnRequestedUserWait = false;
+        let lastUserMessage = '';
+        let prevTurnTailAudioTime = 0;
+        let preTickleLeadMs = 1100;
+        let failoverStallMs = 4500;
+
+        // Per-Beat Metrics & Stall Tracking
+        let beatStartPerf = 0;
+        let beatTtftLogged = false;
+        let beatTtfaLogged = false;
+        let awaitingAudioSince = null;
+        let turnAudioChunks = 0;
+        let turnToolCalls = 0;
+        let beatDrawnItemId = null;
+        let beatDrawnItemLabel = null;
+        let turnAutoNudged = false;
+
+        // Math Chalkboard State
+        let mathProblemTitle = '';
+        let mathStartingLatex = '';
+        let mathSteps = []; // { stepId, title, latex, note, stepNum, el }
+        let mathHighlightedId = null;
+        let mathSolved = false;
+
+        // Visual Sync Queue
+        let syncQueue = [];
+        let syncSeq = 0;
+
+        // Telemetry
+        let traceLog = [];
+        let startPerf = performance.now();
+        let captionTextBuffer = '';
+        let totalAudioChunks = 0;
+        let totalAudioBytes = 0;
+
+        // =========================================================================
+        // DOM ELEMENTS
+        // =========================================================================
+        const apiKeyInput = document.getElementById('api-key-input');
+        const btnConnect = document.getElementById('btn-connect');
+        const btnModeMath = document.getElementById('btn-mode-math');
+        const btnModeMap = document.getElementById('btn-mode-map');
+        const connDot = document.getElementById('conn-dot');
+        const standbyBadge = document.getElementById('standby-badge');
+        const standbyDot = document.getElementById('standby-dot');
+        const standbyText = document.getElementById('standby-text');
+        const tourPill = document.getElementById('tour-pill');
+        const btnStopTour = document.getElementById('btn-stop-tour');
+        const statusDot = document.getElementById('status-dot');
+        const statusText = document.getElementById('status-text');
+        const bufText = document.getElementById('buf-text');
+        const failoverRange = document.getElementById('failover-range');
+        const failoverVal = document.getElementById('failover-val');
+        const preTickleRange = document.getElementById('pre-tickle-range');
+        const preTickleVal = document.getElementById('pre-tickle-val');
+        const userInput = document.getElementById('user-input');
+        const inputBarShell = document.getElementById('input-bar-shell');
+        const btnSend = document.getElementById('btn-send');
+        const btnFit = document.getElementById('btn-fit');
+        const btnHint = document.getElementById('btn-hint');
+        const mathView = document.getElementById('math-view');
+        const mapView = document.getElementById('map-view');
+        const mathStarters = document.getElementById('math-starters');
+        const mapStarters = document.getElementById('map-starters');
+        const mathEmptyState = document.getElementById('math-empty-state');
+        const mathProblemCard = document.getElementById('math-problem-card');
+        const mathProblemTitleEl = document.getElementById('math-problem-title');
+        const mathProblemEqEl = document.getElementById('math-problem-eq');
+        const mathStepCountEl = document.getElementById('math-step-count');
+        const mathStepsList = document.getElementById('math-steps-list');
+        const mathTurnBanner = document.getElementById('math-turn-banner');
+        const captionBox = document.getElementById('caption-box');
+        const logsDrawer = document.getElementById('logs-drawer');
+        const logsFeed = document.getElementById('logs-feed');
+        const logCount = document.getElementById('log-count');
+        const logStatsLine = document.getElementById('log-stats-line');
+
+        apiKeyInput.value = apiKey;
+
+        failoverRange.addEventListener('input', () => {
+            failoverStallMs = parseInt(failoverRange.value, 10);
+            failoverVal.textContent = `${(failoverStallMs / 1000).toFixed(1)}s`;
+        });
+        preTickleRange.addEventListener('input', () => {
+            preTickleLeadMs = parseInt(preTickleRange.value, 10);
+            preTickleVal.textContent = `${preTickleLeadMs}ms`;
+        });
+
+        // =========================================================================
+        // MODE SWITCHER
+        // =========================================================================
+        function updateModeUI() {
+            const isMath = currentMode === 'math';
+            btnModeMath.className = isMath
+                ? 'px-2.5 py-1 rounded-lg bg-purple-600 text-white transition'
+                : 'px-2.5 py-1 rounded-lg text-gray-400 hover:text-gray-200 transition';
+            btnModeMap.className = !isMath
+                ? 'px-2.5 py-1 rounded-lg bg-purple-600 text-white transition'
+                : 'px-2.5 py-1 rounded-lg text-gray-400 hover:text-gray-200 transition';
+
+            mathView.classList.toggle('hidden', !isMath);
+            mapView.classList.toggle('hidden', isMath);
+            btnFit.classList.toggle('hidden', isMath);
+
+            if (isMath) {
+                mapStarters.classList.add('hidden');
+                mathStarters.classList.toggle('hidden', mathSteps.length > 0 || !!mathProblemTitle);
+                userInput.placeholder = 'Ask a math problem, reply with an answer, or ask why...';
+            } else {
+                mathStarters.classList.add('hidden');
+                mapStarters.classList.toggle('hidden', nodes.size > 0);
+                userInput.placeholder = 'Ask Miron to map any topic node-by-node...';
+                resize();
+            }
+        }
+
+        function switchMode(newMode) {
+            if (currentMode === newMode) return;
+            currentMode = newMode;
+            stopAudio();
+            syncQueue = [];
+            stopTour(`Switched to ${newMode.toUpperCase()} mode`);
+            updateModeUI();
+            log('MODE', `Switched mode -> ${newMode.toUpperCase()}`);
+
+            if (isConnected) {
+                // Re-dial primary + standby so Gemini gets the new mode's brain & tools
+                if (standbyRefreshTimer) { clearInterval(standbyRefreshTimer); standbyRefreshTimer = null; }
+                closeSlot(activeSlot, 'Mode switch'); activeSlot = null;
+                closeSlot(standbySlot, 'Mode switch'); standbySlot = null;
+                isConnected = false;
+                statusText.textContent = `Switching to ${newMode}...`;
+                statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                activeSlot = createSocketSlot('PRIMARY');
+                updateStandbyBadge();
+            }
+        }
+
+        btnModeMath.addEventListener('click', () => switchMode('math'));
+        btnModeMap.addEventListener('click', () => switchMode('map'));
+
+        // =========================================================================
+        // FLIGHT RECORDER LOGGER
+        // =========================================================================
+        function getTelemetrySnap() {
+            const now = audioCtx ? audioCtx.currentTime : 0;
+            const bufMs = audioCtx ? Math.max(0, Math.round((nextStartTime - now) * 1000)) : 0;
+            return {
+                audNow: Number(now.toFixed(3)),
+                nextStart: Number(nextStartTime.toFixed(3)),
+                bufMs,
+                q: syncQueue.length,
+                activeSlot: activeSlot ? `#${activeSlot.id}(${activeSlot.role})` : 'none',
+                standbySlot: standbySlot ? `#${standbySlot.id}(${standbySlot.ready ? 'WARM' : 'WARMING'})` : 'none'
+            };
+        }
+
+        function updateStatsLine() {
+            logCount.textContent = traceLog.length;
+            const t = getTelemetrySnap();
+            logStatsLine.textContent = `mode=${currentMode} | active=${t.activeSlot} | standby=${t.standbySlot} | failovers=${totalFailovers}`;
+        }
+
+        function log(tag, msg, data = null) {
+            const relMs = Math.round(performance.now() - startPerf);
+            const rel = (relMs / 1000).toFixed(3);
+            const wall = new Date().toISOString().split('T')[1].slice(0, 12);
+            const snap = getTelemetrySnap();
+            const entry = { seq: traceLog.length + 1, wall, relMs, rel, tag, msg, snap, data };
+            traceLog.push(entry);
+            if (traceLog.length > 1500) traceLog.shift();
+
+            const el = document.createElement('div');
+            const color = tag.includes('FAILOVER') || tag.includes('HANDOVER') ? 'border-rose-500/60 text-rose-200 bg-rose-950/25'
+                : tag.includes('STANDBY') ? 'border-emerald-500/40 text-emerald-200'
+                : tag.includes('TICKLE') || tag.includes('BUDDY') ? 'border-amber-500/40 text-amber-200'
+                : tag.includes('SYNC') ? 'border-cyan-500/40 text-cyan-200'
+                : tag.includes('TOOL') ? 'border-purple-500/40 text-purple-200'
+                : tag.includes('ERR') ? 'border-red-500/60 text-red-300 bg-red-950/20'
+                : 'border-white/10 text-gray-300';
+
+            const dataHtml = data !== null && data !== undefined
+                ? `<div class="mt-1 text-[10px] text-gray-400 break-all bg-black/40 px-1.5 py-1 rounded">${escapeHtml(typeof data === 'string' ? data : JSON.stringify(data))}</div>`
+                : '';
+
+            el.className = `p-2 rounded-lg bg-white/[0.03] border ${color} break-words`;
+            el.innerHTML = `
+                <div class="flex justify-between text-[10px] text-gray-500 mb-0.5">
+                    <span>#${entry.seq} +${rel}s | buf=${snap.bufMs}ms | q=${snap.q}</span>
+                    <span class="font-semibold text-gray-200">${escapeHtml(tag)}</span>
+                </div>
+                <div>${escapeHtml(msg)}</div>
+                ${dataHtml}
+            `;
+            logsFeed.appendChild(el);
+            if (logsFeed.scrollHeight - logsFeed.scrollTop - logsFeed.clientHeight < 140) {
+                logsFeed.scrollTop = logsFeed.scrollHeight;
+            }
+            updateStatsLine();
+        }
+
+        function escapeHtml(s) {
+            return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+        }
+
+        // =========================================================================
+        // MATH CHALKBOARD RENDERER (KaTeX + Interactive Buddy Cards)
+        // =========================================================================
+        function cleanLatex(raw) {
+            if (!raw) return '';
+            let s = String(raw).trim();
+            if (s.startsWith('$$') && s.endsWith('$$')) s = s.slice(2, -2).trim();
+            else if (s.startsWith('$') && s.endsWith('$')) s = s.slice(1, -1).trim();
+            else if (s.startsWith('\\[') && s.endsWith('\\]')) s = s.slice(2, -2).trim();
+            return s;
+        }
+
+        function renderLatexInto(el, rawLatex, displayMode = true) {
+            const tex = cleanLatex(rawLatex);
+            if (!tex) { el.textContent = ''; return; }
+            if (window.katex) {
+                try {
+                    window.katex.render(tex, el, { displayMode, throwOnError: false });
+                    return;
+                } catch {}
+            }
+            el.textContent = tex;
+            el.classList.add('font-mono');
+        }
+
+        function clearMathBoardUI(title = '', startingLatex = '') {
+            mathProblemTitle = title;
+            mathStartingLatex = startingLatex;
+            mathSteps = [];
+            mathHighlightedId = null;
+            mathSolved = false;
+            mathStepsList.innerHTML = '';
+            mathEmptyState.classList.add('hidden');
+            mathStarters.classList.add('hidden');
+            setWaitingForUserUI(false);
+
+            if (title || startingLatex) {
+                mathProblemCard.classList.remove('hidden');
+                mathProblemTitleEl.textContent = title || 'Math Problem';
+                mathStepCountEl.textContent = '0 steps';
+                if (startingLatex) {
+                    mathProblemEqEl.classList.remove('hidden');
+                    renderLatexInto(mathProblemEqEl, startingLatex, true);
+                } else {
+                    mathProblemEqEl.classList.add('hidden');
+                }
+            } else {
+                mathProblemCard.classList.add('hidden');
+            }
+        }
+
+        function setMathCardHighlight(stepId) {
+            mathHighlightedId = stepId;
+            mathSteps.forEach(s => {
+                if (!s.el) return;
+                const active = s.stepId === stepId;
+                s.el.className = active
+                    ? 'step-pop rounded-2xl bg-[#121324] border-2 border-purple-400/80 shadow-[0_0_26px_rgba(168,85,247,0.22)] px-4 py-3.5 transition-all'
+                    : 'step-pop rounded-2xl bg-[#0c0d16]/90 border border-white/10 px-4 py-3.5 transition-all';
+            });
+        }
+
+        function addOrUpdateMathStep(args) {
+            const stepId = args.stepId || `step_${mathSteps.length + 1}`;
+            const existing = mathSteps.find(s => s.stepId === stepId);
+
+            if (existing) {
+                existing.title = args.title || existing.title;
+                existing.latex = args.latex || existing.latex;
+                existing.note = args.note !== undefined ? args.note : existing.note;
+                existing.el.querySelector('.step-title').textContent = existing.title;
+                renderLatexInto(existing.el.querySelector('.step-eq'), existing.latex, true);
+                const noteEl = existing.el.querySelector('.step-note');
+                if (existing.note) {
+                    noteEl.textContent = existing.note;
+                    noteEl.classList.remove('hidden');
+                }
+                setMathCardHighlight(stepId);
+                existing.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return existing;
+            }
+
+            const stepNum = mathSteps.length + 1;
+            const card = document.createElement('div');
+            card.innerHTML = `
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-md bg-purple-500/20 border border-purple-500/30 text-[10px] font-mono text-purple-300">Step ${stepNum}</span>
+                        <span class="step-title text-xs sm:text-sm font-semibold text-gray-200"></span>
+                    </div>
+                </div>
+                <div class="step-eq py-1 text-lg sm:text-2xl text-gray-50"></div>
+                <div class="step-note hidden mt-1.5 text-xs text-gray-400 leading-relaxed"></div>
+            `;
+            card.querySelector('.step-title').textContent = args.title || `Step ${stepNum}`;
+            renderLatexInto(card.querySelector('.step-eq'), args.latex || '', true);
+
+            const noteEl = card.querySelector('.step-note');
+            if (args.note) {
+                noteEl.textContent = args.note;
+                noteEl.classList.remove('hidden');
+            }
+
+            mathEmptyState.classList.add('hidden');
+            mathStarters.classList.add('hidden');
+            mathProblemCard.classList.remove('hidden');
+            mathStepsList.appendChild(card);
+
+            const stepObj = {
+                stepId,
+                stepNum,
+                title: args.title || `Step ${stepNum}`,
+                latex: args.latex || '',
+                note: args.note || '',
+                el: card
+            };
+            mathSteps.push(stepObj);
+            mathStepCountEl.textContent = `${mathSteps.length} step${mathSteps.length === 1 ? '' : 's'}`;
+            setMathCardHighlight(stepId);
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return stepObj;
+        }
+
+        function appendUserChatBubble(text) {
+            mathEmptyState.classList.add('hidden');
+            mathStarters.classList.add('hidden');
+            const row = document.createElement('div');
+            row.className = 'step-pop flex justify-end';
+            row.innerHTML = `
+                <div class="max-w-[85%] rounded-2xl rounded-tr-sm bg-cyan-500/15 border border-cyan-400/30 px-3.5 py-2 text-xs sm:text-sm text-cyan-100">
+                    <span class="text-[10px] font-mono text-cyan-300 mr-1.5">YOU:</span>
+                    <span class="user-msg-body"></span>
+                </div>
+            `;
+            row.querySelector('.user-msg-body').textContent = text;
+            mathStepsList.appendChild(row);
+            row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function appendSolvedBanner(finalLatex) {
+            mathSolved = true;
+            const banner = document.createElement('div');
+            banner.className = 'step-pop rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/15 border border-emerald-400/40 px-4 py-3.5 shadow-lg';
+            banner.innerHTML = `
+                <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-300 mb-1">Solved Together</div>
+                <div class="final-eq text-xl sm:text-2xl text-white"></div>
+            `;
+            const eqEl = banner.querySelector('.final-eq');
+            if (finalLatex) {
+                renderLatexInto(eqEl, finalLatex, true);
+            } else {
+                eqEl.textContent = 'Problem Complete!';
+                eqEl.className = 'text-sm font-semibold text-emerald-100';
+            }
+            mathStepsList.appendChild(banner);
+            banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function setWaitingForUserUI(active) {
+            waitingForUser = active;
+            if (currentMode !== 'math') {
+                mathTurnBanner.classList.add('hidden');
+                btnHint.classList.add('hidden');
+                return;
+            }
+            mathTurnBanner.classList.toggle('hidden', !active);
+            btnHint.classList.toggle('hidden', !(tourActive && isConnected));
+            if (active) {
+                inputBarShell.classList.remove('border-white/15');
+                inputBarShell.classList.add('border-emerald-400/70');
+                statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+                statusText.textContent = `Your turn • Step #${mathSteps.length || 1}`;
+                mathTurnBanner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            } else {
+                inputBarShell.classList.add('border-white/15');
+                inputBarShell.classList.remove('border-emerald-400/70');
+            }
+        }
+
+        // =========================================================================
+        // CINEMATIC CANVAS ENGINE (MAP MODE)
+        // =========================================================================
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let nodes = new Map();
+        let edges = [];
+        let ripples = [];
+        let focusedId = null;
+
+        let camera = { x: 0, y: 0, scale: 1 };
+        let targetCam = { x: 0, y: 0, scale: 1, active: false, speed: 4.5 };
+        let viewW = 0, viewH = 0, dpr = 1;
+
+        function resize() {
+            if (currentMode !== 'map') return;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            viewW = canvas.parentElement.clientWidth || window.innerWidth;
+            viewH = canvas.parentElement.clientHeight || window.innerHeight;
+            canvas.width = Math.floor(viewW * dpr);
+            canvas.height = Math.floor(viewH * dpr);
+        }
+        window.addEventListener('resize', resize);
+
+        function glideTo(tx, ty, scale, speed = 4.5) {
+            targetCam = { x: tx, y: ty, scale: Math.max(0.28, Math.min(2.6, scale)), active: true, speed };
+        }
+
+        function glideToNode(id, scale = 1.16) {
+            const n = nodes.get(id);
+            if (!n) return;
+            focusedId = id;
+            glideTo(-n.x * scale, -n.y * scale - 22, scale, 4.5);
+        }
+
+        function fitAllNodes() {
+            if (nodes.size === 0) { glideTo(0, 0, 1, 6); return; }
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            nodes.forEach(n => {
+                minX = Math.min(minX, n.x - 120); maxX = Math.max(maxX, n.x + 120);
+                minY = Math.min(minY, n.y - 60);  maxY = Math.max(maxY, n.y + 60);
+            });
+            const s = Math.max(0.30, Math.min(1.25, Math.min((viewW * 0.84) / (maxX - minX + 130), (viewH * 0.72) / (maxY - minY + 150))));
+            const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+            focusedId = null;
+            glideTo(-cx * s, -cy * s - 15, s, 4.0);
+        }
+        btnFit.addEventListener('click', fitAllNodes);
+
+        let dragging = false, dragStart = { x: 0, y: 0 };
+        canvas.addEventListener('pointerdown', e => {
+            dragging = true;
+            targetCam.active = false;
+            dragStart = { x: e.clientX - camera.x, y: e.clientY - camera.y };
+        });
+        canvas.addEventListener('pointermove', e => {
+            if (!dragging) return;
+            camera.x = e.clientX - dragStart.x;
+            camera.y = e.clientY - dragStart.y;
+        });
+        canvas.addEventListener('pointerup', () => dragging = false);
+        canvas.addEventListener('pointercancel', () => dragging = false);
+        canvas.addEventListener('wheel', e => {
+            e.preventDefault();
+            const f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+            const s = Math.max(0.28, Math.min(2.6, (targetCam.active ? targetCam.scale : camera.scale) * f));
+            const wx = (e.clientX - (viewW / 2 + camera.x)) / camera.scale;
+            const wy = (e.clientY - (viewH / 2 + camera.y)) / camera.scale;
+            glideTo(e.clientX - viewW / 2 - wx * s, e.clientY - viewH / 2 - wy * s, s, 10);
+        }, { passive: false });
+
+        function wrapLines(text, maxW, font) {
+            if (!text) return [];
+            ctx.font = font;
+            const lines = []; let cur = '';
+            for (const word of text.split(/\s+/)) {
+                const test = cur ? `${cur} ${word}` : word;
+                if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = word; }
+                else cur = test;
+            }
+            if (cur) lines.push(cur);
+            return lines.slice(0, 4);
+        }
+
+        function easeOutBack(x) {
+            const c1 = 1.70158, c3 = c1 + 1;
+            return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+        }
+
+        // =========================================================================
+        // MAIN LOOP: SYNC QUEUE + PRE-TICKLE + STANDBY FAILOVER + RENDER
+        // =========================================================================
+        let lastPerf = performance.now();
+
+        function loop(nowPerf) {
+            const dt = Math.min(0.05, (nowPerf - lastPerf) / 1000);
+            lastPerf = nowPerf;
+
+            // 1. Drain Audio-Clock Sync Queue
+            if (syncQueue.length > 0 && audioCtx) {
+                const audNow = audioCtx.currentTime;
+                while (syncQueue.length > 0 && audNow >= syncQueue[0].targetAudioTime) {
+                    const task = syncQueue.shift();
+                    executeTool(task.name, task.args, task.targetAudioTime);
+                }
+            }
+
+            // 2. Pre-Tickle Lookahead (ONLY when NOT paused waiting for the user!)
+            const bufMs = audioCtx ? Math.max(0, (nextStartTime - audioCtx.currentTime) * 1000) : 0;
+            bufText.textContent = `buf ${Math.round(bufMs)}ms`;
+
+            if (tourActive && currentTurnEnded && !currentTurnFinishedTour && !tickleDispatchedForBeat && !waitingForUser) {
+                if (bufMs <= preTickleLeadMs) {
+                    tickleDispatchedForBeat = true;
+                    dispatchNextBeatTickle(false);
+                }
+            }
+
+            // 3. Hot-Standby Failover Watchdog
+            if (isConnected && tourActive && awaitingAudioSince !== null) {
+                const waitedMs = nowPerf - awaitingAudioSince;
+                if (waitedMs > failoverStallMs) {
+                    awaitingAudioSince = null;
+                    triggerStandbyFailover(waitedMs);
+                }
+            }
+
+            // 4. Render Map Canvas only when in Map mode
+            if (currentMode === 'map' && viewW > 0 && viewH > 0) {
+                if (targetCam.active) {
+                    const k = 1 - Math.exp(-targetCam.speed * dt);
+                    camera.x += (targetCam.x - camera.x) * k;
+                    camera.y += (targetCam.y - camera.y) * k;
+                    camera.scale += (targetCam.scale - camera.scale) * k;
+                    if (Math.abs(targetCam.x - camera.x) < 0.25 && Math.abs(targetCam.y - camera.y) < 0.25 && Math.abs(targetCam.scale - camera.scale) < 0.001) {
+                        camera.x = targetCam.x; camera.y = targetCam.y; camera.scale = targetCam.scale;
+                        targetCam.active = false;
+                    }
+                }
+
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                ctx.clearRect(0, 0, viewW, viewH);
+                ctx.save();
+                ctx.translate(viewW / 2 + camera.x, viewH / 2 + camera.y);
+                ctx.scale(camera.scale, camera.scale);
+
+                const step = 50;
+                const tlx = (-viewW / 2 - camera.x) / camera.scale, tly = (-viewH / 2 - camera.y) / camera.scale;
+                const brx = (viewW / 2 - camera.x) / camera.scale, bry = (viewH / 2 - camera.y) / camera.scale;
+                ctx.fillStyle = 'rgba(255,255,255,0.06)';
+                for (let gx = Math.floor(tlx / step) * step; gx <= brx; gx += step) {
+                    for (let gy = Math.floor(tly / step) * step; gy <= bry; gy += step) {
+                        ctx.fillRect(gx, gy, 1.2 / camera.scale, 1.2 / camera.scale);
+                    }
+                }
+
+                edges.forEach((edge, i) => {
+                    const a = nodes.get(edge.from), b = nodes.get(edge.to);
+                    if (!a || !b) return;
+                    const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 1;
+                    const cx = (a.x + b.x) / 2 - (dy / dist) * Math.min(55, dist * 0.14) * 0.35;
+                    const cy = (a.y + b.y) / 2 + (dx / dist) * Math.min(55, dist * 0.14) * 0.35;
+
+                    const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+                    g.addColorStop(0, a.color || '#6366f1');
+                    g.addColorStop(1, b.color || '#a855f7');
+                    ctx.strokeStyle = g;
+                    ctx.globalAlpha = 0.55;
+                    ctx.lineWidth = 2.2;
+                    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo(cx, cy, b.x, b.y); ctx.stroke();
+
+                    const t = ((nowPerf * 0.0005 + i * 0.27) % 1);
+                    const px = (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * cx + t * t * b.x;
+                    const py = (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * cy + t * t * b.y;
+                    ctx.globalAlpha = 0.9; ctx.fillStyle = '#e0e7ff';
+                    ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
+
+                    if (edge.label) {
+                        const lx = 0.25 * a.x + 0.5 * cx + 0.25 * b.x;
+                        const ly = 0.25 * a.y + 0.5 * cy + 0.25 * b.y;
+                        ctx.font = '500 10px Inter, sans-serif';
+                        const tw = ctx.measureText(edge.label).width;
+                        ctx.fillStyle = '#09090f'; ctx.globalAlpha = 0.9;
+                        ctx.beginPath(); ctx.roundRect(lx - tw / 2 - 6, ly - 8, tw + 12, 16, 8); ctx.fill();
+                        ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                        ctx.fillText(edge.label, lx, ly);
+                    }
+                    ctx.globalAlpha = 1;
+                });
+
+                ripples = ripples.filter(r => nowPerf - r.t0 < 1000);
+                ripples.forEach(r => {
+                    const p = (nowPerf - r.t0) / 1000;
+                    ctx.strokeStyle = r.color; ctx.globalAlpha = (1 - p) * 0.65; ctx.lineWidth = 2.5;
+                    ctx.beginPath(); ctx.arc(r.x, r.y, 45 + p * 130, 0, Math.PI * 2); ctx.stroke();
+                    ctx.globalAlpha = 1;
+                });
+
+                nodes.forEach(n => {
+                    const age = Math.min(1, (nowPerf - n.createdAt) / 360);
+                    const pop = age < 1 ? easeOutBack(age) : 1;
+                    const isFoc = focusedId === n.id;
+                    const isHi = n.hiUntil > nowPerf;
+
+                    ctx.save();
+                    ctx.translate(n.x, n.y);
+                    ctx.scale(pop, pop);
+                    ctx.translate(-n.w / 2, -n.h / 2);
+
+                    if (isHi || isFoc) {
+                        ctx.shadowColor = isHi ? '#c084fc' : n.color;
+                        ctx.shadowBlur = isHi ? 26 : 16;
+                    }
+                    ctx.fillStyle = '#0e0e16';
+                    ctx.strokeStyle = isHi ? '#c084fc' : (isFoc ? n.color : 'rgba(255,255,255,0.14)');
+                    ctx.lineWidth = isHi ? 2.5 : (isFoc ? 2 : 1.2);
+                    ctx.beginPath(); ctx.roundRect(0, 0, n.w, n.h, 13); ctx.fill();
+                    ctx.shadowBlur = 0; ctx.stroke();
+
+                    ctx.fillStyle = n.color;
+                    ctx.beginPath(); ctx.roundRect(0, 0, n.w, 5, [13, 13, 0, 0]); ctx.fill();
+
+                    ctx.fillStyle = '#f9fafb'; ctx.font = '600 13px Inter, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+                    let ty = 14;
+                    n.titleLines.forEach(l => { ctx.fillText(l, 13, ty); ty += 17; });
+                    ctx.fillStyle = '#9ca3af'; ctx.font = '400 11px Inter, sans-serif';
+                    n.descLines.forEach(l => { ctx.fillText(l, 13, ty + 3); ty += 15; });
+
+                    ctx.restore();
+                });
+
+                ctx.restore();
+            }
+
+            requestAnimationFrame(loop);
+        }
+        requestAnimationFrame(loop);
+
+        // =========================================================================
+        // TOOL EXECUTION & SMART AUDIO-CLOCK SCHEDULER
+        // =========================================================================
+        function scheduleToolForTurn(fc) {
+            const now = audioCtx ? audioCtx.currentTime : 0;
+
+            let targetAudioTime;
+            if (fc.name === 'finish_tour' && (turnAudioChunks > 0 || nextStartTime > prevTurnTailAudioTime)) {
+                targetAudioTime = Math.max(now, nextStartTime);
+            } else {
+                targetAudioTime = Math.max(now, prevTurnTailAudioTime);
+            }
+
+            if (!audioCtx || targetAudioTime <= now + 0.015) {
+                executeTool(fc.name, fc.args || {}, now);
+            } else {
+                const waitMs = Math.round((targetAudioTime - now) * 1000);
+                syncQueue.push({ seq: ++syncSeq, name: fc.name, args: fc.args || {}, targetAudioTime });
+                log('SYNC', `Pinned ${fc.name} (+${waitMs}ms @ ${targetAudioTime.toFixed(3)}s)`);
+            }
+        }
+
+        function createNodeInternal(args) {
+            const id = args.id;
+            const x = Number(args.x) || 0;
+            const y = Number(args.y) || 0;
+            const color = args.color || '#6366f1';
+            const titleLines = wrapLines(args.label || id, 196, '600 13px Inter, sans-serif');
+            const descLines = wrapLines(args.description || '', 196, '400 11px Inter, sans-serif');
+            const h = Math.max(66, 20 + titleLines.length * 17 + (descLines.length ? descLines.length * 15 + 6 : 0) + 12);
+            nodes.set(id, {
+                id, label: args.label || id, x, y, color,
+                description: args.description || '',
+                w: 222, h, titleLines, descLines,
+                createdAt: performance.now(), hiUntil: performance.now() + 2400
+            });
+            ripples.push({ x, y, color, t0: performance.now() });
+            mapStarters.classList.add('hidden');
+        }
+
+        function executeTool(name, args, scheduledAt) {
+            const drift = audioCtx ? Math.round((audioCtx.currentTime - scheduledAt) * 1000) : 0;
+
+            // --- MATH BUDDY TOOLS ---
+            if (name === 'clear_board') {
+                clearMathBoardUI(args.problemTitle || tourTopic, args.startingLatex || '');
+                log('SYNC', `Cleared math board: "${args.problemTitle || tourTopic}" (drift=${drift}ms)`);
+                return;
+            }
+            if (name === 'write_math_step') {
+                const st = addOrUpdateMathStep(args);
+                log('SYNC', `Wrote math [${st.stepId}]: ${st.title} | waitForUser=${!!args.waitForUser} (drift=${drift}ms)`);
+                return;
+            }
+            if (name === 'highlight_step') {
+                setMathCardHighlight(args.stepId);
+                const existing = mathSteps.find(s => s.stepId === args.stepId);
+                if (existing) {
+                    if (args.note) {
+                        const noteEl = existing.el.querySelector('.step-note');
+                        noteEl.textContent = args.note;
+                        noteEl.classList.remove('hidden');
+                        existing.note = args.note;
+                    }
+                    existing.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                log('SYNC', `Highlighted math step [${args.stepId}] (drift=${drift}ms)`);
+                return;
+            }
+
+            // --- VISUAL MAP TOOLS ---
+            if (name === 'clear_canvas') {
+                nodes.clear(); edges = []; ripples = []; focusedId = null;
+                glideTo(0, 0, 1, 6);
+                mapStarters.classList.add('hidden');
+                log('SYNC', `Executed clear_canvas (drift=${drift}ms)`);
+            } else if (name === 'show_node_beat') {
+                createNodeInternal(args);
+                if (args.connectFromId && nodes.has(args.connectFromId)) {
+                    edges.push({ from: args.connectFromId, to: args.id, label: args.edgeLabel || '' });
+                }
+                glideToNode(args.id, Number(args.scale) || 1.16);
+                log('SYNC', `Beat node [${args.id}] + edge + glide (drift=${drift}ms)`);
+            } else if (name === 'create_node') {
+                createNodeInternal(args);
+                log('SYNC', `Drew node [${args.id}] at (${args.x}, ${args.y}) (drift=${drift}ms)`);
+            } else if (name === 'connect_nodes') {
+                if (nodes.has(args.fromId) && nodes.has(args.toId)) {
+                    edges.push({ from: args.fromId, to: args.toId, label: args.label || '' });
+                    log('SYNC', `Connected ${args.fromId} -> ${args.toId} (drift=${drift}ms)`);
+                }
+            } else if (name === 'focus_and_zoom') {
+                glideToNode(args.nodeId, Number(args.scale) || 1.16);
+                const n = nodes.get(args.nodeId);
+                if (n) {
+                    n.hiUntil = performance.now() + 2500;
+                    ripples.push({ x: n.x, y: n.y, color: '#c084fc', t0: performance.now() });
+                }
+                log('SYNC', `Glided camera -> [${args.nodeId}] (drift=${drift}ms)`);
+            } else if (name === 'finish_tour') {
+                if (currentMode === 'math') {
+                    appendSolvedBanner(args.finalLatex || '');
+                    log('SYNC', `Math problem solved! (drift=${drift}ms)`);
+                } else {
+                    fitAllNodes();
+                    log('SYNC', `Tour finished -> Fit overview of ${nodes.size} nodes (drift=${drift}ms)`);
+                }
+            }
+        }
+
+        // =========================================================================
+        // TOOL DECLARATIONS & SYSTEM PROMPTS (MAP + MATH BUDDY)
+        // =========================================================================
+        const mapToolDeclarations = [
+            {
+                name: 'show_node_beat',
+                description: 'Recommended convenience tool: creates ONE node, optionally connects it to connectFromId, and glides the camera onto it in one call.',
+                behavior: 'BLOCKING',
+                parameters: {
+                    type: 'OBJECT',
+                    properties: {
+                        id: { type: 'STRING' },
+                        label: { type: 'STRING' },
+                        x: { type: 'NUMBER' },
+                        y: { type: 'NUMBER' },
+                        color: { type: 'STRING' },
+                        description: { type: 'STRING' },
+                        connectFromId: { type: 'STRING' },
+                        edgeLabel: { type: 'STRING' },
+                        scale: { type: 'NUMBER' }
+                    },
+                    required: ['id', 'label', 'x', 'y']
+                }
+            },
+            { name: 'clear_canvas', description: 'Clears the canvas before starting a brand new topic.', behavior: 'BLOCKING', parameters: { type: 'OBJECT', properties: {} } },
+            {
+                name: 'create_node',
+                description: 'Creates ONE visual node card on the canvas for the current beat.',
+                behavior: 'BLOCKING',
+                parameters: {
+                    type: 'OBJECT',
+                    properties: { id: { type: 'STRING' }, label: { type: 'STRING' }, x: { type: 'NUMBER' }, y: { type: 'NUMBER' }, color: { type: 'STRING' }, description: { type: 'STRING' } },
+                    required: ['id', 'label', 'x', 'y']
+                }
+            },
+            {
+                name: 'connect_nodes',
+                description: 'Draws an animated edge between two existing nodes.',
+                behavior: 'BLOCKING',
+                parameters: {
+                    type: 'OBJECT',
+                    properties: { fromId: { type: 'STRING' }, toId: { type: 'STRING' }, label: { type: 'STRING' } },
+                    required: ['fromId', 'toId']
+                }
+            },
+            {
+                name: 'focus_and_zoom',
+                description: 'Smoothly glides camera onto the node you are explaining right now.',
+                behavior: 'BLOCKING',
+                parameters: {
+                    type: 'OBJECT',
+                    properties: { nodeId: { type: 'STRING' }, scale: { type: 'NUMBER' } },
+                    required: ['nodeId']
+                }
+            },
+            {
+                name: 'finish_tour',
+                description: 'Call ONLY when all nodes for the topic are complete. Zooms out to show the entire map.',
+                behavior: 'BLOCKING',
+                parameters: { type: 'OBJECT', properties: {} }
+            }
+        ];
+
+        const mathToolDeclarations = [
+            {
+                name: 'clear_board',
+                description: 'Clears the chalkboard and sets the problem header for a brand new math question.',
+                behavior: 'BLOCKING',
+                parameters: {
+                    type: 'OBJECT',
+                    properties: {
+                        problemTitle: { type: 'STRING', description: 'Short plain-English title, e.g. "Solve 2x + 5 = 15"' },
+                        startingLatex: { type: 'STRING', description: 'Clean LaTeX of the starting equation, without $ signs' }
+                    },
+                    required: ['problemTitle']
+                }
+            },
+            {
+                name: 'write_math_step',
+                description: 'Writes ONE clean math step onto the chalkboard while you explain it out loud.',
+                behavior: 'BLOCKING',
+                parameters: {
+                    type: 'OBJECT',
+                    properties: {
+                        stepId: { type: 'STRING', description: 'Unique step ID like step_1, step_2' },
+                        title: { type: 'STRING', description: 'Short plain-English description of this move, e.g. "Subtract 5 from both sides"' },
+                        latex: { type: 'STRING', description: 'Pure LaTeX equation for this step (NO $ wrappers), e.g. 2x = 10 or \\frac{2x}{2} = \\frac{10}{2}' },
+                        note: { type: 'STRING', description: 'Optional quick buddy tip or clarification' },
+                        waitForUser: { type: 'BOOLEAN', description: 'Set TRUE if you ask the student a question or want them to compute/answer next. Set FALSE to auto-continue to the next step.' }
+                    },
+                    required: ['stepId', 'title', 'latex']
+                }
+            },
+            {
+                name: 'highlight_step',
+                description: 'Glows and scrolls to an earlier step on the board when answering a student follow-up question.',
+                behavior: 'BLOCKING',
+                parameters: {
+                    type: 'OBJECT',
+                    properties: {
+                        stepId: { type: 'STRING', description: 'The existing stepId to focus on' },
+                        note: { type: 'STRING', description: 'Optional helpful clarification note to attach' },
+                        waitForUser: { type: 'BOOLEAN', description: 'Set TRUE if you ask them if that makes sense or prompt them to try next' }
+                    },
+                    required: ['stepId']
+                }
+            },
+            {
+                name: 'finish_tour',
+                description: 'Call ONLY when the problem is completely solved. Displays the final boxed answer banner.',
+                behavior: 'BLOCKING',
+                parameters: {
+                    type: 'OBJECT',
+                    properties: {
+                        finalLatex: { type: 'STRING', description: 'Clean LaTeX of the final answer, e.g. x = 5' }
+                    }
+                }
+            }
+        ];
+
+        function buildSystemInstruction() {
+            if (currentMode === 'math') {
+                return [
+                    "You are Miron, a warm, sharp, encouraging 50/50 math study buddy (fluent in English and Amharic).",
+                    "50/50 INTERACTIVE MATH BUDDY PROTOCOL:",
+                    "1. NEVER dump the whole solution or spoil the final answer on Beat #1! Teach one step per beat.",
+                    "2. Write clean pure LaTeX in write_math_step (no $ or $$ wrappers) so the equation renders beautifully WHILE you explain it aloud.",
+                    "3. NEVER end a turn silently after calling a tool—always speak naturally like a real friend sitting next to them.",
+                    "4. 50/50 PACE: Show and explain 1 or 2 setup steps yourself (with waitForUser=false), then on a key calculation or decision, ask the user what comes next and set waitForUser=true! When waitForUser=true, end your turn and wait for their reply.",
+                    "5. WHEN THE USER REPLIES OR ASKS A FOLLOW-UP: If they got it right, hype them up and write the step! If they missed a sign or value, gently nudge them without making them feel bad. If they ask 'why?' about an earlier step, call highlight_step on that stepId and explain clearly.",
+                    "6. If they ask for a hint ([USER_NEEDS_HINT]), give a tiny friendly clue or do just that one next mini-step with them.",
+                    "7. When the final answer is reached and confirmed, call finish_tour with finalLatex and give a crisp spoken recap."
+                ].join('\n');
+            }
+
+            return [
+                "You are Miron, an energetic, expressive interactive visual tutor fluent in English and Amharic.",
+                "STRICT NODE-BY-NODE BEAT PROTOCOL:",
+                "1. Build every explanation ONE NODE AT A TIME across separate turns.",
+                "2. In a SINGLE turn: show ONLY ONE node (you can use show_node_beat in 1 call, or create_node + connect_nodes + focus_and_zoom) AND SPEAK ALOUD explaining ONLY that one node clearly—then end your turn.",
+                "3. NEVER end a turn silently after calling tools! Always speak aloud.",
+                "4. NEVER create multiple nodes in one turn. Stop after explaining that single node and wait for [NEXT_NODE].",
+                "5. 2D BRANCHING LAYOUT: Never lay all nodes in one flat horizontal row! Start Beat #1 near (0, 0), then branch diagonally/vertically (±180 to ±260 on Y, ~300px spacing) so the map forms a rich 2D tree or network without overlapping.",
+                "6. When the topic is complete, call finish_tour (instead of adding another node) and give a brief spoken wrap-up."
+            ].join('\n');
+        }
+
+        function buildSetupPayload(resumptionHandleToUse = null) {
+            return {
+                setup: {
+                    model: `models/${MODEL}`,
+                    generationConfig: {
+                        responseModalities: ['AUDIO'],
+                        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } }
+                    },
+                    outputAudioTranscription: {},
+                    contextWindowCompression: { slidingWindow: {} },
+                    sessionResumption: resumptionHandleToUse ? { handle: resumptionHandleToUse } : {},
+                    systemInstruction: { parts: [{ text: buildSystemInstruction() }] },
+                    tools: [{ functionDeclarations: currentMode === 'math' ? mathToolDeclarations : mapToolDeclarations }]
+                }
+            };
+        }
+
+        // =========================================================================
+        // SOCKET POOL: ACTIVE (BLOCKING TOOLS) + HOT STANDBY + FAILOVER
+        // =========================================================================
+        function updateStandbyBadge() {
+            standbyBadge.classList.remove('hidden');
+            if (!isConnected) {
+                standbyDot.className = 'w-1.5 h-1.5 rounded-full bg-gray-500';
+                standbyText.textContent = 'Standby: OFF';
+            } else if (standbySlot && standbySlot.ready) {
+                standbyDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+                standbyText.textContent = `Standby #${standbySlot.id}: WARM`;
+            } else if (standbySlot) {
+                standbyDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
+                standbyText.textContent = `Standby #${standbySlot.id}: WARMING`;
+            } else {
+                standbyDot.className = 'w-1.5 h-1.5 rounded-full bg-gray-500';
+                standbyText.textContent = 'Standby: NONE';
+            }
+            updateStatsLine();
+        }
+
+        function closeSlot(slot, reason = '') {
+            if (!slot) return;
+            slot.closed = true;
+            try { slot.ws.close(); } catch {}
+            log(slot.role === 'STANDBY' ? 'STANDBY' : 'WS', `Closed slot #${slot.id} (${slot.role})${reason ? ': ' + reason : ''}`);
+        }
+
+        function createSocketSlot(role) {
+            const slot = {
+                id: ++slotCounter,
+                role,
+                ws: null,
+                ready: false,
+                closed: false,
+                openedAt: performance.now(),
+                setupCompleteAt: 0,
+                resumptionHandle: null
+            };
+
+            const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
+            const socket = new WebSocket(url);
+            slot.ws = socket;
+
+            log(role === 'STANDBY' ? 'STANDBY' : 'WS', `Dialing slot #${slot.id} (${role}, mode=${currentMode})...`);
+
+            socket.onopen = () => {
+                if (slot.closed) return;
+                const openMs = Math.round(performance.now() - slot.openedAt);
+                socket.send(JSON.stringify(buildSetupPayload(null)));
+                log(role === 'STANDBY' ? 'STANDBY' : 'WS', `Slot #${slot.id} (${role}) WS open in ${openMs}ms — setup sent`);
+            };
+
+            socket.onmessage = async (ev) => {
+                if (slot.closed) return;
+                const raw = ev.data instanceof Blob ? await ev.data.text() : ev.data;
+                let msg;
+                try { msg = JSON.parse(raw); } catch { return; }
+
+                if (msg.sessionResumptionUpdate?.resumable && msg.sessionResumptionUpdate?.newHandle) {
+                    slot.resumptionHandle = msg.sessionResumptionUpdate.newHandle;
+                }
+
+                if (msg.setupComplete) {
+                    slot.ready = true;
+                    slot.setupCompleteAt = performance.now();
+                    const setupMs = Math.round(slot.setupCompleteAt - slot.openedAt);
+
+                    if (slot.role === 'STANDBY') {
+                        log('STANDBY', `Slot #${slot.id} WARM & READY in ${setupMs}ms`);
+                        updateStandbyBadge();
+                        if (pendingHandoverMode && (!activeSlot || !activeSlot.ready)) {
+                            promoteStandbyNow(pendingHandoverMode);
+                        }
+                        return;
+                    }
+
+                    isConnected = true;
+                    btnConnect.textContent = 'Disconnect';
+                    connDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+                    statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                    statusText.textContent = tourActive ? `Live • Beat #${tourBeat}` : 'Live • Ready';
+                    userInput.disabled = false;
+                    btnSend.disabled = false;
+                    log('WS', `Slot #${slot.id} (PRIMARY) ready in ${setupMs}ms`);
+
+                    if (pendingHandoverMode && tourActive) {
+                        const mode = pendingHandoverMode;
+                        pendingHandoverMode = null;
+                        dispatchHandoverOnSlot(slot, mode);
+                    } else {
+                        userInput.focus();
+                    }
+
+                    ensureWarmStandby();
+                    return;
+                }
+
+                if (slot !== activeSlot) {
+                    if (msg.goAway && slot === standbySlot) {
+                        log('STANDBY', `Standby #${slot.id} received goAway — recycling standby`);
+                        recycleStandby();
+                    }
+                    return;
+                }
+
+                if (msg.goAway) {
+                    log('HANDOVER', `Active slot #${slot.id} received goAway — promoting standby proactively`);
+                    if (tourActive && !pendingHandoverMode) {
+                        triggerStandbyFailover(0, 'Server goAway');
+                    }
+                    return;
+                }
+
+                if (msg.serverContent) {
+                    const sc = msg.serverContent;
+
+                    if (sc.interrupted) {
+                        stopAudio();
+                        syncQueue = [];
+                        captionTextBuffer = '';
+                        log('WS', `Slot #${slot.id} interrupted`);
+                    }
+
+                    if (sc.modelTurn?.parts) {
+                        for (const p of sc.modelTurn.parts) {
+                            if (p.inlineData?.data) {
+                                if (!beatTtfaLogged) {
+                                    beatTtfaLogged = true;
+                                    const ttfa = Math.round(performance.now() - beatStartPerf);
+                                    log('AUDIO', `Beat #${tourBeat} TTFA=${ttfa}ms on slot #${slot.id}`);
+                                }
+                                turnAudioChunks++;
+                                awaitingAudioSince = null;
+                                consecutiveFailovers = 0;
+                                playPcm24k(p.inlineData.data);
+                            }
+                            if (p.text && !p.thought) {
+                                log('WS', `Text on #${slot.id}: ${p.text}`);
+                            }
+                        }
+                    }
+
+                    if (sc.outputTranscription?.text) {
+                        captionTextBuffer += sc.outputTranscription.text;
+                        captionBox.textContent = captionTextBuffer.slice(-220);
+                        captionBox.classList.remove('hidden');
+                    }
+
+                    if (sc.turnComplete) {
+                        awaitingAudioSince = null;
+                        const now = audioCtx ? audioCtx.currentTime : 0;
+                        prevTurnTailAudioTime = Math.max(now, nextStartTime);
+                        const turnDur = Math.round(performance.now() - beatStartPerf);
+                        const spokenEndsWithQ = currentMode === 'math' && captionTextBuffer.trim().endsWith('?');
+                        log('WS', `TurnComplete (slot=#${slot.id}, beat=${tourBeat}, dur=${turnDur}ms, audioChunks=${turnAudioChunks}, tools=${turnToolCalls}, waitFlag=${turnRequestedUserWait}, endsQ=${spokenEndsWithQ})`);
+
+                        if (tourActive && turnAudioChunks === 0 && !turnAutoNudged) {
+                            turnAutoNudged = true;
+                            log('ERR', `Beat #${tourBeat} ended with 0 audio chunks on slot #${slot.id} — failing over to standby to speak!`);
+                            triggerStandbyFailover(0, 'Empty silent turn');
+                            return;
+                        }
+
+                        if (currentTurnFinishedTour) {
+                            stopTour('Miron finished');
+                        } else if (tourActive) {
+                            if (currentMode === 'math' && (turnRequestedUserWait || spokenEndsWithQ)) {
+                                currentTurnEnded = false;
+                                setWaitingForUserUI(true);
+                                log('BUDDY', `Paused for Mister X's input after Beat #${tourBeat} (waitFlag=${turnRequestedUserWait}, endsQ=${spokenEndsWithQ})`);
+                            } else {
+                                currentTurnEnded = true;
+                                tickleDispatchedForBeat = false;
+                            }
+                        }
+                        captionTextBuffer = '';
+                    }
+                }
+
+                if (msg.toolCall?.functionCalls) {
+                    if (!beatTtftLogged) {
+                        beatTtftLogged = true;
+                        const ttft = Math.round(performance.now() - beatStartPerf);
+                        log('TOOL', `Beat #${tourBeat} TTFT=${ttft}ms on slot #${slot.id}`);
+                    }
+
+                    const functionResponses = [];
+                    for (const fc of msg.toolCall.functionCalls) {
+                        turnToolCalls++;
+                        if (fc.name === 'finish_tour') currentTurnFinishedTour = true;
+
+                        // Track drawn items for 0ms handover context
+                        if (currentMode === 'math') {
+                            if (fc.args?.stepId) {
+                                beatDrawnItemId = fc.args.stepId;
+                                beatDrawnItemLabel = `${fc.args.title || fc.args.stepId}: ${fc.args.latex || ''}`;
+                            }
+                            if (fc.args?.waitForUser === true) {
+                                turnRequestedUserWait = true;
+                            }
+                        } else {
+                            if (fc.args && fc.args.id) {
+                                beatDrawnItemId = fc.args.id;
+                                beatDrawnItemLabel = fc.args.label || fc.args.id;
+                            } else if (fc.name === 'focus_and_zoom' && fc.args?.nodeId) {
+                                beatDrawnItemId = fc.args.nodeId;
+                                beatDrawnItemLabel = nodes.get(fc.args.nodeId)?.label || fc.args.nodeId;
+                            }
+                        }
+
+                        log('TOOL', `In [#${slot.id}]: ${fc.name}`, fc.args || {});
+                        scheduleToolForTurn(fc);
+
+                        const instr = currentMode === 'math'
+                            ? 'Speak aloud right now explaining ONLY this step like a friendly math buddy.'
+                            : 'Speak aloud now explaining ONLY this node.';
+                        functionResponses.push({
+                            id: fc.id,
+                            name: fc.name,
+                            response: { output: { status: 'ok', instruction: instr } }
+                        });
+                    }
+
+                    slot.ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
+                    log('TOOL', `Sent ${functionResponses.length} BLOCKING response(s) on #${slot.id}`);
+
+                    if (turnAudioChunks === 0) {
+                        awaitingAudioSince = performance.now();
+                    }
+                }
+
+                if (msg.usageMetadata) {
+                    log('WS', `Usage [#${slot.id}]: total=${msg.usageMetadata.totalTokenCount || '?'} (in=${msg.usageMetadata.promptTokenCount || '?'}, out=${msg.usageMetadata.responseTokenCount || '?'})`);
+                }
+            };
+
+            socket.onerror = () => {
+                if (slot.closed) return;
+                log('ERR', `Slot #${slot.id} (${slot.role}) WS error`);
+            };
+
+            socket.onclose = (ev) => {
+                if (slot.closed) return;
+                slot.closed = true;
+                slot.ready = false;
+                log(slot.role === 'STANDBY' ? 'STANDBY' : 'WS', `Slot #${slot.id} (${slot.role}) closed (code=${ev.code}, clean=${ev.wasClean})`);
+
+                if (slot === standbySlot) {
+                    standbySlot = null;
+                    updateStandbyBadge();
+                    if (!isManualDisconnect && isConnected) {
+                        setTimeout(() => ensureWarmStandby(), 800);
+                    }
+                    return;
+                }
+
+                if (slot === activeSlot && !isManualDisconnect) {
+                    if (tourActive && standbySlot && standbySlot.ready) {
+                        log('HANDOVER', `Active #${slot.id} dropped (${ev.code}) — promoting standby!`);
+                        triggerStandbyFailover(0, `Socket closed ${ev.code}`);
+                    } else {
+                        disconnect(`Closed (${ev.code})`);
+                    }
+                }
+            };
+
+            return slot;
+        }
+
+        function ensureWarmStandby() {
+            if (isManualDisconnect || !isConnected) return;
+            if (!standbySlot || standbySlot.closed) {
+                standbySlot = createSocketSlot('STANDBY');
+                updateStandbyBadge();
+            }
+            if (standbyRefreshTimer) clearInterval(standbyRefreshTimer);
+            standbyRefreshTimer = setInterval(() => {
+                if (standbySlot && standbySlot.ready && (performance.now() - standbySlot.openedAt > STANDBY_REFRESH_MS)) {
+                    log('STANDBY', `Recycling idle standby #${standbySlot.id} before 10m limit`);
+                    recycleStandby();
+                }
+            }, 30000);
+        }
+
+        function recycleStandby() {
+            if (standbySlot) {
+                const old = standbySlot;
+                standbySlot = null;
+                closeSlot(old, 'Scheduled refresh');
+            }
+            ensureWarmStandby();
+        }
+
+        function triggerStandbyFailover(waitedMs, customReason = null) {
+            if (!tourActive) return;
+            consecutiveFailovers++;
+            totalFailovers++;
+
+            if (consecutiveFailovers > MAX_CONSECUTIVE_FAILOVERS) {
+                log('ERR', `Exceeded ${MAX_CONSECUTIVE_FAILOVERS} consecutive failovers — stopping`);
+                stopTour('Max consecutive failovers reached');
+                return;
+            }
+
+            const handoverMode = beatDrawnItemId ? 'SPEAK_ONLY' : 'BEAT';
+            const reasonStr = customReason || `0 audio for ${Math.round(waitedMs)}ms (item=${beatDrawnItemId || 'none'})`;
+
+            const oldActive = activeSlot;
+            activeSlot = null;
+            closeSlot(oldActive, `Abandoned (${reasonStr})`);
+
+            log('FAILOVER', `Failover #${totalFailovers} (consec=${consecutiveFailovers}) mode=${handoverMode} reason="${reasonStr}"`);
+
+            if (standbySlot && standbySlot.ready && !standbySlot.closed) {
+                promoteStandbyNow(handoverMode);
+            } else if (standbySlot && !standbySlot.closed) {
+                pendingHandoverMode = handoverMode;
+                activeSlot = standbySlot;
+                activeSlot.role = 'PRIMARY';
+                standbySlot = null;
+                statusText.textContent = `Finishing standby warm-up...`;
+                statusDot.className = 'w-2 h-2 rounded-full bg-rose-400 animate-pulse';
+                updateStandbyBadge();
+            } else {
+                pendingHandoverMode = handoverMode;
+                activeSlot = createSocketSlot('PRIMARY');
+                statusText.textContent = `Dialing rescue lane...`;
+                statusDot.className = 'w-2 h-2 rounded-full bg-rose-400 animate-pulse';
+                updateStandbyBadge();
+            }
+        }
+
+        function promoteStandbyNow(handoverMode) {
+            const promoted = standbySlot;
+            standbySlot = null;
+            promoted.role = 'PRIMARY';
+            activeSlot = promoted;
+            pendingHandoverMode = null;
+
+            log('HANDOVER', `Promoted standby #${promoted.id} -> PRIMARY in 0ms! (${handoverMode})`);
+            updateStandbyBadge();
+
+            dispatchHandoverOnSlot(promoted, handoverMode);
+            setTimeout(() => ensureWarmStandby(), 50);
+        }
+
+        function dispatchHandoverOnSlot(slot, handoverMode) {
+            if (!slot || slot.closed || slot.ws.readyState !== WebSocket.OPEN) return;
+
+            beatStartPerf = performance.now();
+            beatTtftLogged = false;
+            beatTtfaLogged = false;
+            turnAudioChunks = 0;
+            turnToolCalls = 0;
+            turnAutoNudged = false;
+            awaitingAudioSince = performance.now();
+
+            let msg;
+            if (currentMode === 'math') {
+                const boardSummary = getMathBoardSummary();
+                if (handoverMode === 'SPEAK_ONLY' && beatDrawnItemId) {
+                    const st = mathSteps.find(s => s.stepId === beatDrawnItemId);
+                    msg = `[HANDOVER_SPEAK_ONLY | Math Beat #${tourBeat} | Problem: "${tourTopic}"]
+Step "${beatDrawnItemId}" (${st ? `${st.title}: ${st.latex}` : beatDrawnItemLabel}) is ALREADY written on the chalkboard!
+Chalkboard so far: [${boardSummary}].
+${lastUserMessage ? `Student's latest message: "${lastUserMessage}".` : ''}
+Do NOT clear or write a new step right now. Just SPEAK ALOUD explaining this step clearly like a buddy${turnRequestedUserWait ? ', and ask your check-in question so the student can reply' : ''}, then end your turn.`;
+                } else if (tourBeat === 1 && mathSteps.length === 0) {
+                    msg = buildMathBeatOnePrompt(tourTopic);
+                } else {
+                    msg = `[HANDOVER_CONTINUE | Math Beat #${tourBeat} | Problem: "${tourTopic}"]
+Chalkboard steps already written (do NOT clear or rewrite these): [${boardSummary || 'none'}].
+${lastUserMessage ? `Student's latest message: "${lastUserMessage}".` : ''}
+Respond naturally: write ONLY the next single step (or highlight an earlier step if answering a question), follow the 50/50 buddy pace (ask them to chime in with waitForUser=true on key steps), and SPEAK ALOUD—then end your turn.`;
+                }
+            } else {
+                const existingSummary = getMapBoardSummary();
+                if (handoverMode === 'SPEAK_ONLY' && beatDrawnItemId) {
+                    const nodeObj = nodes.get(beatDrawnItemId);
+                    const desc = nodeObj ? nodeObj.description : '';
+                    msg = `[HANDOVER_SPEAK_ONLY | Beat #${tourBeat} | Topic: "${tourTopic}"]
+Node "${beatDrawnItemId}" ("${beatDrawnItemLabel}" — "${desc}") is ALREADY drawn and zoomed on screen!
+Existing board: [${existingSummary}].
+Do NOT create or draw a new node on this turn. Just SPEAK ALOUD right now explaining "${beatDrawnItemLabel}" naturally to the listener, then end your turn.`;
+                } else if (tourBeat === 1) {
+                    msg = buildMapBeatOnePrompt(tourTopic);
+                } else {
+                    msg = `[HANDOVER_CONTINUE | Beat #${tourBeat} | Topic: "${tourTopic}"]
+Nodes already on screen (do NOT clear or redraw these): [${existingSummary || 'none'}].
+Create ONLY the next ONE node in a clean 2D branching spot (~300px away), connect & focus on it, and SPEAK ALOUD explaining ONLY that new node—then end your turn.
+If the topic is already complete, call finish_tour instead and give a brief spoken wrap-up.`;
+                }
+            }
+
+            slot.ws.send(JSON.stringify({
+                clientContent: {
+                    turns: [{ role: 'user', parts: [{ text: msg }] }],
+                    turnComplete: true
+                }
+            }));
+            statusDot.className = 'w-2 h-2 rounded-full bg-rose-400 animate-pulse';
+            statusText.textContent = `Handover -> #${slot.id} (Beat #${tourBeat})`;
+            log('TICKLE', `Dispatched ${handoverMode} handover on slot #${slot.id} for Beat #${tourBeat}`);
+        }
+
+        // =========================================================================
+        // AUTO-TICKLE + 50/50 MATH BUDDY DISPATCHER
+        // =========================================================================
+        function getMapBoardSummary() {
+            return Array.from(nodes.values())
+                .map(n => `${n.id}("${n.label}")@(${Math.round(n.x)},${Math.round(n.y)})`)
+                .join(', ');
+        }
+
+        function getMathBoardSummary() {
+            const head = mathStartingLatex ? `Start: ${mathStartingLatex}` : `Problem: ${tourTopic}`;
+            if (mathSteps.length === 0) return head;
+            return `${head} | ` + mathSteps.map(s => `${s.stepId}(${s.title}: ${s.latex})`).join(' -> ');
+        }
+
+        function buildMapBeatOnePrompt(clean) {
+            return `[START_TOUR | Beat #1 | Topic: "${clean}"]
+Walk me through this topic ONE NODE AT A TIME.
+For Beat #1: call clear_canvas (if starting fresh), place ONLY the first overview node at (0, 0) and focus on it (using show_node_beat or create_node + focus_and_zoom), and SPEAK ALOUD explaining ONLY this first node—then end your turn.`;
+        }
+
+        function buildMathBeatOnePrompt(clean) {
+            return `[START_MATH_BUDDY | Beat #1 | Question: "${clean}"]
+Let's solve this together 50/50 like real study buddies—do NOT dump the answer at once!
+For Beat #1: call clear_board with problemTitle and startingLatex, optionally write ONLY Step 1 with write_math_step (or just set up the starting equation and ask me what our first move should be with waitForUser=true), and SPEAK ALOUD naturally—then end your turn.`;
+        }
+
+        function dispatchNextBeatTickle(isRetry = false) {
+            if (!activeSlot || activeSlot.closed || !activeSlot.ready || !tourActive || waitingForUser) return;
+
+            if (!isRetry) tourBeat++;
+            tourPill.textContent = `Beat #${tourBeat}`;
+            currentTurnEnded = false;
+            turnAudioChunks = 0;
+            turnToolCalls = 0;
+            beatDrawnItemId = null;
+            beatDrawnItemLabel = null;
+            turnRequestedUserWait = false;
+            turnAutoNudged = false;
+            beatStartPerf = performance.now();
+            beatTtftLogged = false;
+            beatTtfaLogged = false;
+            awaitingAudioSince = performance.now();
+
+            let tickleMsg;
+            if (currentMode === 'math') {
+                tickleMsg = `[NEXT_STEP | Beat #${tourBeat} | Problem: "${tourTopic}"]
+Chalkboard so far: [${getMathBoardSummary()}].
+Write ONLY the next single math step with write_math_step and SPEAK ALOUD explaining it.
+Remember 50/50 buddy pace: if this is a good spot for Mister X to compute or predict the next step, ask them aloud and set waitForUser=true!
+If the problem is now solved, call finish_tour with finalLatex instead and celebrate.`;
+            } else {
+                const existingSummary = getMapBoardSummary();
+                tickleMsg = `[NEXT_NODE | Beat #${tourBeat} | Topic: "${tourTopic}"]
+Existing nodes: [${existingSummary || 'none'}].
+Show ONLY the next ONE node in a balanced 2D layout (branch Y ±180..260px, ~300px spacing—no flat rows, no overlaps), connect & zoom to it, and SPEAK ALOUD explaining ONLY this node—then finish your turn.
+If the topic is completely covered, call finish_tour instead and give a brief spoken wrap-up.`;
+            }
+
+            activeSlot.ws.send(JSON.stringify({
+                clientContent: {
+                    turns: [{ role: 'user', parts: [{ text: tickleMsg }] }],
+                    turnComplete: true
+                }
+            }));
+            statusText.textContent = `Beat #${tourBeat} (Slot #${activeSlot.id})`;
+            log('TICKLE', `Sent Pre-Tickle Beat #${tourBeat} on #${activeSlot.id} (mode=${currentMode})`);
+        }
+
+        function startTourPrompt(text) {
+            const clean = text.trim();
+            if (!clean || !isConnected || !activeSlot || !activeSlot.ready) return;
+
+            stopAudio();
+            syncQueue = [];
+            captionTextBuffer = '';
+
+            tourActive = true;
+            tourBeat = 1;
+            tourTopic = clean;
+            lastUserMessage = clean;
+            currentTurnEnded = false;
+            currentTurnFinishedTour = false;
+            tickleDispatchedForBeat = false;
+            turnRequestedUserWait = false;
+            setWaitingForUserUI(false);
+            pendingHandoverMode = null;
+            consecutiveFailovers = 0;
+
+            turnAudioChunks = 0;
+            turnToolCalls = 0;
+            beatDrawnItemId = null;
+            beatDrawnItemLabel = null;
+            turnAutoNudged = false;
+            beatStartPerf = performance.now();
+            beatTtftLogged = false;
+            beatTtfaLogged = false;
+            awaitingAudioSince = performance.now();
+
+            tourPill.textContent = 'Beat #1';
+            tourPill.classList.remove('hidden');
+            btnStopTour.classList.remove('hidden');
+            if (currentMode === 'math') btnHint.classList.remove('hidden');
+            statusText.textContent = `Beat #1 (Slot #${activeSlot.id})`;
+
+            const prompt = currentMode === 'math' ? buildMathBeatOnePrompt(clean) : buildMapBeatOnePrompt(clean);
+            activeSlot.ws.send(JSON.stringify({
+                clientContent: {
+                    turns: [{ role: 'user', parts: [{ text: prompt }] }],
+                    turnComplete: true
+                }
+            }));
+            log('TICKLE', `Started ${currentMode.toUpperCase()} Beat #1 on #${activeSlot.id}: "${clean}"`);
+        }
+
+        function sendMathUserReply(text, isHintRequest = false) {
+            const clean = text.trim();
+            if (!clean || !isConnected || !activeSlot || !activeSlot.ready) return;
+
+            stopAudio();
+            syncQueue = [];
+            captionTextBuffer = '';
+
+            tourBeat++;
+            tourPill.textContent = `Beat #${tourBeat}`;
+            lastUserMessage = clean;
+            currentTurnEnded = false;
+            tickleDispatchedForBeat = false;
+            turnRequestedUserWait = false;
+            setWaitingForUserUI(false);
+
+            turnAudioChunks = 0;
+            turnToolCalls = 0;
+            beatDrawnItemId = null;
+            beatDrawnItemLabel = null;
+            turnAutoNudged = false;
+            beatStartPerf = performance.now();
+            beatTtftLogged = false;
+            beatTtfaLogged = false;
+            awaitingAudioSince = performance.now();
+
+            appendUserChatBubble(isHintRequest ? 'Hint / Next step please!' : clean);
+
+            const payloadText = isHintRequest
+                ? `[USER_NEEDS_HINT | Beat #${tourBeat} | Problem: "${tourTopic}"]
+Chalkboard so far: [${getMathBoardSummary()}].
+Mister X tapped "Hint / Next". Give a quick friendly hint OR walk through just the next single step with write_math_step, and speak aloud!`
+                : `[USER_REPLY | Beat #${tourBeat} | Problem: "${tourTopic}"]
+Chalkboard so far: [${getMathBoardSummary()}].
+Mister X says: "${clean}"
+Respond like a real math buddy:
+- If it's an answer, tell them if they nailed it or gently fix any slip-up, write the confirmed step with write_math_step (or finish_tour if done).
+- If it's a follow-up question about an earlier step, call highlight_step on that stepId and explain clearly!`;
+
+            activeSlot.ws.send(JSON.stringify({
+                clientContent: {
+                    turns: [{ role: 'user', parts: [{ text: payloadText }] }],
+                    turnComplete: true
+                }
+            }));
+            statusDot.className = 'w-2 h-2 rounded-full bg-purple-400 animate-pulse';
+            statusText.textContent = `Beat #${tourBeat} (Slot #${activeSlot.id})`;
+            log('BUDDY', `Sent user ${isHintRequest ? 'hint request' : 'reply'} on #${activeSlot.id}: "${clean}"`);
+        }
+
+        function stopTour(reason = 'Stopped') {
+            tourActive = false;
+            currentTurnEnded = false;
+            pendingHandoverMode = null;
+            awaitingAudioSince = null;
+            setWaitingForUserUI(false);
+            tourPill.classList.add('hidden');
+            btnStopTour.classList.add('hidden');
+            btnHint.classList.add('hidden');
+            if (isConnected) {
+                statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                statusText.textContent = 'Live • Ready';
+            }
+            log('TICKLE', `Session stopped: ${reason}`);
+        }
+        btnStopTour.addEventListener('click', () => stopTour('User clicked Stop'));
+
+        // =========================================================================
+        // CONNECT / DISCONNECT / AUDIO PLAYBACK
+        // =========================================================================
+        async function connect() {
+            apiKey = apiKeyInput.value.trim();
+            if (!apiKey) { alert('Paste your Gemini API key first.'); return; }
+            localStorage.setItem('gemini_api_key', apiKey);
+            isManualDisconnect = false;
+            startPerf = performance.now();
+            totalFailovers = 0;
+            consecutiveFailovers = 0;
+
+            if (!audioCtx || audioCtx.state === 'closed') {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+            }
+            if (audioCtx.state === 'suspended') await audioCtx.resume();
+
+            statusText.textContent = 'Connecting...';
+            statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+
+            activeSlot = createSocketSlot('PRIMARY');
+            updateStandbyBadge();
+        }
+
+        function disconnect(reason = 'Disconnected') {
+            isManualDisconnect = true;
+            isConnected = false;
+            if (standbyRefreshTimer) { clearInterval(standbyRefreshTimer); standbyRefreshTimer = null; }
+            stopTour(reason);
+            stopAudio();
+            syncQueue = [];
+            closeSlot(activeSlot, reason); activeSlot = null;
+            closeSlot(standbySlot, reason); standbySlot = null;
+            updateStandbyBadge();
+
+            btnConnect.textContent = 'Connect';
+            connDot.className = 'w-2.5 h-2.5 rounded-full bg-red-500';
+            statusDot.className = 'w-2 h-2 rounded-full bg-gray-500';
+            statusText.textContent = reason;
+            userInput.disabled = true;
+            btnSend.disabled = true;
+        }
+
+        btnConnect.addEventListener('click', () => (isConnected || activeSlot) ? disconnect('Disconnected') : connect());
+
+        function playPcm24k(b64) {
+            if (!audioCtx) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const bin = atob(b64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const evenLen = bytes.length - (bytes.length % 2);
+            if (evenLen <= 0) return;
+            const i16 = new Int16Array(bytes.buffer, 0, evenLen / 2);
+            const buf = audioCtx.createBuffer(1, i16.length, 24000);
+            const ch = buf.getChannelData(0);
+            for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768.0;
+
+            const now = audioCtx.currentTime;
+            if (nextStartTime < now) nextStartTime = now + 0.035;
+
+            const src = audioCtx.createBufferSource();
+            src.buffer = buf;
+            src.connect(audioCtx.destination);
+            src.onended = () => activeSources.delete(src);
+            src.start(nextStartTime);
+            nextStartTime += buf.duration;
+            activeSources.add(src);
+
+            totalAudioChunks++;
+            totalAudioBytes += evenLen;
+            if (totalAudioChunks % 30 === 0) {
+                log('AUDIO', `Played ${totalAudioChunks} chunks (${(totalAudioBytes / 1024).toFixed(1)} KB total)`);
+            }
+        }
+
+        function stopAudio() {
+            activeSources.forEach(s => { try { s.stop(); } catch {} });
+            activeSources.clear();
+            nextStartTime = 0;
+            prevTurnTailAudioTime = 0;
+        }
+
+        // =========================================================================
+        // INPUT & TRACE EXPORT HANDLERS
+        // =========================================================================
+        function handleUserSend() {
+            const val = userInput.value.trim();
+            if (!val) return;
+            userInput.value = '';
+            if (currentMode === 'math' && tourActive) {
+                sendMathUserReply(val, false);
+            } else {
+                startTourPrompt(val);
+            }
+        }
+
+        btnSend.addEventListener('click', handleUserSend);
+        userInput.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && userInput.value.trim()) handleUserSend();
+        });
+
+        btnHint.addEventListener('click', () => {
+            if (currentMode === 'math' && tourActive) {
+                sendMathUserReply('[HINT]', true);
+            }
+        });
+
+        document.querySelectorAll('.starter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (!isConnected) { alert('Click Connect first!'); return; }
+                startTourPrompt(btn.dataset.prompt);
+            });
+        });
+
+        async function copyText(text, btn, okLabel) {
+            const orig = btn.textContent;
+            try { await navigator.clipboard.writeText(text); } catch {
+                const ta = document.createElement('textarea'); ta.value = text;
+                document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+            }
+            btn.textContent = okLabel;
+            setTimeout(() => btn.textContent = orig, 1400);
+        }
+
+        document.getElementById('btn-logs').addEventListener('click', () => logsDrawer.classList.remove('translate-x-full'));
+        document.getElementById('btn-close-logs').addEventListener('click', () => logsDrawer.classList.add('translate-x-full'));
+        document.getElementById('btn-clear-trace').addEventListener('click', () => { traceLog = []; logsFeed.innerHTML = ''; updateStatsLine(); });
+
+        document.getElementById('btn-copy-trace').addEventListener('click', (e) => {
+            const header = [
+                `=== MIRON BUDDY ORCHESTRATION TRACE ===`,
+                `Exported: ${new Date().toISOString()} | Mode: ${currentMode}`,
+                `Model: ${MODEL} | Failover: ${failoverStallMs}ms | PreTickle: ${preTickleLeadMs}ms`,
+                `MathSteps: ${mathSteps.length} | MapNodes: ${nodes.size} | Failovers: ${totalFailovers} | AudioChunks: ${totalAudioChunks}`,
+                `=======================================`,
+                ''
+            ].join('\n');
+            const body = traceLog.map(ev => {
+                const d = ev.data ? ` | data=${typeof ev.data === 'string' ? ev.data : JSON.stringify(ev.data)}` : '';
+                return `[#${ev.seq} +${ev.rel}s | buf=${ev.snap.bufMs}ms | act=${ev.snap.activeSlot} | stby=${ev.snap.standbySlot}] [${ev.tag}] ${ev.msg}${d}`;
+            }).join('\n');
+            copyText(header + body, e.currentTarget, 'Copied!');
+        });
+
+        document.getElementById('btn-copy-json').addEventListener('click', (e) => {
+            const dump = {
+                meta: { exportedAt: new Date().toISOString(), mode: currentMode, model: MODEL, failoverStallMs, preTickleLeadMs, totalFailovers, totalAudioChunks, totalAudioBytes },
+                mathSteps: mathSteps.map(({ stepId, stepNum, title, latex, note }) => ({ stepId, stepNum, title, latex, note })),
+                nodes: Array.from(nodes.values()),
+                edges,
+                events: traceLog
+            };
+            copyText(JSON.stringify(dump, null, 2), e.currentTarget, 'Copied!');
+        });
+
+        // Init UI
+        updateModeUI();
+    </script>
+</body>
+</html>
