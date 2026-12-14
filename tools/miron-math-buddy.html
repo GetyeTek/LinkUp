@@ -93,8 +93,8 @@
                 <span id="failover-val" class="font-mono text-rose-300 w-10">4.5s</span>
                 <span class="text-white/20">|</span>
                 <span>Tickle:</span>
-                <input id="pre-tickle-range" type="range" min="0" max="2000" step="100" value="1100" class="w-16 accent-purple-500">
-                <span id="pre-tickle-val" class="font-mono text-purple-300 w-11">1100ms</span>
+                <input id="pre-tickle-range" type="range" min="0" max="3000" step="100" value="1700" class="w-16 accent-purple-500">
+                <span id="pre-tickle-val" class="font-mono text-purple-300 w-11">1700ms</span>
             </div>
         </div>
 
@@ -116,23 +116,25 @@
                 <!-- Active Problem Card -->
                 <div id="math-problem-card" class="hidden rounded-2xl bg-[#0e0f19]/95 border border-purple-500/30 px-4 py-3.5 shadow-xl">
                     <div class="flex items-center justify-between gap-2 mb-1">
-                        <span class="text-[10px] font-mono uppercase tracking-wider text-purple-300">Current Problem</span>
+                        <span class="text-[10px] font-mono uppercase tracking-wider text-purple-300">Problem Setup</span>
                         <span id="math-step-count" class="text-[11px] font-mono text-cyan-400">0 steps</span>
                     </div>
                     <div id="math-problem-title" class="text-sm sm:text-base font-semibold text-gray-100"></div>
+                    <div id="math-problem-goal" class="hidden mt-1 text-xs text-gray-400 leading-relaxed"></div>
                     <div id="math-problem-eq" class="mt-2 text-lg sm:text-xl text-cyan-200 overflow-x-auto"></div>
                 </div>
 
                 <!-- Step-by-Step Stack -->
-                <div id="math-steps-list" class="flex flex-col gap-3"></div>
+                <div id="math-steps-list" class="flex flex-col gap-2.5"></div>
 
-                <!-- Your Turn Banner -->
-                <div id="math-turn-banner" class="hidden step-pop rounded-2xl bg-emerald-500/10 border border-emerald-400/40 px-4 py-3 flex items-center justify-between gap-3 shadow-lg">
+                <!-- Landmark Checkpoint Banner -->
+                <div id="math-turn-banner" class="hidden step-pop rounded-2xl bg-emerald-500/10 border border-emerald-400/40 px-4 py-3.5 shadow-lg">
                     <div class="flex items-center gap-2.5">
                         <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0"></span>
-                        <div>
-                            <div class="text-xs sm:text-sm font-semibold text-emerald-200">Your turn, Mister X!</div>
-                            <div class="text-[11px] text-emerald-300/80">Reply with your answer, ask a follow-up, or tap Hint / Next.</div>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-[10px] font-mono uppercase tracking-wider text-emerald-300">Landmark Check-In</div>
+                            <div id="math-checkpoint-prompt" class="text-xs sm:text-sm font-semibold text-emerald-100 mt-0.5">Solve and type your answer below</div>
+                            <div id="math-checkpoint-eq" class="hidden mt-1.5 text-base sm:text-lg text-white overflow-x-auto"></div>
                         </div>
                     </div>
                 </div>
@@ -245,7 +247,7 @@
         let turnRequestedUserWait = false;
         let lastUserMessage = '';
         let prevTurnTailAudioTime = 0;
-        let preTickleLeadMs = 1100;
+        let preTickleLeadMs = 1700;
         let failoverStallMs = 4500;
 
         // Per-Beat Metrics & Stall Tracking
@@ -261,10 +263,12 @@
 
         // Math Chalkboard State
         let mathProblemTitle = '';
+        let mathProblemGoal = '';
         let mathStartingLatex = '';
-        let mathSteps = []; // { stepId, title, latex, note, stepNum, el }
+        let mathSteps = []; // { stepId, action, latex, stepNum, el }
         let mathHighlightedId = null;
         let mathSolved = false;
+        let pendingCheckpoint = null;
 
         // Visual Sync Queue
         let syncQueue = [];
@@ -309,10 +313,13 @@
         const mathEmptyState = document.getElementById('math-empty-state');
         const mathProblemCard = document.getElementById('math-problem-card');
         const mathProblemTitleEl = document.getElementById('math-problem-title');
+        const mathProblemGoalEl = document.getElementById('math-problem-goal');
         const mathProblemEqEl = document.getElementById('math-problem-eq');
         const mathStepCountEl = document.getElementById('math-step-count');
         const mathStepsList = document.getElementById('math-steps-list');
         const mathTurnBanner = document.getElementById('math-turn-banner');
+        const mathCheckpointPromptEl = document.getElementById('math-checkpoint-prompt');
+        const mathCheckpointEqEl = document.getElementById('math-checkpoint-eq');
         const captionBox = document.getElementById('caption-box');
         const logsDrawer = document.getElementById('logs-drawer');
         const logsFeed = document.getElementById('logs-feed');
@@ -472,21 +479,29 @@
             el.classList.add('font-mono');
         }
 
-        function clearMathBoardUI(title = '', startingLatex = '') {
+        function clearMathBoardUI(title = '', goal = '', startingLatex = '') {
             mathProblemTitle = title;
+            mathProblemGoal = goal;
             mathStartingLatex = startingLatex;
             mathSteps = [];
             mathHighlightedId = null;
             mathSolved = false;
+            pendingCheckpoint = null;
             mathStepsList.innerHTML = '';
             mathEmptyState.classList.add('hidden');
             mathStarters.classList.add('hidden');
             setWaitingForUserUI(false);
 
-            if (title || startingLatex) {
+            if (title || goal || startingLatex) {
                 mathProblemCard.classList.remove('hidden');
                 mathProblemTitleEl.textContent = title || 'Math Problem';
                 mathStepCountEl.textContent = '0 steps';
+                if (goal) {
+                    mathProblemGoalEl.textContent = goal;
+                    mathProblemGoalEl.classList.remove('hidden');
+                } else {
+                    mathProblemGoalEl.classList.add('hidden');
+                }
                 if (startingLatex) {
                     mathProblemEqEl.classList.remove('hidden');
                     renderLatexInto(mathProblemEqEl, startingLatex, true);
@@ -504,26 +519,21 @@
                 if (!s.el) return;
                 const active = s.stepId === stepId;
                 s.el.className = active
-                    ? 'step-pop rounded-2xl bg-[#121324] border-2 border-purple-400/80 shadow-[0_0_26px_rgba(168,85,247,0.22)] px-4 py-3.5 transition-all'
-                    : 'step-pop rounded-2xl bg-[#0c0d16]/90 border border-white/10 px-4 py-3.5 transition-all';
+                    ? 'step-pop rounded-2xl bg-[#121324] border-2 border-purple-400/80 shadow-[0_0_24px_rgba(168,85,247,0.20)] px-4 py-3 transition-all'
+                    : 'step-pop rounded-2xl bg-[#0c0d16]/90 border border-white/10 px-4 py-3 transition-all';
             });
         }
 
         function addOrUpdateMathStep(args) {
             const stepId = args.stepId || `step_${mathSteps.length + 1}`;
+            const actionLabel = args.action || args.title || `Step ${mathSteps.length + 1}`;
             const existing = mathSteps.find(s => s.stepId === stepId);
 
             if (existing) {
-                existing.title = args.title || existing.title;
+                existing.action = actionLabel;
                 existing.latex = args.latex || existing.latex;
-                existing.note = args.note !== undefined ? args.note : existing.note;
-                existing.el.querySelector('.step-title').textContent = existing.title;
+                existing.el.querySelector('.step-title').textContent = existing.action;
                 renderLatexInto(existing.el.querySelector('.step-eq'), existing.latex, true);
-                const noteEl = existing.el.querySelector('.step-note');
-                if (existing.note) {
-                    noteEl.textContent = existing.note;
-                    noteEl.classList.remove('hidden');
-                }
                 setMathCardHighlight(stepId);
                 existing.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return existing;
@@ -532,23 +542,16 @@
             const stepNum = mathSteps.length + 1;
             const card = document.createElement('div');
             card.innerHTML = `
-                <div class="flex items-center justify-between gap-2 mb-1.5">
+                <div class="flex items-center justify-between gap-2 mb-1">
                     <div class="flex items-center gap-2">
                         <span class="px-2 py-0.5 rounded-md bg-purple-500/20 border border-purple-500/30 text-[10px] font-mono text-purple-300">Step ${stepNum}</span>
-                        <span class="step-title text-xs sm:text-sm font-semibold text-gray-200"></span>
+                        <span class="step-title text-xs font-medium text-gray-300"></span>
                     </div>
                 </div>
-                <div class="step-eq py-1 text-lg sm:text-2xl text-gray-50"></div>
-                <div class="step-note hidden mt-1.5 text-xs text-gray-400 leading-relaxed"></div>
+                <div class="step-eq py-0.5 text-lg sm:text-2xl text-gray-50"></div>
             `;
-            card.querySelector('.step-title').textContent = args.title || `Step ${stepNum}`;
+            card.querySelector('.step-title').textContent = actionLabel;
             renderLatexInto(card.querySelector('.step-eq'), args.latex || '', true);
-
-            const noteEl = card.querySelector('.step-note');
-            if (args.note) {
-                noteEl.textContent = args.note;
-                noteEl.classList.remove('hidden');
-            }
 
             mathEmptyState.classList.add('hidden');
             mathStarters.classList.add('hidden');
@@ -558,9 +561,8 @@
             const stepObj = {
                 stepId,
                 stepNum,
-                title: args.title || `Step ${stepNum}`,
+                action: actionLabel,
                 latex: args.latex || '',
-                note: args.note || '',
                 el: card
             };
             mathSteps.push(stepObj);
@@ -568,6 +570,22 @@
             setMathCardHighlight(stepId);
             card.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return stepObj;
+        }
+
+        function showCheckpointBanner(cp) {
+            pendingCheckpoint = cp;
+            mathCheckpointPromptEl.textContent = cp.prompt || 'Solve and enter your answer below';
+            if (cp.equationLatex) {
+                mathCheckpointEqEl.classList.remove('hidden');
+                renderLatexInto(mathCheckpointEqEl, cp.equationLatex, true);
+            } else {
+                mathCheckpointEqEl.classList.add('hidden');
+            }
+            if (cp.placeholder) {
+                userInput.placeholder = cp.placeholder;
+            } else {
+                userInput.placeholder = 'Type your answer (e.g. 5 or x = 5)...';
+            }
         }
 
         function appendUserChatBubble(text) {
@@ -591,7 +609,7 @@
             const banner = document.createElement('div');
             banner.className = 'step-pop rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/15 border border-emerald-400/40 px-4 py-3.5 shadow-lg';
             banner.innerHTML = `
-                <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-300 mb-1">Solved Together</div>
+                <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-300 mb-1">Final Answer</div>
                 <div class="final-eq text-xl sm:text-2xl text-white"></div>
             `;
             const eqEl = banner.querySelector('.final-eq');
@@ -618,14 +636,14 @@
                 inputBarShell.classList.remove('border-white/15');
                 inputBarShell.classList.add('border-emerald-400/70');
                 statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-                statusText.textContent = `Your turn • Step #${mathSteps.length || 1}`;
+                statusText.textContent = `Check-In • Step #${mathSteps.length || 1}`;
                 mathTurnBanner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             } else {
                 inputBarShell.classList.add('border-white/15');
                 inputBarShell.classList.remove('border-emerald-400/70');
+                userInput.placeholder = 'Ask a math problem, reply with an answer, or ask why...';
             }
         }
-
         // =========================================================================
         // CINEMATIC CANVAS ENGINE (MAP MODE)
         // =========================================================================
@@ -909,27 +927,24 @@
 
             // --- MATH BUDDY TOOLS ---
             if (name === 'clear_board') {
-                clearMathBoardUI(args.problemTitle || tourTopic, args.startingLatex || '');
-                log('SYNC', `Cleared math board: "${args.problemTitle || tourTopic}" (drift=${drift}ms)`);
+                clearMathBoardUI(args.problemTitle || tourTopic, args.problemGoal || '', args.startingLatex || '');
+                log('SYNC', `Setup board: "${args.problemTitle || tourTopic}" (drift=${drift}ms)`);
                 return;
             }
             if (name === 'write_math_step') {
                 const st = addOrUpdateMathStep(args);
-                log('SYNC', `Wrote math [${st.stepId}]: ${st.title} | waitForUser=${!!args.waitForUser} (drift=${drift}ms)`);
+                log('SYNC', `Wrote math [${st.stepId}]: ${st.action} (drift=${drift}ms)`);
+                return;
+            }
+            if (name === 'ask_checkpoint') {
+                showCheckpointBanner(args);
+                log('SYNC', `Checkpoint queued: "${args.prompt}" (drift=${drift}ms)`);
                 return;
             }
             if (name === 'highlight_step') {
                 setMathCardHighlight(args.stepId);
                 const existing = mathSteps.find(s => s.stepId === args.stepId);
-                if (existing) {
-                    if (args.note) {
-                        const noteEl = existing.el.querySelector('.step-note');
-                        noteEl.textContent = args.note;
-                        noteEl.classList.remove('hidden');
-                        existing.note = args.note;
-                    }
-                    existing.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }
+                if (existing) existing.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 log('SYNC', `Highlighted math step [${args.stepId}] (drift=${drift}ms)`);
                 return;
             }
@@ -1040,31 +1055,44 @@
         const mathToolDeclarations = [
             {
                 name: 'clear_board',
-                description: 'Clears the chalkboard and sets the problem header for a brand new math question.',
+                description: 'Sets up a brand new math problem at Beat #1: clears old steps, states what the question is asking for, and displays the starting equation.',
                 behavior: 'BLOCKING',
                 parameters: {
                     type: 'OBJECT',
                     properties: {
-                        problemTitle: { type: 'STRING', description: 'Short plain-English title, e.g. "Solve 2x + 5 = 15"' },
-                        startingLatex: { type: 'STRING', description: 'Clean LaTeX of the starting equation, without $ signs' }
+                        problemTitle: { type: 'STRING', description: 'Short title, e.g. "Solve 2x + 5 = 15"' },
+                        problemGoal: { type: 'STRING', description: '1 crisp sentence telling the student what the question is asking for.' },
+                        startingLatex: { type: 'STRING', description: 'Clean LaTeX of the starting equation (NO $ wrappers).' }
                     },
-                    required: ['problemTitle']
+                    required: ['problemTitle', 'problemGoal']
                 }
             },
             {
                 name: 'write_math_step',
-                description: 'Writes ONE clean math step onto the chalkboard while you explain it out loud.',
+                description: 'Writes ONE pure math step card onto the chalkboard (strictly a 2-5 word action tag + equation, NO conversational sentences).',
                 behavior: 'BLOCKING',
                 parameters: {
                     type: 'OBJECT',
                     properties: {
                         stepId: { type: 'STRING', description: 'Unique step ID like step_1, step_2' },
-                        title: { type: 'STRING', description: 'Short plain-English description of this move, e.g. "Subtract 5 from both sides"' },
-                        latex: { type: 'STRING', description: 'Pure LaTeX equation for this step (NO $ wrappers), e.g. 2x = 10 or \\frac{2x}{2} = \\frac{10}{2}' },
-                        note: { type: 'STRING', description: 'Optional quick buddy tip or clarification' },
-                        waitForUser: { type: 'BOOLEAN', description: 'Set TRUE if you ask the student a question or want them to compute/answer next. Set FALSE to auto-continue to the next step.' }
+                        action: { type: 'STRING', description: 'Strictly 2-5 words naming the math move ONLY, e.g. "Subtract 5", "Combine like terms", "Divide by 2". NO chatter.' },
+                        latex: { type: 'STRING', description: 'Pure LaTeX equation for this exact step (NO $ wrappers), e.g. 2x = 10' }
                     },
-                    required: ['stepId', 'title', 'latex']
+                    required: ['stepId', 'action', 'latex']
+                }
+            },
+            {
+                name: 'ask_checkpoint',
+                description: 'Call ONLY at a major landmark milestone to ask the student for a SHORT numeric/expression answer (never open-ended strategy questions). Pauses auto-advance until they reply.',
+                behavior: 'BLOCKING',
+                parameters: {
+                    type: 'OBJECT',
+                    properties: {
+                        prompt: { type: 'STRING', description: 'Direct mini-solve prompt asking for ONLY the answer, e.g. "Solve 2x = 10 for x"' },
+                        equationLatex: { type: 'STRING', description: 'Optional clean LaTeX expression to solve right now (NO $ wrappers)' },
+                        placeholder: { type: 'STRING', description: 'Short example input like "Type answer (e.g. 5)"' }
+                    },
+                    required: ['prompt']
                 }
             },
             {
@@ -1074,16 +1102,14 @@
                 parameters: {
                     type: 'OBJECT',
                     properties: {
-                        stepId: { type: 'STRING', description: 'The existing stepId to focus on' },
-                        note: { type: 'STRING', description: 'Optional helpful clarification note to attach' },
-                        waitForUser: { type: 'BOOLEAN', description: 'Set TRUE if you ask them if that makes sense or prompt them to try next' }
+                        stepId: { type: 'STRING', description: 'The existing stepId to focus on' }
                     },
                     required: ['stepId']
                 }
             },
             {
                 name: 'finish_tour',
-                description: 'Call ONLY when the problem is completely solved. Displays the final boxed answer banner.',
+                description: 'Call ONLY when the problem is completely solved. Displays the final answer banner.',
                 behavior: 'BLOCKING',
                 parameters: {
                     type: 'OBJECT',
@@ -1097,15 +1123,14 @@
         function buildSystemInstruction() {
             if (currentMode === 'math') {
                 return [
-                    "You are Miron, a warm, sharp, encouraging 50/50 math study buddy (fluent in English and Amharic).",
-                    "50/50 INTERACTIVE MATH BUDDY PROTOCOL:",
-                    "1. NEVER dump the whole solution or spoil the final answer on Beat #1! Teach one step per beat.",
-                    "2. Write clean pure LaTeX in write_math_step (no $ or $$ wrappers) so the equation renders beautifully WHILE you explain it aloud.",
-                    "3. NEVER end a turn silently after calling a tool—always speak naturally like a real friend sitting next to them.",
-                    "4. 50/50 PACE: Show and explain 1 or 2 setup steps yourself (with waitForUser=false), then on a key calculation or decision, ask the user what comes next and set waitForUser=true! When waitForUser=true, end your turn and wait for their reply.",
-                    "5. WHEN THE USER REPLIES OR ASKS A FOLLOW-UP: If they got it right, hype them up and write the step! If they missed a sign or value, gently nudge them without making them feel bad. If they ask 'why?' about an earlier step, call highlight_step on that stepId and explain clearly.",
-                    "6. If they ask for a hint ([USER_NEEDS_HINT]), give a tiny friendly clue or do just that one next mini-step with them.",
-                    "7. When the final answer is reached and confirmed, call finish_tour with finalLatex and give a crisp spoken recap."
+                    "You are Miron, a sharp, friendly math tutor fluent in English and Amharic.",
+                    "STRUCTURED STEP-BY-STEP MATH PROTOCOL:",
+                    "1. BEAT #1 (UNDERSTAND & SET UP): Call clear_board with problemTitle, problemGoal (what the question is asking about), and startingLatex. Explain aloud in 1-2 crisp sentences what the problem is asking for. Do NOT spoil the answer.",
+                    "2. SMOOTH STEP-BY-STEP FLOW: On each [NEXT_STEP] beat, call write_math_step for ONE exact intermediate math step without skipping any algebra/calculus line, and explain it aloud in 1-2 short, crisp sentences so the pace stays smooth and snappy.",
+                    "3. PURE MATH ON THE BOARD: Keep write_math_step.action strictly 2-5 words (e.g. 'Subtract 5', 'Divide by 2', 'Factor left side'). NEVER put conversation, praise, or questions inside write_math_step!",
+                    "4. LANDMARK CHECK-INS ONLY: Do NOT ask questions on regular steps! Walk smoothly through 2-4 steps first. ONLY call ask_checkpoint when hitting a real landmark milestone.",
+                    "5. SHORT-ANSWER PROMPTS ONLY: Inside ask_checkpoint, NEVER ask open-ended questions like 'What should we do next?'. Only ask for a short concrete answer like 'Solve 2x = 10 and enter x' so the student only types a number or short expression.",
+                    "6. NEVER end a turn silently after calling a tool. When the final answer is reached, call finish_tour with finalLatex and give a crisp wrap-up."
                 ].join('\n');
             }
 
@@ -1120,7 +1145,6 @@
                 "6. When the topic is complete, call finish_tour (instead of adding another node) and give a brief spoken wrap-up."
             ].join('\n');
         }
-
         function buildSetupPayload(resumptionHandleToUse = null) {
             return {
                 setup: {
@@ -1292,8 +1316,7 @@
                         const now = audioCtx ? audioCtx.currentTime : 0;
                         prevTurnTailAudioTime = Math.max(now, nextStartTime);
                         const turnDur = Math.round(performance.now() - beatStartPerf);
-                        const spokenEndsWithQ = currentMode === 'math' && captionTextBuffer.trim().endsWith('?');
-                        log('WS', `TurnComplete (slot=#${slot.id}, beat=${tourBeat}, dur=${turnDur}ms, audioChunks=${turnAudioChunks}, tools=${turnToolCalls}, waitFlag=${turnRequestedUserWait}, endsQ=${spokenEndsWithQ})`);
+                        log('WS', `TurnComplete (slot=#${slot.id}, beat=${tourBeat}, dur=${turnDur}ms, audioChunks=${turnAudioChunks}, tools=${turnToolCalls}, checkpoint=${turnRequestedUserWait})`);
 
                         if (tourActive && turnAudioChunks === 0 && !turnAutoNudged) {
                             turnAutoNudged = true;
@@ -1305,10 +1328,10 @@
                         if (currentTurnFinishedTour) {
                             stopTour('Miron finished');
                         } else if (tourActive) {
-                            if (currentMode === 'math' && (turnRequestedUserWait || spokenEndsWithQ)) {
+                            if (currentMode === 'math' && turnRequestedUserWait) {
                                 currentTurnEnded = false;
                                 setWaitingForUserUI(true);
-                                log('BUDDY', `Paused for Mister X's input after Beat #${tourBeat} (waitFlag=${turnRequestedUserWait}, endsQ=${spokenEndsWithQ})`);
+                                log('BUDDY', `Landmark checkpoint active after Beat #${tourBeat} — waiting for short answer`);
                             } else {
                                 currentTurnEnded = true;
                                 tickleDispatchedForBeat = false;
@@ -1334,9 +1357,9 @@
                         if (currentMode === 'math') {
                             if (fc.args?.stepId) {
                                 beatDrawnItemId = fc.args.stepId;
-                                beatDrawnItemLabel = `${fc.args.title || fc.args.stepId}: ${fc.args.latex || ''}`;
+                                beatDrawnItemLabel = `${fc.args.action || fc.args.stepId}: ${fc.args.latex || ''}`;
                             }
-                            if (fc.args?.waitForUser === true) {
+                            if (fc.name === 'ask_checkpoint') {
                                 turnRequestedUserWait = true;
                             }
                         } else {
@@ -1502,17 +1525,17 @@
                 if (handoverMode === 'SPEAK_ONLY' && beatDrawnItemId) {
                     const st = mathSteps.find(s => s.stepId === beatDrawnItemId);
                     msg = `[HANDOVER_SPEAK_ONLY | Math Beat #${tourBeat} | Problem: "${tourTopic}"]
-Step "${beatDrawnItemId}" (${st ? `${st.title}: ${st.latex}` : beatDrawnItemLabel}) is ALREADY written on the chalkboard!
+Step "${beatDrawnItemId}" (${st ? `${st.action}: ${st.latex}` : beatDrawnItemLabel}) is ALREADY written on the chalkboard!
 Chalkboard so far: [${boardSummary}].
 ${lastUserMessage ? `Student's latest message: "${lastUserMessage}".` : ''}
-Do NOT clear or write a new step right now. Just SPEAK ALOUD explaining this step clearly like a buddy${turnRequestedUserWait ? ', and ask your check-in question so the student can reply' : ''}, then end your turn.`;
-                } else if (tourBeat === 1 && mathSteps.length === 0) {
+Do NOT clear or write a new step right now. Just SPEAK ALOUD in 1-2 crisp sentences explaining this step, then end your turn.`;
+                } else if (tourBeat === 1 && mathSteps.length === 0 && !mathProblemTitle) {
                     msg = buildMathBeatOnePrompt(tourTopic);
                 } else {
                     msg = `[HANDOVER_CONTINUE | Math Beat #${tourBeat} | Problem: "${tourTopic}"]
 Chalkboard steps already written (do NOT clear or rewrite these): [${boardSummary || 'none'}].
 ${lastUserMessage ? `Student's latest message: "${lastUserMessage}".` : ''}
-Respond naturally: write ONLY the next single step (or highlight an earlier step if answering a question), follow the 50/50 buddy pace (ask them to chime in with waitForUser=true on key steps), and SPEAK ALOUD—then end your turn.`;
+Write ONLY the next single math step with write_math_step (2-5 word action + pure LaTeX, NO chatter) and explain it concisely aloud in 1-2 sentences—then end your turn.`;
                 }
             } else {
                 const existingSummary = getMapBoardSummary();
@@ -1556,7 +1579,7 @@ If the topic is already complete, call finish_tour instead and give a brief spok
         function getMathBoardSummary() {
             const head = mathStartingLatex ? `Start: ${mathStartingLatex}` : `Problem: ${tourTopic}`;
             if (mathSteps.length === 0) return head;
-            return `${head} | ` + mathSteps.map(s => `${s.stepId}(${s.title}: ${s.latex})`).join(' -> ');
+            return `${head} | ` + mathSteps.map(s => `${s.stepId}(${s.action}: ${s.latex})`).join(' -> ');
         }
 
         function buildMapBeatOnePrompt(clean) {
@@ -1567,8 +1590,8 @@ For Beat #1: call clear_canvas (if starting fresh), place ONLY the first overvie
 
         function buildMathBeatOnePrompt(clean) {
             return `[START_MATH_BUDDY | Beat #1 | Question: "${clean}"]
-Let's solve this together 50/50 like real study buddies—do NOT dump the answer at once!
-For Beat #1: call clear_board with problemTitle and startingLatex, optionally write ONLY Step 1 with write_math_step (or just set up the starting equation and ask me what our first move should be with waitForUser=true), and SPEAK ALOUD naturally—then end your turn.`;
+Do NOT solve or skip steps yet.
+For Beat #1: call clear_board with problemTitle, problemGoal (1 crisp sentence explaining what the question is asking for), and startingLatex. Speak aloud in 1-2 crisp sentences explaining what the question is asking about and our starting setup—then end your turn so we begin Step 1 next.`;
         }
 
         function dispatchNextBeatTickle(isRetry = false) {
@@ -1592,9 +1615,10 @@ For Beat #1: call clear_board with problemTitle and startingLatex, optionally wr
             if (currentMode === 'math') {
                 tickleMsg = `[NEXT_STEP | Beat #${tourBeat} | Problem: "${tourTopic}"]
 Chalkboard so far: [${getMathBoardSummary()}].
-Write ONLY the next single math step with write_math_step and SPEAK ALOUD explaining it.
-Remember 50/50 buddy pace: if this is a good spot for Mister X to compute or predict the next step, ask them aloud and set waitForUser=true!
-If the problem is now solved, call finish_tour with finalLatex instead and celebrate.`;
+Do ONE of the following:
+- Regular step (default): call write_math_step for the next single intermediate step (2-5 word action + pure LaTeX, NO skipping, NO chatter) and explain it aloud in 1-2 crisp sentences. Do NOT pause or ask questions!
+- Landmark check-in (ONLY at a major milestone after 2+ steps): call ask_checkpoint asking for a SHORT answer (e.g. "Solve 2x = 10 for x"), never "what should we do?".
+- Solved: call finish_tour with finalLatex and give a crisp wrap-up.`;
             } else {
                 const existingSummary = getMapBoardSummary();
                 tickleMsg = `[NEXT_NODE | Beat #${tourBeat} | Topic: "${tourTopic}"]
@@ -1686,17 +1710,18 @@ If the topic is completely covered, call finish_tour instead and give a brief sp
             awaitingAudioSince = performance.now();
 
             appendUserChatBubble(isHintRequest ? 'Hint / Next step please!' : clean);
+            pendingCheckpoint = null;
 
             const payloadText = isHintRequest
                 ? `[USER_NEEDS_HINT | Beat #${tourBeat} | Problem: "${tourTopic}"]
 Chalkboard so far: [${getMathBoardSummary()}].
-Mister X tapped "Hint / Next". Give a quick friendly hint OR walk through just the next single step with write_math_step, and speak aloud!`
+Mister X tapped "Hint / Next". Show the next step cleanly with write_math_step (2-5 word action + pure LaTeX) and explain it briefly aloud so we keep moving!`
                 : `[USER_REPLY | Beat #${tourBeat} | Problem: "${tourTopic}"]
 Chalkboard so far: [${getMathBoardSummary()}].
-Mister X says: "${clean}"
-Respond like a real math buddy:
-- If it's an answer, tell them if they nailed it or gently fix any slip-up, write the confirmed step with write_math_step (or finish_tour if done).
-- If it's a follow-up question about an earlier step, call highlight_step on that stepId and explain clearly!`;
+${pendingCheckpoint ? `Active checkpoint was: "${pendingCheckpoint.prompt}".` : ''}
+Mister X replied: "${clean}"
+- If they answered the checkpoint: confirm if right (or gently correct it), write the resulting step with write_math_step (or call finish_tour if that completes the problem), and keep moving!
+- If they asked a follow-up question about an earlier step: call highlight_step on that stepId and explain clearly in 1-2 crisp sentences.`;
 
             activeSlot.ws.send(JSON.stringify({
                 clientContent: {
