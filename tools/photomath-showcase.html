@@ -344,6 +344,7 @@
           <button id="btn-canvas-fit" type="button" title="Fit Entire Map" class="hidden px-2 h-7 rounded-lg hover:bg-white/10 text-[11px] text-cyan-300 font-semibold">Fit</button>
           <button id="btn-canvas-zoom-in" type="button" title="Zoom In" class="w-7 h-7 rounded-lg hover:bg-white/10 text-xs text-gray-200 font-bold">+</button>
           <button id="btn-canvas-center" type="button" title="Re-center Active Step" class="px-2.5 h-7 rounded-lg bg-rose-600/85 hover:bg-rose-500 text-[11px] text-white font-semibold ml-0.5">🎯 Center</button>
+          <button id="btn-canvas-reset" type="button" title="Reset & Collapse All" class="px-2 h-7 rounded-lg bg-white/10 hover:bg-amber-500/25 border border-white/10 text-[11px] text-amber-200 font-semibold ml-0.5">↺ Reset</button>
         </div>
       </div>
     </div>
@@ -1220,6 +1221,7 @@
     let camTween = null;
     let isOverviewMode = false;
     let pulseAnchorKey = null;
+    let lastBadgeTone = 'demo';
     let pendingAnimatePluckColId = null;
     let pendingAnimateReturnColId = null;
 
@@ -1329,6 +1331,15 @@
       pendingAnimateReturnColId = colNode.id;
       return true;
     }
+    function syncBranchCompletionState(colNode) {
+      if (!colNode || !colNode.parentId) return;
+      if (isAtFinalStep(colNode)) {
+        markBranchFinished(colNode);
+      } else {
+        colNode.completedLoop = false;
+        if (pendingAnimateReturnColId === colNode.id) pendingAnimateReturnColId = null;
+      }
+    }
 
     function renderBreadcrumbs() {
       if (navPath.length <= 1) {
@@ -1378,9 +1389,7 @@
       if (col && optBeatIdx !== null) {
         col.activeIdx = optBeatIdx;
         col.frameIdx = optFrameIdx || 0;
-        if (col.parentId && isAtFinalStep(col)) {
-          markBranchFinished(col);
-        }
+        syncBranchCompletionState(col);
       }
       const targetBeat = col.beats[col.activeIdx];
       const targetFrame = getBeatFrames(targetBeat)[col.frameIdx] || targetBeat;
@@ -1583,23 +1592,18 @@
         const hasAnyDetail = frames.some(f => Boolean(f.detail));
         const finalTokens = getBeatFinalTokens(beat);
 
-        const row = document.createElement('div');
-        row.setAttribute('role', 'button');
-        row.tabIndex = 0;
+        const row = document.createElement('button');
+        row.type = 'button';
+        if (openFrameIndices.length) row.dataset.collapsedStep = `${colNode.id}:${idx}`;
         row.className = (isLastStep && beat.isSolution)
-          ? 'collapsed-row w-full text-left rounded-2xl bg-emerald-500/[0.06] hover:bg-emerald-500/12 border border-emerald-400/25 px-3.5 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition'
-          : 'collapsed-row w-full text-left rounded-2xl bg-[#0c0e17]/80 hover:bg-[#131624] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition';
+          ? 'collapsed-row w-full text-left rounded-2xl bg-emerald-500/[0.06] hover:bg-emerald-500/12 border border-emerald-400/25 px-3.5 py-2.5 flex items-center justify-between gap-3 transition'
+          : 'collapsed-row w-full text-left rounded-2xl bg-[#0c0e17]/80 hover:bg-[#131624] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-3 transition';
 
         const dotBadge = frames.length > 1 ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-[9px] text-rose-300 font-semibold">${frames.length} dots</span>` : '';
-        const howBadge = (!openFrameIndices.length && hasAnyDetail) ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[9px] text-amber-300 font-semibold">How</span>` : '';
+        const branchBadge = openFrameIndices.length
+          ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[9px] text-emerald-300 font-semibold">Branch</span>`
+          : (hasAnyDetail ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[9px] text-amber-300 font-semibold">How</span>` : '');
         const solLabel = (isLastStep && beat.isSolution) ? `<div class="text-[10px] mono uppercase tracking-wider text-emerald-300/80 mb-0.5">መልስ (Solution)</div>` : '';
-
-        const pillsHtml = openFrameIndices.length
-          ? `<div class="shrink-0 flex flex-col items-end gap-1">${openFrameIndices.map(fi => {
-              const ch = colNode.childrenMap.get(`${idx}:${fi}`);
-              return `<button type="button" data-branch-pill="${colNode.id}:${idx}:${fi}" class="branch-pill px-2 py-0.5 rounded-full text-[10px] font-semibold ${ch.completedLoop ? 'bg-emerald-500/20 border border-emerald-400/45 text-emerald-200' : 'bg-amber-500/20 border border-amber-400/45 text-amber-200'} hover:brightness-125 transition whitespace-nowrap">${ch.completedLoop ? '✓' : '↳'} ${escapeHtml(ch.title)}</button>`;
-            }).join('')}</div>`
-          : `<span class="shrink-0 text-gray-500 text-sm">⌄</span>`;
 
         row.innerHTML = `
           <div class="min-w-0 flex-1">
@@ -1607,25 +1611,11 @@
             <div class="overflow-x-auto no-scrollbar"><div class="math-line-compact">${finalTokens.map(renderToken).join('')}</div></div>
             <div class="mt-1 flex items-center text-[11px] text-gray-500 truncate">
               <span class="truncate">${escapeHtml(getBeatSummaryLabel(beat))}</span>
-              ${dotBadge}${howBadge}
+              ${dotBadge}${branchBadge}
             </div>
           </div>
-          ${pillsHtml}
+          <span class="shrink-0 text-gray-500 text-sm">⌄</span>
         `;
-
-        row.querySelectorAll('.branch-pill').forEach(pillBtn => {
-          pillBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (window.__canvasDragMoved) return;
-            const [, bIdxStr, fIdxStr] = pillBtn.dataset.branchPill.split(':');
-            const ch = colNode.childrenMap.get(`${bIdxStr}:${fIdxStr}`);
-            if (ch) {
-              colNode.activeIdx = Number(bIdxStr);
-              colNode.frameIdx = Number(fIdxStr);
-              focusColumnStep(ch.id);
-            }
-          });
-        });
 
         row.addEventListener('click', () => {
           if (window.__canvasDragMoved) return;
@@ -1835,8 +1825,9 @@
         const rChild = childColEl.getBoundingClientRect();
         const gutterX = rParentCol.right - stageRect.left + 14;
 
+        const [anchorColId, anchorBeatIdx] = spec.anchorKey.split(':');
         const anchorCardEl = canvasRowsRootEl.querySelector(`[data-branch-anchor="${spec.anchorKey}"]`);
-        const anchorPillEl = canvasRowsRootEl.querySelector(`[data-branch-pill="${spec.anchorKey}"]`);
+        const collapsedStepEl = canvasRowsRootEl.querySelector(`[data-collapsed-step="${anchorColId}:${anchorBeatIdx}"]`);
 
         // Locate the actual first math expression inside the child branch (never the header!)
         const childFirstMathEl = isChildFolded
@@ -1901,7 +1892,7 @@
             pluckD = `M ${dotX} ${dotY} C ${midX} ${dotY}, ${midX} ${targetChildY}, ${targetChildX} ${targetChildY}`;
           }
         } else {
-          const sourceEl = anchorPillEl || parentColEl;
+          const sourceEl = collapsedStepEl || parentColEl;
           const rSrc = sourceEl.getBoundingClientRect();
           dotX = rSrc.right - stageRect.left + 4;
           dotY = isParentFolded
@@ -1999,7 +1990,7 @@
               returnD = `M ${rx1} ${ry1} C ${midX} ${ry1 + 14}, ${midX} ${ry2 + 14}, ${rx2} ${ry2}`;
             }
           } else {
-            const targetEl = anchorPillEl || parentColEl;
+            const targetEl = collapsedStepEl || parentColEl;
             const rTgt = targetEl.getBoundingClientRect();
             const rx2 = rTgt.right - stageRect.left + 6;
             const ry2 = isParentFolded
@@ -2221,9 +2212,7 @@
       colNode.activeIdx = targetIdx;
       colNode.frameIdx = 0;
       isOverviewMode = false;
-      if (colNode.parentId && isAtFinalStep(colNode)) {
-        markBranchFinished(colNode);
-      }
+      syncBranchCompletionState(colNode);
       const beat = colNode.beats[targetIdx];
       const frame = getBeatFrames(beat)[0] || beat;
       dispatchBeat(frame, () => renderAppUI(true, { animateCamera: true }));
@@ -2234,9 +2223,7 @@
       if (newFIdx < 0 || newFIdx >= frames.length) return;
       colNode.frameIdx = newFIdx;
       isOverviewMode = false;
-      if (colNode.parentId && isAtFinalStep(colNode)) {
-        markBranchFinished(colNode);
-      }
+      syncBranchCompletionState(colNode);
       dispatchBeat(frames[newFIdx], () => renderAppUI(true, { animateCamera: true }));
     }
 
@@ -2272,6 +2259,7 @@
         col.activeIdx--;
         const prevFrames = getBeatFrames(col.beats[col.activeIdx]);
         col.frameIdx = Math.max(0, prevFrames.length - 1);
+        syncBranchCompletionState(col);
         const frame = prevFrames[col.frameIdx] || col.beats[col.activeIdx];
         dispatchBeat(frame, () => renderAppUI(true, { animateCamera: true }));
         return;
@@ -2328,6 +2316,7 @@
       problemTitleEl.textContent = lessonObj.title;
       problemGoalEl.textContent = lessonObj.goal;
       rawJsonPre.textContent = JSON.stringify(lessonObj, null, 2);
+      lastBadgeTone = badgeTone;
       lastValidationSummary = validationMeta;
 
       jsonValidBadge.className = badgeTone === 'valid'
@@ -2461,6 +2450,10 @@
     document.getElementById('btn-canvas-center').addEventListener('click', () => {
       isOverviewMode = false;
       renderAppUI(false, { animateCamera: true, cameraDuration: 0.45 });
+    });
+    document.getElementById('btn-canvas-reset').addEventListener('click', () => {
+      if (!activeLesson) return;
+      loadLessonObject(activeLesson, jsonValidBadge.textContent, lastBadgeTone, lastValidationSummary);
     });
     btnTreeOverview.addEventListener('click', () => {
       if (countOpenBranches() === 0) return;
