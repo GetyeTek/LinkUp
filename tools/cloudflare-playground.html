@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cloudflare Workers AI Playground</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            darkbg: '#0F1115',
+            cardbg: '#171A21',
+            inputbg: '#222631',
+            accent: '#06B6D4',
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0F1115;
+      color: #E5E7EB;
+      touch-action: manipulation;
+    }
+    pre, code, .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #333A48; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #06B6D4; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+</head>
+<body class="h-[100dvh] flex flex-col overflow-hidden bg-darkbg text-gray-200">
+
+  <!-- Top Navigation & Status Header -->
+  <header class="shrink-0 bg-cardbg/95 backdrop-blur border-b border-gray-800 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 z-30">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <span id="healthDot" class="w-2.5 h-2.5 rounded-full bg-gray-500 shrink-0"></span>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">
+            Cloudflare <span class="text-cyan-400">Workers AI</span>
+          </h1>
+          <span id="catalogSourceBadge" class="text-[10px] mono px-2 py-0.5 rounded-full bg-inputbg border border-gray-700 text-gray-400 shrink-0">
+            Loading...
+          </span>
+        </div>
+        <p id="headerStatusText" class="text-[11px] text-gray-400 mono truncate">Checking gateway...</p>
+      </div>
+    </div>
+
+    <!-- 3-Tab Navigation -->
+    <nav class="flex items-center bg-darkbg p-1 rounded-xl border border-gray-800 gap-1">
+      <button id="tabChatBtn" type="button"
+        class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-cyan-600 text-white shadow">
+        <span>💬</span><span>Chat</span>
+      </button>
+      <button id="tabModelsBtn" type="button"
+        class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-gray-400 hover:text-white">
+        <span>🎛️</span><span class="hidden sm:inline">Models & Settings</span><span class="sm:hidden">Models</span>
+        <span id="tabModelsBadge" class="text-[10px] mono px-1.5 py-0.2 rounded-full bg-inputbg text-cyan-300 border border-gray-700">0</span>
+      </button>
+      <button id="tabLogsBtn" type="button"
+        class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-gray-400 hover:text-white">
+        <span>📊</span><span class="hidden sm:inline">Logs & Inspector</span><span class="sm:hidden">Logs</span>
+        <span id="tabErrorsBadge" class="hidden text-[10px] mono px-1.5 py-0.2 rounded-full bg-red-950 text-red-300 border border-red-700">0</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- Main Workspace Area -->
+  <main class="flex-1 min-h-0 flex flex-col w-full max-w-6xl mx-auto">
+
+    <!-- ===================================================== -->
+    <!-- TAB 1: CHAT WORKSPACE                                 -->
+    <!-- ===================================================== -->
+    <section id="chatTabSection" class="flex-1 min-h-0 flex flex-col px-3 sm:px-5 py-3 gap-3">
+
+      <!-- Compact Chat Toolbar -->
+      <div class="shrink-0 bg-cardbg border border-gray-800 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+          <div class="flex-1 min-w-[180px] max-w-md">
+            <select id="quickModelSelect" aria-label="Active Model"
+              class="w-full bg-inputbg text-xs text-white px-2.5 py-1.5 rounded-lg border border-gray-700 focus:outline-none focus:border-cyan-500 mono">
+              <option value="@cf/google/gemma-4-26b-a4b-it">@cf/google/gemma-4-26b-a4b-it</option>
+            </select>
+          </div>
+
+          <select id="quickThinkingSelect" aria-label="Thinking Mode"
+            class="bg-inputbg text-xs text-cyan-300 px-2.5 py-1.5 rounded-lg border border-gray-700 focus:outline-none focus:border-cyan-500">
+            <option value="default">🧠 Think: Auto</option>
+            <option value="enabled">🧠 Think: ON</option>
+            <option value="disabled">🧠 Think: OFF</option>
+          </select>
+
+          <label class="flex items-center gap-1.5 text-xs text-gray-300 bg-inputbg px-2.5 py-1.5 rounded-lg border border-gray-700 cursor-pointer select-none">
+            <input id="quickStreamToggle" type="checkbox" checked class="rounded bg-gray-700 border-gray-600 text-cyan-500 focus:ring-0" />
+            <span>⚡ Stream</span>
+          </label>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span id="turnCounterBadge" class="text-[11px] mono text-gray-400 px-2 py-1 rounded-lg bg-darkbg border border-gray-800">
+            0 turns
+          </span>
+          <button id="stopGenBtn" type="button" disabled
+            class="text-xs bg-red-950/70 hover:bg-red-900 disabled:opacity-30 text-red-300 px-2.5 py-1.5 rounded-lg border border-red-800/70 transition">
+            ⏹ Stop
+          </button>
+          <button id="clearChatBtn" type="button"
+            class="text-xs bg-inputbg hover:bg-gray-700 text-gray-300 px-2.5 py-1.5 rounded-lg border border-gray-700 transition">
+            🗑️ New Chat
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Message Feed -->
+      <div id="chatFeed" class="flex-1 min-h-0 overflow-y-auto space-y-4 bg-cardbg/50 border border-gray-800/80 rounded-2xl p-3 sm:p-5">
+        <div id="emptyChatHint" class="h-full flex flex-col items-center justify-center text-center text-gray-500 space-y-2 py-10">
+          <div class="w-11 h-11 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-xl">⚡</div>
+          <p class="text-sm font-semibold text-gray-300">Cloudflare Workers AI Chat</p>
+          <p class="text-xs max-w-md text-gray-400">
+            Pick any text model from the dropdown above (or explore the full catalog in <b>Models & Settings</b>).
+            Toggle <b>Think: ON / OFF</b> for models like Gemma 4, GLM, or Qwen.
+          </p>
+        </div>
+      </div>
+
+      <!-- Docked Composer -->
+      <form id="chatForm" class="shrink-0 bg-cardbg border border-gray-800 rounded-2xl p-2 flex items-end gap-2 shadow-lg">
+        <textarea id="promptInput" rows="2" placeholder="Message Cloudflare AI... (Enter to send, Shift+Enter for new line)"
+          class="flex-1 bg-transparent text-sm text-white px-2.5 py-1.5 focus:outline-none resize-none leading-relaxed max-h-40"></textarea>
+        <button id="sendBtn" type="submit"
+          class="shrink-0 bg-cyan-500 hover:bg-cyan-600 active:bg-cyan-700 disabled:opacity-50 text-gray-950 font-bold px-4 py-2.5 rounded-xl transition text-xs sm:text-sm flex items-center gap-1.5">
+          <span id="sendBtnLabel">Send</span>
+        </button>
+      </form>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- TAB 2: MODELS & SETTINGS                              -->
+    <!-- ===================================================== -->
+    <section id="modelsTabSection" class="hidden flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+        <!-- Left Column: Gateway & Model Catalog -->
+        <div class="lg:col-span-7 space-y-4">
+          <!-- Gateway Config -->
+          <div class="bg-cardbg rounded-2xl p-4 border border-gray-800 space-y-3">
+            <div class="flex items-center justify-between border-b border-gray-800 pb-2">
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-cyan-400">Gateway Connection</h2>
+              <button id="checkHealthBtn" type="button" class="text-xs bg-inputbg hover:bg-gray-700 text-cyan-300 px-2.5 py-1 rounded-lg border border-gray-700 transition">
+                🩺 Ping /health
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-2">
+                <label for="baseUrlInput" class="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+                  Worker Base URL
+                </label>
+                <input id="baseUrlInput" type="url" value="https://ai-playground-worker.getyeteklu2.workers.dev"
+                  class="w-full bg-inputbg text-xs text-white px-3 py-2 rounded-xl border border-gray-700 focus:outline-none focus:border-cyan-500 mono" />
+              </div>
+              <div>
+                <label for="authKeyInput" class="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+                  Auth Key (optional)
+                </label>
+                <div class="relative">
+                  <input id="authKeyInput" type="password" placeholder="X-Auth-Key..."
+                    class="w-full bg-inputbg text-xs text-white px-3 py-2 pr-8 rounded-xl border border-gray-700 focus:outline-none focus:border-cyan-500 mono" />
+                  <button id="toggleAuthVisBtn" type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400 hover:text-white">
+                    👁️
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Model Catalog Browser -->
+          <div class="bg-cardbg rounded-2xl p-4 border border-gray-800 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 pb-2">
+              <div>
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-cyan-400">Model Catalog</h2>
+                <p id="modelCountLabel" class="text-[11px] text-gray-400 mono">0 models loaded</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="flex items-center gap-1.5 text-[11px] text-gray-400 cursor-pointer select-none">
+                  <input id="includeAllTasksToggle" type="checkbox" class="rounded bg-inputbg border-gray-700 text-cyan-500 focus:ring-0" />
+                  <span>All tasks</span>
+                </label>
+                <button id="refreshModelsBtn" type="button"
+                  class="text-xs bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 px-3 py-1.5 rounded-lg border border-cyan-500/40 transition font-medium">
+                  🔄 Fetch Models
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input id="modelSearchInput" type="text" placeholder="Search models (gemma, llama, qwen, glm)..."
+                class="w-full bg-inputbg text-xs text-white px-3 py-2 rounded-xl border border-gray-700 focus:outline-none focus:border-cyan-500" />
+              <input id="customModelInput" type="text" placeholder="Or type custom @cf/... model ID"
+                class="w-full bg-inputbg text-xs text-white px-3 py-2 rounded-xl border border-gray-700 focus:outline-none focus:border-cyan-500 mono" />
+            </div>
+
+            <!-- Clickable Model Cards List -->
+            <div id="modelCardsList" class="max-h-[360px] overflow-y-auto space-y-2 pr-1">
+              <div class="text-xs text-gray-500 italic py-4 text-center">Loading models...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Thinking & Generation Settings -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-cardbg rounded-2xl p-4 border border-gray-800 space-y-4">
+            <div class="border-b border-gray-800 pb-2">
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-cyan-400">Thinking & Inference Parameters</h2>
+              <p class="text-[11px] text-gray-400 mt-0.5">Synced automatically with the Chat tab.</p>
+            </div>
+
+            <div class="space-y-3">
+              <div>
+                <label for="thinkingModeSelect" class="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+                  🧠 Thinking Mode (Gemma 4, GLM, Qwen, Kimi)
+                </label>
+                <select id="thinkingModeSelect" class="w-full bg-inputbg text-xs text-white px-3 py-2 rounded-xl border border-gray-700 focus:outline-none focus:border-cyan-500">
+                  <option value="default" selected>Auto (Model Default — no override)</option>
+                  <option value="enabled">Enable Thinking (enable_thinking: true)</option>
+                  <option value="disabled">Disable Thinking (enable_thinking: false)</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="reasoningEffortSelect" class="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+                  Reasoning Effort (GPT-OSS / supported models)
+                </label>
+                <select id="reasoningEffortSelect" class="w-full bg-inputbg text-xs text-white px-3 py-2 rounded-xl border border-gray-700 focus:outline-none focus:border-cyan-500">
+                  <option value="" selected>Default (omit)</option>
+                  <option value="low">low</option>
+                  <option value="medium">medium</option>
+                  <option value="high">high</option>
+                </select>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="tempInput" class="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+                    Temperature
+                  </label>
+                  <input id="tempInput" type="number" step="0.1" min="0" max="2" value="0.7"
+                    class="w-full bg-inputbg text-xs text-white px-3 py-2 rounded-xl border border-gray-700 focus:outline-none focus:border-cyan-500 mono" />
+                </div>
+                <div>
+                  <label for="maxTokensInput" class="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+                    Max Tokens
+                  </label>
+                  <input id="maxTokensInput" type="number" step="64" min="32" max="16384" value="2048"
+                    class="w-full bg-inputbg text-xs text-white px-3 py-2 rounded-xl border border-gray-700 focus:outline-none focus:border-cyan-500 mono" />
+                </div>
+              </div>
+
+              <label class="flex items-center justify-between bg-inputbg px-3 py-2.5 rounded-xl border border-gray-700 cursor-pointer">
+                <div>
+                  <span class="text-xs font-medium text-white block">⚡ Stream Responses</span>
+                  <span class="text-[11px] text-gray-400 block">Word-by-word SSE output & TTFT timing</span>
+                </div>
+                <input id="streamToggle" type="checkbox" checked class="rounded bg-gray-700 border-gray-600 text-cyan-500 focus:ring-0" />
+              </label>
+
+              <div>
+                <label for="systemPromptInput" class="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+                  System Prompt
+                </label>
+                <textarea id="systemPromptInput" rows="4"
+                  class="w-full bg-inputbg text-xs text-white p-3 rounded-xl border border-gray-700 focus:outline-none focus:border-cyan-500 leading-relaxed">You are a sharp, helpful AI assistant. Be clear and concise.</textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- TAB 3: LOGS & PROTOCOL INSPECTOR                      -->
+    <!-- ===================================================== -->
+    <section id="logsTabSection" class="hidden flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-4 space-y-4">
+
+      <!-- Event & Error Log Card -->
+      <div class="bg-cardbg rounded-2xl border border-gray-800 overflow-hidden">
+        <div class="px-4 py-3 border-b border-gray-800 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-cyan-400">Telemetry & Error Log</h2>
+            <div class="flex items-center gap-1 bg-darkbg p-0.5 rounded-lg border border-gray-800">
+              <button type="button" data-log-filter="all" class="log-filter-btn px-2 py-0.5 rounded text-[11px] font-medium bg-cyan-600 text-white">All</button>
+              <button type="button" data-log-filter="error" class="log-filter-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">Errors</button>
+              <button type="button" data-log-filter="chat" class="log-filter-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">Chat</button>
+              <button type="button" data-log-filter="models" class="log-filter-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">Models</button>
+            </div>
+            <span id="logCountBadge" class="text-[10px] mono text-gray-400">0 events</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="copyErrorsBtn" type="button" class="text-[11px] bg-red-950/60 hover:bg-red-900/70 text-red-300 px-2.5 py-1 rounded-lg border border-red-800/60 transition">
+              📋 Copy Errors
+            </button>
+            <button id="copyAllLogsBtn" type="button" class="text-[11px] bg-inputbg hover:bg-gray-700 text-cyan-300 px-2.5 py-1 rounded-lg border border-gray-700 transition">
+              📋 Copy All Logs
+            </button>
+            <button id="clearLogsBtn" type="button" class="text-[11px] bg-inputbg hover:bg-gray-700 text-gray-300 px-2.5 py-1 rounded-lg border border-gray-700 transition">
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <div id="eventLogList" class="max-h-72 overflow-y-auto p-3 space-y-2 bg-darkbg/60 text-xs mono">
+          <div class="text-gray-500 italic">No events logged yet.</div>
+        </div>
+      </div>
+
+      <!-- Raw Request / Response Inspector -->
+      <div class="bg-cardbg rounded-2xl border border-gray-800 p-4 space-y-3">
+        <div class="flex items-center justify-between border-b border-gray-800 pb-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-gray-300">🔍 Last Request / Response JSON Inspector</h2>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[11px] text-gray-400 font-semibold">Last Request Payload</span>
+              <button id="copyLastReqBtn" type="button" class="text-[10px] text-cyan-400 hover:text-cyan-300">📋 Copy</button>
+            </div>
+            <pre id="lastRequestPre" class="bg-darkbg p-3 rounded-xl text-[11px] text-gray-300 overflow-x-auto max-h-64 border border-gray-800">{}</pre>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[11px] text-gray-400 font-semibold">Last Response / Stream Summary</span>
+              <button id="copyLastResBtn" type="button" class="text-[10px] text-cyan-400 hover:text-cyan-300">📋 Copy</button>
+            </div>
+            <pre id="lastResponsePre" class="bg-darkbg p-3 rounded-xl text-[11px] text-gray-300 overflow-x-auto max-h-64 border border-gray-800">None</pre>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <script>
+    // === State ===
+    const DEFAULT_BASE_URL = 'https://ai-playground-worker.getyeteklu2.workers.dev';
+    let allFetchedModels = [];
+    let chatTurns = []; // [{ id, userText, modelId, thinkingMode, answerText, reasoningText, errorText, telemetry, node }]
+    let eventLogs = [];
+    let currentLogFilter = 'all';
+    let activeAbortController = null;
+
+    // === DOM Refs ===
+    const healthDot = document.getElementById('healthDot');
+    const headerStatusText = document.getElementById('headerStatusText');
+    const catalogSourceBadge = document.getElementById('catalogSourceBadge');
+
+    const tabChatBtn = document.getElementById('tabChatBtn');
+    const tabModelsBtn = document.getElementById('tabModelsBtn');
+    const tabLogsBtn = document.getElementById('tabLogsBtn');
+    const tabModelsBadge = document.getElementById('tabModelsBadge');
+    const tabErrorsBadge = document.getElementById('tabErrorsBadge');
+
+    const chatTabSection = document.getElementById('chatTabSection');
+    const modelsTabSection = document.getElementById('modelsTabSection');
+    const logsTabSection = document.getElementById('logsTabSection');
+
+    const quickModelSelect = document.getElementById('quickModelSelect');
+    const quickThinkingSelect = document.getElementById('quickThinkingSelect');
+    const quickStreamToggle = document.getElementById('quickStreamToggle');
+    const turnCounterBadge = document.getElementById('turnCounterBadge');
+    const stopGenBtn = document.getElementById('stopGenBtn');
+    const clearChatBtn = document.getElementById('clearChatBtn');
+    const chatFeed = document.getElementById('chatFeed');
+    const emptyChatHint = document.getElementById('emptyChatHint');
+    const chatForm = document.getElementById('chatForm');
+    const promptInput = document.getElementById('promptInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const sendBtnLabel = document.getElementById('sendBtnLabel');
+
+    const baseUrlInput = document.getElementById('baseUrlInput');
+    const authKeyInput = document.getElementById('authKeyInput');
+    const toggleAuthVisBtn = document.getElementById('toggleAuthVisBtn');
+    const checkHealthBtn = document.getElementById('checkHealthBtn');
+    const includeAllTasksToggle = document.getElementById('includeAllTasksToggle');
+    const refreshModelsBtn = document.getElementById('refreshModelsBtn');
+    const modelSearchInput = document.getElementById('modelSearchInput');
+    const customModelInput = document.getElementById('customModelInput');
+    const modelCountLabel = document.getElementById('modelCountLabel');
+    const modelCardsList = document.getElementById('modelCardsList');
+
+    const thinkingModeSelect = document.getElementById('thinkingModeSelect');
+    const reasoningEffortSelect = document.getElementById('reasoningEffortSelect');
+    const tempInput = document.getElementById('tempInput');
+    const maxTokensInput = document.getElementById('maxTokensInput');
+    const streamToggle = document.getElementById('streamToggle');
+    const systemPromptInput = document.getElementById('systemPromptInput');
+
+    const logCountBadge = document.getElementById('logCountBadge');
+    const eventLogList = document.getElementById('eventLogList');
+    const copyErrorsBtn = document.getElementById('copyErrorsBtn');
+    const copyAllLogsBtn = document.getElementById('copyAllLogsBtn');
+    const clearLogsBtn = document.getElementById('clearLogsBtn');
+    const lastRequestPre = document.getElementById('lastRequestPre');
+    const lastResponsePre = document.getElementById('lastResponsePre');
+    const copyLastReqBtn = document.getElementById('copyLastReqBtn');
+    const copyLastResBtn = document.getElementById('copyLastResBtn');
+
+    // === Tab Switching ===
+    function switchTab(name) {
+      const activeCls = 'bg-cyan-600 text-white shadow';
+      const inactiveCls = 'text-gray-400 hover:text-white';
+
+      const tabs = [
+        { key: 'chat', btn: tabChatBtn, sec: chatTabSection },
+        { key: 'models', btn: tabModelsBtn, sec: modelsTabSection },
+        { key: 'logs', btn: tabLogsBtn, sec: logsTabSection },
+      ];
+
+      tabs.forEach(({ key, btn, sec }) => {
+        const isActive = key === name;
+        sec.classList.toggle('hidden', !isActive);
+        btn.classList.remove('bg-cyan-600', 'text-white', 'shadow', 'text-gray-400', 'hover:text-white');
+        btn.classList.add(...(isActive ? activeCls : inactiveCls).split(' '));
+      });
+    }
+
+    tabChatBtn.addEventListener('click', () => switchTab('chat'));
+    tabModelsBtn.addEventListener('click', () => switchTab('models'));
+    tabLogsBtn.addEventListener('click', () => switchTab('logs'));
+
+    // === Helpers ===
+    function getBaseUrl() {
+      return (baseUrlInput.value || DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
+    }
+
+    function buildHeaders(extra = {}) {
+      const headers = { ...extra };
+      const key = authKeyInput.value.trim();
+      if (key) headers['X-Auth-Key'] = key;
+      return headers;
+    }
+
+    function getActiveModelId() {
+      const custom = customModelInput.value.trim();
+      if (custom) return custom;
+      return quickModelSelect.value || '@cf/google/gemma-4-26b-a4b-it';
+    }
+
+    function saveSettings() {
+      localStorage.setItem('cf_ai_base_url', baseUrlInput.value.trim());
+      localStorage.setItem('cf_ai_auth_key', authKeyInput.value.trim());
+      localStorage.setItem('cf_ai_model', quickModelSelect.value);
+      localStorage.setItem('cf_ai_custom_model', customModelInput.value.trim());
+      localStorage.setItem('cf_ai_system_prompt', systemPromptInput.value);
+      localStorage.setItem('cf_ai_thinking_mode', thinkingModeSelect.value);
+      localStorage.setItem('cf_ai_reasoning_effort', reasoningEffortSelect.value);
+      localStorage.setItem('cf_ai_stream', String(streamToggle.checked));
+    }
+
+    function loadSettings() {
+      const savedUrl = localStorage.getItem('cf_ai_base_url');
+      if (savedUrl) baseUrlInput.value = savedUrl;
+      const savedKey = localStorage.getItem('cf_ai_auth_key');
+      if (savedKey) authKeyInput.value = savedKey;
+      const savedCustom = localStorage.getItem('cf_ai_custom_model');
+      if (savedCustom) customModelInput.value = savedCustom;
+      const savedSys = localStorage.getItem('cf_ai_system_prompt');
+      if (savedSys !== null) systemPromptInput.value = savedSys;
+      const savedThink = localStorage.getItem('cf_ai_thinking_mode');
+      if (savedThink) {
+        thinkingModeSelect.value = savedThink;
+        quickThinkingSelect.value = savedThink;
+      }
+      const savedEffort = localStorage.getItem('cf_ai_reasoning_effort');
+      if (savedEffort !== null) reasoningEffortSelect.value = savedEffort;
+      const savedStream = localStorage.getItem('cf_ai_stream');
+      if (savedStream !== null) {
+        const val = savedStream === 'true';
+        streamToggle.checked = val;
+        quickStreamToggle.checked = val;
+      }
+    }
+
+    function copyTextWithFeedback(text, btnEl, originalLabel) {
+      navigator.clipboard.writeText(text).then(() => {
+        btnEl.textContent = '✅ Copied';
+        setTimeout(() => { btnEl.textContent = originalLabel; }, 1500);
+      }).catch((err) => {
+        addLog('error', 'clipboard', 'Failed to copy to clipboard', { error: err.message });
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function formatSafeMarkdown(text) {
+      if (!text) return '';
+      const segments = String(text).split(/(```[\s\S]*?```)/g);
+      return segments.map((seg) => {
+        if (seg.startsWith('```') && seg.endsWith('```') && seg.length >= 6) {
+          const inner = seg.slice(3, -3);
+          const firstNewline = inner.indexOf('\n');
+          const lang = firstNewline !== -1 ? inner.slice(0, firstNewline).trim() : '';
+          const code = firstNewline !== -1 ? inner.slice(firstNewline + 1) : inner;
+          const langLabel = lang ? `<div class="text-[10px] text-cyan-400 mono px-3 py-1 border-b border-gray-800 bg-darkbg/80">${escapeHtml(lang)}</div>` : '';
+          return `<div class="my-2 rounded-xl overflow-hidden border border-gray-800 bg-darkbg">${langLabel}<pre class="p-3 overflow-x-auto text-xs text-gray-200 mono leading-relaxed"><code>${escapeHtml(code)}</code></pre></div>`;
+        }
+        let safe = escapeHtml(seg);
+        safe = safe.replace(/`([^`\n]+)`/g, '<code class="bg-darkbg/90 text-cyan-300 px-1.5 py-0.5 rounded text-[12px] mono border border-gray-800">$1</code>');
+        safe = safe.replace(/\*\*([^*\n]+)\*\*/g, '<strong class="font-semibold text-white">$1</strong>');
+        return `<span class="whitespace-pre-wrap break-words">${safe}</span>`;
+      }).join('');
+    }
+
+    // === Event & Error Logger ===
+    function addLog(level, category, message, details = null) {
+      const entry = {
+        timestamp: new Date().toISOString(),
+        level,
+        category,
+        message,
+        details,
+      };
+      eventLogs.unshift(entry);
+      if (eventLogs.length > 200) eventLogs.pop();
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const errCount = eventLogs.filter((e) => e.level === 'error').length;
+      if (errCount > 0) {
+        tabErrorsBadge.classList.remove('hidden');
+        tabErrorsBadge.textContent = String(errCount);
+      } else {
+        tabErrorsBadge.classList.add('hidden');
+      }
+
+      const visible = eventLogs.filter((e) => {
+        if (currentLogFilter === 'all') return true;
+        if (currentLogFilter === 'error') return e.level === 'error';
+        return e.category === currentLogFilter;
+      });
+
+      logCountBadge.textContent = `${visible.length} shown / ${eventLogs.length} total`;
+
+      if (visible.length === 0) {
+        eventLogList.innerHTML = '<div class="text-gray-500 italic py-4 text-center">No matching events logged.</div>';
+        return;
+      }
+
+      eventLogList.innerHTML = '';
+      visible.forEach((entry) => {
+        const row = document.createElement('div');
+        const colorMap = {
+          error: 'border-red-800/80 bg-red-950/30 text-red-200',
+          warn: 'border-amber-800/80 bg-amber-950/30 text-amber-200',
+          success: 'border-emerald-800/70 bg-emerald-950/20 text-emerald-200',
+          info: 'border-gray-800 bg-inputbg/50 text-gray-300',
+        };
+        row.className = `p-2.5 rounded-xl border ${colorMap[entry.level] || colorMap.info} flex flex-col gap-1`;
+
+        const top = document.createElement('div');
+        top.className = 'flex items-center justify-between gap-2';
+
+        const left = document.createElement('span');
+        left.className = 'font-semibold break-all';
+        left.textContent = `[${entry.timestamp.split('T')[1].replace('Z', '')}] [${entry.category.toUpperCase()}] ${entry.message}`;
+
+        const copyOneBtn = document.createElement('button');
+        copyOneBtn.type = 'button';
+        copyOneBtn.className = 'text-[10px] px-2 py-0.5 rounded bg-black/30 hover:bg-black/50 border border-white/10 shrink-0';
+        copyOneBtn.textContent = 'Copy';
+        copyOneBtn.addEventListener('click', () => {
+          copyTextWithFeedback(JSON.stringify(entry, null, 2), copyOneBtn, 'Copy');
+        });
+
+        top.appendChild(left);
+        top.appendChild(copyOneBtn);
+        row.appendChild(top);
+
+        if (entry.details) {
+          const pre = document.createElement('pre');
+          pre.className = 'text-[11px] opacity-85 whitespace-pre-wrap break-all';
+          pre.textContent = typeof entry.details === 'string' ? entry.details : JSON.stringify(entry.details, null, 2);
+          row.appendChild(pre);
+        }
+
+        eventLogList.appendChild(row);
+      });
+    }
+
+    // === Health & Models ===
+    async function pingHealth() {
+      const url = `${getBaseUrl()}/health`;
+      const started = performance.now();
+      try {
+        const res = await fetch(url, { headers: buildHeaders() });
+        const latencyMs = Math.round(performance.now() - started);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+        healthDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] shrink-0';
+        headerStatusText.textContent = `Online • ${latencyMs}ms • AI Binding: ${data.has_ai_binding ? 'OK' : 'MISSING'}`;
+        addLog('success', 'health', `Gateway online (${latencyMs}ms)`, data);
+      } catch (err) {
+        healthDot.className = 'w-2.5 h-2.5 rounded-full bg-red-500 shrink-0';
+        headerStatusText.textContent = `Offline / Error: ${err.message}`;
+        addLog('error', 'health', `Health check failed: ${err.message}`, { url });
+      }
+    }
+
+    function isTextChatModel(model) {
+      const task = (model.task || '').toLowerCase();
+      if (!task) return true;
+      return (
+        task.includes('text generation') ||
+        task.includes('chat') ||
+        task.includes('reasoning') ||
+        task.includes('decision')
+      );
+    }
+
+    function renderModels() {
+      const query = modelSearchInput.value.trim().toLowerCase();
+      const showAll = includeAllTasksToggle.checked;
+      const savedModel = localStorage.getItem('cf_ai_model') || '@cf/google/gemma-4-26b-a4b-it';
+      const currentVal = quickModelSelect.value || savedModel;
+
+      const filtered = allFetchedModels.filter((m) => {
+        if (!showAll && !isTextChatModel(m)) return false;
+        if (!query) return true;
+        return (
+          (m.id || '').toLowerCase().includes(query) ||
+          (m.name || '').toLowerCase().includes(query) ||
+          (m.description || '').toLowerCase().includes(query) ||
+          (m.tags || []).join(' ').toLowerCase().includes(query)
+        );
+      });
+
+      // Populate Quick Model Dropdown in Chat Tab (all text/filtered models)
+      const dropdownPool = allFetchedModels.filter((m) => showAll || isTextChatModel(m));
+      quickModelSelect.innerHTML = '';
+      if (dropdownPool.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '@cf/google/gemma-4-26b-a4b-it';
+        opt.textContent = '@cf/google/gemma-4-26b-a4b-it';
+        quickModelSelect.appendChild(opt);
+      } else {
+        dropdownPool.forEach((m) => {
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          const isReasoning = (m.tags || []).some((t) => t.toLowerCase().includes('reason')) || m.id.includes('gemma-4') || m.id.includes('r1');
+          opt.textContent = `${m.id}${isReasoning ? ' 🧠' : ''}`;
+          if (m.id === currentVal) opt.selected = true;
+          quickModelSelect.appendChild(opt);
+        });
+      }
+
+      tabModelsBadge.textContent = String(dropdownPool.length || allFetchedModels.length);
+      modelCountLabel.textContent = `${filtered.length} shown • ${allFetchedModels.length} total`;
+
+      // Render Clickable Model Cards in Models Tab
+      modelCardsList.innerHTML = '';
+      if (filtered.length === 0) {
+        modelCardsList.innerHTML = '<div class="text-xs text-gray-500 italic py-6 text-center">No models match your search.</div>';
+        return;
+      }
+
+      const activeId = getActiveModelId();
+      filtered.forEach((m) => {
+        const isSelected = m.id === activeId;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `w-full text-left p-3 rounded-xl border transition flex flex-col gap-1.5 ${
+          isSelected
+            ? 'bg-cyan-950/40 border-cyan-500 shadow-[0_0_0_1px_rgba(6,182,212,0.3)]'
+            : 'bg-darkbg/70 border-gray-800 hover:border-gray-600 hover:bg-inputbg/60'
+        }`;
+
+        const top = document.createElement('div');
+        top.className = 'flex items-center justify-between gap-2';
+
+        const idSpan = document.createElement('span');
+        idSpan.className = 'text-xs font-semibold text-white mono break-all';
+        idSpan.textContent = m.id;
+
+        const badgeSpan = document.createElement('span');
+        badgeSpan.className = `text-[10px] px-2 py-0.5 rounded-full shrink-0 ${
+          isSelected
+            ? 'bg-cyan-500 text-gray-950 font-bold'
+            : 'bg-inputbg text-gray-400 border border-gray-700'
+        }`;
+        badgeSpan.textContent = isSelected ? 'Active' : (m.task || 'Text Generation');
+
+        top.appendChild(idSpan);
+        top.appendChild(badgeSpan);
+
+        const desc = document.createElement('p');
+        desc.className = 'text-[11px] text-gray-400 leading-snug line-clamp-2';
+        desc.textContent = m.description || 'Cloudflare Workers AI model';
+
+        card.appendChild(top);
+        card.appendChild(desc);
+
+        card.addEventListener('click', () => {
+          customModelInput.value = '';
+          quickModelSelect.value = m.id;
+          saveSettings();
+          renderModels();
+          switchTab('chat');
+        });
+
+        modelCardsList.appendChild(card);
+      });
+    }
+
+    async function fetchModels(forceRefresh = false) {
+      const url = `${getBaseUrl()}/api/models${forceRefresh ? '?refresh=true' : ''}`;
+      refreshModelsBtn.disabled = true;
+      refreshModelsBtn.textContent = '⏳ Fetching...';
+      const started = performance.now();
+
+      try {
+        const res = await fetch(url, { headers: buildHeaders() });
+        const latencyMs = Math.round(performance.now() - started);
+        const data = await res.json();
+
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+
+        allFetchedModels = Array.isArray(data.models) ? data.models : [];
+        renderModels();
+
+        if (data.source === 'cloudflare_api') {
+          catalogSourceBadge.className = 'text-[10px] mono px-2 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-700 text-emerald-300 shrink-0';
+          catalogSourceBadge.textContent = `Live CF • ${allFetchedModels.length}`;
+          addLog('success', 'models', `Fetched ${allFetchedModels.length} live Cloudflare models (${latencyMs}ms)`);
+        } else {
+          catalogSourceBadge.className = 'text-[10px] mono px-2 py-0.5 rounded-full bg-amber-950/60 border border-amber-700 text-amber-300 shrink-0';
+          catalogSourceBadge.textContent = `Fallback • ${allFetchedModels.length}`;
+          addLog('warn', 'models', `Loaded fallback catalog (${latencyMs}ms): ${data.live_error || 'unknown'}`, data);
+        }
+      } catch (err) {
+        catalogSourceBadge.className = 'text-[10px] mono px-2 py-0.5 rounded-full bg-red-950/70 border border-red-800 text-red-300 shrink-0';
+        catalogSourceBadge.textContent = 'Models Error';
+        addLog('error', 'models', `Failed to fetch models: ${err.message}`, { url });
+      } finally {
+        refreshModelsBtn.disabled = false;
+        refreshModelsBtn.textContent = '🔄 Fetch Models';
+      }
+    }
+
+    // === Thinking Tag Splitter ===
+    function splitThinkTags(text) {
+      if (!text) return { think: '', answer: '' };
+      const openIdx = text.indexOf('<think>');
+      if (openIdx === -1) return { think: '', answer: text };
+
+      const closeIdx = text.indexOf('</think>', openIdx);
+      if (closeIdx === -1) {
+        return { think: text.slice(openIdx + 7), answer: text.slice(0, openIdx) };
+      }
+
+      const before = text.slice(0, openIdx);
+      const inside = text.slice(openIdx + 7, closeIdx);
+      const after = text.slice(closeIdx + 8);
+      return { think: inside, answer: (before + after).trimStart() };
+    }
+
+    function buildThinkingPayload(modelId) {
+      const mode = thinkingModeSelect.value;
+      const effort = reasoningEffortSelect.value;
+      const extra = {};
+
+      if (mode === 'enabled') {
+        extra.chat_template_kwargs = { enable_thinking: true };
+        if (modelId.toLowerCase().includes('kimi')) {
+          extra.chat_template_kwargs.thinking = true;
+          extra.thinking = true;
+        }
+      } else if (mode === 'disabled') {
+        extra.chat_template_kwargs = { enable_thinking: false };
+        if (modelId.toLowerCase().includes('kimi')) {
+          extra.chat_template_kwargs.thinking = false;
+          extra.thinking = false;
+        }
+      }
+
+      if (effort) extra.reasoning_effort = effort;
+      return extra;
+    }
+
+    // === Turn & Bubble DOM ===
+    function updateTurnCounter() {
+      const completed = chatTurns.filter((t) => !t.errorText && t.answerText).length;
+      turnCounterBadge.textContent = `${chatTurns.length} turn${chatTurns.length === 1 ? '' : 's'} (${completed} ok)`;
+    }
+
+    function setActionButtonsLocked(locked) {
+      sendBtn.disabled = locked;
+      sendBtnLabel.textContent = locked ? 'Running...' : 'Send';
+      stopGenBtn.disabled = !locked;
+      document.querySelectorAll('.retry-turn-btn').forEach((btn) => {
+        btn.disabled = locked;
+      });
+    }
+
+    function createTurnCard(turn) {
+      if (emptyChatHint) emptyChatHint.classList.add('hidden');
+
+      const turnWrapper = document.createElement('div');
+      turnWrapper.className = 'space-y-3';
+      turnWrapper.dataset.turnId = turn.id;
+
+      // User Message
+      const userRow = document.createElement('div');
+      userRow.className = 'flex flex-col items-end space-y-1';
+      const userLabel = document.createElement('span');
+      userLabel.className = 'text-[10px] text-gray-500 mono uppercase';
+      userLabel.textContent = 'You';
+      const userBubble = document.createElement('div');
+      userBubble.className = 'bg-cyan-600 text-white px-3.5 py-2.5 rounded-2xl rounded-tr-sm text-sm max-w-[85%] whitespace-pre-wrap break-words shadow';
+      userBubble.textContent = turn.userText;
+      userRow.appendChild(userLabel);
+      userRow.appendChild(userBubble);
+
+      // Assistant Card
+      const botRow = document.createElement('div');
+      botRow.className = 'flex flex-col items-start space-y-1 max-w-[94%]';
+
+      const modelLabel = document.createElement('div');
+      modelLabel.className = 'text-[10px] text-gray-400 mono';
+      modelLabel.textContent = turn.modelId;
+
+      const card = document.createElement('div');
+      card.className = 'w-full bg-inputbg border border-gray-700/80 text-gray-100 px-3.5 py-3 rounded-2xl rounded-tl-sm text-sm space-y-2.5 shadow';
+
+      // Collapsible Thinking Drawer
+      const thinkDetails = document.createElement('details');
+      thinkDetails.className = 'hidden bg-darkbg/90 border border-cyan-900/50 rounded-xl px-3 py-2 text-xs';
+      const thinkSummary = document.createElement('summary');
+      thinkSummary.className = 'cursor-pointer text-cyan-300 font-medium select-none flex items-center justify-between';
+      thinkSummary.innerHTML = '<span>💭 Thinking Process</span><span class="text-[10px] text-gray-500">toggle</span>';
+      const thinkBody = document.createElement('div');
+      thinkBody.className = 'mt-2 text-gray-400 whitespace-pre-wrap break-words mono text-[11px] leading-relaxed border-t border-gray-800 pt-2';
+      thinkDetails.appendChild(thinkSummary);
+      thinkDetails.appendChild(thinkBody);
+
+      // Answer Body
+      const answerEl = document.createElement('div');
+      answerEl.className = 'text-sm leading-relaxed space-y-1';
+      answerEl.textContent = '⏳ Thinking / generating...';
+
+      // Error Alert
+      const errorEl = document.createElement('div');
+      errorEl.className = 'hidden bg-red-950/60 border border-red-800 text-red-200 p-2.5 rounded-xl text-xs mono whitespace-pre-wrap break-all';
+
+      // Footer: Telemetry + Actions (Copy, Retry, Copy Telemetry)
+      const footer = document.createElement('div');
+      footer.className = 'flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-700/60 text-[10px] mono';
+
+      const telemetryStats = document.createElement('div');
+      telemetryStats.className = 'flex flex-wrap items-center gap-1.5 text-gray-400';
+      telemetryStats.textContent = 'Running...';
+
+      const actions = document.createElement('div');
+      actions.className = 'flex flex-wrap items-center gap-1.5';
+
+      const copyReplyBtn = document.createElement('button');
+      copyReplyBtn.type = 'button';
+      copyReplyBtn.className = 'hidden bg-darkbg hover:bg-gray-800 text-gray-200 px-2 py-1 rounded-lg border border-gray-700 transition';
+      copyReplyBtn.textContent = '📋 Copy';
+
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'retry-turn-btn hidden bg-darkbg hover:bg-gray-800 text-cyan-300 px-2 py-1 rounded-lg border border-gray-700 transition disabled:opacity-40';
+      retryBtn.textContent = '🔄 Retry';
+
+      const copyTelemetryBtn = document.createElement('button');
+      copyTelemetryBtn.type = 'button';
+      copyTelemetryBtn.className = 'hidden bg-darkbg hover:bg-gray-800 text-gray-300 px-2 py-1 rounded-lg border border-gray-700 transition';
+      copyTelemetryBtn.textContent = '📊 Telemetry';
+
+      actions.appendChild(copyReplyBtn);
+      actions.appendChild(retryBtn);
+      actions.appendChild(copyTelemetryBtn);
+
+      footer.appendChild(telemetryStats);
+      footer.appendChild(actions);
+
+      card.appendChild(thinkDetails);
+      card.appendChild(answerEl);
+      card.appendChild(errorEl);
+      card.appendChild(footer);
+
+      botRow.appendChild(modelLabel);
+      botRow.appendChild(card);
+
+      turnWrapper.appendChild(userRow);
+      turnWrapper.appendChild(botRow);
+      chatFeed.appendChild(turnWrapper);
+      chatFeed.scrollTop = chatFeed.scrollHeight;
+
+      return {
+        turnWrapper,
+        modelLabel,
+        thinkDetails,
+        thinkBody,
+        answerEl,
+        errorEl,
+        telemetryStats,
+        copyReplyBtn,
+        retryBtn,
+        copyTelemetryBtn,
+      };
+    }
+
+    function finalizeTurnFooter(turn, ui) {
+      const t = turn.telemetry;
+      const pills = [];
+      if (t.status === 'error') {
+        pills.push(`<span class="text-red-300">❌ ${t.http_status || 'ERR'}</span>`);
+      } else if (t.status === 'aborted') {
+        pills.push(`<span class="text-amber-300">⏹ STOPPED</span>`);
+      } else {
+        pills.push(`<span class="text-emerald-300">✅ OK</span>`);
+      }
+      if (t.ttft_ms !== null) pills.push(`TTFT ${t.ttft_ms}ms`);
+      pills.push(`${t.total_latency_ms}ms`);
+      if (t.usage?.total_tokens) {
+        pills.push(`${t.usage.total_tokens} tok`);
+      } else if (t.chunks_received > 0) {
+        pills.push(`${t.chunks_received} chunks`);
+      }
+      if (t.tokens_per_sec) pills.push(`${t.tokens_per_sec} t/s`);
+      pills.push(`Think:${t.thinking_mode}`);
+
+      ui.telemetryStats.innerHTML = pills.map(
+        (p) => `<span class="bg-darkbg/90 px-1.5 py-0.5 rounded border border-gray-800">${p}</span>`
+      ).join('');
+
+      const copyPayload = turn.answerText || turn.errorText || '';
+      if (copyPayload) {
+        ui.copyReplyBtn.classList.remove('hidden');
+        ui.copyReplyBtn.onclick = () => copyTextWithFeedback(copyPayload, ui.copyReplyBtn, '📋 Copy');
+      }
+
+      ui.retryBtn.classList.remove('hidden');
+      ui.retryBtn.onclick = () => retryTurn(turn.id);
+
+      ui.copyTelemetryBtn.classList.remove('hidden');
+      ui.copyTelemetryBtn.onclick = () => copyTextWithFeedback(JSON.stringify(t, null, 2), ui.copyTelemetryBtn, '📊 Telemetry');
+    }
+
+    // === Execute / Retry Chat Turn ===
+    async function executeTurn(turn, priorHistory) {
+      const modelId = getActiveModelId();
+      const useStream = streamToggle.checked;
+      const systemPrompt = systemPromptInput.value.trim();
+      const temperature = parseFloat(tempInput.value);
+      const maxTokens = parseInt(maxTokensInput.value, 10);
+
+      turn.modelId = modelId;
+      turn.thinkingMode = thinkingModeSelect.value;
+      turn.answerText = '';
+      turn.reasoningText = '';
+      turn.errorText = '';
+
+      const ui = turn.ui;
+      ui.modelLabel.textContent = modelId;
+      ui.thinkDetails.classList.add('hidden');
+      ui.thinkBody.textContent = '';
+      ui.errorEl.classList.add('hidden');
+      ui.errorEl.textContent = '';
+      ui.answerEl.classList.remove('hidden');
+      ui.answerEl.textContent = '⏳ Thinking / generating...';
+      ui.telemetryStats.textContent = 'Running...';
+      ui.copyReplyBtn.classList.add('hidden');
+      ui.retryBtn.classList.add('hidden');
+      ui.copyTelemetryBtn.classList.add('hidden');
+
+      saveSettings();
+
+      const messagesToSend = [...priorHistory, { role: 'user', content: turn.userText }];
+      const thinkingExtras = buildThinkingPayload(modelId);
+
+      const payload = {
+        model: modelId,
+        messages: messagesToSend,
+        stream: useStream,
+        ...(systemPrompt ? { system: systemPrompt } : {}),
+        ...(Number.isFinite(temperature) ? { temperature } : {}),
+        ...(Number.isFinite(maxTokens) ? { max_tokens: maxTokens } : {}),
+        ...thinkingExtras,
+      };
+
+      lastRequestPre.textContent = JSON.stringify(payload, null, 2);
+      lastResponsePre.textContent = 'Waiting for Cloudflare Workers AI...';
+
+      activeAbortController = new AbortController();
+      setActionButtonsLocked(true);
+
+      const startedPerf = performance.now();
+      const telemetry = {
+        timestamp: new Date().toISOString(),
+        endpoint: `${getBaseUrl()}/api/chat`,
+        model: modelId,
+        stream: useStream,
+        thinking_mode: thinkingModeSelect.value,
+        reasoning_effort: reasoningEffortSelect.value || 'default',
+        temperature: Number.isFinite(temperature) ? temperature : null,
+        max_tokens: Number.isFinite(maxTokens) ? maxTokens : null,
+        status: 'pending',
+        http_status: null,
+        ttft_ms: null,
+        total_latency_ms: 0,
+        server_latency_ms: null,
+        chunks_received: 0,
+        usage: null,
+        tokens_per_sec: null,
+        answer_chars: 0,
+        reasoning_chars: 0,
+        error: null,
+      };
+      turn.telemetry = telemetry;
+
+      let accumulatedAnswer = '';
+      let accumulatedReasoning = '';
+
+      try {
+        const res = await fetch(telemetry.endpoint, {
+          method: 'POST',
+          headers: buildHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(payload),
+          signal: activeAbortController.signal,
+        });
+
+        telemetry.http_status = res.status;
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+
+        if (!res.ok || !contentType.includes('text/event-stream')) {
+          const rawText = await res.text();
+          let data = null;
+          try {
+            data = JSON.parse(rawText);
+          } catch {
+            data = { rawText };
+          }
+          lastResponsePre.textContent = JSON.stringify(data, null, 2);
+
+          if (!res.ok || data?.success === false) {
+            throw new Error(data?.error || `HTTP ${res.status}: ${rawText.slice(0, 300)}`);
+          }
+
+          telemetry.ttft_ms = Math.round(performance.now() - startedPerf);
+          telemetry.server_latency_ms = data.latency_ms ?? null;
+          telemetry.usage = data.usage || null;
+
+          const rawReply = data.reply || '';
+          const split = splitThinkTags(rawReply);
+          accumulatedReasoning = data.reasoning || split.think || '';
+          accumulatedAnswer = data.reasoning ? rawReply : (split.answer || rawReply);
+
+          if (accumulatedReasoning) {
+            ui.thinkDetails.classList.remove('hidden');
+            ui.thinkBody.textContent = accumulatedReasoning;
+          }
+          ui.answerEl.innerHTML = formatSafeMarkdown(accumulatedAnswer || '(Empty response)');
+        } else {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let lineBuffer = '';
+          let lastSampleChunk = null;
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+
+            lineBuffer += decoder.decode(value, { stream: true });
+            const lines = lineBuffer.split('\n');
+            lineBuffer = lines.pop() || '';
+
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (!line || !line.startsWith('data:')) continue;
+              const dataStr = line.slice(5).trim();
+              if (dataStr === '[DONE]') continue;
+
+              let chunk = null;
+              try {
+                chunk = JSON.parse(dataStr);
+              } catch {
+                continue;
+              }
+
+              lastSampleChunk = chunk;
+              if (chunk.usage) telemetry.usage = chunk.usage;
+
+              const deltaObj = chunk.choices?.[0]?.delta || {};
+              const contentDelta =
+                typeof deltaObj.content === 'string'
+                  ? deltaObj.content
+                  : (typeof chunk.response === 'string' ? chunk.response : '');
+
+              const reasoningDelta =
+                deltaObj.reasoning_content ??
+                deltaObj.reasoning ??
+                deltaObj.thinking ??
+                chunk.reasoning_content ??
+                chunk.reasoning ??
+                '';
+
+              if (contentDelta || reasoningDelta) {
+                telemetry.chunks_received += 1;
+                if (telemetry.ttft_ms === null) {
+                  telemetry.ttft_ms = Math.round(performance.now() - startedPerf);
+                }
+              }
+
+              if (reasoningDelta) accumulatedReasoning += reasoningDelta;
+              if (contentDelta) accumulatedAnswer += contentDelta;
+
+              const split = splitThinkTags(accumulatedAnswer);
+              const displayReason = accumulatedReasoning || split.think;
+              const displayAnswer = accumulatedReasoning ? accumulatedAnswer : split.answer;
+
+              if (displayReason) {
+                ui.thinkDetails.classList.remove('hidden');
+                ui.thinkBody.textContent = displayReason;
+              }
+              ui.answerEl.textContent = displayAnswer || (displayReason ? '💭 Thinking...' : '⏳ Streaming...');
+              chatFeed.scrollTop = chatFeed.scrollHeight;
+            }
+          }
+
+          if (!accumulatedReasoning && accumulatedAnswer.includes('<think>')) {
+            const finalSplit = splitThinkTags(accumulatedAnswer);
+            accumulatedReasoning = finalSplit.think;
+            accumulatedAnswer = finalSplit.answer;
+            if (accumulatedReasoning) {
+              ui.thinkDetails.classList.remove('hidden');
+              ui.thinkBody.textContent = accumulatedReasoning;
+            }
+          }
+
+          ui.answerEl.innerHTML = formatSafeMarkdown(
+            accumulatedAnswer || (accumulatedReasoning ? '(Model only produced reasoning tokens — raise Max Tokens or disable Thinking)' : '(Empty stream response)')
+          );
+
+          lastResponsePre.textContent = JSON.stringify(
+            { stream: true, chunks: telemetry.chunks_received, usage: telemetry.usage, last_chunk: lastSampleChunk },
+            null,
+            2
+          );
+        }
+
+        telemetry.total_latency_ms = Math.round(performance.now() - startedPerf);
+        telemetry.answer_chars = accumulatedAnswer.length;
+        telemetry.reasoning_chars = accumulatedReasoning.length;
+        telemetry.status = 'success';
+
+        if (telemetry.usage?.completion_tokens && telemetry.total_latency_ms > 0) {
+          const genSec = Math.max((telemetry.total_latency_ms - (telemetry.ttft_ms || 0)) / 1000, 0.05);
+          telemetry.tokens_per_sec = Number((telemetry.usage.completion_tokens / genSec).toFixed(1));
+        }
+
+        turn.answerText = accumulatedAnswer;
+        turn.reasoningText = accumulatedReasoning;
+        finalizeTurnFooter(turn, ui);
+        addLog('success', 'chat', `${modelId} replied in ${telemetry.total_latency_ms}ms`, telemetry);
+      } catch (err) {
+        telemetry.total_latency_ms = Math.round(performance.now() - startedPerf);
+        if (err.name === 'AbortError') {
+          telemetry.status = 'aborted';
+          turn.answerText = accumulatedAnswer;
+          ui.answerEl.innerHTML = formatSafeMarkdown(accumulatedAnswer || '[Generation stopped by user]');
+          finalizeTurnFooter(turn, ui);
+          addLog('warn', 'chat', `Generation stopped by user (${telemetry.total_latency_ms}ms)`, telemetry);
+        } else {
+          telemetry.status = 'error';
+          telemetry.error = err.message;
+          turn.errorText = err.message;
+          ui.answerEl.classList.add('hidden');
+          ui.errorEl.classList.remove('hidden');
+          ui.errorEl.textContent = `Error: ${err.message}`;
+          finalizeTurnFooter(turn, ui);
+          addLog('error', 'chat', `${modelId} failed: ${err.message}`, telemetry);
+        }
+      } finally {
+        activeAbortController = null;
+        setActionButtonsLocked(false);
+        updateTurnCounter();
+        chatFeed.scrollTop = chatFeed.scrollHeight;
+      }
+    }
+
+    function buildHistoryBeforeTurn(turnIndex) {
+      const history = [];
+      for (let i = 0; i < turnIndex; i++) {
+        const t = chatTurns[i];
+        if (!t.errorText && t.answerText) {
+          history.push({ role: 'user', content: t.userText });
+          history.push({ role: 'assistant', content: t.answerText });
+        }
+      }
+      return history;
+    }
+
+    async function sendNewPrompt(userText) {
+      const priorHistory = buildHistoryBeforeTurn(chatTurns.length);
+      const turn = {
+        id: `turn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        userText,
+        modelId: getActiveModelId(),
+        thinkingMode: thinkingModeSelect.value,
+        answerText: '',
+        reasoningText: '',
+        errorText: '',
+        telemetry: null,
+        ui: null,
+      };
+      turn.ui = createTurnCard(turn);
+      chatTurns.push(turn);
+      updateTurnCounter();
+      await executeTurn(turn, priorHistory);
+    }
+
+    async function retryTurn(turnId) {
+      if (activeAbortController) return;
+      const idx = chatTurns.findIndex((t) => t.id === turnId);
+      if (idx === -1) return;
+
+      // Remove any turns after the retried turn so conversation order stays clean
+      const removed = chatTurns.splice(idx + 1);
+      removed.forEach((r) => r.ui?.turnWrapper?.remove());
+
+      const turn = chatTurns[idx];
+      const priorHistory = buildHistoryBeforeTurn(idx);
+      addLog('info', 'chat', `Retrying turn with ${getActiveModelId()} (Think: ${thinkingModeSelect.value})`);
+      await executeTurn(turn, priorHistory);
+    }
+
+    // === Sync Controls Between Tabs ===
+    quickThinkingSelect.addEventListener('change', () => {
+      thinkingModeSelect.value = quickThinkingSelect.value;
+      saveSettings();
+    });
+    thinkingModeSelect.addEventListener('change', () => {
+      quickThinkingSelect.value = thinkingModeSelect.value;
+      saveSettings();
+    });
+
+    quickStreamToggle.addEventListener('change', () => {
+      streamToggle.checked = quickStreamToggle.checked;
+      saveSettings();
+    });
+    streamToggle.addEventListener('change', () => {
+      quickStreamToggle.checked = streamToggle.checked;
+      saveSettings();
+    });
+
+    quickModelSelect.addEventListener('change', () => {
+      customModelInput.value = '';
+      saveSettings();
+      renderModels();
+    });
+    customModelInput.addEventListener('input', () => {
+      saveSettings();
+      renderModels();
+    });
+
+    // === Other Event Bindings ===
+    toggleAuthVisBtn.addEventListener('click', () => {
+      const isPass = authKeyInput.type === 'password';
+      authKeyInput.type = isPass ? 'text' : 'password';
+      toggleAuthVisBtn.textContent = isPass ? '🙈' : '👁️';
+    });
+
+    checkHealthBtn.addEventListener('click', pingHealth);
+    refreshModelsBtn.addEventListener('click', () => fetchModels(true));
+    includeAllTasksToggle.addEventListener('change', renderModels);
+    modelSearchInput.addEventListener('input', renderModels);
+
+    [baseUrlInput, authKeyInput, reasoningEffortSelect, systemPromptInput].forEach((el) => {
+      el.addEventListener('change', saveSettings);
+    });
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = promptInput.value.trim();
+      if (!text || activeAbortController) return;
+      promptInput.value = '';
+      sendNewPrompt(text);
+    });
+
+    promptInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        chatForm.dispatchEvent(new Event('submit'));
+      }
+    });
+
+    stopGenBtn.addEventListener('click', () => {
+      if (activeAbortController) activeAbortController.abort();
+    });
+
+    clearChatBtn.addEventListener('click', () => {
+      if (activeAbortController) activeAbortController.abort();
+      chatTurns = [];
+      chatFeed.innerHTML = '';
+      chatFeed.appendChild(emptyChatHint);
+      emptyChatHint.classList.remove('hidden');
+      updateTurnCounter();
+      addLog('info', 'chat', 'Started new chat session');
+    });
+
+    document.querySelectorAll('.log-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentLogFilter = btn.getAttribute('data-log-filter') || 'all';
+        document.querySelectorAll('.log-filter-btn').forEach((b) => {
+          const active = b === btn;
+          b.className = `log-filter-btn px-2 py-0.5 rounded text-[11px] font-medium ${
+            active ? 'bg-cyan-600 text-white' : 'text-gray-400 hover:text-white'
+          }`;
+        });
+        renderLogs();
+      });
+    });
+
+    copyAllLogsBtn.addEventListener('click', () => {
+      copyTextWithFeedback(JSON.stringify(eventLogs, null, 2), copyAllLogsBtn, '📋 Copy All Logs');
+    });
+
+    copyErrorsBtn.addEventListener('click', () => {
+      const errs = eventLogs.filter((e) => e.level === 'error');
+      copyTextWithFeedback(JSON.stringify(errs, null, 2), copyErrorsBtn, '📋 Copy Errors');
+    });
+
+    clearLogsBtn.addEventListener('click', () => {
+      eventLogs = [];
+      renderLogs();
+    });
+
+    copyLastReqBtn.addEventListener('click', () => {
+      copyTextWithFeedback(lastRequestPre.textContent, copyLastReqBtn, '📋 Copy');
+    });
+    copyLastResBtn.addEventListener('click', () => {
+      copyTextWithFeedback(lastResponsePre.textContent, copyLastResBtn, '📋 Copy');
+    });
+
+    // === Boot ===
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSettings();
+      pingHealth();
+      fetchModels(false);
+    });
+  </script>
+</body>
+</html>
