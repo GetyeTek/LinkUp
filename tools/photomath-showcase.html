@@ -180,54 +180,47 @@
 </head>
 <body class="h-[100dvh] w-screen overflow-hidden flex flex-col select-none">
 
-  <!-- Top Header -->
+  <!-- Clean Mobile Top Header -->
   <header id="main-header" class="shrink-0 bg-[#0b0c14]/95 backdrop-blur border-b border-white/10 px-3 py-2.5 flex items-center justify-between gap-2 z-30">
     <div class="flex items-center gap-2 min-w-0">
       <span id="live-dot" class="w-2.5 h-2.5 rounded-full bg-gray-500 shrink-0 dev-only"></span>
-      <div class="flex items-center gap-1.5 min-w-0">
-        <h1 id="header-title" class="text-sm font-bold text-white truncate">Miron</h1>
-        <span id="live-status-pill" class="dev-only text-[10px] mono px-1.5 py-0.5 rounded-md bg-white/5 text-gray-400 border border-white/10 truncate">
-          Offline
-        </span>
-        <!-- Quick Mode Pill (Visible in both Dev & Prod so Mister X can A/B test!) -->
-        <button id="btn-mode-switch" type="button" title="Switch Drill-Down Mode"
-          class="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-[10px] font-semibold text-amber-200 transition shrink-0">
-          <span id="mode-switch-label">◫ Columns</span>
-        </button>
-      </div>
+      <h1 id="header-title" class="text-sm sm:text-base font-bold text-white whitespace-nowrap">Miron</h1>
+      <span id="live-status-pill" class="dev-only hidden sm:inline-block text-[10px] mono px-1.5 py-0.5 rounded-md bg-white/5 text-gray-400 border border-white/10">
+        Offline
+      </span>
     </div>
 
     <div class="flex items-center gap-1.5 shrink-0">
-      <!-- Tree Overview Toggle (Shown when in Column mode & nested OR anytime in Column mode!) -->
-      <button id="btn-tree-overview" type="button" title="Zoom Out Tree Overview"
-        class="hidden px-2 py-1.5 rounded-xl text-[11px] font-semibold bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 transition">
-        🗺️ Tree
+      <button id="btn-mode-switch" type="button" title="Switch Drill-Down Mode"
+        class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-[11px] font-semibold text-amber-200 transition whitespace-nowrap">
+        <span id="mode-switch-label">◫ Columns</span>
       </button>
-
-      <!-- Dev-Only Tools -->
-      <button id="btn-think-toggle" type="button" class="dev-only px-2 py-1.5 rounded-xl text-[11px] font-semibold border transition flex items-center gap-1">
-        <span>🧠</span><span id="think-label">Think</span>
-      </button>
-      <button id="btn-open-json-modal" type="button" class="dev-only px-2 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 transition">
-        📥 JSON
-      </button>
-      <button id="btn-quick-connect" type="button" class="dev-only px-2 py-1.5 rounded-xl text-[11px] font-semibold bg-purple-600/90 hover:bg-purple-500 text-white transition">
-        Connect
-      </button>
-      <button id="btn-open-drawer" type="button" aria-label="Settings" class="dev-only w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-sm text-gray-300 transition">
-        ⚙️
-      </button>
-
-      <!-- Fullscreen Prod View Toggle -->
       <button id="btn-fullscreen-prod" type="button" title="Toggle Fullscreen Prod App View"
         class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white/10 hover:bg-white/20 border border-white/15 text-white transition">
         ⛶
       </button>
+      <button id="btn-open-drawer" type="button" aria-label="Settings"
+        class="dev-only w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-sm text-gray-300 transition">
+        ⚙️
+      </button>
     </div>
   </header>
 
-  <!-- Dev Bar: Sample Demos + Status -->
-  <div id="dev-subbar" class="dev-only shrink-0 bg-[#080910] border-b border-white/5 px-3 py-2">
+  <!-- Dev Subbar: Lab Tools + Sample Demos (Hidden cleanly in Prod Fullscreen) -->
+  <div id="dev-subbar" class="dev-only shrink-0 bg-[#080910] border-b border-white/5 px-3 py-2 space-y-2">
+    <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5">
+        <button id="btn-think-toggle" type="button" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition flex items-center gap-1">
+          <span>🧠</span><span id="think-label">Think</span>
+        </button>
+        <button id="btn-open-json-modal" type="button" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 transition">
+          📥 JSON / Prompt
+        </button>
+      </div>
+      <button id="btn-quick-connect" type="button" class="px-3 py-1 rounded-xl text-[11px] font-semibold bg-purple-600/90 hover:bg-purple-500 text-white transition">
+        Connect Live
+      </button>
+    </div>
     <div class="max-w-xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar">
       <button data-demo="photomath" class="demo-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium transition">3(2x - 5)² - 7(x + 4)</button>
       <button data-demo="algebra" class="demo-btn shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium transition">2x + 5 = 15</button>
@@ -258,13 +251,19 @@
           <div id="problem-goal" class="text-[11px] text-gray-400 mt-0.5 leading-snug"></div>
         </div>
 
-        <!-- Column Mode Breadcrumb Bar -->
+        <!-- Column Mode Breadcrumb Bar (Tree button lives right here when inside a detail branch!) -->
         <div id="breadcrumb-bar" class="hidden rounded-2xl bg-amber-500/10 border border-amber-400/35 px-3 py-1.5 flex items-center justify-between gap-2">
           <div id="breadcrumb-trail" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs font-medium text-amber-200"></div>
-          <button id="btn-pop-level" type="button"
-            class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-100 text-[11px] font-semibold transition">
-            ← Back
-          </button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="btn-tree-overview" type="button" title="Zoom Out Tree Overview"
+              class="px-2.5 py-1 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/45 text-indigo-100 text-[11px] font-semibold transition">
+              🗺️ Tree
+            </button>
+            <button id="btn-pop-level" type="button"
+              class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-100 text-[11px] font-semibold transition">
+              ← Back
+            </button>
+          </div>
         </div>
 
         <!-- Brain Loading / Error Banner -->
@@ -694,40 +693,26 @@
             ]
           },
           {
-            summaryLabel: "ተመሳሳይ ቃላትን ሰብስብ • አቀናንስ",
-            frames: [
-              {
-                label: "ተመሳሳይ ቃላትን ሰብስብ (-60x እና -7x)",
-                highlightPrev: ["t60x", "t7x"],
-                say: "-60x እና -7x ተመሳሳይ ስለሆኑ ሲሰበሰቡ -67x ይሆናሉ።",
-                tokens: [
-                  { id: "t12x2", text: "12x", exp: "2" },
-                  { id: "t67x", text: "- 67x", accent: true, role: "new" },
-                  { id: "t75", text: "+ 75" },
-                  { id: "t28", text: "- 28" }
-                ]
-              },
-              {
-                label: "ቁጥሮቹን አቀናንስ (+75 - 28)",
-                highlightPrev: ["t75", "t28"],
-                say: "ከ75 ላይ 28 ስንቀንስ +47 ስለሚቀር የመጨረሻ መልሳችን 12x² - 67x + 47 ይሆናል!",
-                tokens: [
-                  { id: "t12x2", text: "12x", exp: "2" },
-                  { id: "t67x", text: "- 67x" },
-                  { id: "t47", text: "+ 47", accent: true, role: "new" }
-                ]
-              }
+            label: "ተመሳሳይ ቃላትን ሰብስብ (-60x እና -7x)",
+            highlightPrev: ["t60x", "t7x"],
+            say: "-60x እና -7x ተመሳሳይ ስለሆኑ ሲሰበሰቡ -67x ይሆናሉ።",
+            tokens: [
+              { id: "t12x2", text: "12x", exp: "2" },
+              { id: "t67x", text: "- 67x", accent: true, role: "new" },
+              { id: "t75", text: "+ 75" },
+              { id: "t28", text: "- 28" }
             ]
           },
           {
-            label: "መልስ (Solution)",
+            label: "ቁጥሮቹን አቀናንስ (+75 - 28) → መልስ",
             isSolution: true,
-            say: "መልሱ 12x² - 67x + 47 ነው!",
+            highlightPrev: ["t75", "t28"],
+            say: "ከ75 ላይ 28 ስንቀንስ +47 ስለሚቀር የመጨረሻ መልሳችን 12x² - 67x + 47 ይሆናል!",
             tokens: [
               { type: "box", id: "pmBox", inner: [
                 { id: "t12x2", text: "12x", exp: "2" },
                 { id: "t67x", text: "- 67x" },
-                { id: "t47", text: "+ 47" }
+                { id: "t47", text: "+ 47", accent: true, role: "new" }
               ]}
             ]
           }
@@ -1530,6 +1515,8 @@
               const bWrap = document.createElement('div');
               bWrap.className = 'pb-2 overflow-x-auto';
               bWrap.innerHTML = `<div class="math-line">${subBeforeTokens.map(renderToken).join('')}</div>`;
+              // Strip previous step's result highlight so ONLY highlightPrev glows on Before line
+              bWrap.querySelectorAll('.is-accent').forEach(el => el.classList.remove('is-accent'));
               if (Array.isArray(subFrame.highlightPrev)) {
                 subFrame.highlightPrev.forEach(hid => {
                   const t = bWrap.querySelector(`[data-tid="${hid}"]`);
@@ -1591,10 +1578,12 @@
             ? 'hero-card relative rounded-2xl bg-gradient-to-b from-[#121926] to-[#0f141e] border-2 border-emerald-400/75 shadow-[0_12px_34px_rgba(16,185,129,0.16)] px-4 py-3.5 my-1'
             : 'hero-card relative rounded-2xl bg-[#121426] border-2 border-rose-400/70 shadow-[0_12px_36px_rgba(251,113,133,0.14)] px-4 py-3.5 my-1';
 
-          if (beforeTokens && !beat.isSolution) {
+          if (beforeTokens) {
             const bWrap = document.createElement('div');
             bWrap.className = 'pb-2 overflow-x-auto';
             bWrap.innerHTML = `<div class="math-line">${beforeTokens.map(renderToken).join('')}</div>`;
+            // Strip previous step's result highlight so ONLY highlightPrev glows on Before line
+            bWrap.querySelectorAll('.is-accent').forEach(el => el.classList.remove('is-accent'));
             if (Array.isArray(curFrame.highlightPrev)) {
               curFrame.highlightPrev.forEach(hid => {
                 const target = bWrap.querySelector(`[data-tid="${hid}"]`);
@@ -1614,11 +1603,11 @@
 
             mid.innerHTML = `
               <div class="flex flex-col items-center shrink-0">
-                <div class="w-[1.5px] flex-1 bg-gradient-to-b from-rose-400/70 to-white/30 min-h-[20px]"></div>
+                <div class="w-[1.5px] flex-1 bg-gradient-to-b ${beat.isSolution ? 'from-emerald-400/70' : 'from-rose-400/70'} to-white/30 min-h-[20px]"></div>
                 <svg class="w-3 h-3 text-white/60 -mt-0.5" viewBox="0 0 12 12" fill="none"><path d="M2 4L6 8.5L10 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </div>
               <div class="flex-1 min-w-0 py-0.5">
-                <div class="text-xs sm:text-sm font-semibold text-gray-100 leading-snug">${escapeHtml(curFrame.label || '')}</div>
+                <div class="text-xs sm:text-sm font-semibold ${beat.isSolution ? 'text-emerald-200' : 'text-gray-100'} leading-snug">${escapeHtml(curFrame.label || '')}</div>
                 ${explainBtnHtml}
               </div>
             `;
@@ -1637,7 +1626,7 @@
           }
 
           const aWrap = document.createElement('div');
-          aWrap.className = `${(beforeTokens && !beat.isSolution) ? 'pt-2 border-t border-white/10' : ''} overflow-x-auto`;
+          aWrap.className = `${beforeTokens ? 'pt-2 border-t border-white/10' : ''} overflow-x-auto`;
           aWrap.innerHTML = `<div class="math-line">${curFrame.tokens.map(renderToken).join('')}</div>`;
           hero.appendChild(aWrap);
           activeAfterEl = aWrap;
@@ -1713,13 +1702,14 @@
       prevMicro.addEventListener('click', (e) => { e.stopPropagation(); if (activeFIdx > 0) onSelectFrame(activeFIdx - 1); });
 
       const dotsWrap = document.createElement('div');
-      dotsWrap.className = 'flex items-center gap-1.5';
+      dotsWrap.className = 'flex items-center gap-2';
       frames.forEach((_, fi) => {
         const dot = document.createElement('button');
         dot.type = 'button';
+        dot.ariaLabel = `Sub-step ${fi + 1} of ${frames.length}`;
         dot.className = fi === activeFIdx
-          ? 'w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e] transition-all'
-          : 'w-2 h-2 rounded-full bg-white/25 hover:bg-white/45 transition-all';
+          ? 'w-6 h-2.5 rounded-full bg-rose-500 shadow-[0_0_10px_#f43f5e] transition-all'
+          : 'w-2.5 h-2.5 rounded-full bg-slate-400/55 hover:bg-slate-200 transition-all';
         dot.addEventListener('click', (e) => { e.stopPropagation(); onSelectFrame(fi); });
         dotsWrap.appendChild(dot);
       });
@@ -1799,12 +1789,10 @@
       if (!ctx) return;
       flushActiveAnimations();
 
-      // Update Tree Overview button visibility
-      const showTreeBtn = (drillMode === 'columns' && levelStack.length > 1);
-      btnTreeOverview.classList.toggle('hidden', !showTreeBtn);
+      // Style Tree Overview button (only visible inside #breadcrumb-bar when nested in Columns mode)
       btnTreeOverview.className = isTreeOverview
-        ? 'px-2 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-500 text-gray-950 transition'
-        : 'px-2 py-1.5 rounded-xl text-[11px] font-semibold bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-200 transition';
+        ? 'px-2.5 py-1 rounded-lg bg-amber-500 text-gray-950 text-[11px] font-bold transition'
+        : 'px-2.5 py-1 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/45 text-indigo-100 text-[11px] font-semibold transition';
 
       if (drillMode === 'columns' && isTreeOverview) {
         focusScrollEl.classList.add('hidden');
@@ -2185,17 +2173,17 @@
       liveStatusPill.textContent = label;
       if (state === 'live') {
         liveDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] shrink-0 dev-only';
-        btnQuickConnect.textContent = 'Live';
-        btnQuickConnect.className = 'dev-only px-2 py-1.5 rounded-xl text-[11px] font-semibold bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 transition';
+        btnQuickConnect.textContent = '● Live';
+        btnQuickConnect.className = 'px-3 py-1 rounded-xl text-[11px] font-semibold bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 transition';
         btnDrawerConnect.textContent = 'Disconnect Gemini Live';
       } else if (state === 'connecting') {
         liveDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0 dev-only';
-        btnQuickConnect.textContent = '...';
+        btnQuickConnect.textContent = 'Dialing...';
         btnDrawerConnect.textContent = 'Connecting...';
       } else {
         liveDot.className = 'w-2.5 h-2.5 rounded-full bg-gray-500 shrink-0 dev-only';
-        btnQuickConnect.textContent = 'Connect';
-        btnQuickConnect.className = 'dev-only px-2 py-1.5 rounded-xl text-[11px] font-semibold bg-purple-600/90 hover:bg-purple-500 text-white transition';
+        btnQuickConnect.textContent = 'Connect Live';
+        btnQuickConnect.className = 'px-3 py-1 rounded-xl text-[11px] font-semibold bg-purple-600/90 hover:bg-purple-500 text-white transition';
         btnDrawerConnect.textContent = 'Connect Gemini Live';
       }
       applyProdViewUI();
@@ -2411,8 +2399,8 @@
     function updateThinkButtonUI() {
       thinkLabel.textContent = thinkEnabled ? 'Think ON' : 'Think OFF';
       btnThinkToggle.className = thinkEnabled
-        ? 'dev-only px-2 py-1.5 rounded-xl text-[11px] font-semibold border transition flex items-center gap-1 bg-cyan-500/15 border-cyan-400/50 text-cyan-200'
-        : 'dev-only px-2 py-1.5 rounded-xl text-[11px] font-semibold border transition flex items-center gap-1 bg-white/5 border-white/15 text-gray-400';
+        ? 'px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition flex items-center gap-1 bg-cyan-500/15 border-cyan-400/50 text-cyan-200'
+        : 'px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition flex items-center gap-1 bg-white/5 border-white/15 text-gray-400';
     }
     btnThinkToggle.addEventListener('click', () => {
       thinkEnabled = !thinkEnabled;
