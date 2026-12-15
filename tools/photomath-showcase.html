@@ -150,33 +150,35 @@
     .flying-clone.is-carry { color: #fbbf24; text-shadow: 0 0 18px rgba(251, 191, 36, 0.5); }
     .flying-clone.is-stay { color: #f1f5f9; }
 
-    /* Tree Stage Nodes */
-    .tree-column-box {
-      width: 310px;
+    /* Unified Virtual Canvas Columns */
+    #canvas-viewport {
+      touch-action: none;
+    }
+    .canvas-column {
+      width: min(88vw, 430px);
       flex-shrink: 0;
-      border-radius: 1.15rem;
-      border: 1.5px solid rgba(255, 255, 255, 0.14);
-      background: rgba(12, 14, 24, 0.96);
-      padding: 0.7rem;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-      transition: border-color 0.22s ease, box-shadow 0.22s ease;
+      border-radius: 1.35rem;
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      background: rgba(10, 12, 21, 0.92);
+      padding: 0.85rem;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+      transition: border-color 0.28s ease, box-shadow 0.28s ease, opacity 0.28s ease;
     }
-    .tree-column-box.is-target-col {
-      border-color: rgba(251, 113, 133, 0.75);
-      box-shadow: 0 0 26px rgba(251, 113, 133, 0.18);
+    .canvas-column.is-active-col {
+      border-color: rgba(251, 113, 133, 0.55);
+      box-shadow: 0 16px 46px rgba(251, 113, 133, 0.12), 0 14px 40px rgba(0, 0, 0, 0.55);
     }
-    .tree-column-box .math-line { font-size: 1rem; }
-    .tree-column-box .math-line-compact { font-size: 0.84rem; }
-    .tree-column-box .cut-line { stroke-dashoffset: 0 !important; }
-    .tree-column-box .rep-badge { opacity: 1 !important; }
+    .canvas-column.is-dimmed-col {
+      opacity: 0.88;
+    }
 
     @keyframes landPulseRing {
       0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7); }
-      70% { box-shadow: 0 0 0 10px rgba(52, 211, 153, 0); }
+      70% { box-shadow: 0 0 0 12px rgba(52, 211, 153, 0); }
       100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
     }
     .plug-pulse {
-      animation: landPulseRing 0.85s ease-out;
+      animation: landPulseRing 0.9s ease-out;
     }
   </style>
 </head>
@@ -193,9 +195,9 @@
     </div>
 
     <div class="flex items-center gap-1.5 shrink-0">
-      <button id="btn-tree-overview" type="button" title="View Persistent Branching Tree"
+      <button id="btn-tree-overview" type="button" title="Fit Entire Canvas / Re-center"
         class="hidden px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/45 text-indigo-100 transition whitespace-nowrap">
-        🗺️ Tree
+        🗺️ Map
       </button>
       <button id="btn-fullscreen-prod" type="button" title="Toggle Fullscreen Prod App View"
         class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white/10 hover:bg-white/20 border border-white/15 text-white transition">
@@ -276,38 +278,28 @@
       </div>
     </div>
 
-    <!-- Single-Column Focus Scrollable Stage -->
-    <div id="focus-scroll" class="flex-1 min-h-0 overflow-y-auto px-3 pt-1 pb-6">
-      <div id="focus-container" class="max-w-xl mx-auto"></div>
-    </div>
-
-    <!-- Persistent 2D Tree & Zoom-Bridge Stage -->
-    <div id="tree-viewport" class="hidden flex-1 min-h-0 relative overflow-hidden cursor-grab active:cursor-grabbing">
-      <div id="tree-transform-layer" class="absolute top-0 left-0 origin-top-left will-change-transform">
-        <div id="tree-stage-inner" class="relative p-6 inline-block">
-          <svg id="tree-connector-svg" class="absolute inset-0 w-full h-full pointer-events-none z-20"></svg>
-          <div id="tree-rows-root" class="relative z-10 flex flex-col gap-5"></div>
+    <!-- Unified Virtual Infinite Canvas -->
+    <div id="canvas-viewport" class="flex-1 min-h-0 relative overflow-hidden cursor-grab active:cursor-grabbing">
+      <div id="canvas-transform-layer" class="absolute top-0 left-0 origin-top-left will-change-transform">
+        <div id="canvas-stage-inner" class="relative p-10 inline-block">
+          <svg id="canvas-connector-svg" class="absolute inset-0 w-full h-full pointer-events-none z-20"></svg>
+          <div id="canvas-rows-root" class="relative z-10 flex items-start"></div>
         </div>
       </div>
 
-      <!-- Tree Legend + Pan/Zoom Controls (Shown in manual 🗺️ Tree view) -->
-      <div id="tree-controls-hud" class="hidden absolute bottom-3 left-3 right-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
-        <div class="pointer-events-auto px-2.5 py-1.5 rounded-xl bg-[#0b0c14]/90 backdrop-blur border border-white/15 flex items-center gap-2.5 text-[10px]">
+      <!-- Floating Virtual Canvas Legend + Pan/Zoom HUD -->
+      <div id="canvas-controls-hud" class="absolute bottom-3 left-3 right-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
+        <div id="canvas-legend-pill" class="hidden pointer-events-auto px-2.5 py-1.5 rounded-xl bg-[#0b0c14]/88 backdrop-blur border border-white/15 flex items-center gap-2.5 text-[10px]">
           <span class="flex items-center gap-1 text-amber-300"><span class="w-3 h-0.5 bg-amber-400 inline-block"></span> Pluck</span>
           <span class="flex items-center gap-1 text-emerald-300"><span class="w-3 h-0.5 bg-emerald-400 inline-block"></span> Return</span>
-          <span class="text-gray-400 hidden sm:inline">• Tap column to focus</span>
+          <span class="text-gray-400 hidden sm:inline">• Drag or pinch to explore</span>
         </div>
-        <div class="pointer-events-auto flex items-center gap-1 bg-[#0b0c14]/90 backdrop-blur border border-white/15 rounded-xl p-1">
-          <button id="btn-tree-zoom-out" type="button" class="w-7 h-7 rounded-lg hover:bg-white/10 text-xs text-gray-200 font-bold">−</button>
-          <button id="btn-tree-fit" type="button" class="px-2 h-7 rounded-lg hover:bg-white/10 text-[11px] text-cyan-300 font-semibold">Fit</button>
-          <button id="btn-tree-zoom-in" type="button" class="w-7 h-7 rounded-lg hover:bg-white/10 text-xs text-gray-200 font-bold">+</button>
-          <button id="btn-tree-close" type="button" class="px-2.5 h-7 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-[11px] text-white font-semibold ml-1">Focus</button>
+        <div class="pointer-events-auto ml-auto flex items-center gap-1 bg-[#0b0c14]/88 backdrop-blur border border-white/15 rounded-xl p-1 shadow-lg">
+          <button id="btn-canvas-zoom-out" type="button" title="Zoom Out" class="w-7 h-7 rounded-lg hover:bg-white/10 text-xs text-gray-200 font-bold">−</button>
+          <button id="btn-canvas-fit" type="button" title="Fit Entire Map" class="hidden px-2 h-7 rounded-lg hover:bg-white/10 text-[11px] text-cyan-300 font-semibold">Fit</button>
+          <button id="btn-canvas-zoom-in" type="button" title="Zoom In" class="w-7 h-7 rounded-lg hover:bg-white/10 text-xs text-gray-200 font-bold">+</button>
+          <button id="btn-canvas-center" type="button" title="Re-center Active Step" class="px-2.5 h-7 rounded-lg bg-rose-600/85 hover:bg-rose-500 text-[11px] text-white font-semibold ml-0.5">🎯 Center</button>
         </div>
-      </div>
-
-      <!-- Tap-to-skip overlay pill during Zoom-Bridge -->
-      <div id="bridge-badge" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full bg-[#0b0c14]/90 border border-white/15 text-[11px] text-gray-200 pointer-events-none shadow-lg">
-        Zooming...
       </div>
     </div>
 
@@ -1075,7 +1067,13 @@
     function getRelativeRect(el, containerEl) {
       const cRect = containerEl.getBoundingClientRect();
       const eRect = el.getBoundingClientRect();
-      return { left: eRect.left - cRect.left, top: eRect.top - cRect.top, width: eRect.width, height: eRect.height };
+      const s = Number(gsap.getProperty(canvasTransformLayerEl, 'scaleX')) || 1;
+      return {
+        left: (eRect.left - cRect.left) / s,
+        top: (eRect.top - cRect.top) / s,
+        width: eRect.width / s,
+        height: eRect.height / s
+      };
     }
 
     function animateHeroTransition(heroCardEl, beforeEl, afterEl) {
@@ -1167,29 +1165,29 @@
     // =========================================================================
     let activeLesson = null;
     let nodeCounter = 0;
-    let rootNode = null;        // Persistent tree root column
-    let nodeRegistry = new Map(); // id -> columnNode
-    let navPath = [];           // Array of columnNode ids currently focused: [rootId, branchId, ...]
+    let rootNode = null;
+    let nodeRegistry = new Map();
+    let navPath = [];
     let lastRequestedQuestion = '';
 
-    // Bridge & Camera State
-    let bridgeTimeline = null;
-    let bridgeResolveCleanup = null;
+    // Continuous Virtual Canvas Camera State
     let camState = { x: 0, y: 0, scale: 1 };
+    let camTween = null;
+    let isOverviewMode = false;
     let pulseAnchorKey = null;
+    let pendingAnimatePluckColId = null;
+    let pendingAnimateReturnColId = null;
 
     let dispatchSeq = 0;
     const pendingDispatchMap = new Map();
 
-    const focusScrollEl = document.getElementById('focus-scroll');
-    const focusContainerEl = document.getElementById('focus-container');
-    const treeViewportEl = document.getElementById('tree-viewport');
-    const treeTransformLayerEl = document.getElementById('tree-transform-layer');
-    const treeStageInnerEl = document.getElementById('tree-stage-inner');
-    const treeRowsRootEl = document.getElementById('tree-rows-root');
-    const treeConnectorSvgEl = document.getElementById('tree-connector-svg');
-    const treeControlsHudEl = document.getElementById('tree-controls-hud');
-    const bridgeBadgeEl = document.getElementById('bridge-badge');
+    const canvasViewportEl = document.getElementById('canvas-viewport');
+    const canvasTransformLayerEl = document.getElementById('canvas-transform-layer');
+    const canvasStageInnerEl = document.getElementById('canvas-stage-inner');
+    const canvasRowsRootEl = document.getElementById('canvas-rows-root');
+    const canvasConnectorSvgEl = document.getElementById('canvas-connector-svg');
+    const canvasLegendPillEl = document.getElementById('canvas-legend-pill');
+    const btnCanvasFitEl = document.getElementById('btn-canvas-fit');
 
     const problemTitleEl = document.getElementById('problem-title');
     const problemGoalEl = document.getElementById('problem-goal');
@@ -1227,10 +1225,10 @@
         parentId,
         anchorBeatIdx,
         anchorFrameIdx,
-        highlightIds,   // tokens on parent Before line that plucked into this column
-        landedIds,      // tokens on parent After line where this column returns!
+        highlightIds,
+        landedIds,
         completedLoop: false,
-        childrenMap: new Map() // `${beatIdx}:${frameIdx}` -> childColumnNode
+        childrenMap: new Map()
       };
       nodeRegistry.set(id, node);
       return node;
@@ -1273,6 +1271,20 @@
       return Math.max(0, nodeRegistry.size - 1);
     }
 
+    function isAtFinalStep(colNode) {
+      if (!colNode || !colNode.beats.length) return false;
+      const lastIdx = colNode.beats.length - 1;
+      const lastFrames = getBeatFrames(colNode.beats[lastIdx]);
+      return colNode.activeIdx === lastIdx && colNode.frameIdx >= Math.max(0, lastFrames.length - 1);
+    }
+
+    function markBranchFinished(colNode) {
+      if (!colNode || !colNode.parentId || colNode.completedLoop) return false;
+      colNode.completedLoop = true;
+      pendingAnimateReturnColId = colNode.id;
+      return true;
+    }
+
     function renderBreadcrumbs() {
       if (navPath.length <= 1) {
         breadcrumbBarEl.classList.add('hidden');
@@ -1302,10 +1314,38 @@
       });
     }
 
+    function findPathToNode(colId) {
+      const path = [];
+      let cur = nodeRegistry.get(colId);
+      while (cur) {
+        path.unshift(cur.id);
+        cur = cur.parentId ? nodeRegistry.get(cur.parentId) : null;
+      }
+      return path;
+    }
+
+    function focusColumnStep(colId, optBeatIdx = null, optFrameIdx = null) {
+      const path = findPathToNode(colId);
+      if (!path.length) return;
+      navPath = path;
+      isOverviewMode = false;
+      const col = nodeRegistry.get(colId);
+      if (col && optBeatIdx !== null) {
+        col.activeIdx = optBeatIdx;
+        col.frameIdx = optFrameIdx || 0;
+        if (col.parentId && isAtFinalStep(col)) {
+          markBranchFinished(col);
+        }
+      }
+      const targetBeat = col.beats[col.activeIdx];
+      const targetFrame = getBeatFrames(targetBeat)[col.frameIdx] || targetBeat;
+      dispatchBeat(targetFrame, () => renderAppUI(true, { animateCamera: true }));
+    }
+
     // =========================================================================
-    // SINGLE-COLUMN FOCUS VIEW RENDERER
+    // COLUMN ACCORDION BUILDER (Used directly inside every Virtual Canvas column)
     // =========================================================================
-    function buildFocusAccordion(colNode) {
+    function buildColumnAccordion(colNode, isFocusedCol) {
       const list = document.createElement('div');
       list.className = 'flex flex-col gap-2';
 
@@ -1319,7 +1359,7 @@
         if (beat.type === 'checkpoint') {
           if (isActive) {
             const cpCard = document.createElement('div');
-            cpCard.className = 'hero-card relative rounded-2xl bg-emerald-500/12 border-2 border-emerald-400/70 px-4 py-4 shadow-xl';
+            cpCard.className = `hero-card relative rounded-2xl bg-emerald-500/12 border-2 ${isFocusedCol ? 'border-emerald-400/75 shadow-xl' : 'border-emerald-400/40'} px-4 py-4`;
             cpCard.innerHTML = `
               <div class="flex items-center justify-between gap-2 mb-1.5">
                 <div class="flex items-center gap-2">
@@ -1338,6 +1378,7 @@
             const input = cpCard.querySelector('.cp-input');
             const fb = cpCard.querySelector('.cp-feedback');
             const checkAns = () => {
+              if (!isFocusedCol) focusColumnStep(colNode.id, idx, 0);
               const raw = input.value.trim().toLowerCase().replace(/\s+/g, '');
               const valid = beat.expected.some(a => a.toLowerCase().replace(/\s+/g, '') === raw);
               fb.classList.remove('hidden');
@@ -1350,9 +1391,13 @@
                 fb.textContent = `ትንሽ ሞክር! ፍንጭ፦ ${beat.hint}`;
               }
             };
-            cpCard.querySelector('.cp-submit').addEventListener('click', checkAns);
+            cpCard.querySelector('.cp-submit').addEventListener('click', (e) => { e.stopPropagation(); checkAns(); });
             input.addEventListener('keydown', e => { if (e.key === 'Enter') checkAns(); });
-            cpCard.querySelector('.cp-skip').addEventListener('click', goNextStep);
+            cpCard.querySelector('.cp-skip').addEventListener('click', (e) => {
+              e.stopPropagation();
+              if (!isFocusedCol) focusColumnStep(colNode.id, idx + 1, 0);
+              else goNextStep();
+            });
             list.appendChild(cpCard);
             activeHeroCardEl = cpCard;
           } else {
@@ -1360,7 +1405,11 @@
             row.type = 'button';
             row.className = 'collapsed-row w-full text-left rounded-2xl bg-emerald-500/[0.05] border border-emerald-400/20 px-3.5 py-2.5 flex items-center justify-between gap-2';
             row.innerHTML = `<span class="text-xs text-emerald-200/80 truncate">🎯 ${escapeHtml(beat.question)}</span><span class="text-gray-500 text-xs">⌄</span>`;
-            row.addEventListener('click', () => jumpToStep(colNode, idx));
+            row.addEventListener('click', () => {
+              if (window.__canvasDragMoved) return;
+              if (isFocusedCol) jumpToStep(colNode, idx);
+              else focusColumnStep(colNode.id, idx, 0);
+            });
             list.appendChild(row);
           }
           return;
@@ -1376,13 +1425,27 @@
           const shouldPulseLanded = pulseAnchorKey && pulseAnchorKey === `${colNode.id}:${branchKey}`;
 
           const hero = document.createElement('div');
-          hero.className = beat.isSolution
-            ? 'hero-card relative rounded-2xl bg-gradient-to-b from-[#121926] to-[#0f141e] border-2 border-emerald-400/75 shadow-[0_12px_34px_rgba(16,185,129,0.16)] px-4 py-3.5 my-1'
-            : 'hero-card relative rounded-2xl bg-[#121426] border-2 border-rose-400/70 shadow-[0_12px_36px_rgba(251,113,133,0.14)] px-4 py-3.5 my-1';
+          hero.dataset.branchAnchor = `${colNode.id}:${branchKey}`;
+          if (beat.isSolution) {
+            hero.className = isFocusedCol
+              ? 'hero-card relative rounded-2xl bg-gradient-to-b from-[#121926] to-[#0f141e] border-2 border-emerald-400/75 shadow-[0_12px_34px_rgba(16,185,129,0.16)] px-4 py-3.5 my-0.5'
+              : 'hero-card relative rounded-2xl bg-gradient-to-b from-[#121926] to-[#0f141e] border border-emerald-400/40 px-4 py-3.5 my-0.5';
+          } else {
+            hero.className = isFocusedCol
+              ? 'hero-card relative rounded-2xl bg-[#121426] border-2 border-rose-400/75 shadow-[0_12px_36px_rgba(251,113,133,0.16)] px-4 py-3.5 my-0.5'
+              : 'hero-card relative rounded-2xl bg-[#121426] border border-amber-400/35 px-4 py-3.5 my-0.5 cursor-pointer';
+          }
+
+          if (!isFocusedCol) {
+            hero.addEventListener('click', (e) => {
+              if (window.__canvasDragMoved || e.target.closest('button')) return;
+              focusColumnStep(colNode.id, idx, fIdx);
+            });
+          }
 
           if (beforeTokens) {
             const bWrap = document.createElement('div');
-            bWrap.className = 'pb-2 overflow-x-auto';
+            bWrap.className = 'hero-before pb-2 overflow-x-auto no-scrollbar';
             bWrap.innerHTML = `<div class="math-line">${beforeTokens.map(renderToken).join('')}</div>`;
             bWrap.querySelectorAll('.is-accent').forEach(el => el.classList.remove('is-accent'));
             if (Array.isArray(curFrame.highlightPrev)) {
@@ -1397,7 +1460,7 @@
             const mid = document.createElement('div');
             mid.className = 'flex items-stretch gap-3 py-1.5 pl-2';
             const btnText = existingBranch
-              ? (existingBranch.completedLoop ? '✓ View Detail Branch →' : 'Open Detail Branch →')
+              ? (existingBranch.completedLoop ? '✓ View Detail Branch →' : 'Focus Detail Branch →')
               : 'Explain how (እንዴት?) →';
             const explainBtnHtml = curFrame.detail
               ? `<button type="button" class="go-deeper-btn mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full ${existingBranch?.completedLoop ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-200' : 'bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-gray-950 font-bold shadow-md shadow-orange-500/20'} text-xs font-semibold transition">
@@ -1418,6 +1481,7 @@
             if (curFrame.detail) {
               mid.querySelector('.go-deeper-btn').addEventListener('click', (e) => {
                 e.stopPropagation();
+                if (window.__canvasDragMoved) return;
                 openDetailWithBridge(colNode, idx, fIdx, curFrame);
               });
             }
@@ -1430,7 +1494,7 @@
           }
 
           const aWrap = document.createElement('div');
-          aWrap.className = `${beforeTokens ? 'pt-2 border-t border-white/10' : ''} overflow-x-auto`;
+          aWrap.className = `hero-after ${beforeTokens ? 'pt-2 border-t border-white/10' : ''} overflow-x-auto no-scrollbar`;
           aWrap.innerHTML = `<div class="math-line">${curFrame.tokens.map(renderToken).join('')}</div>`;
           if (shouldPulseLanded) {
             aWrap.querySelectorAll('.is-accent').forEach(el => el.classList.add('plug-pulse'));
@@ -1440,7 +1504,10 @@
           activeAfterEl = aWrap;
 
           if (frames.length > 1) {
-            hero.appendChild(buildFrameDotsBar(frames, fIdx, fNew => jumpFrame(colNode, fNew)));
+            hero.appendChild(buildFrameDotsBar(frames, fIdx, fNew => {
+              if (isFocusedCol) jumpFrame(colNode, fNew);
+              else focusColumnStep(colNode.id, idx, fNew);
+            }));
           }
 
           list.appendChild(hero);
@@ -1454,19 +1521,22 @@
 
         const isLastStep = idx === colNode.beats.length - 1;
         const frames = getBeatFrames(beat);
-        const hasOpenBranch = frames.some((_, fi) => colNode.childrenMap.has(`${idx}:${fi}`));
+        const openFrameIndices = [];
+        frames.forEach((_, fi) => { if (colNode.childrenMap.has(`${idx}:${fi}`)) openFrameIndices.push(fi); });
+        const hasOpenBranch = openFrameIndices.length > 0;
         const hasAnyDetail = frames.some(f => Boolean(f.detail));
         const finalTokens = getBeatFinalTokens(beat);
 
         const row = document.createElement('button');
         row.type = 'button';
+        if (hasOpenBranch) row.dataset.branchAnchor = `${colNode.id}:${idx}:${openFrameIndices[0]}`;
         row.className = (isLastStep && beat.isSolution)
           ? 'collapsed-row w-full text-left rounded-2xl bg-emerald-500/[0.06] hover:bg-emerald-500/12 border border-emerald-400/25 px-3.5 py-2.5 flex items-center justify-between gap-3 transition'
           : 'collapsed-row w-full text-left rounded-2xl bg-[#0c0e17]/80 hover:bg-[#131624] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-3 transition';
 
         const dotBadge = frames.length > 1 ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-[9px] text-rose-300 font-semibold">${frames.length} dots</span>` : '';
         const branchBadge = hasOpenBranch
-          ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[9px] text-emerald-300 font-semibold">Branch ✓</span>`
+          ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[9px] text-emerald-300 font-semibold">Branch</span>`
           : (hasAnyDetail ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[9px] text-amber-300 font-semibold">How</span>` : '');
         const solLabel = (isLastStep && beat.isSolution) ? `<div class="text-[10px] mono uppercase tracking-wider text-emerald-300/80 mb-0.5">መልስ (Solution)</div>` : '';
 
@@ -1481,7 +1551,11 @@
           </div>
           <span class="shrink-0 text-gray-500 text-sm">⌄</span>
         `;
-        row.addEventListener('click', () => jumpToStep(colNode, idx));
+        row.addEventListener('click', () => {
+          if (window.__canvasDragMoved) return;
+          if (isFocusedCol) jumpToStep(colNode, idx);
+          else focusColumnStep(colNode.id, idx, 0);
+        });
         list.appendChild(row);
       });
 
@@ -1497,7 +1571,7 @@
       prevMicro.disabled = activeFIdx === 0;
       prevMicro.className = 'w-7 h-7 rounded-full bg-white/5 hover:bg-white/15 disabled:opacity-25 text-xs text-gray-200 flex items-center justify-center transition';
       prevMicro.textContent = '←';
-      prevMicro.addEventListener('click', (e) => { e.stopPropagation(); if (activeFIdx > 0) onSelectFrame(activeFIdx - 1); });
+      prevMicro.addEventListener('click', (e) => { e.stopPropagation(); if (!window.__canvasDragMoved && activeFIdx > 0) onSelectFrame(activeFIdx - 1); });
 
       const dotsWrap = document.createElement('div');
       dotsWrap.className = 'flex items-center gap-2';
@@ -1507,7 +1581,7 @@
         dot.className = fi === activeFIdx
           ? 'w-6 h-2.5 rounded-full bg-rose-500 shadow-[0_0_10px_#f43f5e] transition-all'
           : 'w-2.5 h-2.5 rounded-full bg-slate-400/55 hover:bg-slate-200 transition-all';
-        dot.addEventListener('click', (e) => { e.stopPropagation(); onSelectFrame(fi); });
+        dot.addEventListener('click', (e) => { e.stopPropagation(); if (!window.__canvasDragMoved) onSelectFrame(fi); });
         dotsWrap.appendChild(dot);
       });
 
@@ -1516,7 +1590,7 @@
       nextMicro.disabled = activeFIdx >= frames.length - 1;
       nextMicro.className = 'w-7 h-7 rounded-full bg-white/5 hover:bg-white/15 disabled:opacity-25 text-xs text-gray-200 flex items-center justify-center transition';
       nextMicro.textContent = '→';
-      nextMicro.addEventListener('click', (e) => { e.stopPropagation(); if (activeFIdx < frames.length - 1) onSelectFrame(activeFIdx + 1); });
+      nextMicro.addEventListener('click', (e) => { e.stopPropagation(); if (!window.__canvasDragMoved && activeFIdx < frames.length - 1) onSelectFrame(activeFIdx + 1); });
 
       bar.appendChild(prevMicro);
       bar.appendChild(dotsWrap);
@@ -1525,7 +1599,7 @@
     }
 
     // =========================================================================
-    // PERSISTENT 2D ROW-ALIGNED TREE BUILDER & SVG PLUCK/RETURN CONNECTORS
+    // PERSISTENT 2D VIRTUAL CANVAS TREE + CONNECTOR LINE ENGINE
     // =========================================================================
     function collectAccentIds(tokens) {
       const ids = [];
@@ -1540,140 +1614,72 @@
       return ids;
     }
 
-    // Renders a column node inside the 2D Tree Stage (and recursively lays out ALL open child branches beside each step row!)
-    function renderPersistentTreeColumn(colNode, targetColId, connectorSpecs) {
+    function buildCanvasSubtreeEl(colNode, focusedColId, connectorSpecs, outFocusRefs) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'flex items-start gap-14';
+
+      const isFocusedCol = colNode.id === focusedColId;
       const colBox = document.createElement('div');
-      colBox.className = `tree-column-box ${colNode.id === targetColId ? 'is-target-col' : ''}`;
-      colBox.dataset.treeColId = colNode.id;
+      colBox.className = `canvas-column ${isFocusedCol ? 'is-active-col' : 'is-dimmed-col'}`;
+      colBox.dataset.canvasColId = colNode.id;
 
       const header = document.createElement('div');
-      header.className = 'flex items-center justify-between gap-2 pb-2 mb-2 border-b border-white/10 cursor-pointer';
+      header.className = 'flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-white/10 cursor-pointer';
+      const headerStatus = colNode.parentId
+        ? (colNode.completedLoop
+            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[9px] text-emerald-300 font-semibold shrink-0">✓ Done</span>'
+            : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-[9px] text-amber-300 font-semibold shrink-0">Branch</span>')
+        : '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/35 text-[9px] text-rose-300 font-semibold shrink-0">Main</span>';
+
       header.innerHTML = `
         <div class="min-w-0">
-          <div class="text-[9px] mono uppercase tracking-wider ${colNode.parentId ? 'text-amber-300' : 'text-rose-300'}">${colNode.parentId ? 'Detail Branch' : 'Main Equation'}</div>
+          <div class="text-[10px] mono uppercase tracking-wider ${colNode.parentId ? 'text-amber-300' : 'text-rose-300'}">${colNode.parentId ? 'Detail Explanation' : 'Main Equation'}</div>
           <div class="text-xs font-bold text-white truncate">${escapeHtml(colNode.parentId ? colNode.title : 'Solving Steps')}</div>
         </div>
-        <span class="px-2 py-0.5 rounded-full bg-white/10 text-[10px] text-cyan-300 font-semibold shrink-0">Focus</span>
+        ${headerStatus}
       `;
       header.addEventListener('click', () => {
-        if (window.__treeDragMoved) return;
-        focusColumnFromTree(colNode.id);
+        if (window.__canvasDragMoved) return;
+        focusColumnStep(colNode.id);
       });
       colBox.appendChild(header);
 
-      const rowsWrap = document.createElement('div');
-      rowsWrap.className = 'flex flex-col gap-2';
-
-      // Build each beat row inside this column
-      colNode.beats.forEach((beat, idx) => {
-        if (beat.type === 'checkpoint') {
-          const cpMini = document.createElement('div');
-          cpMini.className = 'rounded-xl bg-emerald-500/10 border border-emerald-400/25 px-2.5 py-1.5 text-[11px] text-emerald-200 truncate cursor-pointer';
-          cpMini.textContent = `🎯 ${beat.question}`;
-          cpMini.addEventListener('click', () => { if (!window.__treeDragMoved) focusColumnFromTree(colNode.id, idx, 0); });
-          rowsWrap.appendChild(cpMini);
-          return;
-        }
-
-        const frames = getBeatFrames(beat);
-        // Find which frames on this beat have opened branches
-        const openFrameIndices = [];
-        frames.forEach((_, fi) => {
-          if (colNode.childrenMap.has(`${idx}:${fi}`)) openFrameIndices.push(fi);
-        });
-
-        const isCurrentStep = idx === colNode.activeIdx;
-
-        // If this beat has opened branches, render each opened frame as a clear Before -> After anchor card so pluck/return lines have exact tokens!
-        if (openFrameIndices.length > 0) {
-          openFrameIndices.forEach(fi => {
-            const fr = frames[fi];
-            const childBranch = colNode.childrenMap.get(`${idx}:${fi}`);
-            const beforeTokens = getBeforeTokensFor(colNode, idx, fi);
-
-            const stepCard = document.createElement('div');
-            stepCard.className = `tree-node-card rounded-xl px-2.5 py-2 border cursor-pointer ${isCurrentStep && colNode.frameIdx === fi ? 'bg-[#17192d] border-rose-400/60' : 'bg-[#0e101c] border-amber-400/35'}`;
-            stepCard.dataset.treeAnchor = `${colNode.id}:${idx}:${fi}`;
-
-            if (beforeTokens) {
-              const bLine = document.createElement('div');
-              bLine.className = 'tree-before overflow-x-auto no-scrollbar pb-1';
-              bLine.innerHTML = `<div class="math-line">${beforeTokens.map(renderToken).join('')}</div>`;
-              bLine.querySelectorAll('.is-accent').forEach(el => el.classList.remove('is-accent'));
-              (fr.highlightPrev || []).forEach(hid => {
-                const t = bLine.querySelector(`[data-tid="${hid}"]`);
-                if (t) t.classList.add('is-prev-focus');
-              });
-              stepCard.appendChild(bLine);
-            }
-
-            const lbl = document.createElement('div');
-            lbl.className = 'text-[10px] text-amber-200/90 py-0.5 truncate';
-            lbl.textContent = `↓ ${fr.label || ''}`;
-            stepCard.appendChild(lbl);
-
-            const aLine = document.createElement('div');
-            aLine.className = 'tree-after overflow-x-auto no-scrollbar pt-1 border-t border-white/10';
-            aLine.innerHTML = `<div class="math-line">${fr.tokens.map(renderToken).join('')}</div>`;
-            stepCard.appendChild(aLine);
-
-            stepCard.addEventListener('click', () => {
-              if (!window.__treeDragMoved) focusColumnFromTree(colNode.id, idx, fi);
-            });
-            rowsWrap.appendChild(stepCard);
-
-            connectorSpecs.push({
-              parentCardEl: stepCard,
-              childColId: childBranch.id,
-              pluckIds: childBranch.highlightIds,
-              landedIds: childBranch.landedIds,
-              completedLoop: childBranch.completedLoop
-            });
-          });
-        } else {
-          // Regular compact or active step card in Tree
-          const fIdx = isCurrentStep ? Math.min(colNode.frameIdx || 0, frames.length - 1) : frames.length - 1;
-          const fr = frames[fIdx];
-          const stepCard = document.createElement('div');
-          stepCard.className = `tree-node-card rounded-xl px-2.5 py-2 border cursor-pointer ${isCurrentStep ? 'bg-[#17192d] border-rose-400/60' : 'bg-[#090a12] border-white/10 opacity-75 hover:opacity-100'}`;
-          stepCard.innerHTML = `
-            <div class="overflow-x-auto no-scrollbar"><div class="${isCurrentStep ? 'math-line' : 'math-line-compact'}">${fr.tokens.map(renderToken).join('')}</div></div>
-            <div class="text-[10px] text-gray-400 mt-0.5 truncate">${escapeHtml(fr.label || getBeatSummaryLabel(beat))}</div>
-          `;
-          stepCard.addEventListener('click', () => {
-            if (!window.__treeDragMoved) focusColumnFromTree(colNode.id, idx, fIdx);
-          });
-          rowsWrap.appendChild(stepCard);
-        }
-      });
-
-      colBox.appendChild(rowsWrap);
-      return colBox;
-    }
-
-    // Recursively build horizontal row-aligned tree nodes so branches NEVER overlap vertically!
-    function buildTreeSubtreeEl(colNode, targetColId, connectorSpecs) {
-      const wrapper = document.createElement('div');
-      wrapper.className = 'flex items-start gap-12';
-
-      const colBox = renderPersistentTreeColumn(colNode, targetColId, connectorSpecs);
+      const built = buildColumnAccordion(colNode, isFocusedCol);
+      colBox.appendChild(built.list);
       wrapper.appendChild(colBox);
 
-      // Collect ALL opened child branches of this column in top-to-bottom beat/frame order
+      if (isFocusedCol) {
+        outFocusRefs.colEl = colBox;
+        outFocusRefs.heroCardEl = built.activeHeroCardEl;
+        outFocusRefs.beforeEl = built.activeBeforeEl;
+        outFocusRefs.afterEl = built.activeAfterEl;
+      }
+
+      // Collect all opened child branches in top-to-bottom step order
       const childBranches = [];
-      colNode.beats.forEach((_, idx) => {
-        const frames = getBeatFrames(colNode.beats[idx]);
-        frames.forEach((__, fi) => {
-          const child = colNode.childrenMap.get(`${idx}:${fi}`);
-          if (child) childBranches.push(child);
+      colNode.beats.forEach((beat, idx) => {
+        const frames = getBeatFrames(beat);
+        frames.forEach((_, fi) => {
+          const branchKey = `${idx}:${fi}`;
+          const child = colNode.childrenMap.get(branchKey);
+          if (child) {
+            childBranches.push(child);
+            connectorSpecs.push({
+              anchorKey: `${colNode.id}:${branchKey}`,
+              childColId: child.id,
+              pluckIds: child.highlightIds,
+              landedIds: child.landedIds,
+              completedLoop: child.completedLoop
+            });
+          }
         });
       });
 
       if (childBranches.length > 0) {
         const rightColStack = document.createElement('div');
-        rightColStack.className = 'flex flex-col gap-6 pt-2';
+        rightColStack.className = 'flex flex-col gap-8 pt-1';
         childBranches.forEach(childCol => {
-          rightColStack.appendChild(buildTreeSubtreeEl(childCol, targetColId, connectorSpecs));
+          rightColStack.appendChild(buildCanvasSubtreeEl(childCol, focusedColId, connectorSpecs, outFocusRefs));
         });
         wrapper.appendChild(rightColStack);
       }
@@ -1681,22 +1687,12 @@
       return wrapper;
     }
 
-    function renderTreeDOM(targetColId, animateSpec = null) {
-      treeRowsRootEl.innerHTML = '';
-      treeConnectorSvgEl.innerHTML = '';
+    function drawCanvasConnectors(connectorSpecs, animatePluckId = null, animateReturnId = null) {
+      canvasConnectorSvgEl.innerHTML = '';
 
-      const connectorSpecs = [];
-      const treeEl = buildTreeSubtreeEl(rootNode, targetColId, connectorSpecs);
-      treeRowsRootEl.appendChild(treeEl);
+      const stageRect = canvasStageInnerEl.getBoundingClientRect();
+      canvasConnectorSvgEl.setAttribute('viewBox', `0 0 ${stageRect.width} ${stageRect.height}`);
 
-      // Measure & draw SVG Pluck & Return connectors cleanly at current scale=1 layout
-      const prevTransform = treeTransformLayerEl.style.transform;
-      gsap.set(treeTransformLayerEl, { x: 0, y: 0, scale: 1 });
-
-      const stageRect = treeStageInnerEl.getBoundingClientRect();
-      treeConnectorSvgEl.setAttribute('viewBox', `0 0 ${stageRect.width} ${stageRect.height}`);
-
-      // Add glowing arrow markers
       const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
       defs.innerHTML = `
         <marker id="arrow-pluck" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -1706,28 +1702,27 @@
           <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#34d399" />
         </marker>
       `;
-      treeConnectorSvgEl.appendChild(defs);
-
-      let animatedPathEl = null;
+      canvasConnectorSvgEl.appendChild(defs);
 
       connectorSpecs.forEach(spec => {
-        const childColEl = treeRowsRootEl.querySelector(`[data-tree-col-id="${spec.childColId}"]`);
-        if (!childColEl) return;
+        const anchorCardEl = canvasRowsRootEl.querySelector(`[data-branch-anchor="${spec.anchorKey}"]`);
+        const childColEl = canvasRowsRootEl.querySelector(`[data-canvas-col-id="${spec.childColId}"]`);
+        if (!anchorCardEl || !childColEl) return;
 
-        // 1. Outgoing PLUCK line: Exact highlighted token on Before line -> Top-left of Child Column
-        const beforeLine = spec.parentCardEl.querySelector('.tree-before');
+        // 1. Outgoing PLUCK line: Amber curve from plucked term/card -> top-left of child column
+        const beforeLine = anchorCardEl.querySelector('.hero-before');
         let pluckAnchorEl = null;
         if (beforeLine && spec.pluckIds?.length) {
           pluckAnchorEl = beforeLine.querySelector(`[data-tid="${spec.pluckIds[0]}"]`) || beforeLine.querySelector('.is-prev-focus');
         }
-        const pluckStartEl = pluckAnchorEl || beforeLine || spec.parentCardEl;
+        const pluckStartEl = pluckAnchorEl || beforeLine || anchorCardEl;
         const rStart = pluckStartEl.getBoundingClientRect();
         const rChild = childColEl.getBoundingClientRect();
 
-        const x1 = rStart.right - stageRect.left + 4;
+        const x1 = rStart.right - stageRect.left + 6;
         const y1 = rStart.top + rStart.height * 0.5 - stageRect.top;
-        const x2 = rChild.left - stageRect.left - 4;
-        const y2 = rChild.top + 28 - stageRect.top;
+        const x2 = rChild.left - stageRect.left - 5;
+        const y2 = rChild.top + 32 - stageRect.top;
         const cx = (x1 + x2) * 0.5;
 
         const pluckPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -1737,90 +1732,84 @@
         pluckPath.setAttribute('stroke-width', '2.5');
         pluckPath.setAttribute('marker-end', 'url(#arrow-pluck)');
         pluckPath.setAttribute('opacity', '0.9');
-        treeConnectorSvgEl.appendChild(pluckPath);
+        canvasConnectorSvgEl.appendChild(pluckPath);
 
-        // Anchor dot on exact plucked token
         const pluckDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         pluckDot.setAttribute('cx', x1);
         pluckDot.setAttribute('cy', y1);
         pluckDot.setAttribute('r', '4');
         pluckDot.setAttribute('fill', '#f59e0b');
-        treeConnectorSvgEl.appendChild(pluckDot);
+        canvasConnectorSvgEl.appendChild(pluckDot);
 
-        if (animateSpec && animateSpec.type === 'pluck' && animateSpec.childColId === spec.childColId) {
+        if (animatePluckId && animatePluckId === spec.childColId) {
           const len = pluckPath.getTotalLength();
           pluckPath.style.strokeDasharray = len;
           pluckPath.style.strokeDashoffset = len;
-          animatedPathEl = pluckPath;
+          gsap.to(pluckPath, { strokeDashoffset: 0, duration: 0.55, ease: 'power2.out' });
         }
 
-        // 2. Incoming RETURN line (when loop completed OR animating return!): Final step of Child Column -> Landed token on Parent After line
-        if (spec.completedLoop || (animateSpec && animateSpec.type === 'return' && animateSpec.childColId === spec.childColId)) {
-          const childRows = childColEl.querySelectorAll('.tree-node-card');
-          const lastChildRow = childRows[childRows.length - 1] || childColEl;
-          const afterLine = spec.parentCardEl.querySelector('.tree-after');
+        // 2. Incoming RETURN line: ONLY drawn once the explanation in childCol is finished!
+        if (spec.completedLoop) {
+          const childCards = childColEl.querySelectorAll('.hero-card, .collapsed-row');
+          const lastChildCard = childCards[childCards.length - 1] || childColEl;
+          const afterLine = anchorCardEl.querySelector('.hero-after');
           let landedAnchorEl = null;
           if (afterLine && spec.landedIds?.length) {
             landedAnchorEl = afterLine.querySelector(`[data-tid="${spec.landedIds[0]}"]`) || afterLine.querySelector('.is-accent');
           }
-          const plugEndEl = landedAnchorEl || afterLine || spec.parentCardEl;
-          const rFrom = lastChildRow.getBoundingClientRect();
+          const plugEndEl = landedAnchorEl || afterLine || anchorCardEl;
+          const rFrom = lastChildCard.getBoundingClientRect();
           const rTo = plugEndEl.getBoundingClientRect();
 
-          const rx1 = rFrom.left - stageRect.left - 4;
+          const rx1 = rFrom.left - stageRect.left - 5;
           const ry1 = rFrom.top + rFrom.height * 0.5 - stageRect.top;
-          const rx2 = rTo.right - stageRect.left + 6;
+          const rx2 = rTo.right - stageRect.left + 8;
           const ry2 = rTo.top + rTo.height * 0.5 - stageRect.top;
           const rcx = (rx1 + rx2) * 0.5;
 
           const returnPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-          returnPath.setAttribute('d', `M ${rx1} ${ry1} C ${rcx} ${ry1 + 18}, ${rcx} ${ry2 + 18}, ${rx2} ${ry2}`);
+          returnPath.setAttribute('d', `M ${rx1} ${ry1} C ${rcx} ${ry1 + 22}, ${rcx} ${ry2 + 22}, ${rx2} ${ry2}`);
           returnPath.setAttribute('fill', 'none');
           returnPath.setAttribute('stroke', '#34d399');
-          returnPath.setAttribute('stroke-width', '2.5');
+          returnPath.setAttribute('stroke-width', '2.6');
           returnPath.setAttribute('marker-end', 'url(#arrow-return)');
-          returnPath.setAttribute('opacity', '0.92');
-          treeConnectorSvgEl.appendChild(returnPath);
+          returnPath.setAttribute('opacity', '0.94');
+          canvasConnectorSvgEl.appendChild(returnPath);
 
           const returnDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
           returnDot.setAttribute('cx', rx1);
           returnDot.setAttribute('cy', ry1);
           returnDot.setAttribute('r', '4');
           returnDot.setAttribute('fill', '#34d399');
-          treeConnectorSvgEl.appendChild(returnDot);
+          canvasConnectorSvgEl.appendChild(returnDot);
 
-          if (animateSpec && animateSpec.type === 'return' && animateSpec.childColId === spec.childColId) {
+          if (animateReturnId && animateReturnId === spec.childColId) {
             const len = returnPath.getTotalLength();
             returnPath.style.strokeDasharray = len;
             returnPath.style.strokeDashoffset = len;
-            animatedPathEl = returnPath;
+            gsap.to(returnPath, { strokeDashoffset: 0, duration: 0.62, delay: 0.12, ease: 'power2.out' });
           }
         }
       });
-
-      if (prevTransform) treeTransformLayerEl.style.transform = prevTransform;
-      return { animatedPathEl };
     }
 
-    function computeCameraForRects(rects) {
-      const vpW = treeViewportEl.clientWidth || 360;
-      const vpH = treeViewportEl.clientHeight || 500;
-      const stageRect = treeStageInnerEl.getBoundingClientRect();
+    function computeCameraForFocus(targetEl, maxScale = 1.0, minScale = 0.35, padX = 24, padY = 44) {
+      const vpW = canvasViewportEl.clientWidth || 360;
+      const vpH = canvasViewportEl.clientHeight || 500;
+      const stageRect = canvasStageInnerEl.getBoundingClientRect();
+      const r = targetEl.getBoundingClientRect();
 
-      // Convert rects to stage-local coords using current transform = identity assumption (measure at scale 1!)
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      rects.forEach(r => {
-        minX = Math.min(minX, r.left - stageRect.left);
-        minY = Math.min(minY, r.top - stageRect.top);
-        maxX = Math.max(maxX, r.right - stageRect.left);
-        maxY = Math.max(maxY, r.bottom - stageRect.top);
-      });
+      const localL = r.left - stageRect.left;
+      const localT = r.top - stageRect.top;
+      const localR = r.right - stageRect.left;
+      const localB = r.bottom - stageRect.top;
+      const boxW = Math.max(100, localR - localL);
+      const boxH = Math.max(100, localB - localT);
 
-      const boxW = Math.max(100, maxX - minX);
-      const boxH = Math.max(100, maxY - minY);
-      const scale = Math.max(0.26, Math.min(1.05, Math.min((vpW - 28) / boxW, (vpH - 44) / boxH)));
-      const cx = (minX + maxX) * 0.5;
-      const cy = (minY + maxY) * 0.5;
+      const fitScale = Math.min((vpW - padX * 2) / boxW, (vpH - padY * 2) / boxH);
+      const scale = Math.max(minScale, Math.min(maxScale, fitScale));
+      const cx = (localL + localR) * 0.5;
+      const cy = (localT + localB) * 0.5;
 
       return {
         scale,
@@ -1829,29 +1818,29 @@
       };
     }
 
-    function applyCamera(cam) {
-      camState = { ...cam };
-      gsap.set(treeTransformLayerEl, { x: cam.x, y: cam.y, scale: cam.scale });
+    function tweenCameraTo(targetCam, duration = 0.55) {
+      if (camTween) camTween.kill();
+      if (duration <= 0) {
+        camState = { ...targetCam };
+        gsap.set(canvasTransformLayerEl, { x: camState.x, y: camState.y, scale: camState.scale });
+        return;
+      }
+      camTween = gsap.to(camState, {
+        x: targetCam.x,
+        y: targetCam.y,
+        scale: targetCam.scale,
+        duration,
+        ease: 'power3.inOut',
+        onUpdate: () => gsap.set(canvasTransformLayerEl, { x: camState.x, y: camState.y, scale: camState.scale }),
+        onComplete: () => { camTween = null; }
+      });
     }
 
     // =========================================================================
-    // ZOOM-BRIDGE ORCHESTRATION (Pluck Out & Return Plug-In)
+    // BRANCH OPENING & RETURNING ON THE CONTINUOUS CANVAS
     // =========================================================================
-    function finishActiveBridgeImmediately() {
-      if (bridgeTimeline) {
-        bridgeTimeline.kill();
-        bridgeTimeline = null;
-      }
-      if (bridgeResolveCleanup) {
-        const fn = bridgeResolveCleanup;
-        bridgeResolveCleanup = null;
-        fn();
-      }
-    }
-
     function openDetailWithBridge(parentCol, beatIdx, frameIdx, frameObj) {
       if (!frameObj?.detail?.beats?.length) return;
-      finishActiveBridgeImmediately();
       flushActiveAnimations();
 
       const branchKey = `${beatIdx}:${frameIdx}`;
@@ -1868,194 +1857,50 @@
           landedIds: collectAccentIds(frameObj.tokens)
         });
         parentCol.childrenMap.set(branchKey, childCol);
+        pendingAnimatePluckColId = childCol.id;
       }
 
-      // Switch to Tree Viewport temporarily for the cinematic Pluck Bridge!
-      focusScrollEl.classList.add('hidden');
-      treeViewportEl.classList.remove('hidden');
-      treeControlsHudEl.classList.add('hidden');
-      bridgeBadgeEl.textContent = `Plucking "${childCol.title}"... (tap to skip)`;
-      bridgeBadgeEl.classList.remove('hidden');
-
-      const { animatedPathEl } = renderTreeDOM(childCol.id, { type: 'pluck', childColId: childCol.id });
-
-      // Measure cameras at scale=1
-      gsap.set(treeTransformLayerEl, { x: 0, y: 0, scale: 1 });
-      const parentAnchorEl = treeRowsRootEl.querySelector(`[data-tree-anchor="${parentCol.id}:${branchKey}"]`) || treeRowsRootEl.querySelector(`[data-tree-col-id="${parentCol.id}"]`);
-      const childColEl = treeRowsRootEl.querySelector(`[data-tree-col-id="${childCol.id}"]`);
-
-      const camStart = computeCameraForRects([parentAnchorEl.getBoundingClientRect()]);
-      const camBridge = computeCameraForRects([parentAnchorEl.getBoundingClientRect(), childColEl.getBoundingClientRect()]);
-      const camEnd = computeCameraForRects([childColEl.getBoundingClientRect()]);
-
-      applyCamera(camStart);
-
-      const enterFocusOfChild = () => {
-        bridgeBadgeEl.classList.add('hidden');
-        navPath.push(childCol.id);
-        isTreeView = false;
-        const targetBeat = childCol.beats[childCol.activeIdx];
-        const targetFrame = getBeatFrames(targetBeat)[childCol.frameIdx] || targetBeat;
-        dispatchBeat(targetFrame, () => renderAppUI(true));
-      };
-
-      bridgeResolveCleanup = enterFocusOfChild;
-      const tl = gsap.timeline({
-        onComplete: () => {
-          bridgeTimeline = null;
-          bridgeResolveCleanup = null;
-          enterFocusOfChild();
-        }
-      });
-
-      tl.to(camState, {
-        x: camBridge.x, y: camBridge.y, scale: camBridge.scale,
-        duration: 0.34, ease: 'power2.inOut',
-        onUpdate: () => gsap.set(treeTransformLayerEl, { x: camState.x, y: camState.y, scale: camState.scale })
-      });
-
-      if (animatedPathEl) {
-        tl.to(animatedPathEl, { strokeDashoffset: 0, duration: 0.45, ease: 'power2.out' }, '-=0.06');
-      }
-
-      tl.to(camState, {
-        x: camEnd.x, y: camEnd.y, scale: camEnd.scale,
-        duration: 0.36, delay: 0.14, ease: 'power2.inOut',
-        onUpdate: () => gsap.set(treeTransformLayerEl, { x: camState.x, y: camState.y, scale: camState.scale })
-      });
-
-      bridgeTimeline = tl;
+      navPath.push(childCol.id);
+      isOverviewMode = false;
+      const targetBeat = childCol.beats[childCol.activeIdx];
+      const targetFrame = getBeatFrames(targetBeat)[childCol.frameIdx] || targetBeat;
+      dispatchBeat(targetFrame, () => renderAppUI(true, { animateCamera: true, cameraDuration: 0.68 }));
     }
 
     function returnToParentWithBridge(targetAncestorIdx) {
       if (navPath.length <= 1) return;
-      finishActiveBridgeImmediately();
       flushActiveAnimations();
 
       const leavingColId = navPath[navPath.length - 1];
       const leavingCol = nodeRegistry.get(leavingColId);
-      const targetColId = navPath[targetAncestorIdx];
-      const parentCol = leavingCol?.parentId ? nodeRegistry.get(leavingCol.parentId) : nodeRegistry.get(targetColId);
 
-      // Mark this branch's loop complete so its emerald Return line stays permanently alive!
-      if (leavingCol) leavingCol.completedLoop = true;
-
-      if (!leavingCol || !parentCol || targetAncestorIdx !== navPath.length - 2) {
-        navPath = navPath.slice(0, targetAncestorIdx + 1);
-        isTreeView = false;
-        renderAppUI(true);
-        return;
+      // Only mark finished (and draw the final green Return line) if we are at the end of its explanation!
+      if (leavingCol && isAtFinalStep(leavingCol)) {
+        markBranchFinished(leavingCol);
+        pulseAnchorKey = `${leavingCol.parentId}:${leavingCol.anchorBeatIdx}:${leavingCol.anchorFrameIdx}`;
       }
 
-      const branchKey = `${leavingCol.anchorBeatIdx}:${leavingCol.anchorFrameIdx}`;
-      focusScrollEl.classList.add('hidden');
-      treeViewportEl.classList.remove('hidden');
-      treeControlsHudEl.classList.add('hidden');
-      bridgeBadgeEl.textContent = `Plugging result back in... (tap to skip)`;
-      bridgeBadgeEl.classList.remove('hidden');
-
-      const { animatedPathEl } = renderTreeDOM(parentCol.id, { type: 'return', childColId: leavingCol.id });
-
-      gsap.set(treeTransformLayerEl, { x: 0, y: 0, scale: 1 });
-      const parentAnchorEl = treeRowsRootEl.querySelector(`[data-tree-anchor="${parentCol.id}:${branchKey}"]`) || treeRowsRootEl.querySelector(`[data-tree-col-id="${parentCol.id}"]`);
-      const childColEl = treeRowsRootEl.querySelector(`[data-tree-col-id="${leavingCol.id}"]`);
-
-      const camStart = computeCameraForRects([childColEl.getBoundingClientRect()]);
-      const camBridge = computeCameraForRects([parentAnchorEl.getBoundingClientRect(), childColEl.getBoundingClientRect()]);
-      const camEnd = computeCameraForRects([parentAnchorEl.getBoundingClientRect()]);
-
-      applyCamera(camStart);
-
-      const enterFocusOfParent = () => {
-        bridgeBadgeEl.classList.add('hidden');
-        navPath = navPath.slice(0, targetAncestorIdx + 1);
-        isTreeView = false;
-        pulseAnchorKey = `${parentCol.id}:${branchKey}`;
-        renderAppUI(true);
-      };
-
-      bridgeResolveCleanup = enterFocusOfParent;
-      const tl = gsap.timeline({
-        onComplete: () => {
-          bridgeTimeline = null;
-          bridgeResolveCleanup = null;
-          enterFocusOfParent();
-        }
-      });
-
-      tl.to(camState, {
-        x: camBridge.x, y: camBridge.y, scale: camBridge.scale,
-        duration: 0.34, ease: 'power2.inOut',
-        onUpdate: () => gsap.set(treeTransformLayerEl, { x: camState.x, y: camState.y, scale: camState.scale })
-      });
-
-      if (animatedPathEl) {
-        tl.to(animatedPathEl, { strokeDashoffset: 0, duration: 0.48, ease: 'power2.out' }, '-=0.06');
-      }
-
-      tl.to(camState, {
-        x: camEnd.x, y: camEnd.y, scale: camEnd.scale,
-        duration: 0.36, delay: 0.14, ease: 'power2.inOut',
-        onUpdate: () => gsap.set(treeTransformLayerEl, { x: camState.x, y: camState.y, scale: camState.scale })
-      });
-
-      bridgeTimeline = tl;
+      navPath = navPath.slice(0, targetAncestorIdx + 1);
+      isOverviewMode = false;
+      renderAppUI(false, { animateCamera: true, cameraDuration: 0.68 });
     }
 
     function navigateBackToAncestor(targetIdx) {
       returnToParentWithBridge(targetIdx);
     }
 
-    function findPathToNode(colId) {
-      const path = [];
-      let cur = nodeRegistry.get(colId);
-      while (cur) {
-        path.unshift(cur.id);
-        cur = cur.parentId ? nodeRegistry.get(cur.parentId) : null;
-      }
-      return path;
-    }
-
-    function focusColumnFromTree(colId, optBeatIdx = null, optFrameIdx = null) {
-      finishActiveBridgeImmediately();
-      const path = findPathToNode(colId);
-      if (!path.length) return;
-      navPath = path;
-      const col = nodeRegistry.get(colId);
-      if (col && optBeatIdx !== null) {
-        col.activeIdx = optBeatIdx;
-        col.frameIdx = optFrameIdx || 0;
-      }
-      isTreeView = false;
-      renderAppUI(true);
-    }
-
-    function openManualTreeOverview() {
-      finishActiveBridgeImmediately();
-      isTreeView = true;
-      focusScrollEl.classList.add('hidden');
-      treeViewportEl.classList.remove('hidden');
-      treeControlsHudEl.classList.remove('hidden');
-      bridgeBadgeEl.classList.add('hidden');
-
-      const curCol = getCurrentColNode();
-      renderTreeDOM(curCol?.id, null);
-
-      gsap.set(treeTransformLayerEl, { x: 0, y: 0, scale: 1 });
-      const wholeRect = treeStageInnerEl.getBoundingClientRect();
-      const camFit = computeCameraForRects([wholeRect]);
-      applyCamera(camFit);
-      renderBreadcrumbs();
-      updateTreeButtonUI();
-    }
-
-    function updateTreeButtonUI() {
+    function updateMapHudUI() {
       const hasBranches = countOpenBranches() > 0;
       btnTreeOverview.classList.toggle('hidden', !hasBranches);
-      if (isTreeView) {
+      canvasLegendPillEl.classList.toggle('hidden', !hasBranches);
+      btnCanvasFitEl.classList.toggle('hidden', !hasBranches);
+
+      if (isOverviewMode) {
+        btnTreeOverview.textContent = '🎯 Focus';
         btnTreeOverview.classList.remove('bg-indigo-500/20', 'border-indigo-400/45', 'text-indigo-100');
         btnTreeOverview.classList.add('bg-amber-500', 'border-amber-400', 'text-gray-950');
       } else {
+        btnTreeOverview.textContent = '🗺️ Map';
         btnTreeOverview.classList.add('bg-indigo-500/20', 'border-indigo-400/45', 'text-indigo-100');
         btnTreeOverview.classList.remove('bg-amber-500', 'border-amber-400', 'text-gray-950');
       }
@@ -2064,24 +1909,55 @@
     // =========================================================================
     // MAIN UI RENDERER & NAVIGATION
     // =========================================================================
-    function renderAppUI(animateHero = true) {
+    function renderAppUI(animateHero = true, opts = {}) {
       const col = getCurrentColNode();
       if (!col) return;
       flushActiveAnimations();
-      updateTreeButtonUI();
-
-      if (isTreeView) {
-        openManualTreeOverview();
-        return;
-      }
-
-      treeViewportEl.classList.add('hidden');
-      focusScrollEl.classList.remove('hidden');
+      updateMapHudUI();
       renderBreadcrumbs();
 
-      const built = buildFocusAccordion(col);
-      focusContainerEl.innerHTML = '';
-      focusContainerEl.appendChild(built.list);
+      const connectorSpecs = [];
+      const focusRefs = { colEl: null, heroCardEl: null, beforeEl: null, afterEl: null };
+
+      // Preserve current camera transform while building & measuring connectors at scale = 1
+      canvasRowsRootEl.innerHTML = '';
+      const treeEl = buildCanvasSubtreeEl(rootNode, col.id, connectorSpecs, focusRefs);
+      canvasRowsRootEl.appendChild(treeEl);
+
+      gsap.set(canvasTransformLayerEl, { x: 0, y: 0, scale: 1 });
+      drawCanvasConnectors(connectorSpecs, pendingAnimatePluckColId, pendingAnimateReturnColId);
+      pendingAnimatePluckColId = null;
+      pendingAnimateReturnColId = null;
+
+      let targetCam = null;
+      if (opts.animateCamera !== false) {
+        if (isOverviewMode) {
+          targetCam = computeCameraForFocus(canvasStageInnerEl, 1.0, 0.24, 16, 20);
+        } else if (focusRefs.heroCardEl) {
+          const vpH = canvasViewportEl.clientHeight || 500;
+          const colRect = focusRefs.colEl.getBoundingClientRect();
+          const heroRect = focusRefs.heroCardEl.getBoundingClientRect();
+          // Frame the entire column if it fits comfortably, otherwise center smoothly on the active hero card!
+          const focusTarget = colRect.height <= vpH * 0.92 ? focusRefs.colEl : focusRefs.heroCardEl;
+          targetCam = computeCameraForFocus(focusTarget, 1.02, 0.55, 18, 26);
+          if (focusTarget === focusRefs.heroCardEl && heroRect.height < vpH * 0.45) {
+            targetCam.scale = Math.min(1.02, computeCameraForFocus(focusRefs.colEl, 1.02, 0.72, 18, 26).scale);
+            const stageRect = canvasStageInnerEl.getBoundingClientRect();
+            const hCx = ((heroRect.left + heroRect.right) * 0.5) - stageRect.left;
+            const hCy = ((heroRect.top + heroRect.bottom) * 0.5) - stageRect.top;
+            const vpW = canvasViewportEl.clientWidth || 360;
+            targetCam.x = vpW * 0.5 - hCx * targetCam.scale;
+            targetCam.y = vpH * 0.48 - hCy * targetCam.scale;
+          }
+        }
+      }
+
+      // Restore current transform instantaneously before starting smooth glide (so zero snap!)
+      gsap.set(canvasTransformLayerEl, { x: camState.x, y: camState.y, scale: camState.scale });
+      if (targetCam) {
+        const dur = opts.cameraDuration !== undefined ? opts.cameraDuration : (opts.instantCamera ? 0 : 0.52);
+        tweenCameraTo(targetCam, dur);
+      }
 
       const beat = col.beats[col.activeIdx];
       const frames = getBeatFrames(beat);
@@ -2094,11 +1970,8 @@
 
       updateBottomControls();
 
-      if (built.activeHeroCardEl) {
-        if (animateHero && built.activeAfterEl) {
-          animateHeroTransition(built.activeHeroCardEl, built.activeBeforeEl, built.activeAfterEl);
-        }
-        built.activeHeroCardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (focusRefs.heroCardEl && animateHero && focusRefs.afterEl) {
+        animateHeroTransition(focusRefs.heroCardEl, focusRefs.beforeEl, focusRefs.afterEl);
       }
     }
 
@@ -2106,22 +1979,28 @@
       if (!colNode || targetIdx < 0 || targetIdx >= colNode.beats.length) return;
       colNode.activeIdx = targetIdx;
       colNode.frameIdx = 0;
+      isOverviewMode = false;
+      if (colNode.parentId && isAtFinalStep(colNode)) {
+        markBranchFinished(colNode);
+      }
       const beat = colNode.beats[targetIdx];
       const frame = getBeatFrames(beat)[0] || beat;
-      dispatchBeat(frame, () => renderAppUI(true));
+      dispatchBeat(frame, () => renderAppUI(true, { animateCamera: true }));
     }
 
     function jumpFrame(colNode, newFIdx) {
       const frames = getBeatFrames(colNode.beats[colNode.activeIdx]);
       if (newFIdx < 0 || newFIdx >= frames.length) return;
       colNode.frameIdx = newFIdx;
-      dispatchBeat(frames[newFIdx], () => renderAppUI(true));
+      isOverviewMode = false;
+      if (colNode.parentId && isAtFinalStep(colNode)) {
+        markBranchFinished(colNode);
+      }
+      dispatchBeat(frames[newFIdx], () => renderAppUI(true, { animateCamera: true }));
     }
 
     function goNextStep() {
-      if (bridgeTimeline) { finishActiveBridgeImmediately(); return; }
-      if (isTreeView) { isTreeView = false; renderAppUI(false); return; }
-
+      isOverviewMode = false;
       const col = getCurrentColNode();
       if (!col) return;
       const frames = getBeatFrames(col.beats[col.activeIdx]);
@@ -2140,9 +2019,7 @@
     }
 
     function goPrevStep() {
-      if (bridgeTimeline) { finishActiveBridgeImmediately(); return; }
-      if (isTreeView) { isTreeView = false; renderAppUI(false); return; }
-
+      isOverviewMode = false;
       const col = getCurrentColNode();
       if (!col) return;
 
@@ -2155,7 +2032,7 @@
         const prevFrames = getBeatFrames(col.beats[col.activeIdx]);
         col.frameIdx = Math.max(0, prevFrames.length - 1);
         const frame = prevFrames[col.frameIdx] || col.beats[col.activeIdx];
-        dispatchBeat(frame, () => renderAppUI(true));
+        dispatchBeat(frame, () => renderAppUI(true, { animateCamera: true }));
         return;
       }
       if (navPath.length > 1) {
@@ -2191,16 +2068,18 @@
     }
 
     function loadLessonObject(lessonObj, sourceBadgeText, badgeTone = 'demo', validationMeta = null) {
-      finishActiveBridgeImmediately();
       stopGeminiAudio();
       flushPendingDispatches();
       flushActiveAnimations();
+      if (camTween) { camTween.kill(); camTween = null; }
 
       activeLesson = lessonObj;
       nodeRegistry.clear();
       nodeCounter = 0;
-      isTreeView = false;
+      isOverviewMode = false;
       pulseAnchorKey = null;
+      pendingAnimatePluckColId = null;
+      pendingAnimateReturnColId = null;
 
       rootNode = createColumnNode({ title: lessonObj.title, beats: lessonObj.beats });
       navPath = [rootNode.id];
@@ -2224,7 +2103,7 @@
       }
 
       const startFrame = getBeatFrames(rootNode.beats[rootNode.activeIdx])[0] || rootNode.beats[rootNode.activeIdx];
-      dispatchBeat(startFrame, () => renderAppUI(true));
+      dispatchBeat(startFrame, () => renderAppUI(true, { instantCamera: true }));
     }
 
     function loadDemo(key) {
@@ -2239,82 +2118,115 @@
     }
 
     // =========================================================================
-    // TREE PAN / ZOOM & SWIPE HANDLERS
+    // VIRTUAL CANVAS PAN, PINCH-ZOOM & WHEEL HANDLERS
     // =========================================================================
-    let treeDragging = false, treeStartX = 0, treeStartY = 0;
-    window.__treeDragMoved = false;
+    const activePointers = new Map();
+    let dragBaseX = 0, dragBaseY = 0, dragStartClientX = 0, dragStartClientY = 0;
+    let pinchStartDist = 0, pinchStartScale = 1, pinchWorldX = 0, pinchWorldY = 0;
+    window.__canvasDragMoved = false;
 
-    treeViewportEl.addEventListener('pointerdown', e => {
-      if (bridgeTimeline) { finishActiveBridgeImmediately(); return; }
-      if (e.target.closest('button')) return;
-      treeDragging = true;
-      window.__treeDragMoved = false;
-      treeStartX = e.clientX - camState.x;
-      treeStartY = e.clientY - camState.y;
+    canvasViewportEl.addEventListener('pointerdown', e => {
+      if (e.target.closest('input, textarea, select')) return;
+      if (camTween) { camTween.kill(); camTween = null; }
+
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 1) {
+        window.__canvasDragMoved = false;
+        dragStartClientX = e.clientX;
+        dragStartClientY = e.clientY;
+        dragBaseX = camState.x;
+        dragBaseY = camState.y;
+      } else if (activePointers.size === 2) {
+        window.__canvasDragMoved = true;
+        const pts = Array.from(activePointers.values());
+        pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        pinchStartScale = camState.scale;
+        const vpRect = canvasViewportEl.getBoundingClientRect();
+        const midX = (pts[0].x + pts[1].x) * 0.5 - vpRect.left;
+        const midY = (pts[0].y + pts[1].y) * 0.5 - vpRect.top;
+        pinchWorldX = (midX - camState.x) / camState.scale;
+        pinchWorldY = (midY - camState.y) / camState.scale;
+      }
     });
-    treeViewportEl.addEventListener('pointermove', e => {
-      if (!treeDragging) return;
-      const nx = e.clientX - treeStartX;
-      const ny = e.clientY - treeStartY;
-      if (Math.hypot(nx - camState.x, ny - camState.y) > 6) window.__treeDragMoved = true;
-      camState.x = nx;
-      camState.y = ny;
-      gsap.set(treeTransformLayerEl, { x: camState.x, y: camState.y });
+
+    canvasViewportEl.addEventListener('pointermove', e => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 1) {
+        const dx = e.clientX - dragStartClientX;
+        const dy = e.clientY - dragStartClientY;
+        if (Math.hypot(dx, dy) > 6) window.__canvasDragMoved = true;
+        if (window.__canvasDragMoved) {
+          camState.x = dragBaseX + dx;
+          camState.y = dragBaseY + dy;
+          gsap.set(canvasTransformLayerEl, { x: camState.x, y: camState.y });
+        }
+      } else if (activePointers.size === 2) {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        const nextScale = Math.max(0.22, Math.min(1.65, pinchStartScale * (dist / pinchStartDist)));
+        const vpRect = canvasViewportEl.getBoundingClientRect();
+        const midX = (pts[0].x + pts[1].x) * 0.5 - vpRect.left;
+        const midY = (pts[0].y + pts[1].y) * 0.5 - vpRect.top;
+        camState = {
+          scale: nextScale,
+          x: midX - pinchWorldX * nextScale,
+          y: midY - pinchWorldY * nextScale
+        };
+        gsap.set(canvasTransformLayerEl, { x: camState.x, y: camState.y, scale: camState.scale });
+      }
     });
-    window.addEventListener('pointerup', () => {
-      treeDragging = false;
-      setTimeout(() => { window.__treeDragMoved = false; }, 50);
-    });
-    treeViewportEl.addEventListener('wheel', e => {
-      if (!isTreeView) return;
+
+    function handlePointerUpOrCancel(e) {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 1) {
+        const remaining = Array.from(activePointers.values())[0];
+        dragStartClientX = remaining.x;
+        dragStartClientY = remaining.y;
+        dragBaseX = camState.x;
+        dragBaseY = camState.y;
+      } else if (activePointers.size === 0) {
+        setTimeout(() => { window.__canvasDragMoved = false; }, 60);
+      }
+    }
+    window.addEventListener('pointerup', handlePointerUpOrCancel);
+    window.addEventListener('pointercancel', handlePointerUpOrCancel);
+
+    canvasViewportEl.addEventListener('wheel', e => {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      zoomTreeBy(factor, e.clientX, e.clientY);
+      zoomCanvasBy(factor, e.clientX, e.clientY, 0.14);
     }, { passive: false });
 
-    function zoomTreeBy(factor, pivotClientX = null, pivotClientY = null) {
-      const vpRect = treeViewportEl.getBoundingClientRect();
+    function zoomCanvasBy(factor, pivotClientX = null, pivotClientY = null, duration = 0.22) {
+      if (camTween) { camTween.kill(); camTween = null; }
+      const vpRect = canvasViewportEl.getBoundingClientRect();
       const px = pivotClientX !== null ? pivotClientX - vpRect.left : vpRect.width * 0.5;
       const py = pivotClientY !== null ? pivotClientY - vpRect.top : vpRect.height * 0.5;
-      const nextScale = Math.max(0.24, Math.min(1.5, camState.scale * factor));
+      const nextScale = Math.max(0.22, Math.min(1.65, camState.scale * factor));
       const worldX = (px - camState.x) / camState.scale;
       const worldY = (py - camState.y) / camState.scale;
-      camState = { scale: nextScale, x: px - worldX * nextScale, y: py - worldY * nextScale };
-      gsap.to(treeTransformLayerEl, { x: camState.x, y: camState.y, scale: camState.scale, duration: 0.18, ease: 'power2.out' });
+      const targetCam = { scale: nextScale, x: px - worldX * nextScale, y: py - worldY * nextScale };
+      tweenCameraTo(targetCam, duration);
     }
 
-    document.getElementById('btn-tree-zoom-in').addEventListener('click', () => zoomTreeBy(1.22));
-    document.getElementById('btn-tree-zoom-out').addEventListener('click', () => zoomTreeBy(1 / 1.22));
-    document.getElementById('btn-tree-fit').addEventListener('click', () => {
-      gsap.set(treeTransformLayerEl, { x: 0, y: 0, scale: 1 });
-      const fitCam = computeCameraForRects([treeStageInnerEl.getBoundingClientRect()]);
-      camState = fitCam;
-      gsap.to(treeTransformLayerEl, { x: fitCam.x, y: fitCam.y, scale: fitCam.scale, duration: 0.28, ease: 'power2.out' });
+    document.getElementById('btn-canvas-zoom-in').addEventListener('click', () => zoomCanvasBy(1.24));
+    document.getElementById('btn-canvas-zoom-out').addEventListener('click', () => zoomCanvasBy(1 / 1.24));
+    document.getElementById('btn-canvas-fit').addEventListener('click', () => {
+      isOverviewMode = true;
+      renderAppUI(false, { animateCamera: true, cameraDuration: 0.45 });
     });
-    document.getElementById('btn-tree-close').addEventListener('click', () => {
-      isTreeView = false;
-      renderAppUI(false);
+    document.getElementById('btn-canvas-center').addEventListener('click', () => {
+      isOverviewMode = false;
+      renderAppUI(false, { animateCamera: true, cameraDuration: 0.45 });
     });
-
     btnTreeOverview.addEventListener('click', () => {
       if (countOpenBranches() === 0) return;
-      isTreeView = !isTreeView;
-      renderAppUI(false);
+      isOverviewMode = !isOverviewMode;
+      renderAppUI(false, { animateCamera: true, cameraDuration: 0.48 });
     });
-
-    // Swipe right on focus stage to plug back into parent
-    let touchStartX = 0, touchStartY = 0;
-    focusScrollEl.addEventListener('touchstart', e => {
-      touchStartX = e.changedTouches[0].clientX;
-      touchStartY = e.changedTouches[0].clientY;
-    }, { passive: true });
-    focusScrollEl.addEventListener('touchend', e => {
-      if (navPath.length <= 1) return;
-      const dx = e.changedTouches[0].clientX - touchStartX;
-      const dy = Math.abs(e.changedTouches[0].clientY - touchStartY);
-      if (dx > 80 && dy < 50) returnToParentWithBridge(navPath.length - 2);
-    }, { passive: true });
-
     // =========================================================================
     // FULLSCREEN PROD APP PREVIEW
     // =========================================================================
