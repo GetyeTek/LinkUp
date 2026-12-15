@@ -9,6 +9,13 @@ const CATALOG_CACHE_TTL_SECONDS = 600;
 
 const FALLBACK_MODELS = [
   {
+    id: "@cf/google/gemma-4-26b-a4b-it",
+    name: "gemma-4-26b-a4b-it",
+    task: "Text Generation",
+    description: "Google Gemma 4 26B A4B MoE model with configurable thinking/reasoning.",
+    tags: ["text-generation", "reasoning", "chat"],
+  },
+  {
     id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     name: "llama-3.3-70b-instruct-fp8-fast",
     task: "Text Generation",
@@ -250,6 +257,17 @@ function extractReplyText(result) {
   if (typeof result.text === "string") return result.text;
   return "";
 }
+function extractReasoningText(result) {
+  if (!result || typeof result !== "object") return "";
+  if (typeof result.reasoning_content === "string") return result.reasoning_content;
+  if (typeof result.reasoning === "string") return result.reasoning;
+  const msg = Array.isArray(result.choices) ? result.choices[0]?.message : null;
+  if (msg) {
+    if (typeof msg.reasoning_content === "string") return msg.reasoning_content;
+    if (typeof msg.reasoning === "string") return msg.reasoning;
+  }
+  return "";
+}
 
 function buildOptionalNumber(val) {
   if (val === undefined || val === null || val === "") return undefined;
@@ -411,6 +429,16 @@ export default {
         if (repetitionPenalty !== undefined) aiInput.repetition_penalty = repetitionPenalty;
         if (seed !== undefined) aiInput.seed = seed;
 
+        if (body.chat_template_kwargs && typeof body.chat_template_kwargs === "object" && !Array.isArray(body.chat_template_kwargs)) {
+          aiInput.chat_template_kwargs = body.chat_template_kwargs;
+        }
+        if (typeof body.thinking === "boolean") {
+          aiInput.thinking = body.thinking;
+        }
+        if (typeof body.reasoning_effort === "string" && body.reasoning_effort.trim()) {
+          aiInput.reasoning_effort = body.reasoning_effort.trim();
+        }
+
         const startedAt = Date.now();
         const aiResult = await env.AI.run(model, aiInput);
 
@@ -427,11 +455,13 @@ export default {
 
         const latencyMs = Date.now() - startedAt;
         const reply = extractReplyText(aiResult);
+        const reasoning = extractReasoningText(aiResult);
 
         return jsonResponse({
           success: true,
           model,
           reply,
+          reasoning,
           latency_ms: latencyMs,
           usage: aiResult?.usage || null,
           raw: aiResult,
