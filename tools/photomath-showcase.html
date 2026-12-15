@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html lang="am" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Miron Math — Photomath Engine v2 (Amharic)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Ethiopic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans Ethiopic', sans-serif;
+      background: #05060b;
+      color: #f8fafc;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+
+    .chalkboard-bg {
+      background-color: #05060b;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
+      background-size: 26px 26px;
+    }
+
+    /* Math Token Typography */
+    .math-line {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 0.26em;
+      font-size: clamp(1.35rem, 3.6vw, 2.05rem);
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      line-height: 1.5;
+      color: #f8fafc;
+    }
+    .math-token {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      border-radius: 0.38em;
+    }
+    .math-tight {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.02em;
+    }
+    .math-var {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-style: italic;
+      font-weight: 700;
+      padding: 0 0.04em;
+    }
+    .math-op {
+      color: #94a3b8;
+      font-weight: 500;
+      padding: 0 0.06em;
+    }
+    .math-dot {
+      color: #94a3b8;
+      font-weight: 700;
+      padding: 0 0.05em;
+    }
+
+    /* Intentional Grouping Colors (Used ONLY when grouping matters, e.g. parentheses) */
+    .math-group-g1 {
+      background: rgba(6, 182, 212, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      border-bottom: 2.5px solid rgba(34, 211, 238, 0.85);
+      color: #a5f3fc;
+      padding: 0.04em 0.3em;
+      border-radius: 0.42em;
+    }
+    .math-group-g2 {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-bottom: 2.5px solid rgba(251, 191, 36, 0.85);
+      color: #fde68a;
+      padding: 0.04em 0.3em;
+      border-radius: 0.42em;
+    }
+    .math-group-g3 {
+      background: rgba(168, 85, 247, 0.15);
+      border: 1px solid rgba(192, 132, 252, 0.45);
+      border-bottom: 2.5px solid rgba(192, 132, 252, 0.85);
+      color: #e9d5ff;
+      padding: 0.04em 0.3em;
+      border-radius: 0.42em;
+    }
+
+    /* Parentheses Container */
+    .math-paren-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.12em;
+    }
+    .math-paren-glyph {
+      color: #94a3b8;
+      font-weight: 400;
+      font-size: 1.15em;
+      line-height: 1;
+    }
+
+    /* Moving Pill Highlight (Subtle accent on active movers) */
+    .math-move-pill {
+      padding: 0.03em 0.26em;
+      border-radius: 0.38em;
+      background: rgba(168, 85, 247, 0.16);
+      border: 1px solid rgba(192, 132, 252, 0.5);
+      color: #e9d5ff;
+    }
+
+    /* Cross-Out & Replacement (Normalized SVG pathLength="1") */
+    .math-cut-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 0.12em;
+    }
+    .math-cut-inner {
+      display: inline-flex;
+      align-items: center;
+    }
+    .cut-svg {
+      position: absolute;
+      inset: -14% -12%;
+      width: 124%;
+      height: 128%;
+      pointer-events: none;
+      overflow: visible;
+    }
+    .cut-line {
+      stroke: #fb7185;
+      stroke-width: 3.4;
+      stroke-linecap: round;
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+    }
+
+    .math-rep-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      margin: 0.36em 0.14em 0.08em;
+    }
+    .rep-badge {
+      position: absolute;
+      top: -0.95em;
+      right: -0.45em;
+      font-size: 0.6em;
+      font-weight: 700;
+      color: #34d399;
+      background: rgba(16, 185, 129, 0.2);
+      border: 1px solid rgba(52, 211, 153, 0.7);
+      padding: 0.03em 0.32em;
+      border-radius: 0.36em;
+      line-height: 1.2;
+      opacity: 0;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.28);
+    }
+
+    /* Temporary / Carry Holding Badge */
+    .math-hold {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.22em;
+      font-size: 0.66em;
+      font-weight: 700;
+      color: #fde68a;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(234, 88, 12, 0.22));
+      border: 1.5px dashed rgba(251, 191, 36, 0.85);
+      padding: 0.12em 0.48em;
+      border-radius: 999px;
+      margin-left: 0.2em;
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.22);
+    }
+    .math-drop {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.02em 0.22em;
+      border-radius: 0.34em;
+      background: rgba(245, 158, 11, 0.2);
+      border: 1px solid rgba(251, 191, 36, 0.65);
+      color: #fde68a;
+    }
+
+    /* Stacked Fraction */
+    .math-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      margin: 0 0.16em;
+    }
+    .frac-num {
+      padding: 0.04em 0.34em 0.14em;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.08em;
+    }
+    .frac-bar {
+      width: 100%;
+      height: 2.5px;
+      background: #cbd5e1;
+      border-radius: 99px;
+      transform-origin: center;
+    }
+    .frac-den {
+      padding: 0.14em 0.34em 0.04em;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.08em;
+    }
+
+    /* Final Spotlight Box */
+    .math-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.24em;
+      padding: 0.22em 0.65em;
+      border-radius: 0.6em;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(6, 182, 212, 0.14));
+      border: 2px solid rgba(52, 211, 153, 0.85);
+      color: #ffffff;
+      box-shadow: 0 0 28px rgba(16, 185, 129, 0.26);
+    }
+
+    /* Stage-Scoped Flying Clone (Immune to Scroll Shifting) */
+    .flying-clone {
+      position: absolute;
+      z-index: 60;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(1.35rem, 3.6vw, 2.05rem);
+      font-weight: 600;
+      line-height: 1.5;
+      white-space: nowrap;
+      border-radius: 0.38em;
+      will-change: transform, opacity;
+    }
+    .flying-clone.is-move {
+      background: rgba(168, 85, 247, 0.3);
+      border: 1.5px solid #c084fc;
+      color: #ffffff;
+      box-shadow: 0 10px 28px rgba(168, 85, 247, 0.5);
+    }
+    .flying-clone.is-carry {
+      background: rgba(245, 158, 11, 0.32);
+      border: 1.5px solid #fbbf24;
+      color: #fde68a;
+      box-shadow: 0 10px 28px rgba(245, 158, 11, 0.45);
+    }
+    .flying-clone.is-stay {
+      color: #f8fafc;
+      text-shadow: 0 0 14px rgba(148, 163, 184, 0.35);
+    }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col select-none">
+
+  <!-- Top Bar -->
+  <header class="shrink-0 bg-[#0b0c14]/95 border-b border-white/10 px-3 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 z-30">
+    <div class="flex items-center gap-2.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+      <div>
+        <h1 class="text-sm sm:text-base font-bold bg-gradient-to-r from-purple-400 via-cyan-300 to-emerald-300 bg-clip-text text-transparent">
+          Photomath Engine v2 (አማርኛ)
+        </h1>
+        <p class="text-[11px] text-gray-400">GSAP Token-ID Continuity • Step-down trail + Grouping Highlights</p>
+      </div>
+    </div>
+
+    <!-- Demo Selector Pills -->
+    <div class="flex flex-wrap items-center gap-1.5">
+      <button data-demo="algebra" class="demo-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition">
+        1. 2x + 5 = 15 (Step-Down)
+      </button>
+      <button data-demo="distribute" class="demo-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition">
+        2. 2(x + 3) = 14 (Grouping)
+      </button>
+      <button data-demo="division" class="demo-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition">
+        3. 75 ÷ 3 (Carry)
+      </button>
+      <button data-demo="fraction" class="demo-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition">
+        4. 6x / 4 (Slash)
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Chalkboard Stage -->
+  <main id="stage-scroll" class="flex-1 chalkboard-bg overflow-y-auto px-3 sm:px-6 pt-5 pb-48">
+    <div id="stage-content" class="relative max-w-2xl mx-auto flex flex-col gap-3">
+
+      <!-- Problem Goal Header -->
+      <div id="problem-card" class="rounded-2xl bg-[#0e101a]/95 border border-purple-500/35 px-4 py-3.5 shadow-xl">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <span class="text-[10px] mono uppercase tracking-wider text-purple-300">የጥያቄው ዓላማ (Goal)</span>
+          <span id="beat-badge" class="text-[11px] mono text-cyan-300">Beat 0 / 0</span>
+        </div>
+        <div id="problem-title" class="text-sm sm:text-base font-bold text-white"></div>
+        <div id="problem-goal" class="text-xs sm:text-sm text-gray-300 mt-0.5"></div>
+      </div>
+
+      <!-- Animated Steps Feed -->
+      <div id="steps-feed" class="flex flex-col gap-3"></div>
+
+      <!-- Interactive Landmark Checkpoint Card -->
+      <div id="checkpoint-card" class="hidden rounded-2xl bg-emerald-500/10 border border-emerald-400/50 px-4 py-4 shadow-xl">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+            <span class="text-[11px] mono uppercase tracking-wider text-emerald-300">Landmark Check-In (የተማሪው ፈተና)</span>
+          </div>
+          <button id="checkpoint-skip" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] text-gray-200 font-medium transition">
+            ዝለል (Skip) →
+          </button>
+        </div>
+        <div id="checkpoint-question" class="text-sm sm:text-base font-semibold text-emerald-100 mb-3"></div>
+        <div class="flex items-center gap-2">
+          <input id="checkpoint-input" type="text" placeholder="መልሱን እዚህ ጻፍ (ለምሳሌ: 5)..."
+            class="flex-1 bg-[#0b0d14] border border-emerald-400/40 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-300" />
+          <button id="checkpoint-submit" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-gray-950 font-bold text-xs sm:text-sm transition">
+            አረጋግጥ
+          </button>
+        </div>
+        <div id="checkpoint-feedback" class="hidden mt-2 text-xs font-medium"></div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Bottom Amharic Voice Caption + Playback Controls -->
+  <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[94%] max-w-2xl flex flex-col items-center gap-2.5">
+    <div id="voice-caption" class="w-full px-4 py-2.5 rounded-2xl bg-[#0b0c14]/95 backdrop-blur-xl border border-purple-500/30 shadow-2xl flex items-start gap-2.5">
+      <span class="mt-1 w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
+      <div class="min-w-0 flex-1">
+        <div class="text-[10px] mono uppercase tracking-wider text-cyan-300 mb-0.5">Miron Voice Script (አማርኛ)</div>
+        <div id="caption-text" class="text-xs sm:text-sm text-gray-100 leading-relaxed">ለመጀመር ከታች "Play Demo" ወይም "Next Step" ን ይጫኑ።</div>
+      </div>
+    </div>
+
+    <div class="w-full flex flex-wrap items-center justify-between gap-2 bg-[#0e101a]/95 backdrop-blur-xl px-3.5 py-2.5 rounded-2xl border border-white/15 shadow-2xl">
+      <div class="flex items-center gap-2">
+        <button id="btn-play" class="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs sm:text-sm font-semibold transition">
+          ▶ Play Demo
+        </button>
+        <button id="btn-next" class="px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-xs sm:text-sm font-semibold transition">
+          Next Step →
+        </button>
+        <button id="btn-replay" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 text-xs sm:text-sm transition">
+          ↺ Replay
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2 text-[11px] text-gray-400">
+        <span>Speed:</span>
+        <select id="speed-select" class="bg-[#161826] border border-white/10 rounded-lg px-2 py-1 text-xs text-gray-200 focus:outline-none">
+          <option value="2800">Slow (2.8s)</option>
+          <option value="1900" selected>Normal (1.9s)</option>
+          <option value="1200">Fast (1.2s)</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // AI-READY UNIVERSAL TOKEN JSON DEMOS
+    // Every persistent token shares an `id` across steps -> auto step-down!
+    // Tokens with `role: "move"` fly in an arc & morph (e.g. + 5 -> - 5).
+    // `from: "old_id"` lets one token clone-split into multiple places!
+    // =========================================================================
+    const DEMOS = {
+      algebra: {
+        title: "2x + 5 = 15 ን መፍታት",
+        goal: "የሚቆዩት አሃዞች ወደ ታች ሲወርዱ፣ የሚሸጋገሩት ደግሞ ቦታቸውን ሲቀይሩ ይታያል።",
+        beats: [
+          {
+            label: "መነሻ ጥያቄ (Setup)",
+            op: "",
+            say: "ጥያቄው 2x ሲደመር 5 እኩል ይሆናል 15 ይላል። ዓላማችን የ x ን ዋጋ ማግኘት ነው።",
+            tokens: [
+              { type: "tight", items: [
+                { id: "t2", text: "2" },
+                { id: "tx", text: "x" }
+              ]},
+              { id: "t5", text: "+ 5" },
+              { id: "teq", text: "=" },
+              { id: "t15", text: "15" }
+            ]
+          },
+          {
+            label: "+5 ን ወደ ቀኝ እናሸጋግር",
+            op: "- 5",
+            say: "2x እና 15 ባሉበት ይወርዳሉ፤ +5 ግን ወደ ቀኝ ሲሸጋገር ምልክቱ ተቀይሮ -5 ይሆናል።",
+            tokens: [
+              { type: "tight", items: [
+                { id: "t2", text: "2" },
+                { id: "tx", text: "x" }
+              ]},
+              { id: "teq", text: "=" },
+              { id: "t15", text: "15" },
+              { id: "t5", text: "- 5", role: "move" }
+            ]
+          },
+          {
+            label: "15 - 5 ን እናቀናንስ",
+            op: "ቀንስ",
+            say: "2x ቀጥሎም ወደ ታች ይወርዳል፤ ከ15 ላይ 5 ስንቀንስ 10 እናገኛለን።",
+            tokens: [
+              { type: "tight", items: [
+                { id: "t2", text: "2" },
+                { id: "tx", text: "x" }
+              ]},
+              { id: "teq", text: "=" },
+              { id: "t10", text: "10", role: "new" }
+            ]
+          },
+          {
+            type: "checkpoint",
+            question: "2x = 10 ከሆነ፣ የ x ዋጋ ስንት ነው?",
+            expected: ["5", "x=5", "x = 5"],
+            hint: "10 ን ለ 2 አካፍለው!",
+            say: "እስቲ አንተ ሞክረው! 2x እኩል ይሆናል 10 ከሆነ፣ x ስንት ይሆናል? (ወይም 'ዝለል' ን ተጫን)"
+          },
+          {
+            label: "ሁለቱንም ጎን ለ 2 እናካፍል",
+            op: "÷ 2",
+            say: "ሁለቱንም ጎን ለ 2 ስናካፍል፣ ከላይና ከታች ያሉት 2 እና 2 ይሰረዛሉ።",
+            tokens: [
+              {
+                type: "frac",
+                id: "fracL",
+                num: [
+                  { id: "t2", text: "2", cut: true },
+                  { id: "tx", text: "x" }
+                ],
+                den: [
+                  { id: "t2d", text: "2", cut: true, role: "new" }
+                ]
+              },
+              { id: "teq", text: "=" },
+              {
+                type: "frac",
+                id: "fracR",
+                num: [{ id: "t10", text: "10" }],
+                den: [{ id: "t2r", text: "2", role: "new" }]
+              }
+            ]
+          },
+          {
+            label: "የመጨረሻ መልስ",
+            op: "ተጠናቋል",
+            say: "10 ለ 2 ሲካፈል 5 ስለሚሰጥ፣ x ብቻውን ቀርቶ x = 5 ይሆናል!",
+            tokens: [
+              {
+                type: "box",
+                id: "ansBox",
+                inner: [
+                  { id: "tx", text: "x" },
+                  { id: "teq", text: "=" },
+                  { id: "tans", text: "5", role: "new" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+
+      distribute: {
+        title: "2(x + 3) = 14 (ቅንፍ ማብዛት እና ቀለም)",
+        goal: "ቀለም የሚገባው የቱ ከየቱ ጋር እንደሚባዛ ለማሳየት ብቻ ነው—የቅንፍ ስርጭት!",
+        beats: [
+          {
+            label: "መነሻ ጥያቄ (Grouping)",
+            op: "",
+            say: "ከቅንፉ ውጭ ያለው 2 (ሰማያዊ) በቅንፉ ውስጥ ያሉትን x እና +3 (ቢጫ) እያንዳንዳቸውን ያባዛል።",
+            tokens: [
+              { id: "t2", text: "2", group: "g1" },
+              {
+                type: "paren",
+                id: "p1",
+                group: "g2",
+                inner: [
+                  { id: "tx", text: "x" },
+                  { id: "t3", text: "+ 3" }
+                ]
+              },
+              { id: "teq", text: "=" },
+              { id: "t14", text: "14" }
+            ]
+          },
+          {
+            label: "2 ን ወደ ውስጥ እናሰራጭ",
+            op: "Distribute",
+            say: "2 ለ x እና ለ 3 ሲሰራጭ 2·x ሲደመር 2·3 ይሆናል።",
+            tokens: [
+              { id: "t2a", from: "t2", text: "2", group: "g1", role: "move" },
+              { id: "dot1", text: "·", role: "new" },
+              { id: "tx", text: "x", group: "g2" },
+              { id: "plus", text: "+", role: "new" },
+              { id: "t2b", from: "t2", text: "2", group: "g1", role: "move" },
+              { id: "dot2", text: "·", role: "new" },
+              { id: "t3n", from: "t3", text: "3", group: "g2" },
+              { id: "teq", text: "=" },
+              { id: "t14", text: "14" }
+            ]
+          },
+          {
+            label: "2·3 ን እናባዛ",
+            op: "አባዛ",
+            say: "2 ሲባዛ 3 ስድስት ይሰጣል። አሁን 2x + 6 = 14 አለን።",
+            tokens: [
+              { type: "tight", items: [
+                { id: "t2a", text: "2" },
+                { id: "tx", text: "x" }
+              ]},
+              { id: "t6", text: "+ 6", role: "new" },
+              { id: "teq", text: "=" },
+              { id: "t14", text: "14" }
+            ]
+          },
+          {
+            label: "+6 ን ወደ ቀኝ እናሸጋግር",
+            op: "- 6",
+            say: "+6 ወደ ቀኝ ሲሸጋገር -6 ይሆናል።",
+            tokens: [
+              { type: "tight", items: [
+                { id: "t2a", text: "2" },
+                { id: "tx", text: "x" }
+              ]},
+              { id: "teq", text: "=" },
+              { id: "t14", text: "14" },
+              { id: "t6", text: "- 6", role: "move" }
+            ]
+          },
+          {
+            label: "14 - 6 ን እናቀናንስ",
+            op: "ቀንስ",
+            say: "ከ14 ላይ 6 ስንቀንስ 8 እናገኛለን፤ ስለዚህ 2x = 8 ይሆናል።",
+            tokens: [
+              { type: "tight", items: [
+                { id: "t2a", text: "2" },
+                { id: "tx", text: "x" }
+              ]},
+              { id: "teq", text: "=" },
+              { id: "t8", text: "8", role: "new" }
+            ]
+          },
+          {
+            label: "ሁለቱንም ጎን ለ 2 እናካፍል",
+            op: "÷ 2",
+            say: "ሁለቱንም ጎን ለ 2 ስናካፍል 2 እና 2 ይሰረዛሉ፣ 8 ለ 2 ሲካፈል 4 ይሆናል።",
+            tokens: [
+              {
+                type: "frac",
+                id: "dfL",
+                num: [
+                  { id: "t2a", text: "2", cut: true },
+                  { id: "tx", text: "x" }
+                ],
+                den: [
+                  { id: "t2d", text: "2", cut: true, role: "new" }
+                ]
+              },
+              { id: "teq", text: "=" },
+              {
+                type: "frac",
+                id: "dfR",
+                num: [{ id: "t8", text: "8" }],
+                den: [{ id: "t2r", text: "2", role: "new" }]
+              }
+            ]
+          },
+          {
+            label: "የመጨረሻ መልስ",
+            op: "ተጠናቋል",
+            say: "መልሳችን x = 4 ነው!",
+            tokens: [
+              {
+                type: "box",
+                id: "ansD",
+                inner: [
+                  { id: "tx", text: "x" },
+                  { id: "teq", text: "=" },
+                  { id: "tans", text: "4", role: "new" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+
+      division: {
+        title: "75 ÷ 3 (በጊዜያዊ ቀሪ ቁጥር)",
+        goal: "የተረፈውን ጊዜያዊ ቁጥር ይዘን ቀጥሎ ከሚመጣው 5 ጋር በማገናኘት ማካፈል።",
+        beats: [
+          {
+            label: "መነሻ ማካፈያ",
+            op: "",
+            say: "75 ን ለ 3 እናካፍል። መጀመሪያ ከግራ ካለው ከ 7 እንጀምራለን።",
+            tokens: [
+              { type: "tight", items: [
+                { id: "d7", text: "7" },
+                { id: "d5", text: "5" }
+              ]},
+              { id: "ddiv", text: "÷" },
+              { id: "d3", text: "3" }
+            ]
+          },
+          {
+            label: "7 ÷ 3 → 2 ሆኖ 1 ይቀራል",
+            op: "ቀሪ ያዝ",
+            say: "3 በ 7 ውስጥ 2 ጊዜ ይገባል (2 × 3 = 6)። 1 ይቀራል፤ ያንን ጊዜያዊ ቁጥር ይዘን እንቆያለን!",
+            tokens: [
+              { id: "d7", text: "7" },
+              { id: "ddiv", text: "÷" },
+              { id: "d3", text: "3" },
+              { id: "deq", text: "=" },
+              { id: "dq1", text: "2", role: "new" },
+              { type: "hold", id: "hold1", holdId: "c1", text: "+1" }
+            ]
+          },
+          {
+            label: "የተያዘው 1 ከ 5 ጋር ይቀላቀላል",
+            op: "አውርድ",
+            say: "ይዘነው የነበረው ጊዜያዊ 1 ወደ 5 ፊት ለፊት ሲወርድ 15 ይፈጥራል።",
+            tokens: [
+              { type: "tight", items: [
+                { type: "drop", id: "drop1", dropFrom: "c1", text: "1" },
+                { id: "d5b", from: "d5", text: "5" }
+              ]},
+              { id: "darr", text: "→", role: "new" },
+              { id: "d15", text: "15", role: "new" }
+            ]
+          },
+          {
+            label: "15 ÷ 3 እናካፍል",
+            op: "÷ 3",
+            say: "15 ን ለ 3 ስናካፍል 5 ይሰጠናል፣ ምንም ቀሪ የለውም።",
+            tokens: [
+              { id: "d15", text: "15" },
+              { id: "ddiv2", text: "÷", role: "new" },
+              { id: "d3b", from: "d3", text: "3" },
+              { id: "deq2", text: "=", role: "new" },
+              { id: "dq2", text: "5", role: "new" }
+            ]
+          },
+          {
+            label: "ውጤቱን እናጣምር",
+            op: "መልስ",
+            say: "መጀመሪያ ያገኘነው 2 እና አሁን ያገኘነው 5 ሲገናኙ መልሱ 25 ይሆናል!",
+            tokens: [
+              {
+                type: "box",
+                id: "divBox",
+                inner: [
+                  { id: "f75", text: "75 ÷ 3 =" },
+                  { id: "dq1", text: "2" },
+                  { id: "dq2", text: "5" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+
+      fraction: {
+        title: "ክፍልፋይ ማቃለል (6x / 4)",
+        goal: "የላይኛውን እና የታችኛውን ቁጥር በጋራ አካፋይ በመሰረዝ ማቃለል።",
+        beats: [
+          {
+            label: "መነሻ ክፍልፋይ",
+            op: "",
+            say: "6x ሲካፈል ለ 4 ተሰጥቶናል። 6 እና 4 በጋራ ለ 2 ይካፈላሉ።",
+            tokens: [
+              {
+                type: "frac",
+                id: "fr1",
+                num: [
+                  { id: "f6", text: "6" },
+                  { id: "fx", text: "x" }
+                ],
+                den: [
+                  { id: "f4", text: "4" }
+                ]
+              }
+            ]
+          },
+          {
+            label: "6 እና 4 ን በ 2 ሰርዘን እናቃልል",
+            op: "÷ 2",
+            say: "6 ን በ 2 ስንሰርዝ 3 ይቀራል፤ 4 ንም በ 2 ስንሰርዝ 2 ይቀራል።",
+            tokens: [
+              {
+                type: "frac",
+                id: "fr2",
+                num: [
+                  { id: "f6", text: "6", cut: true, replaceWith: "3" },
+                  { id: "fx", text: "x" }
+                ],
+                den: [
+                  { id: "f4", text: "4", cut: true, replaceWith: "2" }
+                ]
+              }
+            ]
+          },
+          {
+            label: "የተቃለለ መልስ",
+            op: "ተጠናቋል",
+            say: "ስለዚህ በቀላሉ መልሳችን 3x ሲካፈል ለ 2 ይሆናል!",
+            tokens: [
+              {
+                type: "box",
+                id: "frBox",
+                inner: [
+                  {
+                    type: "frac",
+                    id: "fr3",
+                    num: [
+                      { id: "f3n", text: "3", role: "new" },
+                      { id: "fx", text: "x" }
+                    ],
+                    den: [
+                      { id: "f2d", text: "2", role: "new" }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    };
+
+    // =========================================================================
+    // UNIVERSAL TOKEN RENDERER
+    // =========================================================================
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function formatMathText(text) {
+      let out = '';
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (/[a-zA-Z]/.test(ch)) {
+          out += `<span class="math-var">${ch}</span>`;
+        } else if (['+', '-', '=', '×', '÷', '→'].includes(ch)) {
+          out += `<span class="math-op">${ch}</span>`;
+        } else if (ch === '·') {
+          out += `<span class="math-dot">·</span>`;
+        } else {
+          out += escapeHtml(ch);
+        }
+      }
+      return out;
+    }
+
+    function renderToken(tok) {
+      if (tok.type === 'tight') {
+        return `<span class="math-tight">${tok.items.map(renderToken).join('')}</span>`;
+      }
+
+      if (tok.type === 'paren') {
+        const grp = tok.group ? `math-group-${tok.group}` : '';
+        return `<span class="math-paren-wrap ${grp}"><span class="math-paren-glyph">(</span>${tok.inner.map(renderToken).join('')}<span class="math-paren-glyph">)</span></span>`;
+      }
+
+      if (tok.type === 'frac') {
+        return `<span class="math-frac">
+          <span class="frac-num">${tok.num.map(renderToken).join('')}</span>
+          <span class="frac-bar"></span>
+          <span class="frac-den">${tok.den.map(renderToken).join('')}</span>
+        </span>`;
+      }
+
+      if (tok.type === 'box') {
+        return `<span class="math-box" data-box="true">${tok.inner.map(renderToken).join('')}</span>`;
+      }
+
+      if (tok.type === 'hold') {
+        return `<span class="math-token math-hold" data-tid="${escapeHtml(tok.id)}" data-hold-id="${escapeHtml(tok.holdId)}" data-role="new"><span class="text-[0.72em] opacity-80">የተያዘ</span> ${escapeHtml(tok.text)}</span>`;
+      }
+
+      if (tok.type === 'drop') {
+        return `<span class="math-token math-drop" data-tid="${escapeHtml(tok.id)}" data-drop-from="${escapeHtml(tok.dropFrom)}" data-role="carry">${escapeHtml(tok.text)}</span>`;
+      }
+
+      // Standard Leaf Term
+      const classes = ['math-token'];
+      if (tok.group) classes.push(`math-group-${tok.group}`);
+      if (tok.role === 'move') classes.push('math-move-pill');
+
+      const attrs = [
+        `class="${classes.join(' ')}"`,
+        tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '',
+        tok.from ? `data-from="${escapeHtml(tok.from)}"` : '',
+        tok.role ? `data-role="${escapeHtml(tok.role)}"` : '',
+        `data-plain="${escapeHtml(tok.text)}"`
+      ].filter(Boolean).join(' ');
+
+      const inner = formatMathText(tok.text);
+
+      if (tok.cut && tok.replaceWith) {
+        return `<span ${attrs}>
+          <span class="math-rep-wrap">
+            <span class="math-cut-wrap">
+              <span class="math-cut-inner">${inner}</span>
+              <svg class="cut-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <line class="cut-line" pathLength="1" x1="8" y1="88" x2="92" y2="12" />
+              </svg>
+            </span>
+            <span class="rep-badge">${escapeHtml(tok.replaceWith)}</span>
+          </span>
+        </span>`;
+      }
+
+      if (tok.cut) {
+        return `<span ${attrs}>
+          <span class="math-cut-wrap">
+            <span class="math-cut-inner">${inner}</span>
+            <svg class="cut-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <line class="cut-line" pathLength="1" x1="8" y1="88" x2="92" y2="12" />
+            </svg>
+          </span>
+        </span>`;
+      }
+
+      return `<span ${attrs}>${inner}</span>`;
+    }
+
+    // =========================================================================
+    // GSAP STEP-DOWN + PHYSICAL FLIGHT ANIMATION ENGINE
+    // =========================================================================
+    const stageScrollEl = document.getElementById('stage-scroll');
+    const stageContentEl = document.getElementById('stage-content');
+    let activeAnimations = [];
+
+    function flushActiveAnimations() {
+      activeAnimations.forEach(item => {
+        if (item.tl) item.tl.kill();
+        if (item.clone && item.clone.parentNode) item.clone.remove();
+        if (item.targetEl) gsap.set(item.targetEl, { opacity: 1, clearProps: 'transform' });
+      });
+      activeAnimations = [];
+    }
+
+    function getStageRelativeRect(el) {
+      const sRect = stageContentEl.getBoundingClientRect();
+      const eRect = el.getBoundingClientRect();
+      return {
+        left: eRect.left - sRect.left,
+        top: eRect.top - sRect.top,
+        width: eRect.width,
+        height: eRect.height
+      };
+    }
+
+    function animateStepTransition(newCardEl, prevCards) {
+      const lastCard = prevCards.length ? prevCards[prevCards.length - 1] : null;
+      const tokens = Array.from(newCardEl.querySelectorAll('[data-tid]'));
+      const handledTargets = new Set();
+
+      // Subtle card background fade-in (no transform so measurements stay 100% pure!)
+      gsap.fromTo(newCardEl, { opacity: 0 }, { opacity: 1, duration: 0.24, ease: 'power1.out' });
+
+      // Animate fraction bars growing cleanly
+      newCardEl.querySelectorAll('.frac-bar').forEach(bar => {
+        gsap.fromTo(bar, { scaleX: 0 }, { scaleX: 1, duration: 0.38, delay: 0.14, ease: 'power2.out' });
+      });
+
+      // Animate final box glow
+      newCardEl.querySelectorAll('[data-box="true"]').forEach(box => {
+        gsap.fromTo(box, { scale: 0.94 }, { scale: 1, duration: 0.45, delay: 0.25, ease: 'back.out(1.6)' });
+      });
+
+      if (lastCard) {
+        tokens.forEach(targetEl => {
+          const tid = targetEl.getAttribute('data-tid');
+          const fromId = targetEl.getAttribute('data-from') || tid;
+          const role = targetEl.getAttribute('data-role') || 'auto';
+          const dropFrom = targetEl.getAttribute('data-drop-from');
+
+          let sourceEl = null;
+          let flightType = 'stay';
+
+          if (dropFrom) {
+            // Search any previous card for the held carry pill
+            for (let i = prevCards.length - 1; i >= 0; i--) {
+              const found = prevCards[i].querySelector(`[data-hold-id="${dropFrom}"]`);
+              if (found) { sourceEl = found; flightType = 'carry'; break; }
+            }
+          } else if (role !== 'new') {
+            // Search previous card (or earlier cards if a checkpoint sat in between!)
+            for (let i = prevCards.length - 1; i >= 0; i--) {
+              const found = prevCards[i].querySelector(`[data-tid="${fromId}"]`);
+              if (found) {
+                sourceEl = found;
+                flightType = (role === 'move') ? 'move' : 'stay';
+                break;
+              }
+            }
+          }
+
+          if (!sourceEl) return;
+
+          const src = getStageRelativeRect(sourceEl);
+          const dst = getStageRelativeRect(targetEl);
+          if (src.width === 0 || dst.width === 0) return;
+
+          handledTargets.add(targetEl);
+          gsap.set(targetEl, { opacity: 0 });
+
+          const clone = document.createElement('div');
+          clone.className = `flying-clone is-${flightType}`;
+          clone.innerHTML = flightType === 'carry'
+            ? escapeHtml(sourceEl.textContent.replace('የተያዘ', '').trim())
+            : sourceEl.innerHTML;
+
+          // If source had a slash wrap, just clone clean text for flight
+          if (flightType === 'move') {
+            clone.innerHTML = formatMathText(sourceEl.getAttribute('data-plain') || sourceEl.textContent.trim());
+            clone.style.padding = '0.03em 0.26em';
+          }
+
+          clone.style.left = `${src.left}px`;
+          clone.style.top = `${src.top}px`;
+          stageContentEl.appendChild(clone);
+
+          const dx = dst.left - src.left;
+          const dy = dst.top - src.top;
+
+          const tl = gsap.timeline({
+            onComplete: () => {
+              if (clone.parentNode) clone.remove();
+              gsap.set(targetEl, { opacity: 1 });
+              if (flightType !== 'stay') {
+                gsap.fromTo(targetEl, { scale: 1.14 }, { scale: 1, duration: 0.26, ease: 'power2.out' });
+              }
+            }
+          });
+
+          if (flightType === 'stay') {
+            // Clean smooth step-down from previous step card
+            tl.to(clone, {
+              x: dx,
+              y: dy,
+              duration: 0.54,
+              ease: 'power3.inOut'
+            });
+          } else {
+            // Parabolic arc flight for moved terms & carry drops + mid-air morph
+            const arcLift = Math.min(-24, dy * 0.15 - 28);
+            const dur = 0.68;
+            let morphed = false;
+
+            tl.to(clone, {
+              x: dx * 0.5,
+              y: dy * 0.5 + arcLift,
+              scale: 1.18,
+              duration: dur * 0.48,
+              ease: 'power2.out',
+              onComplete: () => {
+                if (!morphed) {
+                  morphed = true;
+                  clone.innerHTML = formatMathText(targetEl.getAttribute('data-plain') || targetEl.textContent.trim());
+                }
+              }
+            }).to(clone, {
+              x: dx,
+              y: dy,
+              scale: 1,
+              duration: dur * 0.52,
+              ease: 'power3.inOut'
+            });
+          }
+
+          activeAnimations.push({ tl, clone, targetEl });
+        });
+      }
+
+      // Fade/pop in brand-new terms slightly after step-downs start landing
+      tokens.forEach(el => {
+        if (handledTargets.has(el)) return;
+        const delay = lastCard ? 0.22 : 0.05;
+        gsap.fromTo(el,
+          { opacity: 0, scale: 0.82, y: 6 },
+          { opacity: 1, scale: 1, y: 0, duration: 0.36, delay, ease: 'back.out(1.6)' }
+        );
+      });
+
+      // Animate cross-out slashes & replacement badges after terms settle
+      const slashDelay = lastCard ? 0.48 : 0.22;
+      newCardEl.querySelectorAll('.cut-line').forEach(line => {
+        gsap.to(line, {
+          strokeDashoffset: 0,
+          duration: 0.36,
+          delay: slashDelay,
+          ease: 'power2.out'
+        });
+      });
+
+      newCardEl.querySelectorAll('.math-cut-inner').forEach(inner => {
+        gsap.to(inner, {
+          opacity: 0.38,
+          duration: 0.3,
+          delay: slashDelay + 0.15
+        });
+      });
+
+      newCardEl.querySelectorAll('.rep-badge').forEach(badge => {
+        gsap.fromTo(badge,
+          { opacity: 0, scale: 0.4, y: 6 },
+          { opacity: 1, scale: 1, y: 0, duration: 0.4, delay: slashDelay + 0.26, ease: 'back.out(2)' }
+        );
+      });
+    }
+
+    // =========================================================================
+    // PLAYBACK & CHECKPOINT CONTROLLER
+    // =========================================================================
+    let currentDemoKey = 'algebra';
+    let beatIndex = 0;
+    let autoPlayTimer = null;
+    let isPlaying = false;
+    let renderedCards = [];
+    let waitingCheckpoint = null;
+
+    const problemTitleEl = document.getElementById('problem-title');
+    const problemGoalEl = document.getElementById('problem-goal');
+    const beatBadgeEl = document.getElementById('beat-badge');
+    const stepsFeedEl = document.getElementById('steps-feed');
+    const checkpointCardEl = document.getElementById('checkpoint-card');
+    const checkpointQEl = document.getElementById('checkpoint-question');
+    const checkpointInputEl = document.getElementById('checkpoint-input');
+    const checkpointSubmitEl = document.getElementById('checkpoint-submit');
+    const checkpointSkipEl = document.getElementById('checkpoint-skip');
+    const checkpointFeedbackEl = document.getElementById('checkpoint-feedback');
+    const captionTextEl = document.getElementById('caption-text');
+    const btnPlay = document.getElementById('btn-play');
+    const btnNext = document.getElementById('btn-next');
+    const btnReplay = document.getElementById('btn-replay');
+    const speedSelect = document.getElementById('speed-select');
+
+    function stopAutoPlay() {
+      isPlaying = false;
+      if (autoPlayTimer) { clearTimeout(autoPlayTimer); autoPlayTimer = null; }
+      btnPlay.textContent = '▶ Play Demo';
+    }
+
+    function scrollBottomComfortably() {
+      const maxScroll = stageScrollEl.scrollHeight - stageScrollEl.clientHeight;
+      if (maxScroll > 0) {
+        stageScrollEl.scrollTo({ top: maxScroll, behavior: 'smooth' });
+      }
+    }
+
+    function loadDemo(key) {
+      stopAutoPlay();
+      flushActiveAnimations();
+      currentDemoKey = key;
+      beatIndex = 0;
+      renderedCards = [];
+      waitingCheckpoint = null;
+      stepsFeedEl.innerHTML = '';
+      checkpointCardEl.classList.add('hidden');
+      checkpointFeedbackEl.classList.add('hidden');
+      checkpointInputEl.value = '';
+      stageScrollEl.scrollTop = 0;
+
+      document.querySelectorAll('.demo-btn').forEach(b => {
+        const active = b.dataset.demo === key;
+        b.className = active
+          ? 'demo-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-purple-600 text-white shadow-lg shadow-purple-600/25 transition'
+          : 'demo-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 transition';
+      });
+
+      const demo = DEMOS[key];
+      problemTitleEl.textContent = demo.title;
+      problemGoalEl.textContent = demo.goal;
+      beatBadgeEl.textContent = `Beat 0 / ${demo.beats.length}`;
+
+      stepForward();
+    }
+
+    function highlightActiveCard(activeCard) {
+      renderedCards.forEach(c => {
+        const isCur = c === activeCard;
+        c.className = isCur
+          ? 'rounded-2xl bg-[#121426] border-2 border-purple-400/75 shadow-[0_0_26px_rgba(168,85,247,0.18)] px-4 py-3.5 transition-colors'
+          : 'rounded-2xl bg-[#0c0d16]/90 border border-white/10 px-4 py-3.5 transition-colors';
+      });
+    }
+
+    function dismissCheckpoint() {
+      waitingCheckpoint = null;
+      checkpointCardEl.classList.add('hidden');
+      checkpointFeedbackEl.classList.add('hidden');
+    }
+
+    function stepForward() {
+      const demo = DEMOS[currentDemoKey];
+      if (waitingCheckpoint) {
+        dismissCheckpoint();
+      }
+      if (beatIndex >= demo.beats.length) {
+        stopAutoPlay();
+        return false;
+      }
+
+      flushActiveAnimations();
+
+      const beat = demo.beats[beatIndex];
+      beatIndex++;
+      beatBadgeEl.textContent = `Beat ${beatIndex} / ${demo.beats.length}`;
+      captionTextEl.textContent = beat.say;
+
+      if (beat.type === 'checkpoint') {
+        stopAutoPlay();
+        waitingCheckpoint = beat;
+        checkpointQEl.textContent = beat.question;
+        checkpointInputEl.value = '';
+        checkpointFeedbackEl.classList.add('hidden');
+        checkpointCardEl.classList.remove('hidden');
+        gsap.fromTo(checkpointCardEl, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.3 });
+        scrollBottomComfortably();
+        setTimeout(() => checkpointInputEl.focus(), 120);
+        return false;
+      }
+
+      const card = document.createElement('div');
+      const opBadge = beat.op
+        ? `<span class="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-400/35 text-[11px] mono text-cyan-300">${escapeHtml(beat.op)}</span>`
+        : '';
+
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-purple-500/20 border border-purple-500/30 text-[10px] mono text-purple-300">ደረጃ ${renderedCards.length + 1}</span>
+            <span class="text-xs sm:text-sm font-medium text-gray-200">${escapeHtml(beat.label)}</span>
+          </div>
+          ${opBadge}
+        </div>
+        <div class="py-1.5 text-center overflow-x-auto">
+          <div class="math-line">${beat.tokens.map(renderToken).join('')}</div>
+        </div>
+      `;
+
+      const prevCards = [...renderedCards];
+      stepsFeedEl.appendChild(card);
+      renderedCards.push(card);
+      highlightActiveCard(card);
+
+      // Run GSAP animations immediately in sync, then scroll smoothly
+      animateStepTransition(card, prevCards);
+      scrollBottomComfortably();
+
+      if (beatIndex >= demo.beats.length) {
+        stopAutoPlay();
+      }
+      return true;
+    }
+
+    function scheduleAutoPlay() {
+      if (!isPlaying) return;
+      const delay = parseInt(speedSelect.value, 10) || 1900;
+      autoPlayTimer = setTimeout(() => {
+        if (!isPlaying) return;
+        const moved = stepForward();
+        if (moved && isPlaying) scheduleAutoPlay();
+      }, delay);
+    }
+
+    function handleCheckpointSubmit() {
+      if (!waitingCheckpoint) return;
+      const raw = checkpointInputEl.value.trim().toLowerCase().replace(/\s+/g, '');
+      const valid = waitingCheckpoint.expected.some(ans => ans.toLowerCase().replace(/\s+/g, '') === raw);
+
+      checkpointFeedbackEl.classList.remove('hidden');
+      if (valid) {
+        checkpointFeedbackEl.className = 'mt-2 text-xs font-semibold text-emerald-300';
+        checkpointFeedbackEl.textContent = 'ትክክል ነው! ጎበዝ — ቀጣዩን ደረጃ እንቀጥል...';
+        setTimeout(() => {
+          dismissCheckpoint();
+          stepForward();
+          if (beatIndex < DEMOS[currentDemoKey].beats.length) {
+            isPlaying = true;
+            btnPlay.textContent = '⏸ Pause';
+            scheduleAutoPlay();
+          }
+        }, 650);
+      } else {
+        checkpointFeedbackEl.className = 'mt-2 text-xs font-semibold text-amber-300';
+        checkpointFeedbackEl.textContent = `ትንሽ ሞክር! ፍንጭ፦ ${waitingCheckpoint.hint} (ለማለፍ "ዝለል" ወይም Next Step ን ተጫን)`;
+      }
+    }
+
+    btnPlay.addEventListener('click', () => {
+      if (waitingCheckpoint) {
+        dismissCheckpoint();
+        stepForward();
+        isPlaying = true;
+        btnPlay.textContent = '⏸ Pause';
+        scheduleAutoPlay();
+        return;
+      }
+      if (isPlaying) {
+        stopAutoPlay();
+      } else {
+        if (beatIndex >= DEMOS[currentDemoKey].beats.length) {
+          loadDemo(currentDemoKey);
+        }
+        isPlaying = true;
+        btnPlay.textContent = '⏸ Pause';
+        scheduleAutoPlay();
+      }
+    });
+
+    btnNext.addEventListener('click', () => {
+      stopAutoPlay();
+      stepForward();
+    });
+
+    checkpointSkipEl.addEventListener('click', () => {
+      stopAutoPlay();
+      stepForward();
+    });
+
+    btnReplay.addEventListener('click', () => loadDemo(currentDemoKey));
+    checkpointSubmitEl.addEventListener('click', handleCheckpointSubmit);
+    checkpointInputEl.addEventListener('keydown', e => {
+      if (e.key === 'Enter') handleCheckpointSubmit();
+    });
+
+    document.querySelectorAll('.demo-btn').forEach(btn => {
+      btn.addEventListener('click', () => loadDemo(btn.dataset.demo));
+    });
+
+    loadDemo('algebra');
+  </script>
+</body>
+</html>
