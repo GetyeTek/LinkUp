@@ -71,7 +71,7 @@
                     <span>🚀</span> Launch Image Factory
                 </button>
                 <button id="btn-quick-goto-paste" class="bg-[#1C2330] hover:bg-[#242D3D] border border-sky-500/40 text-sky-300 font-bold text-xs px-4 py-3 rounded-xl transition flex items-center justify-center gap-1.5 shrink-0">
-                    <span>📋</span> Paste JSON
+                    <span>📚</span> Browse Courses
                 </button>
             </div>
 
@@ -144,87 +144,175 @@
     <!-- ========================================================================= -->
     <!-- DECK 2: JSON PASTE, COURSE QUEUE & PROMPTS MATRIX                         -->
     <!-- ========================================================================= -->
-    <div id="deck-pipeline" class="deck-pane hidden space-y-4">
-        <!-- JSON Paste Station -->
-        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+    <div id="deck-pipeline" class="deck-pane hidden space-y-3">
+        <!-- Compact Top Toolbar & Breadcrumb Bar -->
+        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-3 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">Paste Scene JSON</h2>
-                    <p class="text-[11px] text-gray-400">Accepts a single JSON object or an array of JSON jobs (markdown fences stripped automatically).</p>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">Phone Course Explorer</h2>
+                    <span id="pipeline-global-stats" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-950 text-sky-300 border border-sky-800">0 Books • 0 Imgs</span>
                 </div>
-                <div class="flex items-center gap-1.5">
-                    <button id="btn-paste-clipboard-json" class="bg-sky-950 hover:bg-sky-900 border border-sky-700 text-sky-300 text-xs font-bold px-3 py-1.5 rounded-lg transition">
-                        📋 Paste Clipboard
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button id="btn-scan-phone" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition">
+                        ↻ Scan Phone
                     </button>
-                    <button id="btn-clear-json-box" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-400 text-xs px-2.5 py-1.5 rounded-lg transition">
-                        Clear
+                    <button id="btn-sync-all-zips" class="bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/70 text-xs font-bold px-2.5 py-1.5 rounded-lg transition" title="Cross off images already saved in course ZIPs">
+                        📦 Sync All ZIPs
+                    </button>
+                    <button id="btn-toggle-manual-paste" class="bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition">
+                        📋 Manual JSON
                     </button>
                 </div>
             </div>
 
-            <textarea id="input-json-paste" rows="6" spellcheck="false"
-                placeholder='{"course_code": "PSYC_1011", "chapter": 1, "section": "...", "script": 1, "system_instruction": "...", "body": [{"filename": "...", "prompt": "..."}]}'
-                class="w-full bg-[#0D1117] border border-gray-700 rounded-xl p-3 text-xs font-mono text-gray-200 outline-none focus:border-sky-500 leading-relaxed"></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-800/80 text-xs">
+                <div id="pipeline-breadcrumbs" class="flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
+                    <span class="text-sky-400 font-bold">📚 All Books</span>
+                </div>
+                <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-gray-300 bg-[#0D1117] border border-gray-800 px-2.5 py-1 rounded-lg shrink-0">
+                    <input type="checkbox" id="check-chaining-enabled" class="accent-sky-500" checked />
+                    <span>Auto-Advance All Books</span>
+                </label>
+            </div>
+        </div>
 
+        <!-- Collapsible Manual JSON Paste Station (Hidden by default) -->
+        <div id="manual-paste-panel" class="hidden bg-[#161B22] border border-sky-500/40 rounded-xl p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h3 class="text-xs font-bold text-sky-400 uppercase tracking-wider">Manual Scene JSON Override</h3>
+                    <p class="text-[11px] text-gray-400">Optional one-off paste if a JSON isn't in your phone's Scripts_Output folder.</p>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-paste-clipboard-json" class="bg-sky-950 hover:bg-sky-900 border border-sky-700 text-sky-300 text-xs font-bold px-2.5 py-1 rounded-lg transition">
+                        📋 Paste
+                    </button>
+                    <button id="btn-clear-json-box" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-400 text-xs px-2 py-1 rounded-lg transition">
+                        Clear
+                    </button>
+                    <button id="btn-close-manual-paste" class="text-gray-400 hover:text-white px-1.5 text-sm">✕</button>
+                </div>
+            </div>
+            <textarea id="input-json-paste" rows="4" spellcheck="false"
+                placeholder='{"course_code": "MGMT_1012", "chapter": 7, "section": "...", "script": 3, "system_instruction": "...", "body": [{"filename": "...", "prompt": "..."}]}'
+                class="w-full bg-[#0D1117] border border-gray-700 rounded-xl p-2.5 text-xs font-mono text-gray-200 outline-none focus:border-sky-500 leading-relaxed"></textarea>
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <span id="json-parse-preview" class="text-[11px] font-mono text-gray-400">Paste JSON above to preview...</span>
                 <div class="flex items-center gap-2">
-                    <button id="btn-add-json-job" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-4 py-2 rounded-lg transition">
-                        + Add to Queue
+                    <button id="btn-add-json-job" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                        + Add Manual Job
                     </button>
-                    <button id="btn-replace-json-job" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-2 rounded-lg transition" title="Replace entire queue with pasted JSON">
-                        ↻ Replace Queue
+                    <button id="btn-replace-json-job" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                        ↻ Replace Manual
                     </button>
                 </div>
             </div>
         </div>
 
-        <!-- Course / Script Queue (Matches Fusion.html Course Queue) -->
-        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+        <!-- LEVEL 1: COURSES (BOOKS) GRID -->
+        <div id="pipeline-view-courses" class="space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">Courses &amp; Scripts Queue</h2>
-                    <p class="text-[11px] text-gray-400">Each pasted JSON acts as a course job. All images for the same course_code pack into &lt;course_code&gt;.zip.</p>
+                <input id="input-course-search" type="text" placeholder="Filter books (e.g. MGMT, ANTH)..."
+                    class="flex-1 min-w-[180px] bg-[#161B22] border border-gray-800 rounded-xl px-3 py-2 text-xs text-gray-200 outline-none focus:border-sky-500" />
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-enable-all-courses" class="bg-[#161B22] hover:bg-gray-800 text-gray-300 border border-gray-800 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold">
+                        Enable All Books
+                    </button>
+                    <button id="btn-reset-all-defaults" class="bg-[#161B22] hover:bg-gray-800 text-amber-300 border border-gray-800 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold" title="Revert all scripts back to 1-per-chapter defaults">
+                        ↺ 1/Ch Defaults
+                    </button>
                 </div>
-                <label class="flex items-center gap-2 cursor-pointer bg-[#0D1117] border border-gray-800 px-3 py-1.5 rounded-lg text-xs">
-                    <input type="checkbox" id="check-chaining-enabled" class="accent-sky-500" checked />
-                    <span class="font-semibold text-gray-200">Auto-Advance Queue</span>
-                </label>
             </div>
-
-            <div id="course-queue-container" class="space-y-2 pt-1"></div>
+            <div id="course-queue-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                <div class="col-span-full bg-[#161B22] border border-gray-800 rounded-xl p-6 text-center text-xs text-gray-400">
+                    Scanning phone folder...
+                </div>
+            </div>
         </div>
 
-        <!-- Selected Job Prompts Matrix -->
-        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 pb-3">
-                <div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <h2 id="active-job-heading" class="text-sm font-bold text-sky-400 uppercase tracking-wider">
-                            Active Job Prompts Matrix
-                        </h2>
-                        <span id="active-job-stats-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-950 text-sky-300 border border-sky-800">0 Prompts</span>
+        <!-- LEVEL 2: SELECTED BOOK -> CHAPTERS & SCRIPT FILES -->
+        <div id="pipeline-view-course-detail" class="hidden space-y-2.5">
+            <div class="bg-[#161B22] border border-gray-800 rounded-xl p-3 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <button id="btn-back-to-courses" class="bg-[#0D1117] hover:bg-gray-800 border border-gray-700 text-sky-400 text-xs font-bold px-2.5 py-1.5 rounded-lg shrink-0">
+                            ← Books
+                        </button>
+                        <div class="min-w-0">
+                            <h3 id="course-detail-title" class="text-sm font-black text-white font-mono truncate">COURSE</h3>
+                            <p id="course-detail-stats" class="text-[11px] text-gray-400 font-mono truncate">0 Ch • 0 Imgs</p>
+                        </div>
                     </div>
-                    <p id="active-job-meta-label" class="text-[11px] text-gray-400 font-mono mt-0.5">Select or paste a JSON job above</p>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button id="btn-run-this-course" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition">
+                            <span>⚡</span> Run Only This Course
+                        </button>
+                        <button id="btn-sync-course-zip" class="bg-gray-800 hover:bg-gray-700 text-sky-300 border border-gray-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg">
+                            📦 Sync ZIP
+                        </button>
+                        <button id="btn-reset-course-defaults" class="bg-gray-800 hover:bg-gray-700 text-amber-300 border border-gray-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg" title="Reset this book to 1 script per chapter">
+                            ↺ Reset 1/Ch
+                        </button>
+                    </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-1.5">
-                    <button id="btn-run-this-job" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition">
-                        <span>⚡</span> Run Only This Job
+
+                <!-- Horizontal Chapter Filter Pills (Prevents Endless Vertical Scrolling) -->
+                <div id="course-chapter-pills" class="flex items-center gap-1.5 overflow-x-auto pb-1 pt-1 border-t border-gray-800/80 text-[11px]"></div>
+            </div>
+
+            <div id="course-chapters-container" class="space-y-2 max-h-[60vh] overflow-y-auto pr-0.5"></div>
+        </div>
+
+        <!-- LEVEL 3: SELECTED SCRIPT -> IMAGES MATRIX -->
+        <div id="pipeline-view-script-detail" class="hidden bg-[#161B22] border border-gray-800 rounded-xl p-3.5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 pb-2.5">
+                <div class="flex items-center gap-2 min-w-0">
+                    <button id="btn-back-to-course-detail" class="bg-[#0D1117] hover:bg-gray-800 border border-gray-700 text-sky-400 text-xs font-bold px-2.5 py-1.5 rounded-lg shrink-0">
+                        ← Scripts
                     </button>
-                    <button id="btn-enable-all-prompts" class="bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-gray-700">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 id="active-job-heading" class="text-sm font-bold text-sky-400 uppercase tracking-wider truncate">
+                                Active Script
+                            </h2>
+                            <span id="active-job-stats-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-950 text-sky-300 border border-sky-800">0 Imgs</span>
+                        </div>
+                        <p id="active-job-file-label" class="text-[10px] text-gray-500 font-mono truncate"></p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <label class="flex items-center gap-1.5 cursor-pointer bg-[#0D1117] border border-gray-700 px-2.5 py-1.5 rounded-lg text-xs">
+                        <input type="checkbox" id="check-active-script-enabled" class="accent-sky-500" />
+                        <span class="font-bold text-gray-200">Enabled</span>
+                    </label>
+                    <button id="btn-run-this-job" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition">
+                        <span>⚡</span> Run Only This Script
+                    </button>
+                </div>
+            </div>
+
+            <!-- Prominent Section Preview -->
+            <div class="bg-[#0D1117] border border-sky-500/25 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="text-[10px] uppercase tracking-wider text-sky-400 font-bold">Section Topic</div>
+                    <div id="active-job-meta-label" class="text-xs font-semibold text-gray-100 leading-snug">Select a script</div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button id="btn-enable-all-prompts" class="bg-gray-800 hover:bg-gray-700 text-gray-300 text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-gray-700">
                         Enable All
                     </button>
-                    <button id="btn-cross-all-prompts" class="bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-gray-700">
+                    <button id="btn-cross-all-prompts" class="bg-gray-800 hover:bg-gray-700 text-gray-300 text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-gray-700">
                         Cross All
                     </button>
-                    <button id="btn-sync-from-zip" class="bg-gray-800 hover:bg-gray-700 text-sky-300 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-gray-700" title="Cross off items already verified inside the ZIP">
+                    <button id="btn-sync-from-zip" class="bg-gray-800 hover:bg-gray-700 text-sky-300 text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-gray-700">
                         📦 Sync ZIP
                     </button>
                 </div>
             </div>
 
             <!-- Range Helper -->
-            <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[#0D1117] rounded-xl border border-gray-800 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 bg-[#0D1117] rounded-xl border border-gray-800 text-xs">
                 <span class="text-gray-400 font-semibold flex items-center gap-1"><span>🎯</span> Range Filter:</span>
                 <div class="flex items-center gap-2">
                     <span class="text-gray-500">From #:</span>
@@ -232,18 +320,17 @@
                     <span class="text-gray-500">To #:</span>
                     <input id="input-range-to" type="number" min="1" value="20" class="w-14 bg-[#161B22] border border-gray-700 rounded p-1 text-center font-bold text-sky-400 outline-none focus:border-sky-500" />
                     <button id="btn-apply-range" class="bg-gray-800 hover:bg-gray-700 text-sky-400 border border-gray-700 px-3 py-1 rounded font-bold transition">
-                        Apply Range
+                        Apply
                     </button>
                 </div>
             </div>
 
             <!-- Prompts Cards Matrix -->
-            <div id="prompt-matrix-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-[28rem] overflow-y-auto pt-1">
-                <span class="text-xs text-gray-500">Paste a JSON job above to inspect its prompt cards</span>
+            <div id="prompt-matrix-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-[26rem] overflow-y-auto pt-0.5">
+                <span class="text-xs text-gray-500">Select a script file to inspect its image prompts</span>
             </div>
         </div>
     </div>
-
     <!-- ========================================================================= -->
     <!-- DECK 3: PARAMETERS & SYSTEM INSTRUCTION                                   -->
     <!-- ========================================================================= -->
@@ -432,6 +519,18 @@
         <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
             <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">ZIP Archive &amp; Storage Paths</h2>
             <div class="space-y-3 text-xs">
+                <div>
+                    <label class="text-gray-400 font-semibold">Phone Scripts Discovery Root (&lt;COURSE&gt;/prompts/*.json)</label>
+                    <input id="input-scripts-root" type="text" value="/storage/emulated/0/Download/Chapters/Scripts_Output"
+                           class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 font-mono text-sky-300 outline-none focus:border-sky-500 mt-1 font-bold" />
+                    <span class="text-[10px] text-gray-500">Scans all course subfolders that contain a prompts/ folder with JSON scripts.</span>
+                </div>
+                <div>
+                    <label class="text-gray-400 font-semibold">Phone Scripts Discovery Root (&lt;COURSE&gt;/prompts/*.json)</label>
+                    <input id="input-scripts-root" type="text" value="/storage/emulated/0/Download/Chapters/Scripts_Output"
+                           class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 font-mono text-sky-300 outline-none focus:border-sky-500 mt-1 font-bold" />
+                    <span class="text-[10px] text-gray-500">Scans all course subfolders that contain a prompts/ folder with JSON scripts.</span>
+                </div>
                 <div>
                     <label class="text-gray-400 font-semibold">Output ZIP Directory (&lt;course_code&gt;.zip + audit logs)</label>
                     <input id="input-output-dest" type="text" value="/storage/emulated/0/Download/Chapters/Image_Zips"
@@ -712,6 +811,7 @@
         // 1. Dual-Layer State Persistence Engine
         const STORAGE_KEY = 'omni_image_factory_state_v1';
         let state = {
+            scriptsRoot: '/storage/emulated/0/Download/Chapters/Scripts_Output',
             outputDest: '/storage/emulated/0/Download/Chapters/Image_Zips',
             saveLooseCopy: false,
             concurrencyLimit: 1,
@@ -730,15 +830,25 @@
             tempChat: false,
             sysTitle: '',
             sysPrompt: '',
-            jobs: [], // Parsed JSON courses/scripts
+            manualJobs: [],
+            courseEnabled: {},
+            scriptEnabledOverrides: {},
+            autoSyncedZips: {},
+            pipelineView: 'courses',
+            selectedCourseCode: '',
+            selectedChapterFilter: 'ALL',
             selectedJobId: '',
             enabledProfileIds: ['default'],
-            itemCrossOffs: {}, // { [jobId]: { [itemKey]: true } }
+            itemCrossOffs: {},
             imageQuotaState: {
                 dayKey: new Date().toISOString().slice(0, 10),
-                exhaustedProfiles: {}, // { [profileId]: { primaryDead, secondaryDead, hitAt } }
+                exhaustedProfiles: {},
             }
         };
+
+        // Discovered phone jobs stay in RAM so localStorage never overflows on large course libraries
+        let discoveredJobs = [];
+        let lastScanZipBases = {};
 
         function escapeHtml(str) {
             return String(str || '')
@@ -761,12 +871,19 @@
             }
         }
 
+        function buildPersistableState() {
+            const copy = Object.assign({}, state);
+            delete copy.jobs;
+            return copy;
+        }
+
         function saveState() {
             try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                const payload = buildPersistableState();
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
                 const diskPath = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '') + '/.image_factory_state.json';
                 if (window.Omni && Omni.fs) {
-                    Omni.fs.write(diskPath, JSON.stringify(state, null, 2)).catch(function(){});
+                    Omni.fs.write(diskPath, JSON.stringify(payload, null, 2)).catch(function(){});
                 }
             } catch(_) {}
         }
@@ -785,12 +902,17 @@
                         Object.assign(state, parsedDisk);
                     }
                 }
+                if (Array.isArray(state.jobs) && state.jobs.length > 0 && (!state.manualJobs || state.manualJobs.length === 0)) {
+                    state.manualJobs = state.jobs;
+                }
+                delete state.jobs;
             } catch(_) {}
             ensureDailyImageQuotaFresh();
             applyStateToUI();
         }
 
         function applyStateToUI() {
+            document.getElementById('input-scripts-root').value = state.scriptsRoot || '/storage/emulated/0/Download/Chapters/Scripts_Output';
             document.getElementById('input-output-dest').value = state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips';
             document.getElementById('check-save-loose-copy').checked = !!state.saveLooseCopy;
             document.getElementById('input-concurrency').value = state.concurrencyLimit || 1;
@@ -811,10 +933,10 @@
             document.getElementById('input-sys-title').value = state.sysTitle || '';
             document.getElementById('input-sys-prompt').value = state.sysPrompt || '';
 
-            renderJobQueue();
-            updateSelectedJobView();
+            if (typeof renderPipelineUI === 'function') {
+                renderPipelineUI();
+            }
         }
-
         // Persistent Audit Logging
         const LOGS_STORAGE_KEY = 'omni_image_terminal_logs_v1';
         let persistentLogLines = [];
@@ -924,7 +1046,6 @@
         tabBtns.hardware.onclick = function() { switchDeck('hardware'); };
         document.getElementById('btn-quick-goto-paste').onclick = function() {
             switchDeck('pipeline');
-            setTimeout(() => document.getElementById('input-json-paste').focus(), 100);
         };
 
         // 3. Concurrency Stepper Controls (Default 1)
@@ -954,7 +1075,15 @@
             saveState();
         };
 
-        // 4. Auto-Save Parameter Listeners
+                document.getElementById('input-scripts-root').onchange = function() {
+            state.scriptsRoot = this.value.trim() || '/storage/emulated/0/Download/Chapters/Scripts_Output';
+            saveState();
+        };
+        document.getElementById('input-scripts-root').onchange = function() {
+            state.scriptsRoot = this.value.trim() || '/storage/emulated/0/Download/Chapters/Scripts_Output';
+            saveState();
+        };
+// 4. Auto-Save Parameter Listeners
         document.getElementById('input-output-dest').onchange = function() { state.outputDest = this.value.trim(); saveState(); };
         document.getElementById('check-save-loose-copy').onchange = function() { state.saveLooseCopy = this.checked; saveState(); };
         document.getElementById('check-chaining-enabled').onchange = function() { state.autoAdvanceJobs = this.checked; saveState(); };
@@ -1245,6 +1374,116 @@
         }
 
         // 6. JSON Parsing & Course Queue Manager
+        function getAllJobs() {
+            return [...discoveredJobs, ...(state.manualJobs || [])];
+        }
+
+        function getJobStateKey(job) {
+            return job.matchKey || job.id;
+        }
+
+        function getJobOverrideKey(job) {
+            return job.filePath || job.matchKey || job.id;
+        }
+
+        function isCourseEnabled(courseCode) {
+            return !state.courseEnabled || state.courseEnabled[courseCode] !== false;
+        }
+
+        function isScriptEnabled(job) {
+            if (!job) return false;
+            const oKey = getJobOverrideKey(job);
+            if (state.scriptEnabledOverrides && typeof state.scriptEnabledOverrides[oKey] === 'boolean') {
+                return state.scriptEnabledOverrides[oKey];
+            }
+            return job.defaultEnabled !== false;
+        }
+
+        function isScriptManualOverride(job) {
+            const oKey = getJobOverrideKey(job);
+            return !!(state.scriptEnabledOverrides && typeof state.scriptEnabledOverrides[oKey] === 'boolean');
+        }
+
+        function applyChapterDefaultSelection(jobsList) {
+            const groups = {};
+            jobsList.forEach(function(job) {
+                const gk = job.course_code + '::' + String(job.chapter);
+                if (!groups[gk]) groups[gk] = [];
+                groups[gk].push(job);
+            });
+            Object.values(groups).forEach(function(chJobs) {
+                chJobs.sort(function(a, b) {
+                    const sa = Number(a.script);
+                    const sb = Number(b.script);
+                    if (!isNaN(sa) && !isNaN(sb) && sa !== sb) return sa - sb;
+                    return String(a.fileName || a.script).localeCompare(String(b.fileName || b.script));
+                });
+                // 1 script -> #1 (idx 0); 2 scripts -> #2 (idx 1); 3+ scripts -> #3 (idx 2)
+                const pickIdx = chJobs.length <= 1 ? 0 : (chJobs.length === 2 ? 1 : 2);
+                chJobs.forEach(function(job, idx) {
+                    job.defaultEnabled = (idx === pickIdx);
+                    job.chapterPickRank = pickIdx + 1;
+                    job.chapterTotalScripts = chJobs.length;
+                });
+            });
+        }
+
+        function getJobItemKeys(job) {
+            if (Array.isArray(job.itemKeys) && job.itemKeys.length > 0) return job.itemKeys;
+            if (Array.isArray(job.items) && job.items.length > 0) return job.items.map(it => it.key);
+            return [];
+        }
+
+        function getJobProgressCounts(job) {
+            const keys = getJobItemKeys(job);
+            const total = keys.length > 0 ? keys.length : (job.itemCount || 0);
+            const sk = getJobStateKey(job);
+            const crossMap = (state.itemCrossOffs && state.itemCrossOffs[sk]) || {};
+            const done = keys.filter(k => crossMap[k] === true).length;
+            job.completed = total > 0 && done >= total;
+            return { done: done, total: total };
+        }
+
+        function getCourseSummary(courseCode) {
+            const jobs = getAllJobs().filter(j => j.course_code === courseCode);
+            const chapters = {};
+            let totalScripts = 0;
+            let enabledScripts = 0;
+            let totalImages = 0;
+            let activeImages = 0;
+            let doneActiveImages = 0;
+            let doneTotalImages = 0;
+
+            jobs.forEach(function(job) {
+                totalScripts++;
+                const enabled = isScriptEnabled(job);
+                const counts = getJobProgressCounts(job);
+                totalImages += counts.total;
+                doneTotalImages += counts.done;
+                if (enabled) {
+                    enabledScripts++;
+                    activeImages += counts.total;
+                    doneActiveImages += counts.done;
+                }
+                const chKey = String(job.chapter);
+                if (!chapters[chKey]) chapters[chKey] = [];
+                chapters[chKey].push(job);
+            });
+
+            return {
+                courseCode: courseCode,
+                jobs: jobs,
+                chapters: chapters,
+                chapterCount: Object.keys(chapters).length,
+                totalScripts: totalScripts,
+                enabledScripts: enabledScripts,
+                totalImages: totalImages,
+                activeImages: activeImages,
+                doneActiveImages: doneActiveImages,
+                doneTotalImages: doneTotalImages
+            };
+        }
+
         function stripMarkdownFences(raw) {
             let s = String(raw || '').trim();
             if (s.startsWith('```')) {
@@ -1253,7 +1492,7 @@
             return s;
         }
 
-        function normalizeJobObject(obj, idxFallback) {
+        function normalizeJobObject(obj, idxFallback, extraMeta) {
             if (!obj || typeof obj !== 'object') return null;
             const courseCode = String(obj.course_code || obj.courseCode || 'COURSE').trim().toUpperCase();
             const chapter = obj.chapter !== undefined ? obj.chapter : 1;
@@ -1273,21 +1512,255 @@
             }).filter(x => x.prompt.length > 0);
 
             if (items.length === 0) return null;
-            const id = courseCode + '_ch' + chapter + '_sc' + script + '_' + (idxFallback || 0);
             const matchKey = courseCode + '__ch' + chapter + '__sc' + script;
+            const id = (extraMeta && extraMeta.filePath) ? extraMeta.filePath : (matchKey + '_' + (idxFallback || 0));
             return {
                 id: id,
                 matchKey: matchKey,
+                filePath: (extraMeta && extraMeta.filePath) || '',
+                fileName: (extraMeta && extraMeta.fileName) || ('Ch_' + chapter + '_Script_' + script + '.json'),
                 course_code: courseCode,
                 chapter: chapter,
                 section: section,
                 script: script,
                 system_instruction: systemInstruction,
+                itemCount: items.length,
+                itemKeys: items.map(it => it.key),
+                filenames: items.map(it => it.filename),
                 items: items,
-                enabled: true,
+                itemsLoaded: true,
+                defaultEnabled: true,
                 completed: false
             };
         }
+
+        async function ensureJobsLoaded(jobs) {
+            for (let i = 0; i < jobs.length; i++) {
+                const job = jobs[i];
+                if (job.itemsLoaded && Array.isArray(job.items) && job.items.length > 0) continue;
+                if (!job.filePath) continue;
+
+                let rawText = '';
+                try {
+                    if (window.Omni && Omni.fs) rawText = await Omni.fs.read(job.filePath);
+                } catch(_) {}
+                if (!rawText && window.Omni && Omni.python) {
+                    try {
+                        rawText = await runPythonCapture([
+                            'with open(' + JSON.stringify(job.filePath) + ', "r", encoding="utf-8") as f:',
+                            '    print(f.read())'
+                        ].join('\n'));
+                    } catch(_) {}
+                }
+                if (rawText) {
+                    try {
+                        const parsed = JSON.parse(stripMarkdownFences(rawText));
+                        const full = normalizeJobObject(parsed, i, { filePath: job.filePath, fileName: job.fileName });
+                        if (full) {
+                            job.system_instruction = full.system_instruction;
+                            job.section = full.section;
+                            job.items = full.items;
+                            job.itemCount = full.items.length;
+                            job.itemKeys = full.itemKeys;
+                            job.filenames = full.filenames;
+                            job.itemsLoaded = true;
+                        }
+                    } catch (e) {
+                        log(null, '⚠️ Could not parse ' + job.fileName + ': ' + e.message, 'text-amber-300');
+                    }
+                }
+            }
+        }
+
+        function applyZipBasesToJobs(zipBasesMap, onlyUncrossedNewJobs, targetCourseCode) {
+            let matchedCount = 0;
+            const jobs = getAllJobs();
+            jobs.forEach(function(job) {
+                if (targetCourseCode && job.course_code !== targetCourseCode) return;
+                const bases = zipBasesMap[job.course_code];
+                if (!Array.isArray(bases) || bases.length === 0) return;
+
+                const sk = getJobStateKey(job);
+                if (onlyUncrossedNewJobs && state.autoSyncedZips && state.autoSyncedZips[sk]) return;
+
+                const existingSet = new Set(bases);
+                const keys = getJobItemKeys(job);
+                const names = job.filenames || (job.items ? job.items.map(it => it.filename) : []);
+                if (!state.itemCrossOffs[sk]) state.itemCrossOffs[sk] = {};
+
+                keys.forEach(function(key, idx) {
+                    const fn = names[idx] || key.split('::')[0];
+                    const cleanBase = String(fn).replace(/\.(png|jpg|jpeg|webp|gif)$/i, '').replace(/[\\/:*?"<>|]+/g, '_');
+                    if (existingSet.has(cleanBase)) {
+                        if (state.itemCrossOffs[sk][key] !== true) matchedCount++;
+                        state.itemCrossOffs[sk][key] = true;
+                    }
+                });
+                if (!state.autoSyncedZips) state.autoSyncedZips = {};
+                state.autoSyncedZips[sk] = true;
+                getJobProgressCounts(job);
+            });
+            return matchedCount;
+        }
+
+        async function scanPhoneScripts(opts) {
+            opts = opts || {};
+            const rootDir = (state.scriptsRoot || '/storage/emulated/0/Download/Chapters/Scripts_Output').replace(/\/+$/, '');
+            const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
+
+            if (!window.Omni || !window.Omni.python) {
+                renderPipelineUI();
+                return;
+            }
+
+            try {
+                const pyScan = [
+                    'import os, re, json, zipfile',
+                    'root = ' + JSON.stringify(rootDir),
+                    'out_dir = ' + JSON.stringify(outputDir),
+                    'if not os.path.isdir(root):',
+                    '    print("SCAN_ERR:" + json.dumps({"error": "Folder not found: " + root}))',
+                    'else:',
+                    '    jobs = []',
+                    '    zip_bases = {}',
+                    '    warnings = 0',
+                    '    for course_name in sorted(os.listdir(root)):',
+                    '        c_dir = os.path.join(root, course_name)',
+                    '        if not os.path.isdir(c_dir):',
+                    '            continue',
+                    '        p_dir = os.path.join(c_dir, "prompts")',
+                    '        if not os.path.isdir(p_dir):',
+                    '            continue',
+                    '        for fname in sorted(os.listdir(p_dir)):',
+                    '            if not fname.lower().endswith(".json"):',
+                    '                continue',
+                    '            fpath = os.path.join(p_dir, fname)',
+                    '            try:',
+                    '                with open(fpath, "r", encoding="utf-8") as f:',
+                    '                    data = json.load(f)',
+                    '                if not isinstance(data, dict):',
+                    '                    continue',
+                    '                cc = str(data.get("course_code") or data.get("courseCode") or course_name).strip().upper()',
+                    '                ch = data.get("chapter")',
+                    '                if ch is None:',
+                    '                    m_ch = re.search(r"ch(?:apter)?[_-]?(\\d+)", fname, re.I)',
+                    '                    ch = int(m_ch.group(1)) if m_ch else 1',
+                    '                sc = data.get("script")',
+                    '                if sc is None:',
+                    '                    m_sc = re.search(r"sc(?:ript)?[_-]?(\\d+)", fname, re.I)',
+                    '                    sc = int(m_sc.group(1)) if m_sc else 1',
+                    '                sec = str(data.get("section") or data.get("title") or f"Chapter {ch} Script {sc}").strip()',
+                    '                raw_body = data.get("body") if isinstance(data.get("body"), list) else (data.get("prompts") if isinstance(data.get("prompts"), list) else [])',
+                    '                fnames = []',
+                    '                ikeys = []',
+                    '                for idx, entry in enumerate(raw_body):',
+                    '                    if not isinstance(entry, dict):',
+                    '                        continue',
+                    '                    pr = str(entry.get("prompt") or entry.get("text") or "").strip()',
+                    '                    if not pr:',
+                    '                        continue',
+                    '                    fn = str(entry.get("filename") or entry.get("file") or entry.get("name") or f"ch{ch}_sc{sc}_img_{idx+1}").strip()',
+                    '                    fnames.append(fn)',
+                    '                    ikeys.append(f"{fn}::{idx+1}")',
+                    '                if len(ikeys) == 0:',
+                    '                    continue',
+                    '                jobs.append({',
+                    '                    "filePath": fpath,',
+                    '                    "fileName": fname,',
+                    '                    "course_code": cc,',
+                    '                    "chapter": ch,',
+                    '                    "script": sc,',
+                    '                    "section": sec,',
+                    '                    "itemCount": len(ikeys),',
+                    '                    "filenames": fnames,',
+                    '                    "itemKeys": ikeys',
+                    '                })',
+                    '            except Exception:',
+                    '                warnings += 1',
+                    '    if os.path.isdir(out_dir):',
+                    '        for zname in os.listdir(out_dir):',
+                    '            if zname.lower().endswith(".zip"):',
+                    '                cc = zname[:-4].upper()',
+                    '                zp = os.path.join(out_dir, zname)',
+                    '                try:',
+                    '                    with zipfile.ZipFile(zp, "r") as z:',
+                    '                        zip_bases[cc] = [os.path.splitext(os.path.basename(n))[0] for n in z.namelist() if n != "manifest.json"]',
+                    '                except Exception:',
+                    '                    pass',
+                    '    print("SCAN_OK:" + json.dumps({"jobs": jobs, "zipBases": zip_bases, "warnings": warnings}, ensure_ascii=False))'
+                ].join('\n');
+
+                const pyOut = await runPythonCapture(pyScan);
+                const lines = String(pyOut || '').split(/\r?\n/);
+                const errLine = lines.find(l => l.startsWith('SCAN_ERR:'));
+                if (errLine) {
+                    const errObj = JSON.parse(errLine.slice(9));
+                    log(null, '⚠️ Phone scan notice: ' + errObj.error, 'text-amber-300');
+                    renderPipelineUI();
+                    return;
+                }
+                const okLine = lines.find(l => l.startsWith('SCAN_OK:'));
+                if (!okLine) {
+                    throw new Error('Unexpected scan output: ' + String(pyOut || '').slice(0, 180));
+                }
+
+                const payload = JSON.parse(okLine.slice(8));
+                lastScanZipBases = payload.zipBases || {};
+                discoveredJobs = (payload.jobs || []).map(function(j) {
+                    return {
+                        id: j.filePath,
+                        matchKey: j.course_code + '__ch' + j.chapter + '__sc' + j.script,
+                        filePath: j.filePath,
+                        fileName: j.fileName,
+                        course_code: j.course_code,
+                        chapter: j.chapter,
+                        script: j.script,
+                        section: j.section,
+                        system_instruction: '',
+                        itemCount: j.itemCount,
+                        filenames: j.filenames || [],
+                        itemKeys: j.itemKeys || [],
+                        items: [],
+                        itemsLoaded: false,
+                        defaultEnabled: true,
+                        completed: false
+                    };
+                });
+
+                applyChapterDefaultSelection(getAllJobs());
+
+                if (opts.syncNewZips !== false) {
+                    const synced = applyZipBasesToJobs(lastScanZipBases, true, null);
+                    if (synced > 0) saveState();
+                }
+
+                const coursesCount = new Set(getAllJobs().map(j => j.course_code)).size;
+                const totalImgs = getAllJobs().reduce((s, j) => s + (j.itemCount || 0), 0);
+                if (!opts.silent) {
+                    log(null, '📚 Phone scan complete: ' + coursesCount + ' book(s), ' + discoveredJobs.length + ' script(s), ' + totalImgs + ' total image(s).', 'text-emerald-300');
+                    Omni.toast('Found ' + coursesCount + ' books • ' + discoveredJobs.length + ' scripts');
+                } else {
+                    log(null, '📚 Auto-discovered ' + coursesCount + ' book(s) (' + discoveredJobs.length + ' scripts, ' + totalImgs + ' images) from phone.', 'text-sky-300');
+                }
+                renderPipelineUI();
+            } catch (e) {
+                log(null, '⚠️ Phone scan failed: ' + e.message, 'text-rose-400');
+                renderPipelineUI();
+            }
+        }
+
+        // Manual JSON Paste Helpers
+        const pasteBox = document.getElementById('input-json-paste');
+        const parsePreviewEl = document.getElementById('json-parse-preview');
+        const manualPanelEl = document.getElementById('manual-paste-panel');
+
+        document.getElementById('btn-toggle-manual-paste').onclick = function() {
+            manualPanelEl.classList.toggle('hidden');
+            if (!manualPanelEl.classList.contains('hidden')) pasteBox.focus();
+        };
+        document.getElementById('btn-close-manual-paste').onclick = function() {
+            manualPanelEl.classList.add('hidden');
+        };
 
         function parsePastedJsonToJobs(rawText) {
             const clean = stripMarkdownFences(rawText);
@@ -1297,7 +1770,7 @@
                 const arr = Array.isArray(parsed) ? parsed : [parsed];
                 const jobs = [];
                 arr.forEach((o, i) => {
-                    const j = normalizeJobObject(o, Date.now() + i);
+                    const j = normalizeJobObject(o, Date.now() + i, null);
                     if (j) jobs.push(j);
                 });
                 if (jobs.length === 0) return { jobs: [], error: 'No valid body[] prompts found in JSON' };
@@ -1306,9 +1779,6 @@
                 return { jobs: [], error: e.message };
             }
         }
-
-        const pasteBox = document.getElementById('input-json-paste');
-        const parsePreviewEl = document.getElementById('json-parse-preview');
 
         function updatePastePreview() {
             const raw = pasteBox.value.trim();
@@ -1325,7 +1795,7 @@
                 const totalPrompts = res.jobs.reduce((acc, j) => acc + j.items.length, 0);
                 const first = res.jobs[0];
                 parsePreviewEl.className = 'text-[11px] font-mono text-emerald-400';
-                parsePreviewEl.innerText = '✅ Ready: ' + res.jobs.length + ' job(s) • ' + first.course_code + ' Ch ' + first.chapter + ' Sc ' + first.script + ' • ' + totalPrompts + ' prompt(s)' + (first.system_instruction ? ' • SysInstr ✓' : '');
+                parsePreviewEl.innerText = '✅ Ready: ' + res.jobs.length + ' job(s) • ' + first.course_code + ' Ch ' + first.chapter + ' Sc ' + first.script + ' • ' + totalPrompts + ' prompt(s)';
             }
         }
 
@@ -1342,225 +1812,464 @@
             updatePastePreview();
         };
 
-        function addParsedJobs(replaceAll) {
+        function addManualParsedJobs(replaceAll) {
             const res = parsePastedJsonToJobs(pasteBox.value);
             if (res.error) {
                 Omni.toast('Invalid JSON: ' + res.error);
                 return;
             }
-            if (replaceAll) {
-                state.jobs = [];
-                state.itemCrossOffs = {};
-            }
+            if (!state.manualJobs || replaceAll) state.manualJobs = [];
             res.jobs.forEach(function(newJob) {
-                const existingIdx = state.jobs.findIndex(j => j.matchKey === newJob.matchKey);
-                if (existingIdx >= 0) {
-                    const oldJob = state.jobs[existingIdx];
-                    newJob.id = oldJob.id;
-                    newJob.enabled = oldJob.enabled;
-                    const oldCross = state.itemCrossOffs[oldJob.id] || {};
-                    const nextCross = {};
-                    newJob.items.forEach(it => {
-                        if (oldCross[it.key] === true) nextCross[it.key] = true;
-                    });
-                    state.itemCrossOffs[oldJob.id] = nextCross;
-                    newJob.completed = newJob.items.every(it => nextCross[it.key] === true);
-                    state.jobs[existingIdx] = newJob;
-                } else {
-                    state.jobs.push(newJob);
-                    state.itemCrossOffs[newJob.id] = {};
-                }
-                state.selectedJobId = newJob.id;
-            });
+                const existingIdx = state.manualJobs.findIndex(j => j.matchKey === newJob.matchKey);
+                if (existingIdx >= 0) state.manualJobs[existingIdx] = newJob;
+                else state.manualJobs.push(newJob);
 
+                state.selectedCourseCode = newJob.course_code;
+                state.selectedJobId = newJob.id;
+                state.pipelineView = 'script_detail';
+            });
+            applyChapterDefaultSelection(getAllJobs());
             saveState();
-            renderJobQueue();
-            updateSelectedJobView();
-            log(null, '📥 Loaded ' + res.jobs.length + ' JSON job(s) into queue (' + res.jobs.reduce((s, j) => s + j.items.length, 0) + ' prompts).', 'text-sky-300');
-            Omni.toast('Loaded ' + res.jobs.length + ' job(s)!');
+            manualPanelEl.classList.add('hidden');
+            renderPipelineUI();
+            Omni.toast('Loaded ' + res.jobs.length + ' manual script(s)!');
         }
 
-        document.getElementById('btn-add-json-job').onclick = function() { addParsedJobs(false); };
-        document.getElementById('btn-replace-json-job').onclick = function() { addParsedJobs(true); };
+        document.getElementById('btn-add-json-job').onclick = function() { addManualParsedJobs(false); };
+        document.getElementById('btn-replace-json-job').onclick = function() { addManualParsedJobs(true); };
 
-        function getJobProgressCounts(job) {
-            const crossMap = state.itemCrossOffs[job.id] || {};
-            const doneCount = job.items.filter(it => crossMap[it.key] === true).length;
-            return { done: doneCount, total: job.items.length };
+        // 3-Level Drill-Down Renderer
+        function getSelectedJob() {
+            const all = getAllJobs();
+            if (all.length === 0) return null;
+            return all.find(j => j.id === state.selectedJobId || j.matchKey === state.selectedJobId) || null;
+        }
+
+        function updateBreadcrumbs() {
+            const bcEl = document.getElementById('pipeline-breadcrumbs');
+            bcEl.innerHTML = '';
+
+            const btnHome = document.createElement('button');
+            btnHome.className = 'hover:text-sky-300 transition ' + (state.pipelineView === 'courses' ? 'text-sky-400 font-bold' : 'text-gray-400');
+            btnHome.innerText = '📚 All Books';
+            btnHome.onclick = function() {
+                state.pipelineView = 'courses';
+                saveState();
+                renderPipelineUI();
+            };
+            bcEl.appendChild(btnHome);
+
+            if ((state.pipelineView === 'course_detail' || state.pipelineView === 'script_detail') && state.selectedCourseCode) {
+                const sep1 = document.createElement('span');
+                sep1.className = 'text-gray-600';
+                sep1.innerText = '›';
+                bcEl.appendChild(sep1);
+
+                const btnBook = document.createElement('button');
+                btnBook.className = 'hover:text-sky-300 transition ' + (state.pipelineView === 'course_detail' ? 'text-sky-400 font-bold' : 'text-gray-400');
+                btnBook.innerText = '📖 ' + state.selectedCourseCode;
+                btnBook.onclick = function() {
+                    state.pipelineView = 'course_detail';
+                    saveState();
+                    renderPipelineUI();
+                };
+                bcEl.appendChild(btnBook);
+            }
+
+            const selJob = getSelectedJob();
+            if (state.pipelineView === 'script_detail' && selJob) {
+                const sep2 = document.createElement('span');
+                sep2.className = 'text-gray-600';
+                sep2.innerText = '›';
+                bcEl.appendChild(sep2);
+
+                const curSpan = document.createElement('span');
+                curSpan.className = 'text-sky-400 font-bold';
+                curSpan.innerText = '📄 Ch ' + selJob.chapter + ' • Sc ' + selJob.script;
+                bcEl.appendChild(curSpan);
+            }
+        }
+
+        function renderPipelineUI() {
+            const allJobs = getAllJobs();
+            const courseCodes = Array.from(new Set(allJobs.map(j => j.course_code))).sort();
+
+            let grandTotalImgs = 0;
+            let grandActiveImgs = 0;
+            let grandDoneActiveImgs = 0;
+            courseCodes.forEach(function(cc) {
+                const s = getCourseSummary(cc);
+                grandTotalImgs += s.totalImages;
+                if (isCourseEnabled(cc)) {
+                    grandActiveImgs += s.activeImages;
+                    grandDoneActiveImgs += s.doneActiveImages;
+                }
+            });
+            document.getElementById('pipeline-global-stats').innerText =
+                courseCodes.length + ' Books • ' + grandActiveImgs + ' Active / ' + grandTotalImgs + ' Total Imgs' +
+                (grandDoneActiveImgs > 0 ? (' • ' + grandDoneActiveImgs + ' Done') : '');
+
+            const vCourses = document.getElementById('pipeline-view-courses');
+            const vCourseDetail = document.getElementById('pipeline-view-course-detail');
+            const vScriptDetail = document.getElementById('pipeline-view-script-detail');
+
+            if (state.pipelineView === 'course_detail' && (!state.selectedCourseCode || !courseCodes.includes(state.selectedCourseCode))) {
+                state.pipelineView = 'courses';
+            }
+            if (state.pipelineView === 'script_detail' && !getSelectedJob()) {
+                state.pipelineView = state.selectedCourseCode ? 'course_detail' : 'courses';
+            }
+
+            vCourses.classList.toggle('hidden', state.pipelineView !== 'courses');
+            vCourseDetail.classList.toggle('hidden', state.pipelineView !== 'course_detail');
+            vScriptDetail.classList.toggle('hidden', state.pipelineView !== 'script_detail');
+
+            updateBreadcrumbs();
+
+            if (state.pipelineView === 'courses') {
+                renderCoursesGrid(courseCodes);
+            } else if (state.pipelineView === 'course_detail') {
+                renderCourseDetailView(state.selectedCourseCode);
+            } else if (state.pipelineView === 'script_detail') {
+                renderScriptDetailView(getSelectedJob());
+            }
         }
 
         function renderJobQueue() {
+            renderPipelineUI();
+        }
+
+        function renderCoursesGrid(courseCodes) {
             const container = document.getElementById('course-queue-container');
             container.innerHTML = '';
 
-            if (!state.jobs || state.jobs.length === 0) {
-                container.innerHTML = '<div class="text-xs text-gray-500 p-2">No JSON jobs queued yet. Paste one above and click "+ Add to Queue".</div>';
+            const filterText = (document.getElementById('input-course-search')?.value || '').trim().toUpperCase();
+            const filtered = filterText ? courseCodes.filter(c => c.includes(filterText)) : courseCodes;
+
+            if (filtered.length === 0) {
+                container.innerHTML = '<div class="col-span-full bg-[#161B22] border border-gray-800 rounded-xl p-5 text-center text-xs text-gray-400 space-y-2">' +
+                    '<div>No courses found under <code class="text-sky-300">' + escapeHtml(state.scriptsRoot) + '</code>.</div>' +
+                    '<div class="text-[11px] text-gray-500">Tap <strong>↻ Scan Phone</strong> to rescan or <strong>📋 Manual JSON</strong> to paste directly.</div>' +
+                '</div>';
                 return;
             }
 
-            state.jobs.forEach(function(job, idx) {
-                const counts = getJobProgressCounts(job);
-                const isSelected = job.id === state.selectedJobId;
+            filtered.forEach(function(cc) {
+                const s = getCourseSummary(cc);
+                const enabled = isCourseEnabled(cc);
+                const pct = s.activeImages > 0 ? Math.round((s.doneActiveImages / s.activeImages) * 100) : 0;
+
                 const card = document.createElement('div');
-                card.className = 'flex flex-wrap items-center justify-between p-2.5 rounded-xl border transition text-xs gap-2 ' +
-                    (isSelected ? 'bg-[#1C2330] border-sky-500/80 shadow-md' : 'bg-[#0D1117] border-gray-800 hover:border-gray-700');
+                card.className = 'bg-[#161B22] border rounded-xl p-3 space-y-2.5 cursor-pointer transition hover:border-sky-500/70 ' +
+                    (enabled ? 'border-gray-800' : 'border-gray-800/60 opacity-60');
+
+                card.onclick = function() {
+                    state.selectedCourseCode = cc;
+                    state.selectedChapterFilter = 'ALL';
+                    state.pipelineView = 'course_detail';
+                    saveState();
+                    renderPipelineUI();
+                };
+
+                const top = document.createElement('div');
+                top.className = 'flex items-center justify-between gap-2';
 
                 const left = document.createElement('div');
-                left.className = 'flex items-center gap-2.5 cursor-pointer flex-1 min-w-0';
-                left.onclick = function() {
-                    state.selectedJobId = job.id;
+                left.className = 'flex items-center gap-2 min-w-0';
+
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'accent-sky-500 shrink-0';
+                cb.checked = enabled;
+                cb.onclick = function(e) { e.stopPropagation(); };
+                cb.onchange = function() {
+                    if (!state.courseEnabled) state.courseEnabled = {};
+                    state.courseEnabled[cc] = this.checked;
                     saveState();
-                    renderJobQueue();
-                    updateSelectedJobView();
+                    renderPipelineUI();
                 };
 
-                const numBadge = document.createElement('span');
-                numBadge.className = 'w-5 h-5 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 ' +
-                    (job.completed ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-gray-800 text-gray-300');
-                numBadge.innerText = job.completed ? '✓' : (idx + 1);
+                const title = document.createElement('span');
+                title.className = 'text-sm font-black font-mono truncate ' + (enabled ? 'text-white' : 'text-gray-500 line-through');
+                title.textContent = cc;
 
-                const textWrap = document.createElement('div');
-                textWrap.className = 'min-w-0 flex-1';
+                left.appendChild(cb);
+                left.appendChild(title);
 
-                const titleLine = document.createElement('div');
-                titleLine.className = 'font-bold font-mono truncate ' + (job.enabled ? 'text-white' : 'text-gray-500 line-through');
-                titleLine.textContent = job.course_code + ' • Ch ' + job.chapter + ' • Sc ' + job.script;
+                const rightBtns = document.createElement('div');
+                rightBtns.className = 'flex items-center gap-1.5 shrink-0';
 
-                const subLine = document.createElement('div');
-                subLine.className = 'text-[10px] text-gray-400 truncate';
-                subLine.textContent = job.section + ' (' + counts.done + '/' + counts.total + ' imgs)';
-
-                textWrap.appendChild(titleLine);
-                textWrap.appendChild(subLine);
-
-                left.appendChild(numBadge);
-                left.appendChild(textWrap);
-
-                const right = document.createElement('div');
-                right.className = 'flex items-center gap-2 shrink-0';
-
-                const toggleLabel = document.createElement('label');
-                toggleLabel.className = 'flex items-center gap-1 cursor-pointer text-gray-300 text-[11px]';
-                const toggle = document.createElement('input');
-                toggle.type = 'checkbox';
-                toggle.className = 'accent-sky-500';
-                toggle.checked = job.enabled !== false;
-                toggle.onchange = function(e) {
+                const btnRun = document.createElement('button');
+                btnRun.className = 'bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/70 px-2 py-0.5 rounded text-[10px] font-bold';
+                btnRun.innerText = '⚡ Run';
+                btnRun.onclick = function(e) {
                     e.stopPropagation();
-                    job.enabled = this.checked;
-                    saveState();
-                    renderJobQueue();
-                };
-                toggleLabel.appendChild(toggle);
-                toggleLabel.appendChild(document.createTextNode('Active'));
-
-                const btnUp = document.createElement('button');
-                btnUp.className = 'w-6 h-6 rounded flex items-center justify-center text-xs font-bold ' +
-                    (idx > 0 ? 'bg-gray-800 hover:bg-gray-700 text-sky-400 border border-gray-700' : 'text-gray-600 opacity-40 cursor-not-allowed');
-                btnUp.innerText = '▲';
-                btnUp.disabled = idx === 0;
-                btnUp.onclick = function(e) {
-                    e.stopPropagation();
-                    if (idx > 0) {
-                        const tmp = state.jobs[idx - 1];
-                        state.jobs[idx - 1] = state.jobs[idx];
-                        state.jobs[idx] = tmp;
-                        saveState();
-                        renderJobQueue();
-                    }
+                    runSingleCourse(cc);
                 };
 
-                const btnDown = document.createElement('button');
-                btnDown.className = 'w-6 h-6 rounded flex items-center justify-center text-xs font-bold ' +
-                    (idx < state.jobs.length - 1 ? 'bg-gray-800 hover:bg-gray-700 text-sky-400 border border-gray-700' : 'text-gray-600 opacity-40 cursor-not-allowed');
-                btnDown.innerText = '▼';
-                btnDown.disabled = idx === state.jobs.length - 1;
-                btnDown.onclick = function(e) {
-                    e.stopPropagation();
-                    if (idx < state.jobs.length - 1) {
-                        const tmp = state.jobs[idx + 1];
-                        state.jobs[idx + 1] = state.jobs[idx];
-                        state.jobs[idx] = tmp;
-                        saveState();
-                        renderJobQueue();
-                    }
-                };
+                const arrow = document.createElement('span');
+                arrow.className = 'text-sky-400 text-xs font-bold pl-0.5';
+                arrow.innerText = '›';
 
-                const btnView = document.createElement('button');
-                btnView.className = 'px-2 py-1 bg-gray-800 hover:bg-gray-700 text-sky-400 rounded text-[11px] font-semibold border border-gray-700';
-                btnView.innerText = 'Prompts';
-                btnView.onclick = function(e) {
-                    e.stopPropagation();
-                    state.selectedJobId = job.id;
-                    saveState();
-                    renderJobQueue();
-                    updateSelectedJobView();
-                };
+                rightBtns.appendChild(btnRun);
+                rightBtns.appendChild(arrow);
+                top.appendChild(left);
+                top.appendChild(rightBtns);
 
-                const btnDel = document.createElement('button');
-                btnDel.className = 'text-rose-400 hover:text-rose-300 px-1 text-sm font-bold';
-                btnDel.innerText = '✕';
-                btnDel.onclick = function(e) {
-                    e.stopPropagation();
-                    delete state.itemCrossOffs[job.id];
-                    state.jobs.splice(idx, 1);
-                    if (state.selectedJobId === job.id) {
-                        state.selectedJobId = state.jobs[0] ? state.jobs[0].id : '';
-                    }
-                    saveState();
-                    renderJobQueue();
-                    updateSelectedJobView();
-                };
+                const statsRow = document.createElement('div');
+                statsRow.className = 'grid grid-cols-3 gap-1.5 text-[10px] font-mono';
 
-                right.appendChild(btnUp);
-                right.appendChild(btnDown);
-                right.appendChild(toggleLabel);
-                right.appendChild(btnView);
-                right.appendChild(btnDel);
+                statsRow.innerHTML =
+                    '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
+                        '<div class="text-gray-500">Chapters</div>' +
+                        '<div class="text-gray-200 font-bold">' + s.chapterCount + ' (' + s.enabledScripts + '/' + s.totalScripts + ')</div>' +
+                    '</div>' +
+                    '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
+                        '<div class="text-gray-500">Active Imgs</div>' +
+                        '<div class="text-sky-300 font-bold">' + s.activeImages + '</div>' +
+                    '</div>' +
+                    '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
+                        '<div class="text-gray-500">Book Total</div>' +
+                        '<div class="text-emerald-300 font-bold">' + s.totalImages + '</div>' +
+                    '</div>';
 
-                card.appendChild(left);
-                card.appendChild(right);
+                const progWrap = document.createElement('div');
+                progWrap.className = 'space-y-1';
+                progWrap.innerHTML =
+                    '<div class="flex justify-between text-[10px] text-gray-400 font-mono">' +
+                        '<span>Done (Active): ' + s.doneActiveImages + '/' + s.activeImages + '</span>' +
+                        '<span>' + pct + '%</span>' +
+                    '</div>' +
+                    '<div class="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">' +
+                        '<div class="bg-gradient-to-r from-sky-500 to-emerald-400 h-full transition-all" style="width:' + pct + '%"></div>' +
+                    '</div>';
+
+                card.appendChild(top);
+                card.appendChild(statsRow);
+                card.appendChild(progWrap);
                 container.appendChild(card);
             });
         }
 
-        function getSelectedJob() {
-            if (!state.jobs || state.jobs.length === 0) return null;
-            return state.jobs.find(j => j.id === state.selectedJobId) || state.jobs[0];
+        function renderCourseDetailView(courseCode) {
+            const s = getCourseSummary(courseCode);
+            document.getElementById('course-detail-title').innerText = courseCode;
+            document.getElementById('course-detail-stats').innerText =
+                s.chapterCount + ' Ch • ' + s.enabledScripts + '/' + s.totalScripts + ' Scripts On • Active: ' +
+                s.activeImages + ' Imgs • Book Total: ' + s.totalImages + ' Imgs' +
+                (s.doneActiveImages > 0 ? (' • ' + s.doneActiveImages + ' Done') : '');
+
+            const sortedChKeys = Object.keys(s.chapters).sort((a, b) => Number(a) - Number(b));
+
+            const pillsEl = document.getElementById('course-chapter-pills');
+            pillsEl.innerHTML = '';
+
+            const allPill = document.createElement('button');
+            allPill.className = 'px-2.5 py-1 rounded-lg font-bold shrink-0 transition ' +
+                (state.selectedChapterFilter === 'ALL' ? 'bg-sky-600 text-white' : 'bg-[#0D1117] text-gray-400 border border-gray-800 hover:text-white');
+            allPill.innerText = 'All (' + s.chapterCount + ')';
+            allPill.onclick = function() {
+                state.selectedChapterFilter = 'ALL';
+                renderCourseDetailView(courseCode);
+            };
+            pillsEl.appendChild(allPill);
+
+            sortedChKeys.forEach(function(chKey) {
+                const chJobs = s.chapters[chKey];
+                const chTotal = chJobs.reduce((acc, j) => acc + (j.itemCount || 0), 0);
+                const pill = document.createElement('button');
+                const isActive = String(state.selectedChapterFilter) === String(chKey);
+                pill.className = 'px-2.5 py-1 rounded-lg font-mono font-bold shrink-0 transition ' +
+                    (isActive ? 'bg-sky-600 text-white' : 'bg-[#0D1117] text-gray-300 border border-gray-800 hover:border-sky-500/60');
+                pill.innerText = 'Ch ' + chKey + ' (' + chTotal + ')';
+                pill.onclick = function() {
+                    state.selectedChapterFilter = String(chKey);
+                    renderCourseDetailView(courseCode);
+                };
+                pillsEl.appendChild(pill);
+            });
+
+            const container = document.getElementById('course-chapters-container');
+            container.innerHTML = '';
+
+            const visibleChKeys = state.selectedChapterFilter === 'ALL'
+                ? sortedChKeys
+                : sortedChKeys.filter(k => String(k) === String(state.selectedChapterFilter));
+
+            visibleChKeys.forEach(function(chKey) {
+                const chJobs = s.chapters[chKey].slice().sort((a, b) => Number(a.script) - Number(b.script));
+                let chTotalImgs = 0;
+                let chActiveImgs = 0;
+                let chDoneActive = 0;
+                let chEnabledCount = 0;
+
+                chJobs.forEach(function(j) {
+                    const c = getJobProgressCounts(j);
+                    chTotalImgs += c.total;
+                    if (isScriptEnabled(j)) {
+                        chEnabledCount++;
+                        chActiveImgs += c.total;
+                        chDoneActive += c.done;
+                    }
+                });
+
+                const chBox = document.createElement('div');
+                chBox.className = 'bg-[#161B22] border border-gray-800 rounded-xl overflow-hidden';
+
+                const chHeader = document.createElement('div');
+                chHeader.className = 'bg-[#121720] px-3 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-gray-800';
+                chHeader.innerHTML =
+                    '<div class="flex items-center gap-2">' +
+                        '<span class="text-xs font-black text-sky-400 font-mono">Chapter ' + escapeHtml(chKey) + '</span>' +
+                        '<span class="text-[10px] text-gray-400">' + chEnabledCount + '/' + chJobs.length + ' script(s) on</span>' +
+                    '</div>' +
+                    '<div class="flex items-center gap-1.5 text-[10px] font-mono">' +
+                        '<span class="px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800/80">Active: ' + chActiveImgs + ' imgs</span>' +
+                        '<span class="px-1.5 py-0.5 rounded bg-gray-800 text-gray-300 border border-gray-700">Chapter Total: ' + chTotalImgs + ' imgs</span>' +
+                        (chDoneActive > 0 ? ('<span class="px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">' + chDoneActive + ' done</span>') : '') +
+                    '</div>';
+                chBox.appendChild(chHeader);
+
+                const listWrap = document.createElement('div');
+                listWrap.className = 'divide-y divide-gray-800/70';
+
+                chJobs.forEach(function(job) {
+                    const enabled = isScriptEnabled(job);
+                    const isCustom = isScriptManualOverride(job);
+                    const counts = getJobProgressCounts(job);
+
+                    const row = document.createElement('div');
+                    row.className = 'px-3 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition hover:bg-[#1C2330] ' +
+                        (enabled ? 'bg-[#0D1117]/60' : 'bg-[#0D1117]/30 opacity-65');
+
+                    row.onclick = async function() {
+                        state.selectedJobId = job.id;
+                        state.pipelineView = 'script_detail';
+                        saveState();
+                        await ensureJobsLoaded([job]);
+                        renderPipelineUI();
+                    };
+
+                    const left = document.createElement('div');
+                    left.className = 'flex items-start gap-2.5 min-w-0 flex-1';
+
+                    const cb = document.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.className = 'accent-sky-500 mt-0.5 shrink-0';
+                    cb.checked = enabled;
+                    cb.onclick = function(e) { e.stopPropagation(); };
+                    cb.onchange = function() {
+                        if (!state.scriptEnabledOverrides) state.scriptEnabledOverrides = {};
+                        state.scriptEnabledOverrides[getJobOverrideKey(job)] = this.checked;
+                        saveState();
+                        renderPipelineUI();
+                    };
+
+                    const textCol = document.createElement('div');
+                    textCol.className = 'min-w-0 flex-1 space-y-0.5';
+
+                    const fileLine = document.createElement('div');
+                    fileLine.className = 'flex items-center gap-1.5 flex-wrap text-xs';
+
+                    const fnSpan = document.createElement('span');
+                    fnSpan.className = 'font-mono font-bold ' + (enabled ? 'text-white' : 'text-gray-400 line-through');
+                    fnSpan.textContent = job.fileName || ('Ch_' + job.chapter + '_Script_' + job.script + '.json');
+                    fileLine.appendChild(fnSpan);
+
+                    if (job.defaultEnabled && !isCustom) {
+                        const defBadge = document.createElement('span');
+                        defBadge.className = 'text-[9px] px-1.5 py-0.2 rounded bg-sky-950 text-sky-300 border border-sky-800 font-bold';
+                        defBadge.innerText = 'Auto #' + job.chapterPickRank;
+                        fileLine.appendChild(defBadge);
+                    } else if (isCustom) {
+                        const custBadge = document.createElement('span');
+                        custBadge.className = 'text-[9px] px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-700 font-bold';
+                        custBadge.innerText = 'Custom';
+                        fileLine.appendChild(custBadge);
+                    }
+
+                    const secLine = document.createElement('div');
+                    secLine.className = 'text-[11px] text-gray-300 truncate';
+                    secLine.textContent = job.section;
+
+                    textCol.appendChild(fileLine);
+                    textCol.appendChild(secLine);
+                    left.appendChild(cb);
+                    left.appendChild(textCol);
+
+                    const right = document.createElement('div');
+                    right.className = 'flex items-center gap-2 shrink-0';
+
+                    const imgBadge = document.createElement('span');
+                    imgBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded ' +
+                        (counts.done >= counts.total && counts.total > 0
+                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                            : 'bg-gray-800 text-sky-300 border border-gray-700');
+                    imgBadge.innerText = counts.done > 0 ? (counts.done + '/' + counts.total + ' imgs') : (counts.total + ' imgs');
+
+                    const chevron = document.createElement('span');
+                    chevron.className = 'text-sky-400 text-xs font-bold';
+                    chevron.innerText = '›';
+
+                    right.appendChild(imgBadge);
+                    right.appendChild(chevron);
+
+                    row.appendChild(left);
+                    row.appendChild(right);
+                    listWrap.appendChild(row);
+                });
+
+                chBox.appendChild(listWrap);
+                container.appendChild(chBox);
+            });
         }
 
-        function updateSelectedJobView() {
-            const job = getSelectedJob();
-            const heading = document.getElementById('active-job-heading');
-            const metaLabel = document.getElementById('active-job-meta-label');
+        function renderScriptDetailView(job) {
+            if (!job) return;
+            const counts = getJobProgressCounts(job);
+            const queuedCount = counts.total - counts.done;
 
-            if (!job) {
-                heading.innerText = 'No Job Selected';
-                metaLabel.innerText = 'Paste a JSON job above to begin';
-                document.getElementById('active-job-stats-badge').innerText = '0 Prompts';
-                document.getElementById('prompt-matrix-container').innerHTML = '<span class="text-xs text-gray-500">No job loaded</span>';
-                return;
+            document.getElementById('active-job-heading').innerText = job.course_code + ' • Ch ' + job.chapter + ' • Sc ' + job.script;
+            document.getElementById('active-job-file-label').innerText = job.fileName || job.filePath || '';
+            document.getElementById('active-job-meta-label').innerText = job.section || ('Chapter ' + job.chapter + ' Script ' + job.script);
+            document.getElementById('active-job-stats-badge').innerText = counts.total + ' imgs (' + queuedCount + ' to go • ' + counts.done + ' done)';
+
+            const enabledCb = document.getElementById('check-active-script-enabled');
+            enabledCb.checked = isScriptEnabled(job);
+            enabledCb.onchange = function() {
+                if (!state.scriptEnabledOverrides) state.scriptEnabledOverrides = {};
+                state.scriptEnabledOverrides[getJobOverrideKey(job)] = this.checked;
+                saveState();
+                renderPipelineUI();
+            };
+
+            if (!job.itemsLoaded && job.filePath) {
+                document.getElementById('prompt-matrix-container').innerHTML = '<span class="text-xs text-sky-400">Loading prompts from phone...</span>';
+                ensureJobsLoaded([job]).then(function() {
+                    if (state.pipelineView === 'script_detail' && state.selectedJobId === job.id) {
+                        renderPromptMatrix(job);
+                    }
+                });
+            } else {
+                renderPromptMatrix(job);
             }
-            state.selectedJobId = job.id;
-            heading.innerText = job.course_code + ' • Ch ' + job.chapter + ' • Sc ' + job.script;
-            metaLabel.innerText = job.section + (job.system_instruction ? ' • Has JSON system_instruction' : '');
-            renderPromptMatrix(job);
         }
 
         function renderPromptMatrix(job) {
             const container = document.getElementById('prompt-matrix-container');
             container.innerHTML = '';
             if (!job || !job.items || job.items.length === 0) {
-                container.innerHTML = '<span class="text-xs text-gray-500">No prompts in this job.</span>';
+                container.innerHTML = '<span class="text-xs text-gray-500">No prompts loaded in this script.</span>';
                 return;
             }
 
-            if (!state.itemCrossOffs[job.id]) state.itemCrossOffs[job.id] = {};
-            const crossMap = state.itemCrossOffs[job.id];
+            const sk = getJobStateKey(job);
+            if (!state.itemCrossOffs[sk]) state.itemCrossOffs[sk] = {};
+            const crossMap = state.itemCrossOffs[sk];
             const doneCount = job.items.filter(it => crossMap[it.key] === true).length;
             const queuedCount = job.items.length - doneCount;
 
-            document.getElementById('active-job-stats-badge').innerText = queuedCount + ' to generate • ' + doneCount + ' done';
+            document.getElementById('active-job-stats-badge').innerText = job.items.length + ' imgs (' + queuedCount + ' to go • ' + doneCount + ' done)';
 
             const rangeFrom = document.getElementById('input-range-from');
             const rangeTo = document.getElementById('input-range-to');
@@ -1574,11 +2283,11 @@
 
             job.items.forEach(function(item) {
                 const isCrossed = crossMap[item.key] === true;
-                const thumbUrl = sessionThumbnails[job.id + '::' + item.key];
+                const thumbUrl = sessionThumbnails[sk + '::' + item.key];
 
                 const card = document.createElement('div');
                 card.className = 'p-2.5 rounded-xl border flex flex-col justify-between space-y-2 transition text-xs ' +
-                    (isCrossed ? 'bg-[#0D1117] border-emerald-900/50 opacity-65' : 'bg-[#161B22] border-sky-500/30 hover:border-sky-500 shadow');
+                    (isCrossed ? 'bg-[#0D1117] border-emerald-900/50 opacity-65' : 'bg-[#0D1117] border-sky-500/30 hover:border-sky-500 shadow');
 
                 const top = document.createElement('div');
                 top.className = 'flex items-center justify-between cursor-pointer select-none gap-1.5';
@@ -1603,7 +2312,7 @@
                 const statusBadge = document.createElement('span');
                 statusBadge.className = 'text-[9px] px-1.5 py-0.5 rounded font-mono font-bold shrink-0 ' +
                     (isCrossed ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-sky-950 text-sky-400 border border-sky-800');
-                statusBadge.innerText = isCrossed ? 'Generated ✓' : 'Queued';
+                statusBadge.innerText = isCrossed ? 'Done ✓' : 'Queued';
 
                 top.appendChild(left);
                 top.appendChild(statusBadge);
@@ -1639,59 +2348,116 @@
         }
 
         function toggleItemCross(job, itemKey, isCrossed) {
-            if (!state.itemCrossOffs[job.id]) state.itemCrossOffs[job.id] = {};
-            state.itemCrossOffs[job.id][itemKey] = isCrossed;
-            job.completed = job.items.every(it => state.itemCrossOffs[job.id][it.key] === true);
+            const sk = getJobStateKey(job);
+            if (!state.itemCrossOffs[sk]) state.itemCrossOffs[sk] = {};
+            state.itemCrossOffs[sk][itemKey] = isCrossed;
+            getJobProgressCounts(job);
             saveState();
-            renderJobQueue();
             renderPromptMatrix(job);
         }
+
+        document.getElementById('btn-scan-phone').onclick = function() {
+            scanPhoneScripts({ silent: false, syncNewZips: true });
+        };
+        document.getElementById('input-course-search').addEventListener('input', function() {
+            if (state.pipelineView === 'courses') renderPipelineUI();
+        });
+        document.getElementById('btn-enable-all-courses').onclick = function() {
+            state.courseEnabled = {};
+            saveState();
+            renderPipelineUI();
+            Omni.toast('All courses enabled');
+        };
+        document.getElementById('btn-reset-all-defaults').onclick = function() {
+            state.scriptEnabledOverrides = {};
+            saveState();
+            renderPipelineUI();
+            Omni.toast('All chapters reset to 1-script default');
+        };
+        document.getElementById('btn-back-to-courses').onclick = function() {
+            state.pipelineView = 'courses';
+            saveState();
+            renderPipelineUI();
+        };
+        document.getElementById('btn-back-to-course-detail').onclick = function() {
+            state.pipelineView = 'course_detail';
+            saveState();
+            renderPipelineUI();
+        };
+        document.getElementById('btn-reset-course-defaults').onclick = function() {
+            const cc = state.selectedCourseCode;
+            if (!cc || !state.scriptEnabledOverrides) return;
+            getAllJobs().filter(j => j.course_code === cc).forEach(j => {
+                delete state.scriptEnabledOverrides[getJobOverrideKey(j)];
+            });
+            saveState();
+            renderPipelineUI();
+            Omni.toast(cc + ' reset to 1 script per chapter');
+        };
 
         document.getElementById('btn-enable-all-prompts').onclick = function() {
             const job = getSelectedJob();
             if (!job) return;
-            state.itemCrossOffs[job.id] = {};
+            state.itemCrossOffs[getJobStateKey(job)] = {};
             job.completed = false;
             saveState();
-            renderJobQueue();
             renderPromptMatrix(job);
         };
         document.getElementById('btn-cross-all-prompts').onclick = function() {
             const job = getSelectedJob();
             if (!job) return;
-            state.itemCrossOffs[job.id] = {};
-            job.items.forEach(it => { state.itemCrossOffs[job.id][it.key] = true; });
+            const sk = getJobStateKey(job);
+            state.itemCrossOffs[sk] = {};
+            getJobItemKeys(job).forEach(k => { state.itemCrossOffs[sk][k] = true; });
             job.completed = true;
             saveState();
-            renderJobQueue();
             renderPromptMatrix(job);
         };
         document.getElementById('btn-apply-range').onclick = function() {
             const job = getSelectedJob();
-            if (!job) return;
+            if (!job || !job.items || job.items.length === 0) return;
             const fromNum = parseInt(document.getElementById('input-range-from').value, 10) || 1;
             const toNum = parseInt(document.getElementById('input-range-to').value, 10) || job.items.length;
-            state.itemCrossOffs[job.id] = {};
+            const sk = getJobStateKey(job);
+            state.itemCrossOffs[sk] = {};
             job.items.forEach(it => {
                 const inRange = it.index >= fromNum && it.index <= toNum;
-                state.itemCrossOffs[job.id][it.key] = !inRange;
+                state.itemCrossOffs[sk][it.key] = !inRange;
             });
-            job.completed = job.items.every(it => state.itemCrossOffs[job.id][it.key] === true);
+            getJobProgressCounts(job);
             saveState();
-            renderJobQueue();
             renderPromptMatrix(job);
             Omni.toast('Queued #' + fromNum + ' to #' + toNum);
         };
 
-        document.getElementById('btn-run-this-job').onclick = function() {
-            const job = getSelectedJob();
-            if (!job) { Omni.toast('Select a job first!'); return; }
-            state.autoAdvanceJobs = false;
-            document.getElementById('check-chaining-enabled').checked = false;
-            saveState();
-            launchImageFactory();
+        function runSingleCourse(courseCode) {
+            const courseJobs = getAllJobs().filter(j => j.course_code === courseCode && isScriptEnabled(j));
+            const pending = courseJobs.filter(j => {
+                const c = getJobProgressCounts(j);
+                return c.done < c.total;
+            });
+            if (pending.length === 0) {
+                Omni.toast('No pending enabled scripts in ' + courseCode + '!');
+                return;
+            }
+            launchImageFactory(pending, 'Course ' + courseCode);
+        }
+
+        document.getElementById('btn-run-this-course').onclick = function() {
+            if (!state.selectedCourseCode) { Omni.toast('Select a course first!'); return; }
+            runSingleCourse(state.selectedCourseCode);
         };
 
+        document.getElementById('btn-run-this-job').onclick = function() {
+            const job = getSelectedJob();
+            if (!job) { Omni.toast('Select a script first!'); return; }
+            const c = getJobProgressCounts(job);
+            if (c.total > 0 && c.done >= c.total) {
+                Omni.toast('All images in this script are already done!');
+                return;
+            }
+            launchImageFactory([job], 'Script ' + job.course_code + ' Ch' + job.chapter + ' Sc' + job.script);
+        };
         // 7. Live Worker Modal
         const workerStreams = {};
         let activeModalWorkerId = null;
@@ -1934,10 +2700,70 @@
         }
 
         document.getElementById('btn-inspect-zip').onclick = async function() {
-            const job = getSelectedJob();
-            if (!job) { Omni.toast('Select a job in Queue tab first'); return; }
+        async function syncZipsFromDisk(targetCourseCode) {
             const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
-            const zipPath = outputDir + '/' + job.course_code + '.zip';
+            if (!window.Omni || !window.Omni.python) {
+                Omni.toast('Python bridge unavailable');
+                return;
+            }
+            try {
+                const pyCode = [
+                    'import os, json, zipfile',
+                    'out_dir = ' + JSON.stringify(outputDir),
+                    'target = ' + JSON.stringify(targetCourseCode || ''),
+                    'zip_bases = {}',
+                    'if os.path.isdir(out_dir):',
+                    '    files = [target + ".zip"] if target else sorted(os.listdir(out_dir))',
+                    '    for zname in files:',
+                    '        if not zname.lower().endswith(".zip"):',
+                    '            continue',
+                    '        zp = os.path.join(out_dir, zname)',
+                    '        if not os.path.exists(zp):',
+                    '            continue',
+                    '        cc = zname[:-4].upper()',
+                    '        try:',
+                    '            with zipfile.ZipFile(zp, "r") as z:',
+                    '                zip_bases[cc] = [os.path.splitext(os.path.basename(n))[0] for n in z.namelist() if n != "manifest.json"]',
+                    '        except Exception:',
+                    '            pass',
+                    'print("SYNC_ALL:" + json.dumps(zip_bases))'
+                ].join('\n');
+
+                const out = await runPythonCapture(pyCode);
+                const line = String(out || '').split(/\r?\n/).find(l => l.startsWith('SYNC_ALL:'));
+                if (!line) throw new Error('No ZIP sync response');
+                const zipBasesMap = JSON.parse(line.slice(9));
+                lastScanZipBases = Object.assign({}, lastScanZipBases, zipBasesMap);
+                const newlyMatched = applyZipBasesToJobs(zipBasesMap, false, targetCourseCode || null);
+                saveState();
+                renderPipelineUI();
+                const scopeLabel = targetCourseCode ? (targetCourseCode + '.zip') : (Object.keys(zipBasesMap).length + ' course ZIP(s)');
+                log(null, '📦 Synced ' + scopeLabel + ': matched ' + newlyMatched + ' additional image(s) already on disk.', 'text-emerald-300');
+                Omni.toast('Synced ' + scopeLabel + ' (+' + newlyMatched + ')');
+            } catch (e) {
+                Omni.toast('ZIP sync failed: ' + e.message);
+            }
+        }
+
+        document.getElementById('btn-sync-all-zips').onclick = function() {
+            syncZipsFromDisk(null);
+        };
+        document.getElementById('btn-sync-course-zip').onclick = function() {
+            if (!state.selectedCourseCode) return;
+            syncZipsFromDisk(state.selectedCourseCode);
+        };
+        document.getElementById('btn-sync-from-zip').onclick = function() {
+            const job = getSelectedJob();
+            if (!job) return;
+            syncZipsFromDisk(job.course_code);
+        };
+
+        document.getElementById('btn-inspect-zip').onclick = async function() {
+            const job = getSelectedJob();
+            const courseCode = (job && job.course_code) || state.selectedCourseCode;
+            if (!courseCode) { Omni.toast('Select a course or script in Queue tab first'); return; }
+            const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
+            const zipPath = outputDir + '/' + courseCode + '.zip';
             try {
                 const out = await runPythonCapture([
                     'import os, json, zipfile',
@@ -1952,53 +2778,12 @@
                     '            m = json.loads(z.read("manifest.json").decode("utf-8"))',
                     '            print("Manifest images: " + str(m.get("total_images", 0)) + " | sections: " + str(len(m.get("sections", []))))'
                 ].join('\n'));
-                log(null, '📦 ZIP Inspect [' + job.course_code + '.zip]:\n' + out, 'text-cyan-300');
+                log(null, '📦 ZIP Inspect [' + courseCode + '.zip]:\n' + out, 'text-cyan-300');
                 switchDeck('mission');
             } catch (e) {
                 Omni.toast('ZIP check error: ' + e.message);
             }
         };
-
-        document.getElementById('btn-sync-from-zip').onclick = async function() {
-            const job = getSelectedJob();
-            if (!job) return;
-            const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
-            const zipPath = outputDir + '/' + job.course_code + '.zip';
-            try {
-                const out = await runPythonCapture([
-                    'import os, json, zipfile',
-                    'zp = ' + JSON.stringify(zipPath),
-                    'if not os.path.exists(zp):',
-                    '    print("SYNC_FILES:[]")',
-                    'else:',
-                    '    with zipfile.ZipFile(zp, "r") as z:',
-                    '        names = [os.path.splitext(os.path.basename(n))[0] for n in z.namelist() if n != "manifest.json"]',
-                    '        print("SYNC_FILES:" + json.dumps(names))'
-                ].join('\n'));
-                const line = String(out || '').split(/\r?\n/).find(l => l.startsWith('SYNC_FILES:'));
-                if (line) {
-                    const existingBases = new Set(JSON.parse(line.slice(11)));
-                    if (!state.itemCrossOffs[job.id]) state.itemCrossOffs[job.id] = {};
-                    let matched = 0;
-                    job.items.forEach(it => {
-                        const cleanBase = it.filename.replace(/\.(png|jpg|jpeg|webp|gif)$/i, '').replace(/[\\/:*?"<>|]+/g, '_');
-                        if (existingBases.has(cleanBase)) {
-                            state.itemCrossOffs[job.id][it.key] = true;
-                            matched++;
-                        }
-                    });
-                    job.completed = job.items.every(it => state.itemCrossOffs[job.id][it.key] === true);
-                    saveState();
-                    renderJobQueue();
-                    renderPromptMatrix(job);
-                    log(null, '📦 Synced from ' + job.course_code + '.zip: matched ' + matched + '/' + job.items.length + ' generated image(s).', 'text-emerald-300');
-                    Omni.toast('Synced ' + matched + ' from ZIP');
-                }
-            } catch (e) {
-                Omni.toast('Sync failed: ' + e.message);
-            }
-        };
-
         // 9. Autonomous 1-Image-Per-Chat Execution Engine
         function detectImageErrorType(errMsg) {
             const low = String(errMsg || '').toLowerCase();
@@ -2065,7 +2850,7 @@
                 prompt: item.prompt,
                 thoughts: '',
                 output: '',
-                dataUrl: sessionThumbnails[job.id + '::' + item.key] || '',
+                dataUrl: sessionThumbnails[getJobStateKey(job) + '::' + item.key] || '',
                 archiveFile: '',
                 lastImageInfo: 'Generating...',
                 state: 'Preparing new chat...'
@@ -2170,7 +2955,7 @@
                         profileName: profileName
                     });
 
-                    sessionThumbnails[job.id + '::' + item.key] = primaryImg.dataUrl;
+                    sessionThumbnails[getJobStateKey(job) + '::' + item.key] = primaryImg.dataUrl;
                     totalImagesSavedCount++;
                     totalBytesSaved += (zipInfo.sizeBytes || 0);
                     document.getElementById('stat-imgs-saved').innerText =
@@ -2258,8 +3043,9 @@
 
             targetJobs.forEach(function(job) {
                 jobById[job.id] = job;
-                if (!state.itemCrossOffs[job.id]) state.itemCrossOffs[job.id] = {};
-                const crossMap = state.itemCrossOffs[job.id];
+                const sk = getJobStateKey(job);
+                if (!state.itemCrossOffs[sk]) state.itemCrossOffs[sk] = {};
+                const crossMap = state.itemCrossOffs[sk];
                 const pendingItems = job.items.filter(it => crossMap[it.key] !== true);
                 jobStats[job.id] = { total: pendingItems.length, completed: 0, dropped: 0 };
 
@@ -2384,13 +3170,14 @@
                         // NEVER cross out unless successfully generated & zipped
                         globalCompleted++;
                         jStat.completed++;
-                        if (!state.itemCrossOffs[task.job.id]) state.itemCrossOffs[task.job.id] = {};
-                        state.itemCrossOffs[task.job.id][task.item.key] = true;
-                        task.job.completed = task.job.items.every(it => state.itemCrossOffs[task.job.id][it.key] === true);
+                        const sk = getJobStateKey(task.job);
+                        if (!state.itemCrossOffs[sk]) state.itemCrossOffs[sk] = {};
+                        state.itemCrossOffs[sk][task.item.key] = true;
+                        task.job.completed = task.job.items.every(it => state.itemCrossOffs[sk][it.key] === true);
                         saveState();
 
                         renderJobQueue();
-                        if (state.selectedJobId === task.job.id) {
+                        if (state.pipelineView === 'script_detail' && state.selectedJobId === task.job.id) {
                             renderPromptMatrix(task.job);
                         }
 
@@ -2444,16 +3231,30 @@
         }
 
         async function launchImageFactory() {
+        async function launchImageFactory(customTargetJobs, customRunLabel) {
             if (isFactoryRunning) return;
 
-            const enabledJobs = state.jobs.filter(j => j.enabled !== false && !j.completed);
-            const selectedJob = getSelectedJob();
-            const targetJobs = state.autoAdvanceJobs
-                ? (enabledJobs.length > 0 ? enabledJobs : state.jobs.filter(j => j.enabled !== false))
-                : (selectedJob ? [selectedJob] : []);
+            let targetJobs = [];
+            if (Array.isArray(customTargetJobs) && customTargetJobs.length > 0) {
+                targetJobs = customTargetJobs.slice();
+            } else if (state.autoAdvanceJobs) {
+                targetJobs = getAllJobs().filter(function(j) {
+                    if (!isCourseEnabled(j.course_code)) return false;
+                    if (!isScriptEnabled(j)) return false;
+                    const c = getJobProgressCounts(j);
+                    return c.total > 0 && c.done < c.total;
+                });
+            } else {
+                const selectedJob = getSelectedJob();
+                if (selectedJob) {
+                    targetJobs = [selectedJob];
+                } else if (state.selectedCourseCode) {
+                    targetJobs = getAllJobs().filter(j => j.course_code === state.selectedCourseCode && isScriptEnabled(j) && getJobProgressCounts(j).done < getJobProgressCounts(j).total);
+                }
+            }
 
             if (targetJobs.length === 0) {
-                Omni.toast('No active JSON jobs in Queue! Paste a JSON in the Queue tab first.');
+                Omni.toast('No pending enabled scripts found! Check Courses/Scripts in Queue tab.');
                 switchDeck('pipeline');
                 return;
             }
@@ -2466,8 +3267,26 @@
 
             btnMasterLaunch.classList.add('hidden');
             btnEmergencyAbort.classList.remove('hidden');
+            setFactoryStatus('Loading Scripts...', 'bg-sky-900 text-sky-300 border-sky-700');
+
+            try {
+                await ensureJobsLoaded(targetJobs);
+                targetJobs = targetJobs.filter(j => Array.isArray(j.items) && j.items.length > 0);
+            } catch (loadErr) {
+                log(null, '⚠️ Error loading script JSONs: ' + loadErr.message, 'text-rose-400');
+            }
+
+            if (targetJobs.length === 0) {
+                isFactoryRunning = false;
+                btnMasterLaunch.classList.remove('hidden');
+                btnEmergencyAbort.classList.add('hidden');
+                setFactoryStatus('Factory Idle', 'bg-gray-800 text-gray-300 border-gray-700');
+                Omni.toast('No valid prompts found in selected scripts.');
+                return;
+            }
+
             setFactoryStatus('Image Factory Running', 'bg-emerald-900 text-emerald-300 border-emerald-700');
-            log(null, '🚀 IMAGE FACTORY LAUNCHED! Processing ' + targetJobs.length + ' job(s) @ concurrency ' + (state.concurrencyLimit || 1) + '...', 'text-sky-300 font-bold');
+            log(null, '🚀 IMAGE FACTORY LAUNCHED' + (customRunLabel ? (' [' + customRunLabel + ']') : '') + '! Processing ' + targetJobs.length + ' script(s) @ concurrency ' + (state.concurrencyLimit || 1) + '...', 'text-sky-300 font-bold');
 
             try {
                 if (window.Omni && window.Omni.wakeLock) {
@@ -2524,7 +3343,7 @@
             }
         }
 
-        btnMasterLaunch.onclick = launchImageFactory;
+        btnMasterLaunch.onclick = function() { launchImageFactory(); };
         btnEmergencyAbort.onclick = function() {
             isAborted = true;
             try { Omni.studio.abort(); } catch(_) {}
@@ -2543,6 +3362,7 @@
             restoreTerminalLogs();
             await loadDeviceProfiles();
             refreshOverlayBanner();
+            await scanPhoneScripts({ silent: true, syncNewZips: true });
         }
         init();
     </script>
