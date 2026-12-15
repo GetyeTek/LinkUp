@@ -526,12 +526,6 @@
                     <span class="text-[10px] text-gray-500">Scans all course subfolders that contain a prompts/ folder with JSON scripts.</span>
                 </div>
                 <div>
-                    <label class="text-gray-400 font-semibold">Phone Scripts Discovery Root (&lt;COURSE&gt;/prompts/*.json)</label>
-                    <input id="input-scripts-root" type="text" value="/storage/emulated/0/Download/Chapters/Scripts_Output"
-                           class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 font-mono text-sky-300 outline-none focus:border-sky-500 mt-1 font-bold" />
-                    <span class="text-[10px] text-gray-500">Scans all course subfolders that contain a prompts/ folder with JSON scripts.</span>
-                </div>
-                <div>
                     <label class="text-gray-400 font-semibold">Output ZIP Directory (&lt;course_code&gt;.zip + audit logs)</label>
                     <input id="input-output-dest" type="text" value="/storage/emulated/0/Download/Chapters/Image_Zips"
                            class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 font-mono text-emerald-400 outline-none focus:border-emerald-500 mt-1 font-bold" />
@@ -1075,15 +1069,11 @@
             saveState();
         };
 
-                document.getElementById('input-scripts-root').onchange = function() {
-            state.scriptsRoot = this.value.trim() || '/storage/emulated/0/Download/Chapters/Scripts_Output';
-            saveState();
-        };
+        // 4. Auto-Save Parameter Listeners
         document.getElementById('input-scripts-root').onchange = function() {
             state.scriptsRoot = this.value.trim() || '/storage/emulated/0/Download/Chapters/Scripts_Output';
             saveState();
         };
-// 4. Auto-Save Parameter Listeners
         document.getElementById('input-output-dest').onchange = function() { state.outputDest = this.value.trim(); saveState(); };
         document.getElementById('check-save-loose-copy').onchange = function() { state.saveLooseCopy = this.checked; saveState(); };
         document.getElementById('check-chaining-enabled').onchange = function() { state.autoAdvanceJobs = this.checked; saveState(); };
@@ -2699,7 +2689,6 @@
             });
         }
 
-        document.getElementById('btn-inspect-zip').onclick = async function() {
         async function syncZipsFromDisk(targetCourseCode) {
             const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
             if (!window.Omni || !window.Omni.python) {
@@ -3230,7 +3219,6 @@
             await Promise.all(runners);
         }
 
-        async function launchImageFactory() {
         async function launchImageFactory(customTargetJobs, customRunLabel) {
             if (isFactoryRunning) return;
 
