@@ -213,6 +213,18 @@
     }
     .canvas-folded-card .cut-line { stroke-dashoffset: 0 !important; opacity: 0.55; }
     .canvas-folded-card .rep-badge { opacity: 0.9 !important; }
+    .conn-underline-pluck {
+      border-bottom: 2px solid rgba(245, 158, 11, 0.95) !important;
+      box-shadow: 0 3px 10px -3px rgba(245, 158, 11, 0.45);
+      border-radius: 0.2em;
+      padding-bottom: 1px;
+    }
+    .conn-underline-return {
+      border-bottom: 2px solid rgba(52, 211, 153, 0.95) !important;
+      box-shadow: 0 3px 10px -3px rgba(52, 211, 153, 0.48);
+      border-radius: 0.2em;
+      padding-bottom: 1px;
+    }
   </style>
 </head>
 <body class="h-[100dvh] w-screen overflow-hidden flex flex-col select-none">
@@ -1794,17 +1806,20 @@
 
     function drawCanvasConnectors(connectorSpecs, animatePluckId = null, animateReturnId = null) {
       canvasConnectorSvgEl.innerHTML = '';
+      canvasRowsRootEl.querySelectorAll('.conn-underline-pluck, .conn-underline-return').forEach(el => {
+        el.classList.remove('conn-underline-pluck', 'conn-underline-return');
+      });
 
       const stageRect = canvasStageInnerEl.getBoundingClientRect();
       canvasConnectorSvgEl.setAttribute('viewBox', `0 0 ${stageRect.width} ${stageRect.height}`);
 
       const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
       defs.innerHTML = `
-        <marker id="arrow-pluck" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#f59e0b" />
+        <marker id="arrow-pluck" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto-start-reverse">
+          <path d="M 1 2 L 8.5 5 L 1 8 Q 3 5 1 2 z" fill="#f59e0b" />
         </marker>
-        <marker id="arrow-return" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#34d399" />
+        <marker id="arrow-return" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto-start-reverse">
+          <path d="M 1 2 L 8.5 5 L 1 8 Q 3 5 1 2 z" fill="#34d399" />
         </marker>
       `;
       canvasConnectorSvgEl.appendChild(defs);
@@ -1818,18 +1833,29 @@
         const isChildFolded = childColEl.dataset.isFolded === 'true';
         const rParentCol = parentColEl.getBoundingClientRect();
         const rChild = childColEl.getBoundingClientRect();
-        const gutterX = rParentCol.right - stageRect.left + 12;
+        const gutterX = rParentCol.right - stageRect.left + 14;
 
-        // Locate exact anchor: either an expanded hero-card, a collapsed-row pill, or the folded parent card itself
         const anchorCardEl = canvasRowsRootEl.querySelector(`[data-branch-anchor="${spec.anchorKey}"]`);
         const anchorPillEl = canvasRowsRootEl.querySelector(`[data-branch-pill="${spec.anchorKey}"]`);
 
-        const targetChildX = rChild.left - stageRect.left - 5;
+        // Locate the actual first math expression inside the child branch (never the header!)
+        const childFirstMathEl = isChildFolded
+          ? (childColEl.querySelector('.math-line-compact') || childColEl)
+          : (childColEl.querySelector('.collapsed-row .math-line-compact, .hero-card .hero-before .math-line, .hero-card .hero-after .math-line') || childColEl);
+
+        if (childFirstMathEl && childFirstMathEl !== childColEl) {
+          childFirstMathEl.classList.add('conn-underline-pluck');
+        }
+
+        const rChildFirst = childFirstMathEl.getBoundingClientRect();
+        const targetChildX = isChildFolded
+          ? (rChild.left - stageRect.left - 5)
+          : (rChildFirst.left - stageRect.left - 7);
         const targetChildY = isChildFolded
           ? (rChild.top + rChild.height * 0.34 - stageRect.top)
-          : (rChild.top + 32 - stageRect.top);
+          : (rChildFirst.bottom - stageRect.top - 1);
 
-        // 1. OUTGOING PLUCK PATH (Zero overlap gutter routing!)
+        // 1. OUTGOING PLUCK CURVE (Smooth rounded arch, zero corners, zero number overlap)
         let pluckD = '';
         let dotX = 0;
         let dotY = 0;
@@ -1842,22 +1868,30 @@
           }
 
           if (pluckAnchorEl && beforeLine) {
+            pluckAnchorEl.classList.add('conn-underline-pluck');
             const rTok = pluckAnchorEl.getBoundingClientRect();
             const rBefore = beforeLine.getBoundingClientRect();
-            const tokCenterX = rTok.left + rTok.width * 0.5 - stageRect.left;
-            // Route UP into the clear top lane unless wrapped onto a lower line
-            const wrappedLowerLine = (rTok.top - rBefore.top > 18) && (rBefore.bottom - rTok.bottom < 14);
-            dotX = tokCenterX;
-            if (wrappedLowerLine) {
-              dotY = rTok.bottom - stageRect.top + 3;
-              const laneY = Math.max(dotY + 8, rBefore.bottom - stageRect.top + 2);
-              const midX = (gutterX + targetChildX) * 0.5;
-              pluckD = `M ${dotX} ${dotY} L ${dotX} ${laneY} L ${gutterX} ${laneY} C ${midX} ${laneY}, ${midX} ${targetChildY}, ${targetChildX} ${targetChildY}`;
+            const isAtRightEdge = (rBefore.right - rTok.right < 22) && (rTok.top - rBefore.top < 18);
+
+            if (isAtRightEdge) {
+              dotX = rTok.right - stageRect.left + 3;
+              dotY = rTok.bottom - stageRect.top - 1;
+              const c1x = dotX + (targetChildX - dotX) * 0.52;
+              const c2x = dotX + (targetChildX - dotX) * 0.48;
+              pluckD = `M ${dotX} ${dotY} C ${c1x} ${dotY}, ${c2x} ${targetChildY}, ${targetChildX} ${targetChildY}`;
             } else {
-              dotY = rTok.top - stageRect.top - 3;
-              const laneY = Math.min(dotY - 8, rBefore.top - stageRect.top + 2);
-              const midX = (gutterX + targetChildX) * 0.5;
-              pluckD = `M ${dotX} ${dotY} L ${dotX} ${laneY} L ${gutterX} ${laneY} C ${midX} ${laneY}, ${midX} ${targetChildY}, ${targetChildX} ${targetChildY}`;
+              dotX = rTok.left + rTok.width * 0.5 - stageRect.left;
+              const wrappedLowerLine = (rTok.top - rBefore.top > 18) && (rBefore.bottom - rTok.bottom < 14);
+              const laneY = wrappedLowerLine
+                ? Math.max(rTok.bottom - stageRect.top + 11, rBefore.bottom - stageRect.top + 3)
+                : Math.min(rTok.top - stageRect.top - 11, rBefore.top - stageRect.top + 2);
+              dotY = wrappedLowerLine ? (rTok.bottom - stageRect.top + 2) : (rTok.top - stageRect.top - 2);
+
+              const rTurn = Math.max(4, Math.min(11, Math.abs(laneY - dotY), Math.max(4, (gutterX - dotX) * 0.35)));
+              const dirY = laneY > dotY ? 1 : -1;
+              const cornerY = laneY - dirY * rTurn;
+              const bridgeMidX = (gutterX + targetChildX) * 0.5;
+              pluckD = `M ${dotX} ${dotY} L ${dotX} ${cornerY} Q ${dotX} ${laneY}, ${dotX + rTurn} ${laneY} L ${gutterX} ${laneY} C ${bridgeMidX} ${laneY}, ${bridgeMidX} ${targetChildY}, ${targetChildX} ${targetChildY}`;
             }
           } else {
             const rAnchor = (beforeLine || anchorCardEl).getBoundingClientRect();
@@ -1881,8 +1915,8 @@
         pluckPath.setAttribute('d', pluckD);
         pluckPath.setAttribute('fill', 'none');
         pluckPath.setAttribute('stroke', '#f59e0b');
-        pluckPath.setAttribute('stroke-width', '2.4');
-        pluckPath.setAttribute('stroke-linejoin', 'round');
+        pluckPath.setAttribute('stroke-width', '2.2');
+        pluckPath.setAttribute('stroke-linecap', 'round');
         pluckPath.setAttribute('marker-end', 'url(#arrow-pluck)');
         pluckPath.setAttribute('opacity', '0.92');
         canvasConnectorSvgEl.appendChild(pluckPath);
@@ -1890,7 +1924,7 @@
         const pluckDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         pluckDot.setAttribute('cx', dotX);
         pluckDot.setAttribute('cy', dotY);
-        pluckDot.setAttribute('r', '3.8');
+        pluckDot.setAttribute('r', '3.4');
         pluckDot.setAttribute('fill', '#f59e0b');
         canvasConnectorSvgEl.appendChild(pluckDot);
 
@@ -1901,18 +1935,28 @@
           gsap.to(pluckPath, { strokeDashoffset: 0, duration: 0.55, ease: 'power2.out' });
         }
 
-        // 2. INCOMING RETURN PATH (Only drawn once branch explanation is completed!)
+        // 2. INCOMING RETURN CURVE (Only drawn once branch explanation is completed!)
         if (spec.completedLoop) {
           let rx1, ry1;
           if (isChildFolded) {
+            const foldedMath = childColEl.querySelector('.math-line-compact');
+            if (foldedMath) foldedMath.classList.add('conn-underline-return');
             rx1 = rChild.left - stageRect.left - 4;
             ry1 = rChild.top + rChild.height * 0.72 - stageRect.top;
           } else {
             const childCards = childColEl.querySelectorAll('.hero-card, .collapsed-row');
             const lastChildCard = childCards[childCards.length - 1] || childColEl;
-            const rFrom = lastChildCard.getBoundingClientRect();
-            rx1 = rFrom.left - stageRect.left - 4;
-            ry1 = rFrom.top + rFrom.height * 0.5 - stageRect.top;
+            const childResultMath = lastChildCard.querySelector('.hero-after .math-line') || lastChildCard.querySelector('.math-line-compact');
+            if (childResultMath) {
+              childResultMath.classList.add('conn-underline-return');
+              const rRes = childResultMath.getBoundingClientRect();
+              rx1 = rRes.left - stageRect.left - 6;
+              ry1 = rRes.bottom - stageRect.top - 1;
+            } else {
+              const rFrom = lastChildCard.getBoundingClientRect();
+              rx1 = rFrom.left - stageRect.left - 4;
+              ry1 = rFrom.top + rFrom.height * 0.5 - stageRect.top;
+            }
           }
 
           let returnD = '';
@@ -1924,30 +1968,35 @@
             }
 
             if (landedAnchorEl && afterLine) {
+              landedAnchorEl.classList.add('conn-underline-return');
               const rTok = landedAnchorEl.getBoundingClientRect();
               const rAfter = afterLine.getBoundingClientRect();
-              const tokCenterX = rTok.left + rTok.width * 0.5 - stageRect.left;
-              const wrappedTopLine = (rTok.top - rAfter.top < 14) && (rAfter.bottom - rTok.bottom > 18);
-              const entryX = gutterX + 4;
-              const midX = (rx1 + entryX) * 0.5;
+              const isAtRightEdge = (rAfter.right - rTok.right < 22) && (rAfter.bottom - rTok.bottom < 16);
 
-              if (wrappedTopLine) {
-                const rx2 = tokCenterX;
-                const ry2 = rTok.top - stageRect.top - 4;
-                const laneY = Math.min(ry2 - 8, rAfter.top - stageRect.top + 2);
-                returnD = `M ${rx1} ${ry1} C ${midX} ${ry1}, ${midX} ${laneY}, ${entryX} ${laneY} L ${rx2} ${laneY} L ${rx2} ${ry2}`;
+              if (isAtRightEdge) {
+                const rx2 = rTok.right - stageRect.left + 4;
+                const ry2 = rTok.bottom - stageRect.top - 1;
+                const midX = (rx1 + rx2) * 0.5;
+                returnD = `M ${rx1} ${ry1} C ${midX} ${ry1}, ${midX} ${ry2}, ${rx2} ${ry2}`;
               } else {
-                const rx2 = tokCenterX;
-                const ry2 = rTok.bottom - stageRect.top + 4;
-                const laneY = Math.max(ry2 + 8, rAfter.bottom - stageRect.top - 2);
-                returnD = `M ${rx1} ${ry1} C ${midX} ${ry1}, ${midX} ${laneY}, ${entryX} ${laneY} L ${rx2} ${laneY} L ${rx2} ${ry2}`;
+                const wrappedTopLine = (rTok.top - rAfter.top < 14) && (rAfter.bottom - rTok.bottom > 18);
+                const rx2 = rTok.left + rTok.width * 0.58 - stageRect.left;
+                const ry2 = wrappedTopLine ? (rTok.top - stageRect.top - 2) : (rTok.bottom - stageRect.top + 3);
+                const laneY = wrappedTopLine
+                  ? Math.min(ry2 - 11, rAfter.top - stageRect.top + 2)
+                  : Math.max(ry2 + 11, rAfter.bottom - stageRect.top - 1);
+
+                const entryX = gutterX + 4;
+                const bridgeMidX = (rx1 + entryX) * 0.5;
+                const approachX = Math.min(entryX - 4, rx2 + 28);
+                returnD = `M ${rx1} ${ry1} C ${bridgeMidX} ${ry1}, ${bridgeMidX} ${laneY}, ${entryX} ${laneY} L ${approachX} ${laneY} C ${rx2 + 12} ${laneY}, ${rx2 + 7} ${ry2 + (wrappedTopLine ? -4 : 5)}, ${rx2} ${ry2}`;
               }
             } else {
               const rAnchor = (afterLine || anchorCardEl).getBoundingClientRect();
               const rx2 = rParentCol.right - stageRect.left + 6;
               const ry2 = rAnchor.top + rAnchor.height * 0.5 - stageRect.top;
               const midX = (rx1 + rx2) * 0.5;
-              returnD = `M ${rx1} ${ry1} C ${midX} ${ry1 + 16}, ${midX} ${ry2 + 16}, ${rx2} ${ry2}`;
+              returnD = `M ${rx1} ${ry1} C ${midX} ${ry1 + 14}, ${midX} ${ry2 + 14}, ${rx2} ${ry2}`;
             }
           } else {
             const targetEl = anchorPillEl || parentColEl;
@@ -1957,15 +2006,15 @@
               ? (rTgt.top + rTgt.height * 0.72 - stageRect.top)
               : (rTgt.top + rTgt.height * 0.65 - stageRect.top);
             const midX = (rx1 + rx2) * 0.5;
-            returnD = `M ${rx1} ${ry1} C ${midX} ${ry1 + 16}, ${midX} ${ry2 + 16}, ${rx2} ${ry2}`;
+            returnD = `M ${rx1} ${ry1} C ${midX} ${ry1 + 14}, ${midX} ${ry2 + 14}, ${rx2} ${ry2}`;
           }
 
           const returnPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
           returnPath.setAttribute('d', returnD);
           returnPath.setAttribute('fill', 'none');
           returnPath.setAttribute('stroke', '#34d399');
-          returnPath.setAttribute('stroke-width', '2.5');
-          returnPath.setAttribute('stroke-linejoin', 'round');
+          returnPath.setAttribute('stroke-width', '2.2');
+          returnPath.setAttribute('stroke-linecap', 'round');
           returnPath.setAttribute('marker-end', 'url(#arrow-return)');
           returnPath.setAttribute('opacity', '0.94');
           canvasConnectorSvgEl.appendChild(returnPath);
@@ -1973,7 +2022,7 @@
           const returnDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
           returnDot.setAttribute('cx', rx1);
           returnDot.setAttribute('cy', ry1);
-          returnDot.setAttribute('r', '3.8');
+          returnDot.setAttribute('r', '3.4');
           returnDot.setAttribute('fill', '#34d399');
           canvasConnectorSvgEl.appendChild(returnDot);
 
@@ -1986,7 +2035,6 @@
         }
       });
     }
-
     function computeCameraForFocus(targetEl, maxScale = 1.0, minScale = 0.35, padX = 24, padY = 44) {
       const vpW = canvasViewportEl.clientWidth || 360;
       const vpH = canvasViewportEl.clientHeight || 500;
