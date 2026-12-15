@@ -1,0 +1,14 @@
+{
+  "name": "ai-playground-worker",
+  "version": "1.0.0",
+  "description": "Cloudflare Workers AI model catalog & inference gateway for frontend playground",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy --config wrangler.jsonc"
+  },
+  "devDependencies": {
+    "wrangler": "^4.107.0"
+  }
+}
