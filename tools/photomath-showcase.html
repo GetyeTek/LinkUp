@@ -180,6 +180,39 @@
     .plug-pulse {
       animation: landPulseRing 0.9s ease-out;
     }
+    .hero-before {
+      padding-top: 0.72rem;
+      padding-bottom: 0.5rem;
+    }
+    .hero-after {
+      padding-top: 0.55rem;
+      padding-bottom: 0.78rem;
+    }
+    .canvas-folded-card {
+      width: 245px;
+      flex-shrink: 0;
+      border-radius: 1.05rem;
+      border: 1.5px solid rgba(52, 211, 153, 0.4);
+      background: linear-gradient(145deg, rgba(16, 24, 34, 0.95), rgba(10, 12, 21, 0.96));
+      padding: 0.68rem 0.85rem;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.2s ease;
+    }
+    .canvas-folded-card:hover {
+      border-color: rgba(52, 211, 153, 0.75);
+      transform: translateY(-1px);
+    }
+    .canvas-folded-card.is-paused {
+      border-color: rgba(251, 191, 36, 0.45);
+      background: linear-gradient(145deg, rgba(24, 19, 14, 0.95), rgba(10, 12, 21, 0.96));
+    }
+    .canvas-folded-card .math-line-compact {
+      font-size: 0.88rem;
+      color: #ecfdf5;
+    }
+    .canvas-folded-card .cut-line { stroke-dashoffset: 0 !important; opacity: 0.55; }
+    .canvas-folded-card .rep-badge { opacity: 0.9 !important; }
   </style>
 </head>
 <body class="h-[100dvh] w-screen overflow-hidden flex flex-col select-none">
@@ -1345,6 +1378,18 @@
     // =========================================================================
     // COLUMN ACCORDION BUILDER (Used directly inside every Virtual Canvas column)
     // =========================================================================
+    function shouldShowBranchOnCanvas(parentCol, beatIdx, frameIdx, childCol, focusedCol) {
+      if (!childCol) return false;
+      const activeTrailSet = new Set(navPath);
+      if (activeTrailSet.has(childCol.id)) return true;
+      if (isOverviewMode) return true;
+      // Outside Map mode, show only finished/opened branches belonging to the focused column's active step & frame
+      return focusedCol
+        && parentCol.id === focusedCol.id
+        && beatIdx === focusedCol.activeIdx
+        && frameIdx === focusedCol.frameIdx;
+    }
+
     function buildColumnAccordion(colNode, isFocusedCol) {
       const list = document.createElement('div');
       list.className = 'flex flex-col gap-2';
@@ -1445,7 +1490,7 @@
 
           if (beforeTokens) {
             const bWrap = document.createElement('div');
-            bWrap.className = 'hero-before pb-2 overflow-x-auto no-scrollbar';
+            bWrap.className = 'hero-before overflow-x-auto no-scrollbar';
             bWrap.innerHTML = `<div class="math-line">${beforeTokens.map(renderToken).join('')}</div>`;
             bWrap.querySelectorAll('.is-accent').forEach(el => el.classList.remove('is-accent'));
             if (Array.isArray(curFrame.highlightPrev)) {
@@ -1458,7 +1503,7 @@
             activeBeforeEl = bWrap;
 
             const mid = document.createElement('div');
-            mid.className = 'flex items-stretch gap-3 py-1.5 pl-2';
+            mid.className = 'flex items-stretch gap-3 py-1 pl-2';
             const btnText = existingBranch
               ? (existingBranch.completedLoop ? '✓ View Detail Branch →' : 'Focus Detail Branch →')
               : 'Explain how (እንዴት?) →';
@@ -1494,7 +1539,7 @@
           }
 
           const aWrap = document.createElement('div');
-          aWrap.className = `hero-after ${beforeTokens ? 'pt-2 border-t border-white/10' : ''} overflow-x-auto no-scrollbar`;
+          aWrap.className = `hero-after ${beforeTokens ? 'border-t border-white/10' : ''} overflow-x-auto no-scrollbar`;
           aWrap.innerHTML = `<div class="math-line">${curFrame.tokens.map(renderToken).join('')}</div>`;
           if (shouldPulseLanded) {
             aWrap.querySelectorAll('.is-accent').forEach(el => el.classList.add('plug-pulse'));
@@ -1523,22 +1568,26 @@
         const frames = getBeatFrames(beat);
         const openFrameIndices = [];
         frames.forEach((_, fi) => { if (colNode.childrenMap.has(`${idx}:${fi}`)) openFrameIndices.push(fi); });
-        const hasOpenBranch = openFrameIndices.length > 0;
         const hasAnyDetail = frames.some(f => Boolean(f.detail));
         const finalTokens = getBeatFinalTokens(beat);
 
-        const row = document.createElement('button');
-        row.type = 'button';
-        if (hasOpenBranch) row.dataset.branchAnchor = `${colNode.id}:${idx}:${openFrameIndices[0]}`;
+        const row = document.createElement('div');
+        row.setAttribute('role', 'button');
+        row.tabIndex = 0;
         row.className = (isLastStep && beat.isSolution)
-          ? 'collapsed-row w-full text-left rounded-2xl bg-emerald-500/[0.06] hover:bg-emerald-500/12 border border-emerald-400/25 px-3.5 py-2.5 flex items-center justify-between gap-3 transition'
-          : 'collapsed-row w-full text-left rounded-2xl bg-[#0c0e17]/80 hover:bg-[#131624] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-3 transition';
+          ? 'collapsed-row w-full text-left rounded-2xl bg-emerald-500/[0.06] hover:bg-emerald-500/12 border border-emerald-400/25 px-3.5 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition'
+          : 'collapsed-row w-full text-left rounded-2xl bg-[#0c0e17]/80 hover:bg-[#131624] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition';
 
         const dotBadge = frames.length > 1 ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-[9px] text-rose-300 font-semibold">${frames.length} dots</span>` : '';
-        const branchBadge = hasOpenBranch
-          ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[9px] text-emerald-300 font-semibold">Branch</span>`
-          : (hasAnyDetail ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[9px] text-amber-300 font-semibold">How</span>` : '');
+        const howBadge = (!openFrameIndices.length && hasAnyDetail) ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-[9px] text-amber-300 font-semibold">How</span>` : '';
         const solLabel = (isLastStep && beat.isSolution) ? `<div class="text-[10px] mono uppercase tracking-wider text-emerald-300/80 mb-0.5">መልስ (Solution)</div>` : '';
+
+        const pillsHtml = openFrameIndices.length
+          ? `<div class="shrink-0 flex flex-col items-end gap-1">${openFrameIndices.map(fi => {
+              const ch = colNode.childrenMap.get(`${idx}:${fi}`);
+              return `<button type="button" data-branch-pill="${colNode.id}:${idx}:${fi}" class="branch-pill px-2 py-0.5 rounded-full text-[10px] font-semibold ${ch.completedLoop ? 'bg-emerald-500/20 border border-emerald-400/45 text-emerald-200' : 'bg-amber-500/20 border border-amber-400/45 text-amber-200'} hover:brightness-125 transition whitespace-nowrap">${ch.completedLoop ? '✓' : '↳'} ${escapeHtml(ch.title)}</button>`;
+            }).join('')}</div>`
+          : `<span class="shrink-0 text-gray-500 text-sm">⌄</span>`;
 
         row.innerHTML = `
           <div class="min-w-0 flex-1">
@@ -1546,11 +1595,26 @@
             <div class="overflow-x-auto no-scrollbar"><div class="math-line-compact">${finalTokens.map(renderToken).join('')}</div></div>
             <div class="mt-1 flex items-center text-[11px] text-gray-500 truncate">
               <span class="truncate">${escapeHtml(getBeatSummaryLabel(beat))}</span>
-              ${dotBadge}${branchBadge}
+              ${dotBadge}${howBadge}
             </div>
           </div>
-          <span class="shrink-0 text-gray-500 text-sm">⌄</span>
+          ${pillsHtml}
         `;
+
+        row.querySelectorAll('.branch-pill').forEach(pillBtn => {
+          pillBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (window.__canvasDragMoved) return;
+            const [, bIdxStr, fIdxStr] = pillBtn.dataset.branchPill.split(':');
+            const ch = colNode.childrenMap.get(`${bIdxStr}:${fIdxStr}`);
+            if (ch) {
+              colNode.activeIdx = Number(bIdxStr);
+              colNode.frameIdx = Number(fIdxStr);
+              focusColumnStep(ch.id);
+            }
+          });
+        });
+
         row.addEventListener('click', () => {
           if (window.__canvasDragMoved) return;
           if (isFocusedCol) jumpToStep(colNode, idx);
@@ -1564,7 +1628,7 @@
 
     function buildFrameDotsBar(frames, activeFIdx, onSelectFrame) {
       const bar = document.createElement('div');
-      bar.className = 'mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between gap-2';
+      bar.className = 'mt-2 pt-2 border-t border-white/10 flex items-center justify-between gap-2';
 
       const prevMicro = document.createElement('button');
       prevMicro.type = 'button';
@@ -1599,7 +1663,7 @@
     }
 
     // =========================================================================
-    // PERSISTENT 2D VIRTUAL CANVAS TREE + CONNECTOR LINE ENGINE
+    // PERSISTENT 2D VIRTUAL CANVAS TREE + SMART FOLDING + GUTTER CONNECTORS
     // =========================================================================
     function collectAccentIds(tokens) {
       const ids = [];
@@ -1614,57 +1678,98 @@
       return ids;
     }
 
-    function buildCanvasSubtreeEl(colNode, focusedColId, connectorSpecs, outFocusRefs) {
-      const wrapper = document.createElement('div');
-      wrapper.className = 'flex items-start gap-14';
+    function buildFoldedBranchCard(colNode) {
+      const card = document.createElement('div');
+      card.className = `canvas-folded-card ${colNode.completedLoop ? '' : 'is-paused'}`;
+      card.dataset.canvasColId = colNode.id;
+      card.dataset.isFolded = 'true';
 
-      const isFocusedCol = colNode.id === focusedColId;
-      const colBox = document.createElement('div');
-      colBox.className = `canvas-column ${isFocusedCol ? 'is-active-col' : 'is-dimmed-col'}`;
-      colBox.dataset.canvasColId = colNode.id;
+      const lastBeat = colNode.beats[colNode.beats.length - 1];
+      const finalTokens = getBeatFinalTokens(lastBeat);
+      const statusPill = colNode.completedLoop
+        ? '<span class="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[9px] text-emerald-300 font-semibold">✓ Done</span>'
+        : `<span class="px-1.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-[9px] text-amber-200 font-semibold">Step ${colNode.activeIdx + 1}/${colNode.beats.length}</span>`;
 
-      const header = document.createElement('div');
-      header.className = 'flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-white/10 cursor-pointer';
-      const headerStatus = colNode.parentId
-        ? (colNode.completedLoop
-            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[9px] text-emerald-300 font-semibold shrink-0">✓ Done</span>'
-            : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-[9px] text-amber-300 font-semibold shrink-0">Branch</span>')
-        : '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/35 text-[9px] text-rose-300 font-semibold shrink-0">Main</span>';
+      const bodyHtml = colNode.completedLoop
+        ? `<div class="mt-1.5 pt-1.5 border-t border-white/10 overflow-x-auto no-scrollbar"><div class="math-line-compact"><span class="text-emerald-400 mr-1">=</span>${finalTokens.map(renderToken).join('')}</div></div>`
+        : `<div class="mt-1 text-[10px] text-amber-200/80">Tap to finish explanation →</div>`;
 
-      header.innerHTML = `
-        <div class="min-w-0">
-          <div class="text-[10px] mono uppercase tracking-wider ${colNode.parentId ? 'text-amber-300' : 'text-rose-300'}">${colNode.parentId ? 'Detail Explanation' : 'Main Equation'}</div>
-          <div class="text-xs font-bold text-white truncate">${escapeHtml(colNode.parentId ? colNode.title : 'Solving Steps')}</div>
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold text-white truncate">${escapeHtml(colNode.title)}</span>
+          ${statusPill}
         </div>
-        ${headerStatus}
+        ${bodyHtml}
       `;
-      header.addEventListener('click', () => {
+
+      card.addEventListener('click', () => {
         if (window.__canvasDragMoved) return;
         focusColumnStep(colNode.id);
       });
-      colBox.appendChild(header);
+      return card;
+    }
 
-      const built = buildColumnAccordion(colNode, isFocusedCol);
-      colBox.appendChild(built.list);
-      wrapper.appendChild(colBox);
+    function buildCanvasSubtreeEl(colNode, focusedCol, connectorSpecs, outFocusRefs) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'flex items-start gap-16';
 
-      if (isFocusedCol) {
-        outFocusRefs.colEl = colBox;
-        outFocusRefs.heroCardEl = built.activeHeroCardEl;
-        outFocusRefs.beforeEl = built.activeBeforeEl;
-        outFocusRefs.afterEl = built.activeAfterEl;
+      const activeTrailSet = new Set(navPath);
+      const isExpanded = !colNode.parentId || activeTrailSet.has(colNode.id);
+      const isFocusedCol = colNode.id === focusedCol.id;
+
+      let colBox;
+      if (isExpanded) {
+        colBox = document.createElement('div');
+        colBox.className = `canvas-column ${isFocusedCol ? 'is-active-col' : 'is-dimmed-col'}`;
+        colBox.dataset.canvasColId = colNode.id;
+
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-white/10 cursor-pointer';
+        const headerStatus = colNode.parentId
+          ? (colNode.completedLoop
+              ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[9px] text-emerald-300 font-semibold shrink-0">✓ Done</span>'
+              : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-[9px] text-amber-300 font-semibold shrink-0">Branch</span>')
+          : '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/35 text-[9px] text-rose-300 font-semibold shrink-0">Main</span>';
+
+        header.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-[10px] mono uppercase tracking-wider ${colNode.parentId ? 'text-amber-300' : 'text-rose-300'}">${colNode.parentId ? 'Detail Explanation' : 'Main Equation'}</div>
+            <div class="text-xs font-bold text-white truncate">${escapeHtml(colNode.parentId ? colNode.title : 'Solving Steps')}</div>
+          </div>
+          ${headerStatus}
+        `;
+        header.addEventListener('click', () => {
+          if (window.__canvasDragMoved) return;
+          focusColumnStep(colNode.id);
+        });
+        colBox.appendChild(header);
+
+        const built = buildColumnAccordion(colNode, isFocusedCol);
+        colBox.appendChild(built.list);
+        wrapper.appendChild(colBox);
+
+        if (isFocusedCol) {
+          outFocusRefs.colEl = colBox;
+          outFocusRefs.heroCardEl = built.activeHeroCardEl;
+          outFocusRefs.beforeEl = built.activeBeforeEl;
+          outFocusRefs.afterEl = built.activeAfterEl;
+        }
+      } else {
+        colBox = buildFoldedBranchCard(colNode);
+        wrapper.appendChild(colBox);
       }
 
-      // Collect all opened child branches in top-to-bottom step order
+      // Collect visible child branches according to smart folding visibility rules
       const childBranches = [];
       colNode.beats.forEach((beat, idx) => {
         const frames = getBeatFrames(beat);
         frames.forEach((_, fi) => {
           const branchKey = `${idx}:${fi}`;
           const child = colNode.childrenMap.get(branchKey);
-          if (child) {
+          if (child && shouldShowBranchOnCanvas(colNode, idx, fi, child, focusedCol)) {
             childBranches.push(child);
             connectorSpecs.push({
+              parentColId: colNode.id,
               anchorKey: `${colNode.id}:${branchKey}`,
               childColId: child.id,
               pluckIds: child.highlightIds,
@@ -1677,9 +1782,9 @@
 
       if (childBranches.length > 0) {
         const rightColStack = document.createElement('div');
-        rightColStack.className = 'flex flex-col gap-8 pt-1';
+        rightColStack.className = 'flex flex-col gap-7 pt-2';
         childBranches.forEach(childCol => {
-          rightColStack.appendChild(buildCanvasSubtreeEl(childCol, focusedColId, connectorSpecs, outFocusRefs));
+          rightColStack.appendChild(buildCanvasSubtreeEl(childCol, focusedCol, connectorSpecs, outFocusRefs));
         });
         wrapper.appendChild(rightColStack);
       }
@@ -1705,39 +1810,87 @@
       canvasConnectorSvgEl.appendChild(defs);
 
       connectorSpecs.forEach(spec => {
-        const anchorCardEl = canvasRowsRootEl.querySelector(`[data-branch-anchor="${spec.anchorKey}"]`);
+        const parentColEl = canvasRowsRootEl.querySelector(`[data-canvas-col-id="${spec.parentColId}"]`);
         const childColEl = canvasRowsRootEl.querySelector(`[data-canvas-col-id="${spec.childColId}"]`);
-        if (!anchorCardEl || !childColEl) return;
+        if (!parentColEl || !childColEl) return;
 
-        // 1. Outgoing PLUCK line: Amber curve from plucked term/card -> top-left of child column
-        const beforeLine = anchorCardEl.querySelector('.hero-before');
-        let pluckAnchorEl = null;
-        if (beforeLine && spec.pluckIds?.length) {
-          pluckAnchorEl = beforeLine.querySelector(`[data-tid="${spec.pluckIds[0]}"]`) || beforeLine.querySelector('.is-prev-focus');
-        }
-        const pluckStartEl = pluckAnchorEl || beforeLine || anchorCardEl;
-        const rStart = pluckStartEl.getBoundingClientRect();
+        const isParentFolded = parentColEl.dataset.isFolded === 'true';
+        const isChildFolded = childColEl.dataset.isFolded === 'true';
+        const rParentCol = parentColEl.getBoundingClientRect();
         const rChild = childColEl.getBoundingClientRect();
+        const gutterX = rParentCol.right - stageRect.left + 12;
 
-        const x1 = rStart.right - stageRect.left + 6;
-        const y1 = rStart.top + rStart.height * 0.5 - stageRect.top;
-        const x2 = rChild.left - stageRect.left - 5;
-        const y2 = rChild.top + 32 - stageRect.top;
-        const cx = (x1 + x2) * 0.5;
+        // Locate exact anchor: either an expanded hero-card, a collapsed-row pill, or the folded parent card itself
+        const anchorCardEl = canvasRowsRootEl.querySelector(`[data-branch-anchor="${spec.anchorKey}"]`);
+        const anchorPillEl = canvasRowsRootEl.querySelector(`[data-branch-pill="${spec.anchorKey}"]`);
+
+        const targetChildX = rChild.left - stageRect.left - 5;
+        const targetChildY = isChildFolded
+          ? (rChild.top + rChild.height * 0.34 - stageRect.top)
+          : (rChild.top + 32 - stageRect.top);
+
+        // 1. OUTGOING PLUCK PATH (Zero overlap gutter routing!)
+        let pluckD = '';
+        let dotX = 0;
+        let dotY = 0;
+
+        if (anchorCardEl && !isParentFolded) {
+          const beforeLine = anchorCardEl.querySelector('.hero-before');
+          let pluckAnchorEl = null;
+          if (beforeLine && spec.pluckIds?.length) {
+            pluckAnchorEl = beforeLine.querySelector(`[data-tid="${spec.pluckIds[0]}"]`) || beforeLine.querySelector('.is-prev-focus');
+          }
+
+          if (pluckAnchorEl && beforeLine) {
+            const rTok = pluckAnchorEl.getBoundingClientRect();
+            const rBefore = beforeLine.getBoundingClientRect();
+            const tokCenterX = rTok.left + rTok.width * 0.5 - stageRect.left;
+            // Route UP into the clear top lane unless wrapped onto a lower line
+            const wrappedLowerLine = (rTok.top - rBefore.top > 18) && (rBefore.bottom - rTok.bottom < 14);
+            dotX = tokCenterX;
+            if (wrappedLowerLine) {
+              dotY = rTok.bottom - stageRect.top + 3;
+              const laneY = Math.max(dotY + 8, rBefore.bottom - stageRect.top + 2);
+              const midX = (gutterX + targetChildX) * 0.5;
+              pluckD = `M ${dotX} ${dotY} L ${dotX} ${laneY} L ${gutterX} ${laneY} C ${midX} ${laneY}, ${midX} ${targetChildY}, ${targetChildX} ${targetChildY}`;
+            } else {
+              dotY = rTok.top - stageRect.top - 3;
+              const laneY = Math.min(dotY - 8, rBefore.top - stageRect.top + 2);
+              const midX = (gutterX + targetChildX) * 0.5;
+              pluckD = `M ${dotX} ${dotY} L ${dotX} ${laneY} L ${gutterX} ${laneY} C ${midX} ${laneY}, ${midX} ${targetChildY}, ${targetChildX} ${targetChildY}`;
+            }
+          } else {
+            const rAnchor = (beforeLine || anchorCardEl).getBoundingClientRect();
+            dotX = rParentCol.right - stageRect.left + 2;
+            dotY = rAnchor.top + rAnchor.height * 0.5 - stageRect.top;
+            const midX = (dotX + targetChildX) * 0.5;
+            pluckD = `M ${dotX} ${dotY} C ${midX} ${dotY}, ${midX} ${targetChildY}, ${targetChildX} ${targetChildY}`;
+          }
+        } else {
+          const sourceEl = anchorPillEl || parentColEl;
+          const rSrc = sourceEl.getBoundingClientRect();
+          dotX = rSrc.right - stageRect.left + 4;
+          dotY = isParentFolded
+            ? (rSrc.top + rSrc.height * 0.36 - stageRect.top)
+            : (rSrc.top + rSrc.height * 0.5 - stageRect.top);
+          const midX = (dotX + targetChildX) * 0.5;
+          pluckD = `M ${dotX} ${dotY} C ${midX} ${dotY}, ${midX} ${targetChildY}, ${targetChildX} ${targetChildY}`;
+        }
 
         const pluckPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        pluckPath.setAttribute('d', `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`);
+        pluckPath.setAttribute('d', pluckD);
         pluckPath.setAttribute('fill', 'none');
         pluckPath.setAttribute('stroke', '#f59e0b');
-        pluckPath.setAttribute('stroke-width', '2.5');
+        pluckPath.setAttribute('stroke-width', '2.4');
+        pluckPath.setAttribute('stroke-linejoin', 'round');
         pluckPath.setAttribute('marker-end', 'url(#arrow-pluck)');
-        pluckPath.setAttribute('opacity', '0.9');
+        pluckPath.setAttribute('opacity', '0.92');
         canvasConnectorSvgEl.appendChild(pluckPath);
 
         const pluckDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        pluckDot.setAttribute('cx', x1);
-        pluckDot.setAttribute('cy', y1);
-        pluckDot.setAttribute('r', '4');
+        pluckDot.setAttribute('cx', dotX);
+        pluckDot.setAttribute('cy', dotY);
+        pluckDot.setAttribute('r', '3.8');
         pluckDot.setAttribute('fill', '#f59e0b');
         canvasConnectorSvgEl.appendChild(pluckDot);
 
@@ -1748,30 +1901,71 @@
           gsap.to(pluckPath, { strokeDashoffset: 0, duration: 0.55, ease: 'power2.out' });
         }
 
-        // 2. Incoming RETURN line: ONLY drawn once the explanation in childCol is finished!
+        // 2. INCOMING RETURN PATH (Only drawn once branch explanation is completed!)
         if (spec.completedLoop) {
-          const childCards = childColEl.querySelectorAll('.hero-card, .collapsed-row');
-          const lastChildCard = childCards[childCards.length - 1] || childColEl;
-          const afterLine = anchorCardEl.querySelector('.hero-after');
-          let landedAnchorEl = null;
-          if (afterLine && spec.landedIds?.length) {
-            landedAnchorEl = afterLine.querySelector(`[data-tid="${spec.landedIds[0]}"]`) || afterLine.querySelector('.is-accent');
+          let rx1, ry1;
+          if (isChildFolded) {
+            rx1 = rChild.left - stageRect.left - 4;
+            ry1 = rChild.top + rChild.height * 0.72 - stageRect.top;
+          } else {
+            const childCards = childColEl.querySelectorAll('.hero-card, .collapsed-row');
+            const lastChildCard = childCards[childCards.length - 1] || childColEl;
+            const rFrom = lastChildCard.getBoundingClientRect();
+            rx1 = rFrom.left - stageRect.left - 4;
+            ry1 = rFrom.top + rFrom.height * 0.5 - stageRect.top;
           }
-          const plugEndEl = landedAnchorEl || afterLine || anchorCardEl;
-          const rFrom = lastChildCard.getBoundingClientRect();
-          const rTo = plugEndEl.getBoundingClientRect();
 
-          const rx1 = rFrom.left - stageRect.left - 5;
-          const ry1 = rFrom.top + rFrom.height * 0.5 - stageRect.top;
-          const rx2 = rTo.right - stageRect.left + 8;
-          const ry2 = rTo.top + rTo.height * 0.5 - stageRect.top;
-          const rcx = (rx1 + rx2) * 0.5;
+          let returnD = '';
+          if (anchorCardEl && !isParentFolded) {
+            const afterLine = anchorCardEl.querySelector('.hero-after');
+            let landedAnchorEl = null;
+            if (afterLine && spec.landedIds?.length) {
+              landedAnchorEl = afterLine.querySelector(`[data-tid="${spec.landedIds[0]}"]`) || afterLine.querySelector('.is-accent');
+            }
+
+            if (landedAnchorEl && afterLine) {
+              const rTok = landedAnchorEl.getBoundingClientRect();
+              const rAfter = afterLine.getBoundingClientRect();
+              const tokCenterX = rTok.left + rTok.width * 0.5 - stageRect.left;
+              const wrappedTopLine = (rTok.top - rAfter.top < 14) && (rAfter.bottom - rTok.bottom > 18);
+              const entryX = gutterX + 4;
+              const midX = (rx1 + entryX) * 0.5;
+
+              if (wrappedTopLine) {
+                const rx2 = tokCenterX;
+                const ry2 = rTok.top - stageRect.top - 4;
+                const laneY = Math.min(ry2 - 8, rAfter.top - stageRect.top + 2);
+                returnD = `M ${rx1} ${ry1} C ${midX} ${ry1}, ${midX} ${laneY}, ${entryX} ${laneY} L ${rx2} ${laneY} L ${rx2} ${ry2}`;
+              } else {
+                const rx2 = tokCenterX;
+                const ry2 = rTok.bottom - stageRect.top + 4;
+                const laneY = Math.max(ry2 + 8, rAfter.bottom - stageRect.top - 2);
+                returnD = `M ${rx1} ${ry1} C ${midX} ${ry1}, ${midX} ${laneY}, ${entryX} ${laneY} L ${rx2} ${laneY} L ${rx2} ${ry2}`;
+              }
+            } else {
+              const rAnchor = (afterLine || anchorCardEl).getBoundingClientRect();
+              const rx2 = rParentCol.right - stageRect.left + 6;
+              const ry2 = rAnchor.top + rAnchor.height * 0.5 - stageRect.top;
+              const midX = (rx1 + rx2) * 0.5;
+              returnD = `M ${rx1} ${ry1} C ${midX} ${ry1 + 16}, ${midX} ${ry2 + 16}, ${rx2} ${ry2}`;
+            }
+          } else {
+            const targetEl = anchorPillEl || parentColEl;
+            const rTgt = targetEl.getBoundingClientRect();
+            const rx2 = rTgt.right - stageRect.left + 6;
+            const ry2 = isParentFolded
+              ? (rTgt.top + rTgt.height * 0.72 - stageRect.top)
+              : (rTgt.top + rTgt.height * 0.65 - stageRect.top);
+            const midX = (rx1 + rx2) * 0.5;
+            returnD = `M ${rx1} ${ry1} C ${midX} ${ry1 + 16}, ${midX} ${ry2 + 16}, ${rx2} ${ry2}`;
+          }
 
           const returnPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-          returnPath.setAttribute('d', `M ${rx1} ${ry1} C ${rcx} ${ry1 + 22}, ${rcx} ${ry2 + 22}, ${rx2} ${ry2}`);
+          returnPath.setAttribute('d', returnD);
           returnPath.setAttribute('fill', 'none');
           returnPath.setAttribute('stroke', '#34d399');
-          returnPath.setAttribute('stroke-width', '2.6');
+          returnPath.setAttribute('stroke-width', '2.5');
+          returnPath.setAttribute('stroke-linejoin', 'round');
           returnPath.setAttribute('marker-end', 'url(#arrow-return)');
           returnPath.setAttribute('opacity', '0.94');
           canvasConnectorSvgEl.appendChild(returnPath);
@@ -1779,7 +1973,7 @@
           const returnDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
           returnDot.setAttribute('cx', rx1);
           returnDot.setAttribute('cy', ry1);
-          returnDot.setAttribute('r', '4');
+          returnDot.setAttribute('r', '3.8');
           returnDot.setAttribute('fill', '#34d399');
           canvasConnectorSvgEl.appendChild(returnDot);
 
@@ -1843,6 +2037,9 @@
       if (!frameObj?.detail?.beats?.length) return;
       flushActiveAnimations();
 
+      parentCol.activeIdx = beatIdx;
+      parentCol.frameIdx = frameIdx;
+
       const branchKey = `${beatIdx}:${frameIdx}`;
       let childCol = parentCol.childrenMap.get(branchKey);
 
@@ -1860,7 +2057,7 @@
         pendingAnimatePluckColId = childCol.id;
       }
 
-      navPath.push(childCol.id);
+      navPath = findPathToNode(childCol.id);
       isOverviewMode = false;
       const targetBeat = childCol.beats[childCol.activeIdx];
       const targetFrame = getBeatFrames(targetBeat)[childCol.frameIdx] || targetBeat;
@@ -1874,7 +2071,6 @@
       const leavingColId = navPath[navPath.length - 1];
       const leavingCol = nodeRegistry.get(leavingColId);
 
-      // Only mark finished (and draw the final green Return line) if we are at the end of its explanation!
       if (leavingCol && isAtFinalStep(leavingCol)) {
         markBranchFinished(leavingCol);
         pulseAnchorKey = `${leavingCol.parentId}:${leavingCol.anchorBeatIdx}:${leavingCol.anchorFrameIdx}`;
@@ -1919,9 +2115,8 @@
       const connectorSpecs = [];
       const focusRefs = { colEl: null, heroCardEl: null, beforeEl: null, afterEl: null };
 
-      // Preserve current camera transform while building & measuring connectors at scale = 1
       canvasRowsRootEl.innerHTML = '';
-      const treeEl = buildCanvasSubtreeEl(rootNode, col.id, connectorSpecs, focusRefs);
+      const treeEl = buildCanvasSubtreeEl(rootNode, col, connectorSpecs, focusRefs);
       canvasRowsRootEl.appendChild(treeEl);
 
       gsap.set(canvasTransformLayerEl, { x: 0, y: 0, scale: 1 });
@@ -1933,11 +2128,10 @@
       if (opts.animateCamera !== false) {
         if (isOverviewMode) {
           targetCam = computeCameraForFocus(canvasStageInnerEl, 1.0, 0.24, 16, 20);
-        } else if (focusRefs.heroCardEl) {
+        } else if (focusRefs.heroCardEl && focusRefs.colEl) {
           const vpH = canvasViewportEl.clientHeight || 500;
           const colRect = focusRefs.colEl.getBoundingClientRect();
           const heroRect = focusRefs.heroCardEl.getBoundingClientRect();
-          // Frame the entire column if it fits comfortably, otherwise center smoothly on the active hero card!
           const focusTarget = colRect.height <= vpH * 0.92 ? focusRefs.colEl : focusRefs.heroCardEl;
           targetCam = computeCameraForFocus(focusTarget, 1.02, 0.55, 18, 26);
           if (focusTarget === focusRefs.heroCardEl && heroRect.height < vpH * 0.45) {
@@ -1952,7 +2146,6 @@
         }
       }
 
-      // Restore current transform instantaneously before starting smooth glide (so zero snap!)
       gsap.set(canvasTransformLayerEl, { x: camState.x, y: camState.y, scale: camState.scale });
       if (targetCam) {
         const dur = opts.cameraDuration !== undefined ? opts.cameraDuration : (opts.instantCamera ? 0 : 0.52);
@@ -2116,7 +2309,6 @@
       brainStatusBanner.classList.add('hidden');
       loadLessonObject(DEMOS[key], '✓ Built-in Demo', 'demo');
     }
-
     // =========================================================================
     // VIRTUAL CANVAS PAN, PINCH-ZOOM & WHEEL HANDLERS
     // =========================================================================
