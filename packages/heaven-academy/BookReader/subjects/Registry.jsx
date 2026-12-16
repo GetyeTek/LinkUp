@@ -35,7 +35,6 @@ export const resolveBookPrefix = (courseCode, bookTitle, explicitPrefix = null) 
     if (title.includes('hist')) return 'history';
     if (title.includes('inclus') || title.includes('snie')) return 'snie';
     if (title.includes('logic') || title.includes('loct') || title.includes('phil')) return 'logic';
-    if (title.includes('logic') || title.includes('loct') || title.includes('phil')) return 'logic';
     if (title.includes('math')) return 'math';
     if (title.includes('civic') || title.includes('moral') || title.includes('mced')) return 'mced';
     if (title.includes('entre') || title.includes('mgmt')) return 'entre';
@@ -52,21 +51,30 @@ const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode, fallback
 
     if (svgCode) {
         let normalizedSvg = String(svgCode);
-        let maxW = 600;
-        const vbM = normalizedSvg.match(/viewBox\s*=\s*["']?\s*0\s+0\s+([0-9.]+)\s+([0-9.]+)/i);
+        let rawW = 600;
+        const vbM = normalizedSvg.match(/viewBox\s*=\s*["']?\s*[-0-9.]+\s+[-0-9.]+\s+([0-9.]+)\s+([0-9.]+)/i);
         if (vbM) {
-            maxW = parseFloat(vbM[1]) || 600;
+            rawW = parseFloat(vbM[1]) || 600;
         } else {
             const wM = normalizedSvg.match(/\bwidth\s*=\s*["']?([0-9.]+)/i);
             const hM = normalizedSvg.match(/\bheight\s*=\s*["']?([0-9.]+)/i);
             if (wM && hM) {
-                maxW = parseFloat(wM[1]) || 600;
+                rawW = parseFloat(wM[1]) || 600;
                 normalizedSvg = normalizedSvg.replace(/<svg\b/i, `<svg viewBox="0 0 ${wM[1]} ${hM[1]}"`);
             }
         }
-        if (!/\bwidth\s*=/i.test(normalizedSvg)) {
-            normalizedSvg = normalizedSvg.replace(/<svg\b/i, '<svg width="100%"');
-        }
+
+        let displayMaxW = 645;
+        if (rawW <= 260) displayMaxW = 250;
+        else if (rawW <= 380) displayMaxW = 420;
+        else if (rawW <= 480) displayMaxW = 540;
+
+        normalizedSvg = normalizedSvg.replace(/<svg\b([^>]*)>/i, (full, attrs) => {
+            const cleanAttrs = attrs
+                .replace(/\bwidth\s*=\s*["'][^"']*["']/gi, '')
+                .replace(/\bheight\s*=\s*["'][^"']*["']/gi, '');
+            return `<svg width="100%" ${cleanAttrs}>`;
+        });
 
         const safeSvg = DOMPurify.sanitize(normalizedSvg, {
             USE_PROFILES: { svg: true, svgFilters: true },
@@ -80,7 +88,7 @@ const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode, fallback
         return (
             <div 
                 className={`book-graphic-svg-wrap ${className || ''}`}
-                style={{ width: '100%', maxWidth: `${maxW}px`, margin: '0 auto', display: 'flex', justifyContent: 'center', alignItems: 'center', ...svgWrapStyle }}
+                style={{ width: '100%', maxWidth: svgWrapStyle.width || `${displayMaxW}px`, margin: '0 auto', display: 'flex', justifyContent: 'center', alignItems: 'center', ...svgWrapStyle }}
                 dangerouslySetInnerHTML={{ __html: safeSvg }} 
             />
         );
@@ -137,6 +145,42 @@ export const renderBookBlock = (block, idx, actions) => {
                     <div className="book-block-body univ-h-block" style={{ fontWeight: 'bold' }}>
                         {formatText(block.body || block.text || block.title || '')}
                     </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'sub-header' || bType === 'logic-sub-header') {
+            const level = block.level !== undefined ? block.level : 1;
+            return (
+                <div key={idx} className={`logic-sub-header level-${level} ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'logic-examples-pair' || bType === 'examples-pair') {
+            return (
+                <div key={idx} className={`logic-examples-pair ${customClass}`} style={style}>
+                    {(block.columns || block.examples || []).map((col, cIdx) => (
+                        <div key={cIdx} className="logic-examples-col">
+                            {col.label && <span className="logic-example-label">{formatText(col.label)}</span>}
+                            {col.premises && Array.isArray(col.premises) && (
+                                <div className="book-argument-block logic-argument-block">
+                                    {col.premises.map((p, pI) => <div key={pI} className="book-argument-premise logic-argument-premise">{formatText(p)}</div>)}
+                                    <hr className="book-argument-line logic-argument-line" />
+                                    {col.conclusion && <div className="book-argument-conclusion logic-argument-conclusion">{formatText(col.conclusion)}</div>}
+                                </div>
+                            )}
+                            {col.lines && Array.isArray(col.lines) && (
+                                <div className="logic-example-body">
+                                    {col.lines.map((l, lI) => <div key={lI}>{formatText(l)}</div>)}
+                                </div>
+                            )}
+                            {col.body && <div className="logic-example-body">{formatText(col.body)}</div>}
+                        </div>
+                    ))}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -308,8 +352,8 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
     }
-    // 00. Logic & Critical Thinking Dedicated Primitives (LOCT 1011 / PHIL 1011)
-    if (prefix === 'logic') {
+    // 00-dup. DISABLED duplicate Logic block (superseded by the first Logic block above). Safe to delete up to "// 00b. Global Affairs".
+    if (false && prefix === 'logic') {
         if (bType === 'logic-header') {
             return <div key={idx} className={`logic-header ${customClass}`} style={style} />;
         }
