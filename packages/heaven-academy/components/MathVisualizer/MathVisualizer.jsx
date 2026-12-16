@@ -43,15 +43,13 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
   const [hasLesson, setHasLesson] = useState(false);
   const [renderTick, setRenderTick] = useState(0);
   const [activeTempKey, setActiveTempKey] = useState(null);
+  const [isTempBarOpen, setIsTempBarOpen] = useState(!lessonData);
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
   const [pasteInput, setPasteInput] = useState('');
   const [pasteMsg, setPasteMsg] = useState(null);
 
   const [uiSnapshot, setUiSnapshot] = useState({
     title: '',
-    goal: '',
-    beatBadge: 'Step 1 / 1',
-    caption: '',
     breadcrumbs: [],
     hasBranches: false,
     isOverview: false,
@@ -149,8 +147,6 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     const frames = getBeatFrames(col.beats[col.activeIdx]);
     const curFrame = frames[Math.min(col.frameIdx || 0, Math.max(0, frames.length - 1))] || col.beats[col.activeIdx];
     const isNested = navPathRef.current.length > 1;
-    const scopeLabel = isNested ? 'Detail' : 'Step';
-    const dotText = frames.length > 1 ? ` • Dot ${col.frameIdx + 1}/${frames.length}` : '';
 
     const atStart = (col.activeIdx === 0 && col.frameIdx === 0 && !isNested);
     const atEndOfLevel = (col.activeIdx >= col.beats.length - 1 && col.frameIdx >= frames.length - 1);
@@ -159,17 +155,15 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     let nextLabel = '';
     if (atEndOfLevel) {
       if (isNested) {
-        nextLabel = '✓ Plug Back Into Equation →';
+        nextLabel = '✓ Plug Back →';
       } else {
         nextDisabled = true;
-        nextLabel = '✓ ተጠናቋል (Solution Reached)';
+        nextLabel = '✓ Done';
       }
     } else if (col.frameIdx < frames.length - 1) {
       nextLabel = `Next (${col.frameIdx + 2}/${frames.length}) →`;
     } else {
-      nextLabel = isNested
-        ? `Next Sub-step (${col.activeIdx + 2}/${col.beats.length}) →`
-        : `Next Step (${col.activeIdx + 2}/${col.beats.length}) →`;
+      nextLabel = `Next (${col.activeIdx + 2}/${col.beats.length}) →`;
     }
 
     const breadcrumbs = navPathRef.current.map((colId, idx) => {
@@ -179,9 +173,6 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
     setUiSnapshot({
       title: lesson.title,
-      goal: lesson.goal,
-      beatBadge: `${scopeLabel} ${col.activeIdx + 1}/${col.beats.length}${dotText}`,
-      caption: curFrame?.say || curFrame?.label || '',
       breadcrumbs,
       hasBranches: countOpenBranches() > 0,
       isOverview: isOverviewRef.current,
@@ -412,11 +403,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     const shouldShowBranchOnCanvas = (parentCol, beatIdx, frameIdx, childCol) => {
       if (!childCol) return false;
       if (activeTrailSet.has(childCol.id)) return true;
-      if (isOverviewRef.current) return true;
-      return focusedCol
-        && parentCol.id === focusedCol.id
-        && beatIdx === focusedCol.activeIdx
-        && frameIdx === focusedCol.frameIdx;
+      return isOverviewRef.current;
     };
 
     const buildFrameDotsBar = (frames, activeFIdx, onSelectFrame) => {
@@ -568,11 +555,8 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
             const mid = document.createElement('div');
             mid.className = 'mv-hero-mid';
-            const btnText = existingBranch
-              ? (existingBranch.completedLoop ? '✓ View Detail Branch →' : 'Focus Detail Branch →')
-              : 'Explain how (እንዴት?) →';
             const explainBtnHtml = curFrame.detail
-              ? `<button type="button" class="mv-go-deeper-btn ${existingBranch?.completedLoop ? 'is-done' : ''}">${btnText}</button>`
+              ? `<button type="button" class="mv-go-deeper-btn ${existingBranch?.completedLoop ? 'is-done' : ''}">Explain how →</button>`
               : '';
 
             mid.innerHTML = `
@@ -628,20 +612,14 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
         const isLastStep = idx === colNode.beats.length - 1;
         const frames = getBeatFrames(beat);
-        const openFrameIndices = [];
-        frames.forEach((_, fi) => { if (colNode.childrenMap.has(`${idx}:${fi}`)) openFrameIndices.push(fi); });
-        const hasAnyDetail = frames.some(f => Boolean(f.detail));
+        const hasOpenBranch = frames.some((_, fi) => colNode.childrenMap.has(`${idx}:${fi}`));
         const finalTokens = getBeatFinalTokens(beat);
 
         const row = document.createElement('button');
         row.type = 'button';
-        if (openFrameIndices.length) row.dataset.collapsedStep = `${colNode.id}:${idx}`;
+        if (hasOpenBranch) row.dataset.collapsedStep = `${colNode.id}:${idx}`;
         row.className = `mv-collapsed-row ${(isLastStep && beat.isSolution) ? 'is-solution' : ''}`;
 
-        const dotBadge = frames.length > 1 ? `<span class="mv-mini-badge is-dots">${frames.length} dots</span>` : '';
-        const branchBadge = openFrameIndices.length
-          ? `<span class="mv-mini-badge is-branch">Branch</span>`
-          : (hasAnyDetail ? `<span class="mv-mini-badge is-how">How</span>` : '');
         const solLabel = (isLastStep && beat.isSolution) ? `<div class="mv-collapsed-sol-tag mv-mono">መልስ (Solution)</div>` : '';
 
         row.innerHTML = `
@@ -650,7 +628,6 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
             <div class="mv-no-scrollbar" style="overflow-x:auto"><div class="mv-math-line-compact">${finalTokens.map(renderTokenHtml).join('')}</div></div>
             <div class="mv-collapsed-meta">
               <span class="mv-collapsed-label">${escapeHtml(getBeatSummaryLabel(beat))}</span>
-              ${dotBadge}${branchBadge}
             </div>
           </div>
           <span class="mv-chevron">⌄</span>
@@ -668,83 +645,36 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     };
 
     const buildFoldedBranchCard = (colNode) => {
-      const card = document.createElement('div');
-      card.className = `mv-folded-card ${colNode.completedLoop ? '' : 'is-paused'}`;
-      card.dataset.canvasColId = colNode.id;
-      card.dataset.isFolded = 'true';
-
-      const lastBeat = colNode.beats[colNode.beats.length - 1];
-      const finalTokens = getBeatFinalTokens(lastBeat);
-      const statusPill = colNode.completedLoop
-        ? '<span class="mv-col-status is-done">✓ Done</span>'
-        : `<span class="mv-col-status is-branch">Step ${colNode.activeIdx + 1}/${colNode.beats.length}</span>`;
-
-      const bodyHtml = colNode.completedLoop
-        ? `<div class="mv-folded-result mv-no-scrollbar"><div class="mv-math-line-compact"><span style="color:#34d399;margin-right:4px">=</span>${finalTokens.map(renderTokenHtml).join('')}</div></div>`
-        : `<div class="mv-folded-paused-hint">Tap to finish explanation →</div>`;
-
-      card.innerHTML = `
-        <div class="mv-folded-top">
-          <span class="mv-folded-title">${escapeHtml(colNode.title)}</span>
-          ${statusPill}
-        </div>
-        ${bodyHtml}
-      `;
-
-      card.addEventListener('click', () => {
-        if (dragMovedRef.current) return;
-        focusColumnStep(colNode.id);
-      });
-      return card;
-    };
-
-    const buildCanvasSubtreeEl = (colNode, connectorSpecs, outFocusRefs) => {
       const wrapper = document.createElement('div');
       wrapper.className = 'mv-subtree-wrap';
 
-      const isExpanded = !colNode.parentId || activeTrailSet.has(colNode.id);
       const isFocusedCol = colNode.id === focusedCol.id;
+      const showColHeader = colNode.parentId || navPathRef.current.length > 1 || isOverviewRef.current;
 
-      let colBox;
-      if (isExpanded) {
-        colBox = document.createElement('div');
-        colBox.className = `mv-canvas-column ${isFocusedCol ? 'is-active-col' : 'is-dimmed-col'}`;
-        colBox.dataset.canvasColId = colNode.id;
+      const colBox = document.createElement('div');
+      colBox.className = `mv-canvas-column ${isFocusedCol ? 'is-active-col' : 'is-dimmed-col'}`;
+      colBox.dataset.canvasColId = colNode.id;
 
+      if (showColHeader) {
         const header = document.createElement('div');
         header.className = 'mv-col-header';
-        const statusBadge = colNode.parentId
-          ? (colNode.completedLoop
-              ? '<span class="mv-col-status is-done">✓ Done</span>'
-              : '<span class="mv-col-status is-branch">Branch</span>')
-          : '<span class="mv-col-status is-main">Main</span>';
-
-        header.innerHTML = `
-          <div style="min-width:0">
-            <div class="mv-col-kind mv-mono ${colNode.parentId ? 'is-branch' : ''}">${colNode.parentId ? 'Detail Explanation' : 'Main Equation'}</div>
-            <div class="mv-col-title">${escapeHtml(colNode.parentId ? colNode.title : 'Solving Steps')}</div>
-          </div>
-          ${statusBadge}
-        `;
+        header.innerHTML = `<div class="mv-col-title">${escapeHtml(colNode.parentId ? colNode.title : 'Main')}</div>`;
         header.addEventListener('click', () => {
           if (dragMovedRef.current) return;
           focusColumnStep(colNode.id);
         });
         colBox.appendChild(header);
+      }
 
-        const built = buildColumnAccordion(colNode, isFocusedCol);
-        colBox.appendChild(built.list);
-        wrapper.appendChild(colBox);
+      const built = buildColumnAccordion(colNode, isFocusedCol);
+      colBox.appendChild(built.list);
+      wrapper.appendChild(colBox);
 
-        if (isFocusedCol) {
-          outFocusRefs.colEl = colBox;
-          outFocusRefs.heroCardEl = built.activeHeroCardEl;
-          outFocusRefs.beforeEl = built.activeBeforeEl;
-          outFocusRefs.afterEl = built.activeAfterEl;
-        }
-      } else {
-        colBox = buildFoldedBranchCard(colNode);
-        wrapper.appendChild(colBox);
+      if (isFocusedCol) {
+        outFocusRefs.colEl = colBox;
+        outFocusRefs.heroCardEl = built.activeHeroCardEl;
+        outFocusRefs.beforeEl = built.activeBeforeEl;
+        outFocusRefs.afterEl = built.activeAfterEl;
       }
 
       const childBranches = [];
@@ -778,7 +708,6 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
       return wrapper;
     };
-
     const drawCanvasConnectors = (connectorSpecs, animatePluckId, animateReturnId) => {
       const svgEl = connectorSvgRef.current;
       const rowsEl = rowsRootRef.current;
@@ -807,38 +736,28 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         const childColEl = rowsEl.querySelector(`[data-canvas-col-id="${spec.childColId}"]`);
         if (!parentColEl || !childColEl) return;
 
-        const isParentFolded = parentColEl.dataset.isFolded === 'true';
-        const isChildFolded = childColEl.dataset.isFolded === 'true';
         const rParentCol = parentColEl.getBoundingClientRect();
-        const rChild = childColEl.getBoundingClientRect();
         const gutterX = rParentCol.right - stageRect.left + 14;
 
         const [anchorColId, anchorBeatIdx] = spec.anchorKey.split(':');
         const anchorCardEl = rowsEl.querySelector(`[data-branch-anchor="${spec.anchorKey}"]`);
         const collapsedStepEl = rowsEl.querySelector(`[data-collapsed-step="${anchorColId}:${anchorBeatIdx}"]`);
 
-        const childFirstMathEl = isChildFolded
-          ? (childColEl.querySelector('.mv-math-line-compact') || childColEl)
-          : (childColEl.querySelector('.mv-collapsed-row .mv-math-line-compact, .mv-hero-card .mv-hero-before .mv-math-line, .mv-hero-card .mv-hero-after .mv-math-line') || childColEl);
-
+        const childFirstMathEl = childColEl.querySelector('.mv-collapsed-row .mv-math-line-compact, .mv-hero-card .mv-hero-before .mv-math-line, .mv-hero-card .mv-hero-after .mv-math-line') || childColEl;
         if (childFirstMathEl && childFirstMathEl !== childColEl) {
           childFirstMathEl.classList.add('mv-conn-underline-pluck');
         }
 
         const rChildFirst = childFirstMathEl.getBoundingClientRect();
-        const targetChildX = isChildFolded
-          ? (rChild.left - stageRect.left - 5)
-          : (rChildFirst.left - stageRect.left - 7);
-        const targetChildY = isChildFolded
-          ? (rChild.top + rChild.height * 0.34 - stageRect.top)
-          : (rChildFirst.bottom - stageRect.top - 1);
+        const targetChildX = rChildFirst.left - stageRect.left - 7;
+        const targetChildY = rChildFirst.bottom - stageRect.top - 1;
 
         // 1. OUTGOING PLUCK CURVE
         let pluckD = '';
         let dotX = 0;
         let dotY = 0;
 
-        if (anchorCardEl && !isParentFolded) {
+        if (anchorCardEl) {
           const beforeLine = anchorCardEl.querySelector('.mv-hero-before');
           let pluckAnchorEl = null;
           if (beforeLine && spec.pluckIds?.length) {
@@ -882,9 +801,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
           const sourceEl = collapsedStepEl || parentColEl;
           const rSrc = sourceEl.getBoundingClientRect();
           dotX = rSrc.right - stageRect.left + 4;
-          dotY = isParentFolded
-            ? (rSrc.top + rSrc.height * 0.36 - stageRect.top)
-            : (rSrc.top + rSrc.height * 0.5 - stageRect.top);
+          dotY = rSrc.top + rSrc.height * 0.42 - stageRect.top;
           const midX = (dotX + targetChildX) * 0.5;
           pluckD = `M ${dotX} ${dotY} C ${midX} ${dotY}, ${midX} ${targetChildY}, ${targetChildX} ${targetChildY}`;
         }
@@ -920,30 +837,23 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
         // 2. INCOMING RETURN CURVE (Only when finished!)
         if (spec.completedLoop) {
+          const childCards = childColEl.querySelectorAll('.mv-hero-card, .mv-collapsed-row');
+          const lastChildCard = childCards[childCards.length - 1] || childColEl;
+          const childResultMath = lastChildCard.querySelector('.mv-hero-after .mv-math-line') || lastChildCard.querySelector('.mv-math-line-compact');
           let rx1, ry1;
-          if (isChildFolded) {
-            const foldedMath = childColEl.querySelector('.mv-math-line-compact');
-            if (foldedMath) foldedMath.classList.add('mv-conn-underline-return');
-            rx1 = rChild.left - stageRect.left - 4;
-            ry1 = rChild.top + rChild.height * 0.72 - stageRect.top;
+          if (childResultMath) {
+            childResultMath.classList.add('mv-conn-underline-return');
+            const rRes = childResultMath.getBoundingClientRect();
+            rx1 = rRes.left - stageRect.left - 6;
+            ry1 = rRes.bottom - stageRect.top - 1;
           } else {
-            const childCards = childColEl.querySelectorAll('.mv-hero-card, .mv-collapsed-row');
-            const lastChildCard = childCards[childCards.length - 1] || childColEl;
-            const childResultMath = lastChildCard.querySelector('.mv-hero-after .mv-math-line') || lastChildCard.querySelector('.mv-math-line-compact');
-            if (childResultMath) {
-              childResultMath.classList.add('mv-conn-underline-return');
-              const rRes = childResultMath.getBoundingClientRect();
-              rx1 = rRes.left - stageRect.left - 6;
-              ry1 = rRes.bottom - stageRect.top - 1;
-            } else {
-              const rFrom = lastChildCard.getBoundingClientRect();
-              rx1 = rFrom.left - stageRect.left - 4;
-              ry1 = rFrom.top + rFrom.height * 0.5 - stageRect.top;
-            }
+            const rFrom = lastChildCard.getBoundingClientRect();
+            rx1 = rFrom.left - stageRect.left - 4;
+            ry1 = rFrom.top + rFrom.height * 0.5 - stageRect.top;
           }
 
           let returnD = '';
-          if (anchorCardEl && !isParentFolded) {
+          if (anchorCardEl) {
             const afterLine = anchorCardEl.querySelector('.mv-hero-after');
             let landedAnchorEl = null;
             if (afterLine && spec.landedIds?.length) {
@@ -985,9 +895,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
             const targetEl = collapsedStepEl || parentColEl;
             const rTgt = targetEl.getBoundingClientRect();
             const rx2 = rTgt.right - stageRect.left + 6;
-            const ry2 = isParentFolded
-              ? (rTgt.top + rTgt.height * 0.72 - stageRect.top)
-              : (rTgt.top + rTgt.height * 0.65 - stageRect.top);
+            const ry2 = rTgt.top + rTgt.height * 0.68 - stageRect.top;
             const midX = (rx1 + rx2) * 0.5;
             returnD = `M ${rx1} ${ry1} C ${midX} ${ry1 + 14}, ${midX} ${ry2 + 14}, ${rx2} ${ry2}`;
           }
@@ -1203,7 +1111,8 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     const focusRefs = { colEl: null, heroCardEl: null, beforeEl: null, afterEl: null };
 
     rowsRootRef.current.innerHTML = '';
-    const treeEl = buildCanvasSubtreeEl(rootNodeRef.current, connectorSpecs, focusRefs);
+    const buildCanvasSubtreeElTop = buildCanvasSubtreeEl;
+    const treeEl = buildCanvasSubtreeElTop(rootNodeRef.current, connectorSpecs, focusRefs);
     rowsRootRef.current.appendChild(treeEl);
 
     // Measure & draw connectors at identity transform
@@ -1357,6 +1266,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     const check = validateAndSanitizeLessonJSON(preset.data);
     if (check.ok && check.data) {
       setActiveTempKey(preset.key);
+      setIsTempBarOpen(false);
       loadNormalizedLesson(check.data);
     }
   };
@@ -1378,6 +1288,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     });
     if (andPlay) {
       setActiveTempKey('pasted');
+      setIsTempBarOpen(false);
       loadNormalizedLesson(check.data);
       setIsPasteModalOpen(false);
     }
@@ -1402,7 +1313,28 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
           <button type="button" className="mv-back-icon-btn" onClick={onClose} aria-label="Close">
             <i className="fas fa-chevron-left"></i>
           </button>
-          <span className="mv-header-title">Solving steps</span>
+
+          {uiSnapshot.breadcrumbs.length > 1 ? (
+            <div className="mv-header-crumbs mv-no-scrollbar">
+              {uiSnapshot.breadcrumbs.map((crumb, i) => {
+                const isLast = i === uiSnapshot.breadcrumbs.length - 1;
+                return (
+                  <React.Fragment key={crumb.id}>
+                    {i > 0 && <span className="mv-header-crumb-sep">›</span>}
+                    <button
+                      type="button"
+                      className={`mv-header-crumb-btn ${isLast ? 'is-current' : ''}`}
+                      onClick={() => { if (!isLast) returnToParent(i); }}
+                    >
+                      {crumb.label}
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          ) : (
+            <span className="mv-header-title">{uiSnapshot.title || 'Math Canvas'}</span>
+          )}
         </div>
 
         <div className="mv-header-actions">
@@ -1415,16 +1347,25 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
               {uiSnapshot.isOverview ? '🎯 Focus' : '🗺️ Map'}
             </button>
           )}
+          {!lessonData && (
+            <button
+              type="button"
+              className={`mv-header-test-btn ${isTempBarOpen ? 'is-open' : ''}`}
+              title="Test Populate & Paste JSON"
+              onClick={() => setIsTempBarOpen(v => !v)}
+            >
+              🧪
+            </button>
+          )}
         </div>
       </header>
 
       {/* =====================================================================
           TEMPORARY BUILDING-PHASE TEST BAR (Remove once backend feeds JSON)
           ===================================================================== */}
-      {!lessonData && (
+      {!lessonData && isTempBarOpen && (
         <div className="mv-temp-bar">
           <div className="mv-temp-inner mv-no-scrollbar">
-            <span className="mv-temp-tag mv-mono">Test Populate:</span>
             {TEMP_TEST_PRESETS.map(p => (
               <button
                 key={p.key}
@@ -1448,50 +1389,6 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
       {/* Main Stage */}
       <main className="mv-stage">
-        {hasLesson && (
-          <div className="mv-top-strip">
-            <div className="mv-top-strip-inner">
-              <div className="mv-problem-card">
-                <div className="mv-problem-meta">
-                  <span className="mv-problem-eyebrow mv-mono">Solving Steps</span>
-                  <span className="mv-beat-badge mv-mono">{uiSnapshot.beatBadge}</span>
-                </div>
-                <div className="mv-problem-title">{uiSnapshot.title}</div>
-                <div className="mv-problem-goal">{uiSnapshot.goal}</div>
-              </div>
-
-              {uiSnapshot.breadcrumbs.length > 1 && (
-                <div className="mv-breadcrumb-bar">
-                  <div className="mv-breadcrumb-trail mv-no-scrollbar">
-                    {uiSnapshot.breadcrumbs.map((crumb, i) => {
-                      const isLast = i === uiSnapshot.breadcrumbs.length - 1;
-                      return (
-                        <React.Fragment key={crumb.id}>
-                          {i > 0 && <span className="mv-crumb-sep">›</span>}
-                          <button
-                            type="button"
-                            className={`mv-crumb-btn ${isLast ? 'is-current' : ''}`}
-                            onClick={() => { if (!isLast) returnToParent(i); }}
-                          >
-                            {crumb.label}
-                          </button>
-                        </React.Fragment>
-                      );
-                    })}
-                  </div>
-                  <button
-                    type="button"
-                    className="mv-pop-btn"
-                    onClick={() => returnToParent(uiSnapshot.breadcrumbs.length - 2)}
-                  >
-                    ← Back
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* Unified Virtual Infinite Canvas */}
         <div
           ref={viewportRef}
@@ -1506,13 +1403,6 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
           </div>
 
           <div className="mv-hud">
-            {uiSnapshot.hasBranches && (
-              <div className="mv-legend-pill">
-                <span className="mv-legend-item is-pluck"><span className="mv-legend-line"></span> Pluck</span>
-                <span className="mv-legend-item is-return"><span className="mv-legend-line"></span> Return</span>
-              </div>
-            )}
-
             <div className="mv-hud-controls">
               <button type="button" className="mv-hud-btn" title="Zoom Out" onClick={() => zoomCanvasBy(1 / 1.24)}>−</button>
               {uiSnapshot.hasBranches && (
@@ -1538,15 +1428,14 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
                   triggerCanvasRender(false, { animateCamera: true, cameraDuration: 0.45 });
                 }}
               >
-                🎯 Center
+                🎯
               </button>
               <button type="button" className="mv-hud-btn is-reset" title="Reset & Collapse All" onClick={handleResetAll}>
-                ↺ Reset
+                ↺
               </button>
             </div>
           </div>
         </div>
-
         {/* Empty State (before JSON is fed or test button tapped) */}
         {!hasLesson && (
           <div className="mv-empty-state">
@@ -1573,14 +1462,17 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
       {hasLesson && (
         <footer className="mv-footer">
           <div className="mv-footer-inner">
-            <div className="mv-caption-box">
-              <span className="mv-caption-dot"></span>
-              <p className="mv-caption-text mv-no-scrollbar">
-                {uiSnapshot.caption || 'ማንኛውንም ደረጃ መንካት ወይም Next Step ን መጫን ትችላለህ።'}
-              </p>
-            </div>
-
             <div className="mv-nav-row">
+              {uiSnapshot.breadcrumbs.length > 1 && (
+                <button
+                  type="button"
+                  className="mv-return-parent-btn"
+                  title="Back to parent equation"
+                  onClick={() => returnToParent(uiSnapshot.breadcrumbs.length - 2)}
+                >
+                  ↩ Back
+                </button>
+              )}
               <button
                 type="button"
                 className="mv-prev-btn"
@@ -1602,7 +1494,6 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
           </div>
         </footer>
       )}
-
       {/* Temporary Paste JSON Modal */}
       {isPasteModalOpen && (
         <div className="mv-modal-backdrop" onClick={() => setIsPasteModalOpen(false)}>
