@@ -644,7 +644,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
       return { list, activeHeroCardEl, activeBeforeEl, activeAfterEl };
     };
 
-    const buildFoldedBranchCard = (colNode) => {
+    const buildCanvasSubtreeEl = (colNode, connectorSpecs, outFocusRefs) => {
       const wrapper = document.createElement('div');
       wrapper.className = 'mv-subtree-wrap';
 
@@ -1111,8 +1111,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     const focusRefs = { colEl: null, heroCardEl: null, beforeEl: null, afterEl: null };
 
     rowsRootRef.current.innerHTML = '';
-    const buildCanvasSubtreeElTop = buildCanvasSubtreeEl;
-    const treeEl = buildCanvasSubtreeElTop(rootNodeRef.current, connectorSpecs, focusRefs);
+    const treeEl = buildCanvasSubtreeEl(rootNodeRef.current, connectorSpecs, focusRefs);
     rowsRootRef.current.appendChild(treeEl);
 
     // Measure & draw connectors at identity transform
