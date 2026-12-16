@@ -853,16 +853,115 @@
                 .replace(/'/g, '&#39;');
         }
 
+        function getPacificDateKey(ts) {
+            try {
+                return new Intl.DateTimeFormat('en-CA', {
+                    timeZone: 'America/Los_Angeles',
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit'
+                }).format(new Date(ts || Date.now()));
+            } catch(_) {
+                return new Date((ts || Date.now()) - 8 * 3600 * 1000).toISOString().slice(0, 10);
+            }
+        }
+
         function getTodayKey() {
-            return new Date().toISOString().slice(0, 10);
+            return getPacificDateKey(Date.now());
+        }
+
+        function getNextPacificMidnightMs(fromTs) {
+            const now = fromTs || Date.now();
+            const startDay = getPacificDateKey(now);
+            let t = now + 60 * 1000;
+            for (let i = 0; i < 52; i++) {
+                if (getPacificDateKey(t) !== startDay) {
+                    while (t > now && getPacificDateKey(t - 60000) !== startDay) {
+                        t -= 60000;
+                    }
+                    return t + 60000;
+                }
+                t += 30 * 60 * 1000;
+            }
+            return now + 24 * 3600 * 1000;
+        }
+
+        function parseQuotaWaitMs(errMsg) {
+            const text = String(errMsg || '');
+            if (!/(?:try again|retry|wait|reset|available|resume|after|in\s+\d)/i.test(text)) {
+                return 0;
+            }
+            let totalMs = 0;
+            let matched = false;
+            const hMatch = text.match(/(\d+)\s*(?:hours?|hrs?|h)(?![a-zA-Z])/i);
+            const mMatch = text.match(/(\d+)\s*(?:minutes?|mins?|m)(?![a-zA-Z])/i);
+            const sMatch = text.match(/(\d+)\s*(?:seconds?|secs?|s)(?![a-zA-Z])/i);
+            if (hMatch) { totalMs += parseInt(hMatch[1], 10) * 3600000; matched = true; }
+            if (mMatch) { totalMs += parseInt(mMatch[1], 10) * 60000; matched = true; }
+            if (sMatch) { totalMs += parseInt(sMatch[1], 10) * 1000; matched = true; }
+            if (!matched || totalMs <= 0) return 0;
+            return Math.min(totalMs, 7 * 24 * 3600000);
+        }
+
+        function formatRemainingMs(ms) {
+            if (!ms || ms <= 0) return '0m';
+            const totalMins = Math.ceil(ms / 60000);
+            const hrs = Math.floor(totalMins / 60);
+            const mins = totalMins % 60;
+            if (hrs > 0) return hrs + 'h ' + mins + 'm';
+            return mins + 'm';
         }
 
         function ensureDailyImageQuotaFresh() {
-            const today = getTodayKey();
-            if (!state.imageQuotaState || state.imageQuotaState.dayKey !== today) {
-                state.imageQuotaState = { dayKey: today, exhaustedProfiles: {} };
+            const now = Date.now();
+            const ptToday = getTodayKey();
+            if (!state.imageQuotaState || typeof state.imageQuotaState !== 'object') {
+                state.imageQuotaState = { dayKey: ptToday, exhaustedProfiles: {} };
                 saveState();
+                return;
             }
+            if (!state.imageQuotaState.exhaustedProfiles) {
+                state.imageQuotaState.exhaustedProfiles = {};
+            }
+
+            let changed = false;
+            state.imageQuotaState.dayKey = ptToday;
+
+            Object.keys(state.imageQuotaState.exhaustedProfiles).forEach(function(pid) {
+                const entry = state.imageQuotaState.exhaustedProfiles[pid];
+                if (!entry) return;
+
+                if (entry.primaryDead) {
+                    const pReset = entry.primaryResetAt || (entry.hitAt ? getNextPacificMidnightMs(entry.hitAt) : 0);
+                    if (!pReset || now >= pReset) {
+                        entry.primaryDead = false;
+                        entry.primaryResetAt = 0;
+                        entry.primaryResetSource = '';
+                        changed = true;
+                    } else if (!entry.primaryResetAt) {
+                        entry.primaryResetAt = pReset;
+                        changed = true;
+                    }
+                }
+                if (entry.secondaryDead) {
+                    const sReset = entry.secondaryResetAt || (entry.hitAt ? getNextPacificMidnightMs(entry.hitAt) : 0);
+                    if (!sReset || now >= sReset) {
+                        entry.secondaryDead = false;
+                        entry.secondaryResetAt = 0;
+                        entry.secondaryResetSource = '';
+                        changed = true;
+                    } else if (!entry.secondaryResetAt) {
+                        entry.secondaryResetAt = sReset;
+                        changed = true;
+                    }
+                }
+                if (!entry.primaryDead && !entry.secondaryDead) {
+                    delete state.imageQuotaState.exhaustedProfiles[pid];
+                    changed = true;
+                }
+            });
+
+            if (changed) saveState();
         }
 
         function buildPersistableState() {
@@ -1185,20 +1284,29 @@
             return (state.model || 'Nano Banana 2').trim();
         }
 
-        function markProfileImageQuotaExhausted(profileId, modelUsed) {
+        function markProfileImageQuotaExhausted(profileId, modelUsed, errMsg) {
+            const now = Date.now();
             const entry = getImageQuotaEntry(profileId);
             const sec = (state.secondaryModel || '').trim();
+            const waitMs = parseQuotaWaitMs(errMsg);
+            const resetAt = waitMs > 0 ? (now + waitMs + 60000) : getNextPacificMidnightMs(now);
+            const resetSource = waitMs > 0 ? 'timer' : 'pt_midnight';
+
             if (sec && modelUsed === sec) {
                 entry.secondaryDead = true;
+                entry.secondaryResetAt = resetAt;
+                entry.secondaryResetSource = resetSource;
             } else {
                 entry.primaryDead = true;
+                entry.primaryResetAt = resetAt;
+                entry.primaryResetSource = resetSource;
             }
-            entry.hitAt = Date.now();
+            entry.hitAt = now;
             saveState();
             renderProfileCards();
 
             const canFallback = !!sec && entry.primaryDead && !entry.secondaryDead;
-            return canFallback;
+            return { canFallback: canFallback, resetAt: resetAt, resetSource: resetSource, waitMs: waitMs };
         }
 
         function isProfileHealthyForImages(profileId) {
@@ -1233,6 +1341,7 @@
                             return { id: p.id, name: p.name || p.id };
                         });
                         profileHealthMap = nextMap;
+                        ensureDailyImageQuotaFresh();
                         renderProfileCards();
                         return true;
                     }
@@ -1256,6 +1365,11 @@
                 const isImgPrimaryDead = !!(imgQ && imgQ.primaryDead && sec && !imgQ.secondaryDead);
                 const hasTextQuotaOnly = !!h.isQuotaExhausted && !isImgQuotaDead;
                 const todayCount = h.promptsSentToday || 0;
+                const nowMs = Date.now();
+                const activeResetAt = isImgQuotaDead
+                    ? ((sec && imgQ.secondaryDead && imgQ.secondaryResetAt) ? Math.min(imgQ.primaryResetAt || imgQ.secondaryResetAt, imgQ.secondaryResetAt) : (imgQ.primaryResetAt || 0))
+                    : (isImgPrimaryDead ? (imgQ.primaryResetAt || 0) : 0);
+                const remLabel = activeResetAt > nowMs ? (' (' + formatRemainingMs(activeResetAt - nowMs) + ')') : '';
 
                 const wrapper = document.createElement('label');
                 wrapper.className = 'flex items-center justify-between gap-2 bg-[#0D1117] border p-2.5 rounded-lg cursor-pointer text-xs ' +
@@ -1290,8 +1404,8 @@
                      isImgPrimaryDead ? 'bg-amber-950 text-amber-300 border border-amber-700' :
                      'bg-emerald-950 text-emerald-300 border border-emerald-800');
                 badge.textContent = isVerifyLocked ? ('🔒 Verify • ' + todayCount) :
-                                    isImgQuotaDead ? ('🔴 Img Quota') :
-                                    isImgPrimaryDead ? ('🟡 Fallback Only') :
+                                    isImgQuotaDead ? ('🔴 Img Quota' + remLabel) :
+                                    isImgPrimaryDead ? ('🟡 Fallback' + remLabel) :
                                     (hasTextQuotaOnly ? ('🟢 Img OK (💬txt-q)') : ('🟢 Img Ready • ' + todayCount));
 
                 wrapper.appendChild(left);
@@ -2993,10 +3107,13 @@
                 } catch (err) {
                     const errType = detectImageErrorType(err.message);
                     if (errType === 'QUOTA') {
-                        const hasFallback = markProfileImageQuotaExhausted(profileId, activeModel);
-                        if (hasFallback) {
+                        const qInfo = markProfileImageQuotaExhausted(profileId, activeModel, err.message);
+                        const resetNote = qInfo.resetSource === 'timer'
+                            ? ('rolling wait: ' + formatRemainingMs(qInfo.resetAt - Date.now()))
+                            : ('until PT reset: ' + formatRemainingMs(qInfo.resetAt - Date.now()));
+                        if (qInfo.canFallback) {
                             const nextModel = getActiveModelForProfile(profileId);
-                            log(profileName, '⚠️ [IMAGE QUOTA] ' + activeModel + ' hit quota during image gen! Failing over to ' + nextModel + '...', 'text-amber-300 font-bold');
+                            log(profileName, '⚠️ [IMAGE QUOTA] ' + activeModel + ' hit quota (' + resetNote + ')! Failing over to ' + nextModel + '...', 'text-amber-300 font-bold');
                             activeModel = nextModel;
                             if (session) { try { await session.close(); } catch (_) {} }
                             session = null;
@@ -3004,7 +3121,7 @@
                             attempts = 0; // Give fallback model a clean shot
                             continue;
                         } else {
-                            log(profileName, '🔴 [IMAGE QUOTA EXHAUSTED] Excluding ' + profileName + ' from image generation.', 'text-rose-400 font-bold');
+                            log(profileName, '🔴 [IMAGE QUOTA EXHAUSTED] Excluding ' + profileName + ' (' + resetNote + ').', 'text-rose-400 font-bold');
                             if (session) { try { await session.close(); } catch (_) {} }
                             warmMap[profileId] = null;
                             return { ok: false, lockedProfile: true };
@@ -3380,6 +3497,12 @@
             await scanPhoneScripts({ silent: true, syncNewZips: true });
         }
         init();
+        setInterval(function() {
+            if (Object.keys((state.imageQuotaState && state.imageQuotaState.exhaustedProfiles) || {}).length > 0) {
+                ensureDailyImageQuotaFresh();
+                renderProfileCards();
+            }
+        }, 30000);
     </script>
 </body>
 </html>
