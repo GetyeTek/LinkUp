@@ -496,6 +496,11 @@
   font-weight: 600;
   box-shadow: none;
 }
+.mv-go-deeper-btn.is-faded-out {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
+}
 
 .mv-hero-top-meta {
   font-size: 0.64rem;
