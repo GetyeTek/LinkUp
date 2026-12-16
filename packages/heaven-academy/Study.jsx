@@ -6,6 +6,7 @@ import BookCard from './components/BookCard.jsx';
 import ExamPavilion from './ExamPavilion.jsx';
 import ExamSession from './ExamSession.jsx';
 import FlashcardPavilion from './components/FlashcardPavilion.jsx';
+import MathVisualizer from './components/MathVisualizer/MathVisualizer.jsx';
 import { supabase, usePlatform, getCachedBookCover, MironVoiceIcon } from '@linkup-platform/sdk-core';
 import './Study.css';
 
@@ -27,6 +28,7 @@ const Study = () => {
     const [activeCategory, setActiveCategory] = useState('All');
     const [targetPage, setTargetPage] = useState(undefined);
     const [isFlashcardsOpen, setIsFlashcardsOpen] = useState(false);
+    const [isMathVisualizerOpen, setIsMathVisualizerOpen] = useState(false);
     const [lastRead, setLastRead] = useState(null);
     const searchInputRef = useRef(null);
     const wavePathRef = useRef(null);
@@ -286,6 +288,25 @@ const Study = () => {
                                 <i className="fas fa-arrow-right"></i>
                             </button>
                         </div>
+                        {/* Step-by-Step Math Visualizer Trigger */}
+                        <div className="study-math-card" onClick={() => setIsMathVisualizerOpen(true)}>
+                            <div className="math-card-icon-box">
+                                <i className="fas fa-square-root-variable"></i>
+                            </div>
+                            <div className="math-card-details">
+                                <div className="math-card-tag">
+                                    <span>{t('math_visualizer_tag', 'Interactive Solver')}</span>
+                                </div>
+                                <h4 className="math-card-title">{t('math_visualizer_title', 'Step-by-Step Math Canvas')}</h4>
+                                <p className="math-card-subtitle">
+                                    {t('math_visualizer_desc', 'Explore interactive math derivations with expandable detail branches.')}
+                                </p>
+                            </div>
+                            <button className="math-card-action-btn">
+                                <span>{t('open', 'Open')}</span>
+                                <i className="fas fa-arrow-right"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -428,6 +449,9 @@ const Study = () => {
 
             {isFlashcardsOpen && (
                 <FlashcardPavilion onClose={() => setIsFlashcardsOpen(false)} />
+            )}
+            {isMathVisualizerOpen && (
+                <MathVisualizer onClose={() => setIsMathVisualizerOpen(false)} />
             )}
         </div>
     );
