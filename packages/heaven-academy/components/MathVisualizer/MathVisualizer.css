@@ -967,6 +967,14 @@
 .mv-plug-pulse {
   animation: mvLandPulseRing 0.9s ease-out;
 }
+@keyframes mvPluckSourcePulse {
+  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.75); }
+  70% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+}
+.mv-pluck-source-pulse {
+  animation: mvPluckSourcePulse 0.8s ease-out;
+}
 
 /* Floating Canvas HUD */
 .mv-hud {
