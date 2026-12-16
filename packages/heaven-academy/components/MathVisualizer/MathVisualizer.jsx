@@ -91,7 +91,10 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     if (!colNode || !colNode.beats.length) return false;
     const lastIdx = colNode.beats.length - 1;
     const lastFrames = getBeatFrames(colNode.beats[lastIdx]);
-    return colNode.activeIdx === lastIdx && colNode.frameIdx >= Math.max(0, lastFrames.length - 1);
+    const lastFIdx = Math.max(0, lastFrames.length - 1);
+    const hasBefore = Boolean(getBeforeTokensFor(colNode, lastIdx, lastFIdx));
+    const revealedOk = !hasBefore || Boolean(colNode.isRevealed);
+    return colNode.activeIdx === lastIdx && colNode.frameIdx >= lastFIdx && revealedOk;
   };
 
   const markBranchFinished = (colNode) => {
@@ -123,12 +126,16 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
   const createColumnNode = ({ title, beats, parentId = null, anchorBeatIdx = null, anchorFrameIdx = 0, highlightIds = [], landedIds = [] }) => {
     const id = `col_${++nodeCounterRef.current}`;
+    const initialIdx = beats.length > 1 ? 1 : 0;
+    const initialBeat = beats[initialIdx];
+    const hasBeforeAtStart = initialIdx > 0 && initialBeat?.type !== 'checkpoint';
     const node = {
       id,
       title,
       beats,
-      activeIdx: beats.length > 1 ? 1 : 0,
+      activeIdx: initialIdx,
       frameIdx: 0,
+      isRevealed: !hasBeforeAtStart,
       parentId,
       anchorBeatIdx,
       anchorFrameIdx,
@@ -146,16 +153,21 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     const col = getCurrentColNode();
     if (!lesson || !col) return;
 
-    const frames = getBeatFrames(col.beats[col.activeIdx]);
-    const curFrame = frames[Math.min(col.frameIdx || 0, Math.max(0, frames.length - 1))] || col.beats[col.activeIdx];
+    const curBeat = col.beats[col.activeIdx];
+    const frames = getBeatFrames(curBeat);
+    const curFrame = frames[Math.min(col.frameIdx || 0, Math.max(0, frames.length - 1))] || curBeat;
     const isNested = navPathRef.current.length > 1;
+    const hasBefore = curBeat?.type !== 'checkpoint' && Boolean(getBeforeTokensFor(col, col.activeIdx, col.frameIdx));
 
-    const atStart = (col.activeIdx === 0 && col.frameIdx === 0 && !isNested);
-    const atEndOfLevel = (col.activeIdx >= col.beats.length - 1 && col.frameIdx >= frames.length - 1);
+    const isInitialUnrevealed = col.beats.length > 1 && col.beats[1]?.type !== 'checkpoint' && col.activeIdx === 1 && col.frameIdx === 0 && !col.isRevealed;
+    const atStart = !isNested && (col.activeIdx === 0 || isInitialUnrevealed) && col.frameIdx === 0;
+    const atEndOfLevel = (col.activeIdx >= col.beats.length - 1 && col.frameIdx >= frames.length - 1) && (!hasBefore || col.isRevealed);
 
     let nextDisabled = false;
     let nextLabel = '';
-    if (atEndOfLevel) {
+    if (hasBefore && !col.isRevealed) {
+      nextLabel = 'Next →';
+    } else if (atEndOfLevel) {
       if (isNested) {
         nextLabel = '✓ Plug Back →';
       } else {
@@ -234,8 +246,15 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     isOverviewRef.current = false;
     const col = nodeRegistryRef.current.get(colId);
     if (col && optBeatIdx !== null) {
-      col.activeIdx = optBeatIdx;
-      col.frameIdx = optFrameIdx || 0;
+      if (optBeatIdx === 0 && col.beats.length > 1 && col.beats[1]?.type !== 'checkpoint') {
+        col.activeIdx = 1;
+        col.frameIdx = 0;
+        col.isRevealed = false;
+      } else {
+        col.activeIdx = optBeatIdx;
+        col.frameIdx = optFrameIdx || 0;
+        col.isRevealed = true;
+      }
       syncBranchCompletionState(col);
     }
     triggerCanvasRender(true, { animateCamera: true });
@@ -243,8 +262,15 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
   const jumpToStep = useCallback((colNode, targetIdx) => {
     if (!colNode || targetIdx < 0 || targetIdx >= colNode.beats.length) return;
-    colNode.activeIdx = targetIdx;
-    colNode.frameIdx = 0;
+    if (targetIdx === 0 && colNode.beats.length > 1 && colNode.beats[1]?.type !== 'checkpoint') {
+      colNode.activeIdx = 1;
+      colNode.frameIdx = 0;
+      colNode.isRevealed = false;
+    } else {
+      colNode.activeIdx = targetIdx;
+      colNode.frameIdx = 0;
+      colNode.isRevealed = true;
+    }
     isOverviewRef.current = false;
     syncBranchCompletionState(colNode);
     triggerCanvasRender(true, { animateCamera: true });
@@ -254,6 +280,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     const frames = getBeatFrames(colNode.beats[colNode.activeIdx]);
     if (newFIdx < 0 || newFIdx >= frames.length) return;
     colNode.frameIdx = newFIdx;
+    colNode.isRevealed = true;
     isOverviewRef.current = false;
     syncBranchCompletionState(colNode);
     triggerCanvasRender(true, { animateCamera: true });
@@ -265,6 +292,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
     parentCol.activeIdx = beatIdx;
     parentCol.frameIdx = frameIdx;
+    parentCol.isRevealed = true;
 
     const branchKey = `${beatIdx}:${frameIdx}`;
     let childCol = parentCol.childrenMap.get(branchKey);
@@ -310,42 +338,74 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     isOverviewRef.current = false;
     const col = getCurrentColNode();
     if (!col) return;
-    const frames = getBeatFrames(col.beats[col.activeIdx]);
+    const curBeat = col.beats[col.activeIdx];
+    const frames = getBeatFrames(curBeat);
+    const hasBefore = curBeat?.type !== 'checkpoint' && Boolean(getBeforeTokensFor(col, col.activeIdx, col.frameIdx));
+
+    if (hasBefore && !col.isRevealed) {
+      col.isRevealed = true;
+      syncBranchCompletionState(col);
+      triggerCanvasRender(true, { animateCamera: true });
+      return;
+    }
 
     if (col.frameIdx < frames.length - 1) {
-      jumpFrame(col, col.frameIdx + 1);
+      col.frameIdx++;
+      col.isRevealed = false;
+      syncBranchCompletionState(col);
+      triggerCanvasRender(false, { animateCamera: true });
       return;
     }
     if (col.activeIdx < col.beats.length - 1) {
-      jumpToStep(col, col.activeIdx + 1);
+      col.activeIdx++;
+      col.frameIdx = 0;
+      const nextBeat = col.beats[col.activeIdx];
+      col.isRevealed = nextBeat?.type === 'checkpoint';
+      syncBranchCompletionState(col);
+      triggerCanvasRender(nextBeat?.type === 'checkpoint', { animateCamera: true });
       return;
     }
     if (navPathRef.current.length > 1) {
       returnToParent(navPathRef.current.length - 2);
     }
-  }, [jumpFrame, jumpToStep, returnToParent]);
+  }, [returnToParent, triggerCanvasRender]);
 
   const handlePrevStep = useCallback(() => {
     isOverviewRef.current = false;
     const col = getCurrentColNode();
     if (!col) return;
+    const curBeat = col.beats[col.activeIdx];
+    const hasBefore = curBeat?.type !== 'checkpoint' && Boolean(getBeforeTokensFor(col, col.activeIdx, col.frameIdx));
 
-    if (col.frameIdx > 0) {
-      jumpFrame(col, col.frameIdx - 1);
+    if (hasBefore && col.isRevealed) {
+      col.isRevealed = false;
+      syncBranchCompletionState(col);
+      triggerCanvasRender(false, { animateCamera: true });
       return;
     }
-    if (col.activeIdx > 0) {
+
+    if (col.frameIdx > 0) {
+      col.frameIdx--;
+      col.isRevealed = true;
+      syncBranchCompletionState(col);
+      triggerCanvasRender(false, { animateCamera: true });
+      return;
+    }
+
+    const minBeatIdx = (col.beats.length > 1 && col.beats[1]?.type !== 'checkpoint') ? 1 : 0;
+    if (col.activeIdx > minBeatIdx) {
       col.activeIdx--;
       const prevFrames = getBeatFrames(col.beats[col.activeIdx]);
       col.frameIdx = Math.max(0, prevFrames.length - 1);
+      col.isRevealed = true;
       syncBranchCompletionState(col);
-      triggerCanvasRender(true, { animateCamera: true });
+      triggerCanvasRender(false, { animateCamera: true });
       return;
     }
     if (navPathRef.current.length > 1) {
       returnToParent(navPathRef.current.length - 2);
     }
-  }, [jumpFrame, returnToParent, triggerCanvasRender]);
+  }, [returnToParent, triggerCanvasRender]);
 
   // Camera Helpers (Motion powered)
   const applyTransformInstant = (cam) => {
@@ -528,6 +588,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
           const fIdx = Math.min(colNode.frameIdx || 0, Math.max(0, frames.length - 1));
           const curFrame = frames[fIdx];
           const beforeTokens = getBeforeTokensFor(colNode, idx, fIdx);
+          const showAfter = !isFocusedCol || !beforeTokens || Boolean(colNode.isRevealed);
           const branchKey = `${idx}:${fIdx}`;
           const existingBranch = colNode.childrenMap.get(branchKey);
           const shouldPulseLanded = pulseAnchorKeyRef.current && pulseAnchorKeyRef.current === `${colNode.id}:${branchKey}`;
@@ -535,8 +596,15 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
           const hero = document.createElement('div');
           hero.dataset.branchAnchor = `${colNode.id}:${branchKey}`;
           hero.className = `mv-hero-card ${beat.isSolution ? 'is-solution' : ''} ${isFocusedCol ? 'is-focused' : ''}`;
-
-          if (!isFocusedCol) {
+          if (isFocusedCol && !showAfter) {
+            hero.style.cursor = 'pointer';
+            hero.addEventListener('click', e => {
+              if (dragMovedRef.current || e.target.closest('button')) return;
+              colNode.isRevealed = true;
+              syncBranchCompletionState(colNode);
+              triggerCanvasRender(true, { animateCamera: true });
+            });
+          } else if (!isFocusedCol) {
             hero.addEventListener('click', e => {
               if (dragMovedRef.current || e.target.closest('button')) return;
               focusColumnStep(colNode.id, idx, fIdx);
@@ -559,8 +627,9 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
             const mid = document.createElement('div');
             mid.className = 'mv-hero-mid';
+            const btnHiddenCls = !showAfter ? 'is-faded-out' : '';
             const explainBtnHtml = curFrame.detail
-              ? `<button type="button" class="mv-go-deeper-btn ${existingBranch?.completedLoop ? 'is-done' : ''}">Explain how →</button>`
+              ? `<button type="button" class="mv-go-deeper-btn ${existingBranch?.completedLoop ? 'is-done' : ''} ${btnHiddenCls}">Explain how →</button>`
               : '';
 
             mid.innerHTML = `
@@ -576,7 +645,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
             if (curFrame.detail) {
               mid.querySelector('.mv-go-deeper-btn').addEventListener('click', e => {
                 e.stopPropagation();
-                if (dragMovedRef.current) return;
+                if (dragMovedRef.current || !showAfter) return;
                 openDetailBranch(colNode, idx, fIdx, curFrame);
               });
             }
@@ -588,15 +657,17 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
             hero.appendChild(topMeta);
           }
 
-          const aWrap = document.createElement('div');
-          aWrap.className = `mv-hero-after mv-no-scrollbar ${beforeTokens ? 'has-before' : ''}`;
-          aWrap.innerHTML = `<div class="mv-math-line">${curFrame.tokens.map(renderTokenHtml).join('')}</div>`;
-          if (shouldPulseLanded) {
-            aWrap.querySelectorAll('.is-accent').forEach(el => el.classList.add('mv-plug-pulse'));
-            pulseAnchorKeyRef.current = null;
+          if (showAfter) {
+            const aWrap = document.createElement('div');
+            aWrap.className = `mv-hero-after mv-no-scrollbar ${beforeTokens ? 'has-before' : ''}`;
+            aWrap.innerHTML = `<div class="mv-math-line">${curFrame.tokens.map(renderTokenHtml).join('')}</div>`;
+            if (shouldPulseLanded) {
+              aWrap.querySelectorAll('.is-accent').forEach(el => el.classList.add('mv-plug-pulse'));
+              pulseAnchorKeyRef.current = null;
+            }
+            hero.appendChild(aWrap);
+            activeAfterEl = aWrap;
           }
-          hero.appendChild(aWrap);
-          activeAfterEl = aWrap;
 
           if (frames.length > 1) {
             hero.appendChild(buildFrameDotsBar(frames, fIdx, fNew => {
@@ -971,28 +1042,51 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
       };
     };
 
+    const getTopLevelTokens = (containerEl) => {
+      if (!containerEl) return [];
+      return Array.from(containerEl.querySelectorAll('[data-tid]')).filter(el => {
+        const parentTid = el.parentElement && el.parentElement.closest('[data-tid]');
+        return !parentTid || !containerEl.contains(parentTid);
+      });
+    };
+
+    const restoreTokenWithChildren = (el) => {
+      if (!el) return;
+      el.style.opacity = '1';
+      el.style.transform = '';
+      el.querySelectorAll('[data-tid]').forEach(ch => {
+        ch.style.opacity = '1';
+        ch.style.transform = '';
+      });
+    };
+
     const primeHeroForStoryReveal = (heroCardEl, beforeEl, afterEl) => {
       if (!heroCardEl || !afterEl) return;
-      const midEl = heroCardEl.querySelector('.mv-hero-mid');
-      const afterTokens = Array.from(afterEl.querySelectorAll('[data-tid]'));
+      const topTokens = getTopLevelTokens(afterEl);
       const fracBars = Array.from(afterEl.querySelectorAll('.mv-frac-bar'));
       const cutLines = Array.from(afterEl.querySelectorAll('.mv-cut-line'));
       const repBadges = Array.from(afterEl.querySelectorAll('.mv-rep-badge'));
+      const howBtn = heroCardEl.querySelector('.mv-go-deeper-btn');
 
-      if (beforeEl && midEl) {
-        midEl.style.opacity = '0';
-        midEl.style.transform = 'translate3d(0, -6px, 0)';
-      }
-      afterTokens.forEach(t => { t.style.opacity = '0'; });
+      topTokens.forEach(t => { t.style.opacity = '0'; });
       fracBars.forEach(b => { b.style.transform = 'scaleX(0)'; });
+      if (beforeEl && howBtn) {
+        howBtn.style.opacity = '0';
+        howBtn.style.pointerEvents = 'none';
+      }
 
       activeAnimsRef.current.push({
         onFlush: () => {
-          if (midEl) { midEl.style.opacity = '1'; midEl.style.transform = ''; }
-          afterTokens.forEach(t => { t.style.opacity = '1'; t.style.transform = ''; });
+          topTokens.forEach(restoreTokenWithChildren);
           fracBars.forEach(b => { b.style.transform = ''; });
           cutLines.forEach(l => { l.style.strokeDashoffset = '0'; });
           repBadges.forEach(b => { b.style.opacity = '1'; b.style.transform = ''; });
+          if (howBtn) {
+            howBtn.classList.remove('is-faded-out');
+            howBtn.style.opacity = '1';
+            howBtn.style.pointerEvents = 'auto';
+            howBtn.style.transform = '';
+          }
         }
       });
     };
@@ -1011,21 +1105,17 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         };
       };
 
-      const midEl = heroCardEl.querySelector('.mv-hero-mid');
-      const allAfterTokens = Array.from(afterEl.querySelectorAll('[data-tid]'));
+      const topAfterTokens = getTopLevelTokens(afterEl);
       const fracBars = Array.from(afterEl.querySelectorAll('.mv-frac-bar'));
       const boxEls = Array.from(afterEl.querySelectorAll('[data-box="true"]'));
+      const howBtn = heroCardEl.querySelector('.mv-go-deeper-btn');
 
       // PASS 1: READ ALL GEOMETRY BEFORE ANY DOM WRITES (Zero layout thrashing!)
       const flightSpecs = [];
       const newTokens = [];
-      const handledTargets = new Set();
 
       if (beforeEl) {
-        allAfterTokens.forEach(targetEl => {
-          const parentTid = targetEl.parentElement && targetEl.parentElement.closest('[data-tid]');
-          if (parentTid && handledTargets.has(parentTid)) return;
-
+        topAfterTokens.forEach(targetEl => {
           const tid = targetEl.getAttribute('data-tid');
           const fromId = targetEl.getAttribute('data-from') || tid;
           const role = targetEl.getAttribute('data-role') || 'auto';
@@ -1054,7 +1144,6 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
             return;
           }
 
-          handledTargets.add(targetEl);
           flightSpecs.push({
             targetEl,
             flightType,
@@ -1067,30 +1156,18 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
           });
         });
       } else {
-        allAfterTokens.forEach(el => {
-          const parentTid = el.parentElement && el.parentElement.closest('[data-tid]');
-          if (!parentTid) newTokens.push(el);
-        });
+        topAfterTokens.forEach(el => newTokens.push(el));
       }
 
       // PASS 2: WRITE DOM ONCE & LAUNCH SEQUENCED MOTION ANIMATIONS
       const hasBefore = Boolean(beforeEl);
       const focusPrevEls = beforeEl ? Array.from(beforeEl.querySelectorAll('.is-prev-focus')) : [];
       focusPrevEls.forEach(el => {
-        const ctrl = animate(el, { scale: [1, 1.06, 1] }, { duration: 0.42, ease: [0.22, 1, 0.36, 1] });
+        const ctrl = animate(el, { scale: [1, 1.05, 1] }, { duration: 0.36, ease: [0.22, 1, 0.36, 1] });
         activeAnimsRef.current.push({ ctrl });
       });
 
-      if (hasBefore && midEl) {
-        const midCtrl = animate(midEl, { opacity: [0, 1], y: [-6, 0] }, {
-          duration: 0.34,
-          delay: 0.14,
-          ease: [0.22, 1, 0.36, 1]
-        });
-        activeAnimsRef.current.push({ ctrl: midCtrl, targetEl: midEl });
-      }
-
-      const flightBaseDelay = hasBefore ? 0.26 : 0;
+      const flightBaseDelay = hasBefore ? 0.14 : 0;
       let stayIdx = 0;
       let moveIdx = 0;
 
@@ -1112,7 +1189,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         if (flightType === 'stay') {
           const d = flightBaseDelay + (stayIdx++) * 0.025;
           const ctrl = animate(0, 1, {
-            duration: 0.56,
+            duration: 0.54,
             delay: d,
             ease: [0.22, 1, 0.36, 1],
             onUpdate: p => {
@@ -1121,16 +1198,16 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
             },
             onComplete: () => {
               if (clone.parentNode) clone.remove();
-              targetEl.style.opacity = '1';
+              restoreTokenWithChildren(targetEl);
             }
           });
-          activeAnimsRef.current.push({ ctrl, clone, targetEl });
+          activeAnimsRef.current.push({ ctrl, clone, targetEl, onFlush: () => restoreTokenWithChildren(targetEl) });
         } else {
           const d = flightBaseDelay + 0.08 + (moveIdx++) * 0.05;
           const arcLift = Math.min(-20, dy * 0.15 - 22);
           let morphed = false;
           const ctrl = animate(0, 1, {
-            duration: 0.74,
+            duration: 0.72,
             delay: d,
             ease: [0.35, 0, 0.25, 1],
             onUpdate: p => {
@@ -1142,19 +1219,34 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
               const arc = 4 * p * (1 - p);
               const cx = dx * p;
               const cy = dy * p + arcLift * arc;
-              const sc = 1 + 0.15 * arc;
+              const sc = 1 + 0.14 * arc;
               clone.style.transform = `translate3d(${cx}px, ${cy}px, 0) scale(${sc})`;
             },
             onComplete: () => {
               if (clone.parentNode) clone.remove();
-              targetEl.style.opacity = '1';
+              restoreTokenWithChildren(targetEl);
               const popCtrl = animate(targetEl, { scale: [1.1, 1] }, { duration: 0.26, ease: [0.22, 1, 0.36, 1] });
               activeAnimsRef.current.push({ ctrl: popCtrl, targetEl });
             }
           });
-          activeAnimsRef.current.push({ ctrl, clone, targetEl });
+          activeAnimsRef.current.push({ ctrl, clone, targetEl, onFlush: () => restoreTokenWithChildren(targetEl) });
         }
       });
+
+      if (hasBefore && howBtn) {
+        howBtn.classList.remove('is-faded-out');
+        const btnCtrl = animate(howBtn, { opacity: [0, 1], y: [5, 0] }, {
+          duration: 0.36,
+          delay: 0.68,
+          ease: [0.22, 1, 0.36, 1],
+          onComplete: () => {
+            howBtn.style.opacity = '1';
+            howBtn.style.pointerEvents = 'auto';
+            howBtn.style.transform = '';
+          }
+        });
+        activeAnimsRef.current.push({ ctrl: btnCtrl });
+      }
 
       const newDelayStart = hasBefore ? (flightSpecs.length ? 0.58 : 0.3) : 0.05;
       newTokens.forEach((el, nIdx) => {
@@ -1319,7 +1411,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         animateHeroTransition(focusRefs.heroCardEl, focusRefs.beforeEl, focusRefs.afterEl);
       }
     }
-  }, [renderTick, hasLesson, flushActiveAnimations, focusColumnStep, jumpToStep, jumpFrame, openDetailBranch, handleNextStep, tweenCameraTo, stopCameraTween]);
+  }, [renderTick, hasLesson, flushActiveAnimations, focusColumnStep, jumpToStep, jumpFrame, openDetailBranch, handleNextStep, tweenCameraTo, stopCameraTween, triggerCanvasRender]);
   // Pan, Pinch-Zoom & Wheel Interaction Listeners
   useEffect(() => {
     const vp = viewportRef.current;
