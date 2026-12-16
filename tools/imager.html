@@ -1440,6 +1440,7 @@
             let totalScripts = 0;
             let enabledScripts = 0;
             let totalImages = 0;
+            let enabledTotalImages = 0;
             let activeImages = 0;
             let doneActiveImages = 0;
             let doneTotalImages = 0;
@@ -1448,11 +1449,13 @@
                 totalScripts++;
                 const enabled = isScriptEnabled(job);
                 const counts = getJobProgressCounts(job);
+                const remaining = Math.max(0, counts.total - counts.done);
                 totalImages += counts.total;
                 doneTotalImages += counts.done;
                 if (enabled) {
                     enabledScripts++;
-                    activeImages += counts.total;
+                    enabledTotalImages += counts.total;
+                    activeImages += remaining;
                     doneActiveImages += counts.done;
                 }
                 const chKey = String(job.chapter);
@@ -1468,6 +1471,7 @@
                 totalScripts: totalScripts,
                 enabledScripts: enabledScripts,
                 totalImages: totalImages,
+                enabledTotalImages: enabledTotalImages,
                 activeImages: activeImages,
                 doneActiveImages: doneActiveImages,
                 doneTotalImages: doneTotalImages
@@ -1887,17 +1891,31 @@
             let grandTotalImgs = 0;
             let grandActiveImgs = 0;
             let grandDoneActiveImgs = 0;
+            let grandPendingScripts = 0;
+            let grandActiveBooks = 0;
             courseCodes.forEach(function(cc) {
                 const s = getCourseSummary(cc);
                 grandTotalImgs += s.totalImages;
                 if (isCourseEnabled(cc)) {
                     grandActiveImgs += s.activeImages;
                     grandDoneActiveImgs += s.doneActiveImages;
+                    const pendingScriptsInBook = s.jobs.filter(j => isScriptEnabled(j) && Math.max(0, getJobProgressCounts(j).total - getJobProgressCounts(j).done) > 0).length;
+                    if (pendingScriptsInBook > 0) {
+                        grandActiveBooks++;
+                        grandPendingScripts += pendingScriptsInBook;
+                    }
                 }
             });
             document.getElementById('pipeline-global-stats').innerText =
                 courseCodes.length + ' Books • ' + grandActiveImgs + ' Active / ' + grandTotalImgs + ' Total Imgs' +
                 (grandDoneActiveImgs > 0 ? (' • ' + grandDoneActiveImgs + ' Done') : '');
+
+            if (!isFactoryRunning) {
+                const jobProgEl = document.getElementById('label-job-prog');
+                const imgProgEl = document.getElementById('label-img-prog');
+                if (jobProgEl) jobProgEl.innerText = 'Queue: ' + grandPendingScripts + ' Script(s) (' + grandActiveBooks + ' Book(s))';
+                if (imgProgEl) imgProgEl.innerText = grandActiveImgs + ' Active Images Queued';
+            }
 
             const vCourses = document.getElementById('pipeline-view-courses');
             const vCourseDetail = document.getElementById('pipeline-view-course-detail');
@@ -1947,7 +1965,7 @@
             filtered.forEach(function(cc) {
                 const s = getCourseSummary(cc);
                 const enabled = isCourseEnabled(cc);
-                const pct = s.activeImages > 0 ? Math.round((s.doneActiveImages / s.activeImages) * 100) : 0;
+                const pct = s.enabledTotalImages > 0 ? Math.round((s.doneActiveImages / s.enabledTotalImages) * 100) : 0;
 
                 const card = document.createElement('div');
                 card.className = 'bg-[#161B22] border rounded-xl p-3 space-y-2.5 cursor-pointer transition hover:border-sky-500/70 ' +
@@ -2027,7 +2045,7 @@
                 progWrap.className = 'space-y-1';
                 progWrap.innerHTML =
                     '<div class="flex justify-between text-[10px] text-gray-400 font-mono">' +
-                        '<span>Done (Active): ' + s.doneActiveImages + '/' + s.activeImages + '</span>' +
+                        '<span>Done (Selected): ' + s.doneActiveImages + '/' + s.enabledTotalImages + '</span>' +
                         '<span>' + pct + '%</span>' +
                     '</div>' +
                     '<div class="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">' +
@@ -2066,12 +2084,18 @@
 
             sortedChKeys.forEach(function(chKey) {
                 const chJobs = s.chapters[chKey];
-                const chTotal = chJobs.reduce((acc, j) => acc + (j.itemCount || 0), 0);
+                let chActive = 0;
+                chJobs.forEach(function(j) {
+                    if (isScriptEnabled(j)) {
+                        const c = getJobProgressCounts(j);
+                        chActive += Math.max(0, c.total - c.done);
+                    }
+                });
                 const pill = document.createElement('button');
                 const isActive = String(state.selectedChapterFilter) === String(chKey);
                 pill.className = 'px-2.5 py-1 rounded-lg font-mono font-bold shrink-0 transition ' +
                     (isActive ? 'bg-sky-600 text-white' : 'bg-[#0D1117] text-gray-300 border border-gray-800 hover:border-sky-500/60');
-                pill.innerText = 'Ch ' + chKey + ' (' + chTotal + ')';
+                pill.innerText = 'Ch ' + chKey + ' (' + chActive + ')';
                 pill.onclick = function() {
                     state.selectedChapterFilter = String(chKey);
                     renderCourseDetailView(courseCode);
@@ -2098,7 +2122,7 @@
                     chTotalImgs += c.total;
                     if (isScriptEnabled(j)) {
                         chEnabledCount++;
-                        chActiveImgs += c.total;
+                        chActiveImgs += Math.max(0, c.total - c.done);
                         chDoneActive += c.done;
                     }
                 });
@@ -2190,12 +2214,15 @@
                     const right = document.createElement('div');
                     right.className = 'flex items-center gap-2 shrink-0';
 
+                    const remainingCount = Math.max(0, counts.total - counts.done);
                     const imgBadge = document.createElement('span');
                     imgBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded ' +
-                        (counts.done >= counts.total && counts.total > 0
+                        (remainingCount === 0 && counts.total > 0
                             ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
                             : 'bg-gray-800 text-sky-300 border border-gray-700');
-                    imgBadge.innerText = counts.done > 0 ? (counts.done + '/' + counts.total + ' imgs') : (counts.total + ' imgs');
+                    imgBadge.innerText = (remainingCount === 0 && counts.total > 0)
+                        ? ('Done ✓ (' + counts.total + ')')
+                        : (counts.done > 0 ? (remainingCount + ' active • ' + counts.done + '/' + counts.total) : (remainingCount + ' active'));
 
                     const chevron = document.createElement('span');
                     chevron.className = 'text-sky-400 text-xs font-bold';
