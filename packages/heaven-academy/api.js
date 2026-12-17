@@ -89,3 +89,20 @@ export const invokePlanMyDay = async (payload = {}) => {
     }
     return response.json();
 };
+export const invokeMathSolver = async (payload = {}) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const response = await fetch(`${ACADEMY_GATEWAY}/functions/v1/miron-math-solver`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'apikey': API_KEY,
+            ...(session ? { 'Authorization': `Bearer ${session.access_token}` } : {})
+        },
+        body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.message || data.error || `Math Solver Error: ${response.status}`);
+    }
+    return data;
+};
