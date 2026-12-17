@@ -1784,14 +1784,25 @@ function collectMathLessonIds(lessonJson) {
             if (Array.isArray(t.den)) walkTokens(t.den);
             if (Array.isArray(t.lower)) walkTokens(t.lower);
             if (Array.isArray(t.upper)) walkTokens(t.upper);
+            if (Array.isArray(t.headers)) walkTokens(t.headers);
+            if (Array.isArray(t.points)) walkTokens(t.points);
+            if (Array.isArray(t.divisor)) walkTokens(t.divisor);
+            if (Array.isArray(t.dividend)) walkTokens(t.dividend);
+            if (Array.isArray(t.quotient)) walkTokens(t.quotient);
+            if (Array.isArray(t.conclusion)) walkTokens(t.conclusion);
+            if (Array.isArray(t.steps)) t.steps.forEach(s => walkTokens(s));
+            if (Array.isArray(t.premises)) t.premises.forEach(p => walkTokens(p));
             if (Array.isArray(t.rows)) {
                 for (const row of t.rows) {
                     if (Array.isArray(row)) {
-                        if (row.length > 0 && Array.isArray(row[0])) {
-                            for (const cell of row) walkTokens(cell);
-                        } else {
-                            walkTokens(row);
-                        }
+                        row.forEach(cell => {
+                            if (Array.isArray(cell)) walkTokens(cell);
+                            else if (cell && typeof cell === 'object') walkTokens([cell]);
+                        });
+                    } else if (row && typeof row === 'object') {
+                        if (Array.isArray(row.marks)) walkTokens(row.marks);
+                        if (Array.isArray(row.cuts)) walkTokens(row.cuts);
+                        if (Array.isArray(row.label)) walkTokens(row.label);
                     }
                 }
             }
