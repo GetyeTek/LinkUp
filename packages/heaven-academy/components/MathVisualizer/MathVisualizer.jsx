@@ -1401,10 +1401,6 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         const ctrl = animate(rb, { borderTopColor: ['rgba(203,213,225,1)', 'rgba(203,213,225,0.35)'] }, { duration: 0.28, delay: slashDelay + 0.14 });
         activeAnimsRef.current.push({ ctrl });
       });
-      afterEl.querySelectorAll('.mv-root-body.is-cut-bar').forEach(rb => {
-        const ctrl = animate(rb, { borderTopColor: ['rgba(203,213,225,1)', 'rgba(203,213,225,0.35)'] }, { duration: 0.28, delay: slashDelay + 0.14 });
-        activeAnimsRef.current.push({ ctrl });
-      });
       afterEl.querySelectorAll('.mv-rep-badge').forEach(badge => {
         const ctrl = animate(badge, { opacity: [0, 1], scale: [0.4, 1], y: [6, 0] }, {
           duration: 0.38,
@@ -1568,10 +1564,6 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         targetEl.querySelectorAll('.mv-math-cut-inner').forEach(inner => {
           const fadeCtrl = animate(inner, { opacity: [1, 0.36] }, { duration: 0.25, delay: 0.3 });
           activeAnimsRef.current.push({ ctrl: fadeCtrl });
-        });
-        targetEl.querySelectorAll('.mv-root-body.is-cut-bar').forEach(rb => {
-          const barCtrl = animate(rb, { borderTopColor: ['rgba(203,213,225,1)', 'rgba(203,213,225,0.35)'] }, { duration: 0.25, delay: 0.3 });
-          activeAnimsRef.current.push({ ctrl: barCtrl });
         });
         targetEl.querySelectorAll('.mv-root-body.is-cut-bar').forEach(rb => {
           const barCtrl = animate(rb, { borderTopColor: ['rgba(203,213,225,1)', 'rgba(203,213,225,0.35)'] }, { duration: 0.25, delay: 0.3 });
