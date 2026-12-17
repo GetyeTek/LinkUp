@@ -482,6 +482,17 @@ function renderExpHtml(tok) {
   }
   return supHtml;
 }
+function renderExpHtml(tok) {
+  if (!tok.exp) return '';
+  const supHtml = `<span class="mv-math-sup">${escapeHtml(tok.exp)}</span>`;
+  if (tok.cutExp && tok.replaceExpWith) {
+    return `<span class="mv-math-rep-wrap is-exp-rep"><span class="mv-math-cut-wrap is-exp-cut"><span class="mv-math-cut-inner">${supHtml}</span><svg class="mv-cut-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><line class="mv-cut-line" pathLength="1" x1="8" y1="88" x2="92" y2="12" /></svg></span><span class="mv-rep-badge">${escapeHtml(tok.replaceExpWith)}</span></span>`;
+  }
+  if (tok.cutExp) {
+    return `<span class="mv-math-cut-wrap is-exp-cut"><span class="mv-math-cut-inner">${supHtml}</span><svg class="mv-cut-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><line class="mv-cut-line" pathLength="1" x1="8" y1="88" x2="92" y2="12" /></svg></span>`;
+  }
+  return supHtml;
+}
 export function renderTokenHtml(tok) {
   if (tok.type === 'tight') {
     const attrs = [
