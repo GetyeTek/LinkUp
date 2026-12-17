@@ -1594,3 +1594,211 @@
   gap: 0.04em;
   color: #cbd5e1;
 }
+/* --- PART 1 EXTENSIONS: AUGMENTED MATRIX, EVAL BAR, TABLES, SIGN CHARTS, LONG DIV --- */
+.mv-math-fn {
+  font-family: 'Poppins', system-ui, sans-serif;
+  font-style: normal;
+  font-weight: 600;
+  color: #e2e8f0;
+  padding: 0 0.06em;
+}
+
+.mv-matrix-cell.has-divider-after {
+  padding-right: 0.6em;
+  border-right: 1.5px dashed rgba(148, 163, 184, 0.72);
+}
+
+.mv-math-eval {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.08em;
+  vertical-align: middle;
+}
+.mv-eval-bracket {
+  font-size: 1.55em;
+  font-weight: 300;
+  color: #94a3b8;
+  line-height: 0.9;
+}
+.mv-eval-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12em;
+}
+.mv-eval-limits {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-self: stretch;
+  font-size: 0.56em;
+  line-height: 1.05;
+  color: #cbd5e1;
+  margin-left: 0.04em;
+}
+
+.mv-math-table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  margin: 0.18em 0;
+}
+.mv-table-el {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.74em;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0.55em;
+  overflow: hidden;
+}
+.mv-table-el th {
+  padding: 0.36em 0.55em;
+  text-align: center;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(255, 255, 255, 0.06);
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.16);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.mv-table-el td {
+  padding: 0.32em 0.55em;
+  text-align: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.mv-table-el th:last-child,
+.mv-table-el td:last-child {
+  border-right: none;
+}
+.mv-table-el tr:last-child td {
+  border-bottom: none;
+}
+.mv-math-table.is-proof .mv-table-el td {
+  text-align: left;
+}
+.mv-table-cell.is-tf-true {
+  color: #6ee7b7;
+  font-weight: 700;
+}
+.mv-table-cell.is-tf-false {
+  color: #fda4af;
+  font-weight: 700;
+}
+
+.mv-math-signchart {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  font-size: 0.72em;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0.6em;
+  padding: 0.45em 0.55em;
+}
+.mv-sc-grid {
+  display: grid;
+  align-items: center;
+  row-gap: 0.28em;
+}
+.mv-sc-label {
+  padding-right: 0.6em;
+  font-weight: 600;
+  color: #cbd5e1;
+  text-align: left;
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  margin-right: 0.3em;
+}
+.mv-sc-label.is-head {
+  color: #fde68a;
+}
+.mv-sc-pt {
+  text-align: center;
+  font-weight: 700;
+  color: #38bdf8;
+  padding: 0 0.2em;
+}
+.mv-sc-axis-seg {
+  height: 2px;
+  background: rgba(148, 163, 184, 0.65);
+  align-self: center;
+}
+.mv-sc-cut {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 0.8em;
+  color: #fde68a;
+  font-weight: 700;
+}
+.mv-sc-vline {
+  width: 1px;
+  height: 1.2em;
+  background: rgba(148, 163, 184, 0.35);
+}
+.mv-sc-mark {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: 700;
+}
+
+.mv-math-longdiv {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  font-size: 0.82em;
+  line-height: 1.45;
+  align-items: start;
+}
+.mv-ld-quotient {
+  padding: 0 0.45em 0.12em;
+  display: flex;
+  gap: 0.12em;
+  color: #6ee7b7;
+  font-weight: 700;
+}
+.mv-ld-divisor {
+  padding: 0.2em 0.55em 0.2em 0;
+  display: flex;
+  gap: 0.1em;
+}
+.mv-ld-body {
+  border-top: 2px solid #cbd5e1;
+  border-left: 2px solid #cbd5e1;
+  border-top-left-radius: 0.35em;
+  padding: 0.18em 0.45em 0.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22em;
+}
+.mv-ld-dividend,
+.mv-ld-step {
+  display: flex;
+  gap: 0.12em;
+}
+.mv-ld-step.is-sub {
+  border-bottom: 1.5px solid rgba(148, 163, 184, 0.65);
+  padding-bottom: 0.18em;
+  color: #fda4af;
+}
+
+.mv-math-deduction {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.18em;
+  font-size: 0.88em;
+  padding: 0.2em 0.35em;
+}
+.mv-ded-row,
+.mv-ded-conclusion {
+  display: flex;
+  align-items: center;
+  gap: 0.16em;
+}
+.mv-ded-bar {
+  width: 100%;
+  min-width: 120px;
+  height: 2px;
+  background: rgba(251, 191, 36, 0.78);
+  margin: 0.1em 0;
+}
