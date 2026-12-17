@@ -92,7 +92,12 @@ function validateDetailObj(detail, pathLabel, depth, counterObj, stats, warnings
   stats.details++;
   const cleanBeats = validateBeatList(detail.beats, new Set(), `${pathLabel}>`, depth + 1, counterObj, stats, warnings, errors);
   if (!cleanBeats.length) return undefined;
-  return { title: String(detail.title || 'Detailed steps'), beats: cleanBeats };
+  const fallbackId = `branch_${pathLabel.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+  return {
+    id: detail.id ? String(detail.id) : fallbackId,
+    title: String(detail.title || 'Detailed steps'),
+    beats: cleanBeats
+  };
 }
 
 function validateBeatList(rawBeats, initialPrevIds, prefix, depth, counterObj, stats, warnings, errors) {
@@ -115,6 +120,7 @@ function validateBeatList(rawBeats, initialPrevIds, prefix, depth, counterObj, s
         ? beat.expected.map(String)
         : (beat.expected ? [String(beat.expected)] : ['']);
       out.push({
+        id: beat.id ? String(beat.id) : `step_${pathLabel.replace(/[^a-zA-Z0-9_]/g, '_')}`,
         type: 'checkpoint',
         question: String(beat.question || 'መልሱ ስንት ነው?'),
         expected: expArr,
@@ -159,6 +165,7 @@ function validateBeatList(rawBeats, initialPrevIds, prefix, depth, counterObj, s
         const cleanDetail = validateDetailObj(frDetail, fPath, depth, counterObj, stats, warnings, errors);
 
         cleanFrames.push({
+          id: fr.id ? String(fr.id) : `frame_${fPath.replace(/[^a-zA-Z0-9_]/g, '_')}`,
           label: String(fr.label || `ደረጃ ${fPath}`),
           say: String(fr.say || fr.label || ''),
           ...(highlightPrev?.length ? { highlightPrev } : {}),
@@ -171,6 +178,7 @@ function validateBeatList(rawBeats, initialPrevIds, prefix, depth, counterObj, s
 
       if (!cleanFrames.length) return;
       out.push({
+        id: beat.id ? String(beat.id) : `step_${pathLabel.replace(/[^a-zA-Z0-9_]/g, '_')}`,
         summaryLabel: String(beat.summaryLabel || cleanFrames.map(f => f.label).join(' / ')),
         ...(beat.isSolution ? { isSolution: true } : {}),
         frames: cleanFrames
@@ -197,6 +205,7 @@ function validateBeatList(rawBeats, initialPrevIds, prefix, depth, counterObj, s
     const cleanDetail = validateDetailObj(rawDetail, pathLabel, depth, counterObj, stats, warnings, errors);
 
     out.push({
+      id: beat.id ? String(beat.id) : `step_${pathLabel.replace(/[^a-zA-Z0-9_]/g, '_')}`,
       label: String(beat.label || `ደረጃ ${pathLabel}`),
       say: String(beat.say || beat.label || ''),
       ...(beat.isSolution ? { isSolution: true } : {}),
@@ -226,18 +235,37 @@ export function validateAndSanitizeLessonJSON(rawInput) {
     }
   }
 
-  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.beats) || !parsed.beats.length) {
+  // Support both direct math JSON ({ beats }) and full DB/pipeline record ({ lesson_json, audio_url, cue_timeline })
+  const mathBody = (parsed && !Array.isArray(parsed.beats) && parsed.lesson_json && typeof parsed.lesson_json === 'object')
+    ? parsed.lesson_json
+    : parsed;
+
+  if (!mathBody || typeof mathBody !== 'object' || !Array.isArray(mathBody.beats) || !mathBody.beats.length) {
     return { ok: false, errors: ['Missing or empty "beats" array.'], warnings, data: null };
   }
 
   const counterObj = { n: 0 };
   const stats = { beats: 0, totalNodes: 0, details: 0, trackedIds: 0 };
-  const cleanBeats = validateBeatList(parsed.beats, new Set(), '', 0, counterObj, stats, warnings, errors);
+  const cleanBeats = validateBeatList(mathBody.beats, new Set(), '', 0, counterObj, stats, warnings, errors);
   stats.beats = cleanBeats.length;
 
   if (!cleanBeats.length) {
     return { ok: false, errors: errors.length ? errors : ['No valid beats found.'], warnings, data: null };
   }
+
+  const audioUrl = parsed.audio_url || mathBody.audio_url || null;
+  const cueTimeline = Array.isArray(parsed.cue_timeline)
+    ? parsed.cue_timeline
+    : (Array.isArray(mathBody.cue_timeline) ? mathBody.cue_timeline : null);
+  const wordTimestamps = Array.isArray(parsed.word_timestamps)
+    ? parsed.word_timestamps
+    : (Array.isArray(mathBody.word_timestamps) ? mathBody.word_timestamps : null);
+  const scriptRaw = typeof parsed.script_raw === 'string'
+    ? parsed.script_raw
+    : (typeof mathBody.script_raw === 'string' ? mathBody.script_raw : null);
+  const durationSeconds = typeof parsed.duration_seconds === 'number'
+    ? parsed.duration_seconds
+    : (typeof mathBody.duration_seconds === 'number' ? mathBody.duration_seconds : null);
 
   return {
     ok: errors.length === 0,
@@ -245,9 +273,15 @@ export function validateAndSanitizeLessonJSON(rawInput) {
     warnings,
     stats,
     data: {
-      title: String(parsed.title || 'የሂሳብ ጥያቄ').trim(),
-      goal: String(parsed.goal || 'ደረጃ በደረጃ እንፈታዋለን።').trim(),
-      beats: cleanBeats
+      ...(parsed.id ? { id: String(parsed.id) } : {}),
+      title: String(mathBody.title || parsed.title || 'የሂሳብ ጥያቄ').trim(),
+      goal: String(mathBody.goal || 'ደረጃ በደረጃ እንፈታዋለን።').trim(),
+      beats: cleanBeats,
+      ...(scriptRaw ? { script_raw: scriptRaw } : {}),
+      ...(audioUrl ? { audio_url: String(audioUrl) } : {}),
+      ...(durationSeconds ? { duration_seconds: durationSeconds } : {}),
+      ...(cueTimeline ? { cue_timeline: cueTimeline } : {}),
+      ...(wordTimestamps ? { word_timestamps: wordTimestamps } : {})
     }
   };
 }
@@ -266,7 +300,13 @@ export function formatMathText(text) {
 
 export function renderTokenHtml(tok) {
   if (tok.type === 'tight') {
-    return `<span class="mv-math-tight">${tok.items.map(renderTokenHtml).join('')}</span>`;
+    const attrs = [
+      'class="mv-math-tight"',
+      tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '',
+      tok.from ? `data-from="${escapeHtml(tok.from)}"` : '',
+      tok.role ? `data-role="${escapeHtml(tok.role)}"` : ''
+    ].filter(Boolean).join(' ');
+    return `<span ${attrs}>${tok.items.map(renderTokenHtml).join('')}</span>`;
   }
   if (tok.type === 'paren') {
     const classes = ['mv-math-token', 'mv-math-paren-wrap'];
@@ -356,4 +396,75 @@ export function collectAccentIds(tokens) {
     if (Array.isArray(t.den)) ids.push(...collectAccentIds(t.den));
   });
   return ids;
+}
+export function indexLessonStructure(lessonData) {
+  const stepMap = new Map();
+  const branchMap = new Map();
+
+  const walk = (beats, branchPath = []) => {
+    if (!Array.isArray(beats)) return;
+    beats.forEach((beat, beatIdx) => {
+      if (!beat || typeof beat !== 'object') return;
+      if (beat.type === 'checkpoint') {
+        if (beat.id) {
+          stepMap.set(beat.id, {
+            branchPath,
+            beatIdx,
+            frameIdx: 0,
+            tokenIds: new Set(),
+            isCheckpoint: true
+          });
+        }
+        return;
+      }
+
+      const frames = getBeatFrames(beat);
+      if (Array.isArray(beat.frames) && beat.frames.length > 0 && beat.id) {
+        const firstTokens = collectTokenIds(frames[0]?.tokens || []);
+        stepMap.set(beat.id, {
+          branchPath,
+          beatIdx,
+          frameIdx: 0,
+          tokenIds: firstTokens,
+          isCheckpoint: false
+        });
+      }
+
+      frames.forEach((fr, frameIdx) => {
+        const stepId = fr.id || (!Array.isArray(beat.frames) ? beat.id : null);
+        const tokenIds = collectTokenIds(fr.tokens || []);
+        if (stepId) {
+          stepMap.set(stepId, {
+            branchPath,
+            beatIdx,
+            frameIdx,
+            tokenIds,
+            isCheckpoint: false
+          });
+        }
+        if (fr.detail && Array.isArray(fr.detail.beats) && fr.detail.beats.length > 0) {
+          const bId = fr.detail.id || `${stepId || `${beatIdx}_${frameIdx}`}_detail`;
+          const childBranchKey = `${beatIdx}:${frameIdx}`;
+          const nextPath = [...branchPath, childBranchKey];
+          branchMap.set(bId, {
+            branchId: bId,
+            parentBranchPath: branchPath,
+            branchKey: childBranchKey,
+            beatIdx,
+            frameIdx,
+            detail: fr.detail,
+            highlightIds: fr.highlightPrev || [],
+            landedIds: collectAccentIds(fr.tokens)
+          });
+          walk(fr.detail.beats, nextPath);
+        }
+      });
+    });
+  };
+
+  if (lessonData && Array.isArray(lessonData.beats)) {
+    walk(lessonData.beats, []);
+  }
+
+  return { stepMap, branchMap };
 }
