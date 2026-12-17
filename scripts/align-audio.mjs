@@ -1799,6 +1799,8 @@ function collectMathLessonIds(lessonJson) {
             if (Array.isArray(t.regions)) walkTokens(t.regions);
             if (Array.isArray(t.shapes)) walkTokens(t.shapes);
             if (Array.isArray(t.shade)) walkTokens(t.shade);
+            if (Array.isArray(t.conics)) walkTokens(t.conics);
+            if (Array.isArray(t.segments)) walkTokens(t.segments);
             if (Array.isArray(t.rows)) {
                 for (const row of t.rows) {
                     if (Array.isArray(row)) {
