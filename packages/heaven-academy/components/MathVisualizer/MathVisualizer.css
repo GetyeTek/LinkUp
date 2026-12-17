@@ -1802,3 +1802,89 @@
   background: rgba(251, 191, 36, 0.78);
   margin: 0.1em 0;
 }
+/* --- PART 2: DECLARATIVE MATH PLOTTER, NUMBER LINE, VENN & SKETCHER --- */
+.mv-math-plot,
+.mv-math-nl,
+.mv-math-venn,
+.mv-math-sketch {
+  display: block;
+  width: 100%;
+  margin: 0.22em 0;
+  border-radius: 0.7rem;
+  background: rgba(7, 9, 17, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  padding: 0.35rem;
+}
+.mv-plot-title {
+  font-size: 0.64rem;
+  color: #94a3b8;
+  padding: 0 0.25rem 0.2rem;
+}
+.mv-plot-svg,
+.mv-nl-svg,
+.mv-venn-svg,
+.mv-sketch-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.mv-plot-grid {
+  stroke: rgba(148, 163, 184, 0.12);
+  stroke-width: 1;
+}
+.mv-plot-axis {
+  stroke: rgba(226, 232, 240, 0.48);
+  stroke-width: 1.4;
+}
+.mv-plot-tick {
+  font-size: 9px;
+  fill: #94a3b8;
+  font-family: 'Roboto Mono', monospace;
+}
+.mv-plot-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  font-family: 'Poppins', system-ui, sans-serif;
+}
+.mv-plot-curve {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.mv-collapsed-row .mv-plot-svg,
+.mv-collapsed-row .mv-venn-svg,
+.mv-collapsed-row .mv-sketch-svg {
+  max-height: 112px;
+}
+.mv-collapsed-row .mv-plot-curve {
+  stroke-dashoffset: 0 !important;
+}
+
+.mv-venn-u {
+  font-size: 11px;
+  font-weight: 700;
+  fill: #94a3b8;
+}
+.mv-venn-lbl {
+  font-size: 12px;
+  font-weight: 700;
+}
+.mv-venn-reg-text {
+  font-size: 11px;
+  font-weight: 700;
+  fill: #f8fafc;
+}
+
+/* Live spotlight glow for SVG curves, points, asymptotes & Venn regions */
+.mv-hero-card g.mv-live-highlight,
+.mv-hero-card rect.mv-live-highlight,
+.mv-hero-card text.mv-live-highlight {
+  background: none !important;
+  box-shadow: none !important;
+  filter: drop-shadow(0 0 7px rgba(251, 191, 36, 0.92));
+}
+.mv-hero-card g.mv-live-highlight path,
+.mv-hero-card g.mv-live-highlight line,
+.mv-hero-card g.mv-live-highlight circle {
+  stroke: #fde68a !important;
+}
