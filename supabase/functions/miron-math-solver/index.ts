@@ -53,13 +53,15 @@ B) Multi-frame micro-step: { "id": "b2", "summaryLabel": "...", "frames": [ { "i
 C) Interactive Check-In (use 1 in medium/long problems right before the final step): { "id": "b_check", "type": "checkpoint", "question": "Amharic/math question", "expected": ["3", "x=3", "x = 3"], "hint": "Short Amharic hint" }
 
 TOKEN TYPES (every token & visual item MUST have a short unique "id"):
-1. Leaf token: { "id": "t2x", "text": "2x", "from?": "prev_id", "role?": "move" | "new" | "carry", "accent?": true, "exp?": "2", "sub?": "1", "overline?": true, "cut?": true, "replaceWith?": "3", "group?": "g1" | "g2" }
+1. Leaf token: { "id": "t2x", "text": "2x", "from?": "prev_id", "role?": "move" | "new" | "carry", "accent?": true, "exp?": "2", "sub?": "1", "overline?": true, "cut?": true, "replaceWith?": "3", "cutExp?": true, "replaceExpWith?": "2", "group?": "g1" | "g2" }
    - Note: Reuse an "id" from the immediately previous step ONLY when carrying/moving that exact piece so it flies smoothly; set "role": "move" when crossing "=". Set "role": "new" for newly computed values.
+   - Use "cut": true to slash a factor/number, or "cutExp": true to slash ONLY the exponent (with optional "replaceExpWith").
 2. Tight group (no gap): { "type": "tight", "id": "tg1", "items": [ ...tokens ] }
-3. Parentheses/Brackets/Abs: { "type": "paren", "id": "p1", "variant?": "round"|"square"|"curly"|"abs", "exp?": "2", "sub?": "0", "inner": [ ...tokens ] }
+3. Parentheses/Brackets/Abs: { "type": "paren", "id": "p1", "variant?": "round"|"square"|"curly"|"abs", "exp?": "2", "sub?": "0", "cut?": true, "replaceWith?": "1", "cutExp?": true, "replaceExpWith?": "2", "inner": [ ...tokens ] }
 4. Fraction: { "type": "frac", "id": "fr1", "num": [ ...tokens ], "den": [ ...tokens ] }
 5. Answer box: { "type": "box", "id": "box1", "inner": [ ...tokens ] }
-6. Radical / Root: { "type": "root", "id": "rt1", "index?": "3", "inner": [ ...tokens ] }
+6. Radical / Root: { "type": "root", "id": "rt1", "index?": "3", "cutRadical?": true, "inner": [ ...tokens ] }
+   - Use "cutRadical": true when cancelling a root against a matching exponent ("cutExp": true) while keeping the inner expression unslashed!
 7. Overline group: { "type": "overline", "id": "ov1", "inner": [ ...tokens ] }
 8. Multi-line Stack (systems / piecewise / split roots): { "type": "stack", "id": "st1", "brace": "left"|"none", "rows": [ [ ...tokens ], [ ...tokens ] ] }
 9. Matrix / Determinant / Augmented Matrix: { "type": "matrix", "id": "mat1", "bracket": "square"|"round"|"det", "dividerCol?": 2, "rows": [ [ [tok], [tok] ], ... ] }
@@ -89,10 +91,10 @@ TOKEN TYPES (every token & visual item MUST have a short unique "id"):
 ================================================================
 Every cue MUST match an exact "id" inside "lesson_json":
 - [[cue:math_step:STEP_ID]] -> Opens/focuses that beat/frame (starts with "after" tokens hidden so they write live!).
-- [[cue:math_highlight:id1,id2]] -> Spotlights 1 or more tokens in the current card (e.g., highlight "2" and "x" right before writing "2x"!). Use [[cue:math_highlight:clear]] to clear.
-- [[cue:math_write:id1,id2]] -> Place IMMEDIATELY before the spoken word(s) that correspond to those token/curve/point/cell IDs! Every token in a step should be written via math_write cues so the board builds smoothly in sync with your voice.
+- [[cue:math_highlight:id1,id2]] -> Spotlights operands/terms in the current card RIGHT AS you refer to pairing, moving, or cancelling them. Clear with [[cue:math_highlight:clear]].
+- [[cue:math_write:id]] -> NEVER clump all token IDs of a sentence together at the start! Place each [[cue:math_write:...]] tag IMMEDIATELY before the specific spoken word/phrase for that exact token, curve, point, or cell so the board writes piece-by-piece in sync with your voice.
 - [[cue:math_branch:BRANCH_ID]] -> Only for 2+ step sub-derivations. Must follow a step with a matching "detail.id". Follow with [[cue:math_step:...]] inside the branch, and finish the branch with [[cue:math_plug_back]].
-- [[cue:math_checkpoint:CHECKPOINT_ID]] -> Pauses audio for the student to answer that checkpoint beat, then resumes after.
+- [[cue:math_checkpoint:CHECKPOINT_ID]] -> ALWAYS speak the checkpoint question out loud FIRST, then place [[cue:math_checkpoint:CHECKPOINT_ID]] immediately AFTER the spoken question so the audio pauses cleanly for the student to answer!
 - [[cue:math_map]] -> Optional at the very end ONLY if a side branch was opened.
 
 Return ONLY valid raw JSON matching the top-level schema above. No markdown fences.`;
@@ -231,6 +233,20 @@ function validateGeneratedPayload(payload: any): string[] {
 
   if (stepCueCount === 0) {
     errs.push('script_raw must include [[cue:math_step:...]] markers.');
+  }
+
+  if (/[²³√∫∑⇒⇔≠≤≥∧∨¬∈∪∩∞πθ±]/.test(script)) {
+    errs.push('script_raw contains raw Unicode math symbols (², √, ∫, ±, etc.). Replace them with spoken English words for TTS.');
+  }
+
+  // Ensure every math_checkpoint cue has spoken text before it (not directly back-to-back with another cue)
+  const cpRe = /\[\[(?:cue|call):math_checkpoint:[^\]]+\]\]/g;
+  let cpm;
+  while ((cpm = cpRe.exec(script)) !== null) {
+    const before = script.slice(0, cpm.index).trim();
+    if (!before || before.endsWith(']]')) {
+      errs.push(`Checkpoint cue "${cpm[0]}" has no spoken question before it. Speak the checkpoint question aloud immediately before the cue.`);
+    }
   }
 
   return errs;
@@ -372,6 +388,11 @@ serve(async (req) => {
     const imageBase64 = body.image_base64 ? String(body.image_base64) : null;
     const mimeType = body.mime_type ? String(body.mime_type) : 'image/jpeg';
     const courseCode = String(body.course_code || 'MATH1011').trim().toUpperCase();
+    const solverModel = String(body.model || Deno.env.get('MATH_SOLVER_MODEL') || DEFAULT_SOLVER_MODEL).trim();
+    const isGemini25 = solverModel.startsWith('gemini-2.5');
+    const thinkingConfig = isGemini25
+      ? { thinkingBudget: THINKING_BUDGET_HIGH }
+      : { thinkingLevel: 'HIGH' };
 
     if (!question && !imageBase64) {
       return new Response(JSON.stringify({ error: "BAD_REQUEST", message: "Provide a math question or image." }), {
@@ -396,20 +417,20 @@ serve(async (req) => {
       chargedCredits = true;
     }
 
-    const callGemini25Solver = async (contents: any[]) => {
+    const callGeminiSolver = async (contents: any[]) => {
       let lastErr: Error | null = null;
       for (let attempt = 1; attempt <= 4; attempt++) {
         const { data: keyData, error: keyErr } = await supabase.rpc('lease_gemini_api_key', {
           p_cost: 0,
           p_user_id: null,
-          p_exclude_selective: true
+          p_exclude_selective: isGemini25
         });
         if (keyErr || !keyData || keyData.length === 0) {
-          throw new Error(`No unrestricted Gemini 2.5 keys available: ${keyErr?.message || 'empty pool'}`);
+          throw new Error(`No eligible Gemini keys available for ${solverModel}: ${keyErr?.message || 'empty pool'}`);
         }
         const keyObj = keyData[0];
 
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_SOLVER_MODEL}:generateContent?key=${keyObj.api_key}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${solverModel}:generateContent?key=${keyObj.api_key}`;
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -418,7 +439,7 @@ serve(async (req) => {
             contents,
             generationConfig: {
               temperature: 0.25,
-              thinkingConfig: { thinkingBudget: THINKING_BUDGET_HIGH },
+              thinkingConfig,
               responseMimeType: "application/json"
             }
           })
@@ -430,9 +451,8 @@ serve(async (req) => {
           continue;
         }
         if (res.status === 404) {
-          // Flag/cooldown key if marked unrestricted by mistake
           await supabase.rpc('cooldown_gemini_api_key', { p_id: keyObj.id, p_seconds: 1800 });
-          lastErr = new Error(`Key #${keyObj.id} cannot access ${GEMINI_SOLVER_MODEL} (404).`);
+          lastErr = new Error(`Key #${keyObj.id} cannot access ${solverModel} (404).`);
           continue;
         }
         if ([500, 502, 503, 504].includes(res.status)) {
@@ -464,7 +484,7 @@ serve(async (req) => {
       });
 
       const contents: any[] = [{ role: 'user', parts: userParts }];
-      let rawJsonStr = await callGemini25Solver(contents);
+      let rawJsonStr = await callGeminiSolver(contents);
       let parsed: any = null;
       let valErrors: string[] = [];
 
@@ -485,7 +505,7 @@ serve(async (req) => {
             text: `Your JSON failed strict engine validation with these exact errors:\n- ${valErrors.join('\n- ')}\n\nFix ALL errors and return ONLY the corrected valid JSON object.`
           }]
         });
-        rawJsonStr = await callGemini25Solver(contents);
+        rawJsonStr = await callGeminiSolver(contents);
         parsed = JSON.parse(rawJsonStr.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim());
         valErrors = validateGeneratedPayload(parsed);
         if (valErrors.length > 0) {
