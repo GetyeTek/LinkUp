@@ -1888,3 +1888,20 @@
 .mv-hero-card g.mv-live-highlight circle {
   stroke: #fde68a !important;
 }
+/* --- MATH 1012 EXTENSIONS: OVERLINE CONJUGATE & PLOT AXIS LABELS --- */
+.mv-math-overline {
+  display: inline-flex;
+  align-items: center;
+  border-top: 1.8px solid currentColor;
+  padding-top: 0.06em;
+  margin-top: 0.08em;
+  line-height: 1.15;
+}
+
+.mv-plot-axis-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  fill: #94a3b8;
+  font-family: Georgia, serif;
+  font-style: italic;
+}
