@@ -100,6 +100,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
   const [audioPrepStatus, setAudioPrepStatus] = useState(null);
   const [isAskOpen, setIsAskOpen] = useState(false);
   const [askInput, setAskInput] = useState('');
+  const [askModel, setAskModel] = useState('gemini-2.5-flash');
   const [askLoading, setAskLoading] = useState(false);
   const [askError, setAskError] = useState(null);
   const [jsonCopied, setJsonCopied] = useState(false);
@@ -1174,16 +1175,18 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
       topTokens.forEach(t => { t.style.opacity = '0'; });
       fracBars.forEach(b => { b.style.transform = 'scaleX(0)'; });
-      if (beforeEl && howBtn) {
+                if (beforeEl && howBtn) {
         howBtn.style.opacity = '0';
         howBtn.style.pointerEvents = 'none';
       }
+      const cutRadBars = Array.from(afterEl.querySelectorAll('.mv-root-body.is-cut-bar'));
 
       activeAnimsRef.current.push({
         onFlush: () => {
           topTokens.forEach(restoreTokenWithChildren);
           fracBars.forEach(b => { b.style.transform = ''; });
           cutLines.forEach(l => { l.style.strokeDashoffset = '0'; });
+          cutRadBars.forEach(rb => { rb.style.opacity = '0.42'; });
           repBadges.forEach(b => { b.style.opacity = '1'; b.style.transform = ''; });
           if (howBtn) {
             howBtn.classList.remove('is-faded-out');
@@ -1394,6 +1397,10 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         const ctrl = animate(inner, { opacity: [1, 0.36] }, { duration: 0.28, delay: slashDelay + 0.14 });
         activeAnimsRef.current.push({ ctrl });
       });
+      afterEl.querySelectorAll('.mv-root-body.is-cut-bar').forEach(rb => {
+        const ctrl = animate(rb, { borderTopColor: ['rgba(203,213,225,1)', 'rgba(203,213,225,0.35)'] }, { duration: 0.28, delay: slashDelay + 0.14 });
+        activeAnimsRef.current.push({ ctrl });
+      });
       afterEl.querySelectorAll('.mv-rep-badge').forEach(badge => {
         const ctrl = animate(badge, { opacity: [0, 1], scale: [0.4, 1], y: [6, 0] }, {
           duration: 0.38,
@@ -1471,6 +1478,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
           el.style.opacity = '1';
           el.querySelectorAll('.mv-cut-line').forEach(l => { l.style.strokeDashoffset = '0'; });
           el.querySelectorAll('.mv-math-cut-inner').forEach(i => { i.style.opacity = '0.36'; });
+          el.querySelectorAll('.mv-root-body.is-cut-bar').forEach(rb => { rb.style.borderTopColor = 'rgba(203,213,225,0.35)'; });
           el.querySelectorAll('.mv-rep-badge').forEach(b => { b.style.opacity = '1'; });
         }
       });
@@ -1556,6 +1564,10 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         targetEl.querySelectorAll('.mv-math-cut-inner').forEach(inner => {
           const fadeCtrl = animate(inner, { opacity: [1, 0.36] }, { duration: 0.25, delay: 0.3 });
           activeAnimsRef.current.push({ ctrl: fadeCtrl });
+        });
+        targetEl.querySelectorAll('.mv-root-body.is-cut-bar').forEach(rb => {
+          const barCtrl = animate(rb, { borderTopColor: ['rgba(203,213,225,1)', 'rgba(203,213,225,0.35)'] }, { duration: 0.25, delay: 0.3 });
+          activeAnimsRef.current.push({ ctrl: barCtrl });
         });
         targetEl.querySelectorAll('.mv-rep-badge').forEach(badge => {
           const repCtrl = animate(badge, { opacity: [0, 1], scale: [0.4, 1], y: [6, 0] }, {
@@ -2517,7 +2529,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     setAskLoading(true);
     setAskError(null);
     try {
-      const res = await invokeMathSolver({ action: 'solve', question: q });
+      const res = await invokeMathSolver({ action: 'solve', question: q, model: askModel });
       const row = res?.lesson;
       const check = validateAndSanitizeLessonJSON(row);
       if (!check.ok || !check.data) {
@@ -2687,11 +2699,28 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
           {isAskOpen && (
             <div className="mv-ask-panel">
+              <div className="mv-ask-models">
+                {[
+                  { id: 'gemini-2.5-flash', label: '2.5 Flash' },
+                  { id: 'gemini-4-hydrogen', label: '4 Hydrogen' },
+                  { id: 'gemini-3.8-flash', label: '3.8 Flash' }
+                ].map(m => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`mv-ask-model-pill ${askModel === m.id ? 'is-active' : ''}`}
+                    onClick={() => setAskModel(m.id)}
+                    disabled={askLoading}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
               <div className="mv-ask-row">
                 <input
                   type="text"
                   className="mv-ask-input"
-                  placeholder="Type any math problem (e.g. Solve (2x - 3)^2 = 16 or Graph f(x) = (x+2)/(x-1))..."
+                  placeholder="Ask any math question..."
                   value={askInput}
                   onChange={e => setAskInput(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') handleAskMathAI(); }}
