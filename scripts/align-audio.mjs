@@ -12,6 +12,13 @@ if (typeof globalThis.WebSocket === 'undefined') {
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const ALLOWED_TABLES = new Set(['book_audio_lessons', 'math_audio_lessons']);
+const TARGET_TABLE = (process.env.TARGET_TABLE || 'book_audio_lessons').trim();
+if (!ALLOWED_TABLES.has(TARGET_TABLE)) {
+    console.error(`❌ Invalid TARGET_TABLE "${TARGET_TABLE}". Must be book_audio_lessons or math_audio_lessons.`);
+    process.exit(1);
+}
+const isMathTable = TARGET_TABLE === 'math_audio_lessons';
 const BATCH_SIZE = parseInt(process.env.BATCH_SIZE || '20', 10);
 const TARGET_LESSON_ID = (process.env.TARGET_LESSON_ID || '').trim();
 
@@ -1358,7 +1365,7 @@ function alignVisualCuesWithDP(visualCues, scriptWords, reconciledWords, scriptT
 
     for (let i = 0; i < visualCues.length; i++) {
         const cue = visualCues[i];
-        const isQuiz = cue.type === 'quiz' || cue.type === 'interactive_quiz';
+        const isQuiz = cue.type === 'quiz' || cue.type === 'interactive_quiz' || cue.type === 'math_checkpoint';
         const leadOffset = isQuiz ? 0 : VISUAL_LEAD_OFFSET;
 
         const resolved = resolveScriptPositionTime(
@@ -1761,6 +1768,92 @@ async function auditDatabaseReferences(lesson, timeline) {
     return { issues, missingAssets, missingSvgNodes, highlightMismatches };
 }
 
+function collectMathLessonIds(lessonJson) {
+    const stepIds = new Set();
+    const branchIds = new Set();
+    const tokenIds = new Set();
+
+    const walkTokens = (tokens) => {
+        if (!Array.isArray(tokens)) return;
+        for (const t of tokens) {
+            if (!t || typeof t !== 'object') continue;
+            if (t.id) tokenIds.add(String(t.id));
+            if (Array.isArray(t.items)) walkTokens(t.items);
+            if (Array.isArray(t.inner)) walkTokens(t.inner);
+            if (Array.isArray(t.num)) walkTokens(t.num);
+            if (Array.isArray(t.den)) walkTokens(t.den);
+        }
+    };
+
+    const walkBeats = (beats) => {
+        if (!Array.isArray(beats)) return;
+        for (const b of beats) {
+            if (!b || typeof b !== 'object') continue;
+            if (b.id) stepIds.add(String(b.id));
+            if (b.detail && typeof b.detail === 'object') {
+                if (b.detail.id) branchIds.add(String(b.detail.id));
+                walkBeats(b.detail.beats);
+            }
+            if (Array.isArray(b.frames)) {
+                for (const f of b.frames) {
+                    if (!f || typeof f !== 'object') continue;
+                    if (f.id) stepIds.add(String(f.id));
+                    if (f.detail && typeof f.detail === 'object') {
+                        if (f.detail.id) branchIds.add(String(f.detail.id));
+                        walkBeats(f.detail.beats);
+                    }
+                    walkTokens(f.tokens);
+                }
+            } else {
+                walkTokens(b.tokens);
+            }
+        }
+    };
+
+    if (lessonJson && typeof lessonJson === 'object') {
+        walkBeats(lessonJson.beats);
+    }
+    return { stepIds, branchIds, tokenIds };
+}
+
+function auditMathCueReferences(lesson, timeline) {
+    const issues = [];
+    const { stepIds, branchIds, tokenIds } = collectMathLessonIds(lesson.lesson_json);
+
+    for (const c of timeline) {
+        const target = String(c.target || '').trim();
+        if (c.type === 'math_step' || c.type === 'math_checkpoint') {
+            if (target && !stepIds.has(target)) {
+                issues.push({
+                    severity: 'flagged',
+                    code: 'MISSING_MATH_STEP_ID',
+                    message: `Cue [[cue:${c.type}:${target}]] at ${c.time}s does not match any step/frame ID in lesson_json.`
+                });
+            }
+        } else if (c.type === 'math_branch') {
+            if (target && !branchIds.has(target)) {
+                issues.push({
+                    severity: 'flagged',
+                    code: 'MISSING_MATH_BRANCH_ID',
+                    message: `Cue [[cue:math_branch:${target}]] at ${c.time}s does not match any detail branch ID in lesson_json.`
+                });
+            }
+        } else if (c.type === 'math_write') {
+            const ids = target.split(',').map(s => s.trim()).filter(Boolean);
+            for (const tid of ids) {
+                if (!tokenIds.has(tid)) {
+                    issues.push({
+                        severity: 'flagged',
+                        code: 'MISSING_MATH_TOKEN_ID',
+                        message: `Cue [[cue:math_write:${target}]] at ${c.time}s references unknown token ID "${tid}".`
+                    });
+                }
+            }
+        }
+    }
+
+    return { issues, missingAssets: [], missingSvgNodes: [], highlightMismatches: [] };
+}
 function buildSectionsManifestWithDP(sectionCues, scriptWords, reconciledWords, scriptToReconciled, totalDuration, defaultLesson) {
     if (!Array.isArray(sectionCues) || sectionCues.length === 0) {
         const fallbackTag = (defaultLesson.section_title || '').match(/^([0-9]+(?:\.[0-9]+)*)/)?.[1] || '1.1';
@@ -1810,8 +1903,11 @@ function buildSectionsManifestWithDP(sectionCues, scriptWords, reconciledWords, 
 }
 
 async function processAlignment(lesson) {
+    const lessonDisplayTitle = lesson.chapter_title
+        ? `${lesson.chapter_title} -> ${lesson.section_title}`
+        : (lesson.title || 'Math Lesson');
     console.log(`\n======================================================`);
-    console.log(`⏱️ [Acoustic Alignment] [${lesson.course_code}] ${lesson.chapter_title} -> ${lesson.section_title} (ID: ${lesson.id})`);
+    console.log(`⏱️ [Acoustic Alignment | ${TARGET_TABLE}] [${lesson.course_code}] ${lessonDisplayTitle} (ID: ${lesson.id})`);
     console.log(`======================================================`);
 
     const tempDir = path.join(process.cwd(), 'temp_audio');
@@ -1819,11 +1915,13 @@ async function processAlignment(lesson) {
 
     const finalMp3File = path.join(tempDir, `${lesson.id}_final.mp3`);
 
-    const sanitizedFolder = (lesson.course_code || 'misc')
-        .toLowerCase()
-        .trim()
-        .replace(/\s+/g, '_')
-        .replace(/[^a-z0-9_\-]/g, '');
+    const sanitizedFolder = isMathTable
+        ? 'math'
+        : (lesson.course_code || 'misc')
+            .toLowerCase()
+            .trim()
+            .replace(/\s+/g, '_')
+            .replace(/[^a-z0-9_\-]/g, '');
     const storagePath = `${sanitizedFolder}/${lesson.id}.mp3`;
 
     try {
@@ -1917,8 +2015,10 @@ async function processAlignment(lesson) {
 
         console.log(`🎯 Aligned Events: ${visualTimeline.length} | Sections in Manifest: ${sectionsManifest.length}`);
 
-        const orchestrationIssues = auditCueOrchestration(visualTimeline);
-        const dbAudit = await auditDatabaseReferences(lesson, visualTimeline);
+        const orchestrationIssues = isMathTable ? [] : auditCueOrchestration(visualTimeline);
+        const dbAudit = isMathTable
+            ? auditMathCueReferences(lesson, visualTimeline)
+            : await auditDatabaseReferences(lesson, visualTimeline);
         const allAlignmentIssues = [...result.stats.issues, ...orchestrationIssues, ...dbAudit.issues];
 
         for (const run of droppedAmharicRuns) {
@@ -1989,7 +2089,7 @@ async function processAlignment(lesson) {
         const commitPayload = {
             duration_seconds: finalDuration,
             cue_timeline: visualTimeline,
-            sections_manifest: sectionsManifest,
+            ...(isMathTable ? {} : { sections_manifest: sectionsManifest }),
             word_timestamps: words,
             sanity_check: mergedSanity,
             status: 'ready',
@@ -1998,7 +2098,7 @@ async function processAlignment(lesson) {
         };
 
         let { error: dbError } = await supabase
-            .from('book_audio_lessons')
+            .from(TARGET_TABLE)
             .update(commitPayload)
             .eq('id', lesson.id);
 
@@ -2006,7 +2106,7 @@ async function processAlignment(lesson) {
             console.warn('⚠️ Column "sanity_check" not found in DB yet; committing alignment without sanity_check.');
             delete commitPayload.sanity_check;
             const retryRes = await supabase
-                .from('book_audio_lessons')
+                .from(TARGET_TABLE)
                 .update(commitPayload)
                 .eq('id', lesson.id);
             dbError = retryRes.error;
@@ -2037,7 +2137,7 @@ async function processAlignment(lesson) {
         }
 
         const { error: updateErr } = await supabase
-            .from('book_audio_lessons')
+            .from(TARGET_TABLE)
             .update(updatePayload)
             .eq('id', lesson.id);
 
@@ -2045,7 +2145,7 @@ async function processAlignment(lesson) {
             delete updatePayload.raw_transcribe_output;
             delete updatePayload.sanity_check;
             await supabase
-                .from('book_audio_lessons')
+                .from(TARGET_TABLE)
                 .update(updatePayload)
                 .eq('id', lesson.id);
         }
@@ -2057,6 +2157,7 @@ async function processAlignment(lesson) {
 
 async function main() {
     console.log(`🚀 Starting Miron Acoustic Alignment Engine`);
+    console.log(`🗄️ Target Table: ${TARGET_TABLE}`);
     if (TARGET_LESSON_ID) console.log(`🎯 Targeted Lesson ID: ${TARGET_LESSON_ID}`);
     console.log(`⚙️ Config: Batch Size: ${BATCH_SIZE}`);
 
@@ -2064,7 +2165,7 @@ async function main() {
 
     if (TARGET_LESSON_ID) {
         const { data, error } = await supabase
-            .from('book_audio_lessons')
+            .from(TARGET_TABLE)
             .select('*')
             .eq('id', TARGET_LESSON_ID);
 
@@ -2079,7 +2180,7 @@ async function main() {
 
         // Course-locked sequential batching: finish one course completely before touching the next
         const { data: nextCourseData, error: courseErr } = await supabase
-            .from('book_audio_lessons')
+            .from(TARGET_TABLE)
             .select('course_code')
             .in('status', statusList)
             .order('created_at', { ascending: true })
@@ -2099,7 +2200,7 @@ async function main() {
         console.log(`🔒 [Course-Sequential Lock] Active Course: "${activeCourse}"`);
 
         const { data, error } = await supabase
-            .from('book_audio_lessons')
+            .from(TARGET_TABLE)
             .select('*')
             .eq('course_code', activeCourse)
             .in('status', statusList)
