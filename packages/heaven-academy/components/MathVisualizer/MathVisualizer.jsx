@@ -1507,11 +1507,28 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
           }
         }
 
-        const ctrl = animate(targetEl, { opacity: [0, 1], scale: [0.78, 1], y: [8, 0] }, {
-          duration: 0.36,
-          ease: [0.34, 1.56, 0.64, 1]
-        });
-        activeAnimsRef.current.push({ ctrl, targetEl });
+        const isSvgNode = targetEl instanceof SVGElement || Boolean(targetEl.classList?.contains('mv-svg-item'));
+        const curvePaths = Array.from(targetEl.querySelectorAll('.mv-plot-curve'));
+        if (curvePaths.length > 0) {
+          targetEl.style.opacity = '1';
+          curvePaths.forEach(p => {
+            const cCtrl = animate(1, 0, {
+              duration: 0.72,
+              ease: [0.22, 1, 0.36, 1],
+              onUpdate: v => { p.style.strokeDashoffset = `${v}`; }
+            });
+            activeAnimsRef.current.push({ ctrl: cCtrl, targetEl });
+          });
+        } else if (isSvgNode) {
+          const ctrl = animate(targetEl, { opacity: [0, 1] }, { duration: 0.38, ease: [0.22, 1, 0.36, 1] });
+          activeAnimsRef.current.push({ ctrl, targetEl });
+        } else {
+          const ctrl = animate(targetEl, { opacity: [0, 1], scale: [0.78, 1], y: [8, 0] }, {
+            duration: 0.36,
+            ease: [0.34, 1.56, 0.64, 1]
+          });
+          activeAnimsRef.current.push({ ctrl, targetEl });
+        }
 
         targetEl.querySelectorAll('.mv-cut-line').forEach(line => {
           const cutCtrl = animate(1, 0, {
