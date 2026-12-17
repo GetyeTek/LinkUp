@@ -65,6 +65,8 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
   const simTimeAccRef = useRef(0);
   const completedCheckpointTimesRef = useRef(new Set());
   const audioPollTimerRef = useRef(null);
+  // TEMPORARY: Holds exact raw AI/cloud payload for inspection copy
+  const rawLessonJsonRef = useRef(null);
 
   const viewportRef = useRef(null);
   const transformLayerRef = useRef(null);
@@ -100,6 +102,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
   const [askInput, setAskInput] = useState('');
   const [askLoading, setAskLoading] = useState(false);
   const [askError, setAskError] = useState(null);
+  const [jsonCopied, setJsonCopied] = useState(false);
 
   const [uiSnapshot, setUiSnapshot] = useState({
     title: '',
@@ -287,6 +290,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     flushActiveAnimations();
     stopCameraTween();
     resetAudioSessionState();
+    rawLessonJsonRef.current = null;
 
     activeLessonRef.current = lessonObj;
     lessonIndexRef.current = indexLessonStructure(lessonObj);
@@ -2496,15 +2500,17 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     }
   };
 
-  const handleSelectCloudLesson = (row) => {
+    const handleSelectCloudLesson = (row) => {
     const check = validateAndSanitizeLessonJSON(row);
     if (check.ok && check.data) {
       setActiveTempKey(`cloud_${row.id}`);
       setCloudLessonsOpen(false);
       setIsTempBarOpen(false);
       loadNormalizedLesson(check.data);
+      rawLessonJsonRef.current = row;
     }
   };
+
   const handleAskMathAI = async () => {
     const q = askInput.trim();
     if (!q || askLoading) return;
@@ -2521,11 +2527,37 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
       setIsAskOpen(false);
       setIsTempBarOpen(false);
       loadNormalizedLesson(check.data);
+      rawLessonJsonRef.current = row;
     } catch (err) {
       setAskError(err.message || 'Failed to solve question.');
     } finally {
       setAskLoading(false);
     }
+  };
+
+  // TEMPORARY: Copy active/raw lesson JSON for inspection
+  const handleCopyLessonJson = async () => {
+    const payload = rawLessonJsonRef.current || activeLessonRef.current;
+    if (!payload) return;
+    const text = JSON.stringify(payload, null, 2);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch {}
+      document.body.removeChild(ta);
+    }
+    setJsonCopied(true);
+    setTimeout(() => setJsonCopied(false), 1800);
   };
 
   return (
@@ -2591,7 +2623,17 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
               {uiSnapshot.isOverview ? '🎯 Focus' : '🗺️ Map'}
             </button>
           )}
-          {!lessonData && (
+                    {!lessonData && hasLesson && (
+            <button
+              type="button"
+              className={`mv-header-copy-btn ${jsonCopied ? 'is-copied' : ''}`}
+              title="Temporary: Copy Lesson JSON"
+              onClick={handleCopyLessonJson}
+            >
+              {jsonCopied ? '✓ Copied' : '📋 JSON'}
+            </button>
+          )}
+{!lessonData && (
             <button
               type="button"
               className={`mv-header-test-btn ${isTempBarOpen ? 'is-open' : ''}`}
