@@ -47,6 +47,8 @@ export function collectTokenIds(tokens, outSet = new Set()) {
     if (Array.isArray(tok.regions)) collectTokenIds(tok.regions, outSet);
     if (Array.isArray(tok.shapes)) collectTokenIds(tok.shapes, outSet);
     if (Array.isArray(tok.shade)) collectTokenIds(tok.shade, outSet);
+    if (Array.isArray(tok.conics)) collectTokenIds(tok.conics, outSet);
+    if (Array.isArray(tok.segments)) collectTokenIds(tok.segments, outSet);
     if (Array.isArray(tok.rows)) {
       tok.rows.forEach(row => {
         if (Array.isArray(row)) {
@@ -78,7 +80,7 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
       .filter(Boolean);
     return clean.items.length ? clean : null;
   }
-  if (clean.type === 'paren' || clean.type === 'box' || clean.type === 'root' || clean.type === 'sqrt') {
+  if (clean.type === 'paren' || clean.type === 'box' || clean.type === 'root' || clean.type === 'sqrt' || clean.type === 'overline') {
     if (!clean.id) {
       clean.id = `auto_${++counterObj.n}`;
       warnings.push(`${pathLabel}: Auto-assigned ${clean.type} id.`);
@@ -425,13 +427,18 @@ export function validateAndSanitizeLessonJSON(rawInput) {
 const MATH_UPRIGHT_WORDS = new Set([
   'sin', 'cos', 'tan', 'csc', 'sec', 'cot',
   'arcsin', 'arccos', 'arctan',
+  'sinh', 'cosh', 'tanh', 'csch', 'sech', 'coth',
+  'asinh', 'acosh', 'atanh',
   'log', 'ln', 'lim', 'det', 'adj', 'rank', 'dom', 'range', 'exp', 'max', 'min', 'mod',
+  'arg', 'gcf', 'lcm',
   'for', 'and', 'or', 'if', 'then', 'iff', 'not', 'all', 'true', 'false'
 ]);
+const MATH_EXACT_UPRIGHT_WORDS = new Set(['Re', 'Im', 'Arg']);
 const MATH_OP_CHARS = new Set([
   '+', '-', '=', '×', '÷', '→', '⇒', '⇔', '⊢', '∴',
-  '∧', '∨', '¬', '∀', '∃', '∈', '∉', '⊆', '⊂', '⊈', '⊄',
-  '∪', '∩', 'Δ', '≠', '≤', '≥', '<', '>', '±', '≈', '≡', '≢'
+  '∧', '∨', '¬', '∀', '∃', '∈', '∉', '⊆', '⊂', '⊈', '⊄', '⊃', '⊇',
+  '∪', '∩', 'Δ', '△', '≠', '≤', '≥', '<', '>', '±', '≈', '≡', '≢',
+  '∥', '⊥', '∠', '≅', '∼'
 ]);
 
 export function formatMathText(text) {
@@ -443,7 +450,7 @@ export function formatMathText(text) {
       let j = i;
       while (j < text.length && /[a-zA-Z]/.test(text[j])) j++;
       const word = text.slice(i, j);
-      if (word.length >= 2 && MATH_UPRIGHT_WORDS.has(word.toLowerCase())) {
+      if (word.length >= 2 && (MATH_UPRIGHT_WORDS.has(word.toLowerCase()) || MATH_EXACT_UPRIGHT_WORDS.has(word))) {
         out += `<span class="mv-math-fn">${escapeHtml(word)}</span>`;
       } else {
         for (let k = 0; k < word.length; k++) {
@@ -652,6 +659,16 @@ export function renderTokenHtml(tok) {
     const attrs = tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '';
     return `<span class="mv-math-frac" ${attrs}><span class="mv-frac-num">${tok.num.map(renderTokenHtml).join('')}</span><span class="mv-frac-bar"></span><span class="mv-frac-den">${tok.den.map(renderTokenHtml).join('')}</span></span>`;
   }
+  if (tok.type === 'overline') {
+    const classes = ['mv-math-token', 'mv-math-overline'];
+    if (tok.accent) classes.push('is-accent');
+    const attrs = [
+      `class="${classes.join(' ')}"`,
+      tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '',
+      tok.role ? `data-role="${escapeHtml(tok.role)}"` : ''
+    ].filter(Boolean).join(' ');
+    return `<span ${attrs}>${tok.inner.map(renderTokenHtml).join('')}</span>`;
+  }
   if (tok.type === 'box') {
     return `<span class="mv-math-box" data-box="true">${tok.inner.map(renderTokenHtml).join('')}</span>`;
   }
@@ -673,7 +690,10 @@ export function renderTokenHtml(tok) {
   ].filter(Boolean).join(' ');
   const sub = tok.sub ? `<span class="mv-math-sub">${escapeHtml(tok.sub)}</span>` : '';
   const sup = tok.exp ? `<span class="mv-math-sup">${escapeHtml(tok.exp)}</span>` : '';
-  const inner = formatMathText(tok.text) + sub + sup;
+  const baseTextHtml = tok.overline
+    ? `<span class="mv-math-overline">${formatMathText(tok.text)}</span>`
+    : formatMathText(tok.text);
+  const inner = baseTextHtml + sub + sup;
 
   if (tok.cut && tok.replaceWith) {
     return `<span ${attrs}><span class="mv-math-rep-wrap"><span class="mv-math-cut-wrap"><span class="mv-math-cut-inner">${inner}</span><svg class="mv-cut-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><line class="mv-cut-line" pathLength="1" x1="8" y1="88" x2="92" y2="12" /></svg></span><span class="mv-rep-badge">${escapeHtml(tok.replaceWith)}</span></span></span>`;
