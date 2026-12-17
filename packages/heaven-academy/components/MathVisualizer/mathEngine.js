@@ -1,3 +1,5 @@
+import { renderPlotHtml, renderNumberLineHtml, renderVennHtml, renderSketchHtml } from './mathPlotter.js';
+
 export function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, m => ({
     '&': '&amp;',
@@ -38,6 +40,13 @@ export function collectTokenIds(tokens, outSet = new Set()) {
     if (Array.isArray(tok.conclusion)) collectTokenIds(tok.conclusion, outSet);
     if (Array.isArray(tok.steps)) tok.steps.forEach(s => collectTokenIds(s, outSet));
     if (Array.isArray(tok.premises)) tok.premises.forEach(p => collectTokenIds(p, outSet));
+    if (Array.isArray(tok.asymptotes)) collectTokenIds(tok.asymptotes, outSet);
+    if (Array.isArray(tok.areas)) collectTokenIds(tok.areas, outSet);
+    if (Array.isArray(tok.curves)) collectTokenIds(tok.curves, outSet);
+    if (Array.isArray(tok.intervals)) collectTokenIds(tok.intervals, outSet);
+    if (Array.isArray(tok.regions)) collectTokenIds(tok.regions, outSet);
+    if (Array.isArray(tok.shapes)) collectTokenIds(tok.shapes, outSet);
+    if (Array.isArray(tok.shade)) collectTokenIds(tok.shade, outSet);
     if (Array.isArray(tok.rows)) {
       tok.rows.forEach(row => {
         if (Array.isArray(row)) {
@@ -166,6 +175,10 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
     clean.premises = (Array.isArray(clean.premises) ? clean.premises : []).map(p => normalizeCellInput(p)).filter(p => p.length > 0);
     clean.conclusion = normalizeCellInput(clean.conclusion);
     return (clean.premises.length && clean.conclusion.length) ? clean : null;
+  }
+  if (clean.type === 'plot' || clean.type === 'numberline' || clean.type === 'venn' || clean.type === 'sketch') {
+    if (!clean.id) clean.id = `auto_vis_${++counterObj.n}`;
+    return clean;
   }
   if (clean.type === 'bigop') {
     if (!clean.id) clean.id = `auto_op_${++counterObj.n}`;
@@ -631,6 +644,10 @@ export function renderTokenHtml(tok) {
     const symClass = tok.op === 'lim' ? 'mv-bigop-symbol is-text' : 'mv-bigop-symbol';
     return `<span ${attrs}>${upperHtml}<span class="${symClass}">${escapeHtml(tok.op)}</span>${lowerHtml}</span>`;
   }
+  if (tok.type === 'plot') return renderPlotHtml(tok);
+  if (tok.type === 'numberline') return renderNumberLineHtml(tok);
+  if (tok.type === 'venn') return renderVennHtml(tok);
+  if (tok.type === 'sketch') return renderSketchHtml(tok);
   if (tok.type === 'frac') {
     const attrs = tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '';
     return `<span class="mv-math-frac" ${attrs}><span class="mv-frac-num">${tok.num.map(renderTokenHtml).join('')}</span><span class="mv-frac-bar"></span><span class="mv-frac-den">${tok.den.map(renderTokenHtml).join('')}</span></span>`;
