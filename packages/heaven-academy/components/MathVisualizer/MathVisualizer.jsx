@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { animate } from 'motion/react';
+import { supabase } from '@linkup-platform/sdk-core';
 import {
   escapeHtml,
   validateAndSanitizeLessonJSON,
@@ -8,11 +9,24 @@ import {
   getBeatFinalTokens,
   getBeatSummaryLabel,
   getBeforeTokensFor,
-  collectAccentIds
+  collectAccentIds,
+  indexLessonStructure
 } from './mathEngine.js';
 // TEMPORARY: Remove tempTestFixtures import + temp bar when backend feeds lessonData directly
 import { TEMP_TEST_PRESETS } from './tempTestFixtures.js';
 import './MathVisualizer.css';
+
+const proxyAudioUrl = (url) => {
+  if (!url) return url;
+  return String(url).replace(/https:\/\/[^/]+\.supabase\.co/gi, 'https://linkup-gateway.getyeteklu2.workers.dev');
+};
+
+const formatAudioClock = (secs) => {
+  if (!secs || isNaN(secs) || secs <= 0) return '0:00';
+  const m = Math.floor(secs / 60);
+  const s = Math.floor(secs % 60);
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+};
 
 const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => {
   // Core Lesson & Tree State (kept in refs for synchronous DOM/SVG measurement, mirrored to React for HUD/header)
@@ -34,6 +48,21 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
   const shouldAnimateHeroRef = useRef(true);
   const cameraOptsRef = useRef({ animateCamera: true, instantCamera: true });
 
+  // Audio Tutor Synchronization Refs
+  const lessonIndexRef = useRef({ stepMap: new Map(), branchMap: new Map() });
+  const isAudioModeRef = useRef(false);
+  const audioProgressiveRef = useRef(false);
+  const audioVisibleTokensRef = useRef(new Set());
+  const audioNewlyRevealedTokensRef = useRef(new Set());
+  const lastProcessedCueIdxRef = useRef(-1);
+  const lastAppliedAudioTimeRef = useRef(-1);
+  const audioElRef = useRef(null);
+  const audioProgressRef = useRef(null);
+  const audioRafRef = useRef(null);
+  const simTickPerfRef = useRef(performance.now());
+  const simTimeAccRef = useRef(0);
+  const completedCheckpointTimesRef = useRef(new Set());
+
   const viewportRef = useRef(null);
   const transformLayerRef = useRef(null);
   const stageInnerRef = useRef(null);
@@ -48,6 +77,21 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
   const [pasteInput, setPasteInput] = useState('');
   const [pasteMsg, setPasteMsg] = useState(null);
+
+  // Audio Player & Cloud Test Loader State
+  const [audioAvailable, setAudioAvailable] = useState(false);
+  const [isAudioMode, setIsAudioMode] = useState(false);
+  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
+  const [isAudioBuffering, setIsAudioBuffering] = useState(false);
+  const [audioCurrentTime, setAudioCurrentTime] = useState(0);
+  const [audioDuration, setAudioDuration] = useState(0);
+  const [audioPlaybackRate, setAudioPlaybackRate] = useState(1.0);
+  const [ccEnabled, setCcEnabled] = useState(true);
+  const [pausedForCheckpoint, setPausedForCheckpoint] = useState(null);
+  const [cloudLessonsOpen, setCloudLessonsOpen] = useState(false);
+  const [cloudLessons, setCloudLessons] = useState([]);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudError, setCloudError] = useState(null);
 
   const [uiSnapshot, setUiSnapshot] = useState({
     title: '',
@@ -207,11 +251,41 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     setRenderTick(t => t + 1);
   }, [syncUiSnapshot]);
 
+  const resetAudioSessionState = useCallback(() => {
+    if (audioElRef.current) {
+      try { audioElRef.current.pause(); audioElRef.current.currentTime = 0; } catch (e) {}
+    }
+    cancelAnimationFrame(audioRafRef.current);
+    isAudioModeRef.current = false;
+    audioProgressiveRef.current = false;
+    audioVisibleTokensRef.current = new Set();
+    audioNewlyRevealedTokensRef.current = new Set();
+    lastProcessedCueIdxRef.current = -1;
+    lastAppliedAudioTimeRef.current = -1;
+    simTimeAccRef.current = 0;
+    completedCheckpointTimesRef.current = new Set();
+    setIsAudioMode(false);
+    setIsAudioPlaying(false);
+    setIsAudioBuffering(false);
+    setAudioCurrentTime(0);
+    setPausedForCheckpoint(null);
+  }, []);
+
   const loadNormalizedLesson = useCallback((lessonObj) => {
     flushActiveAnimations();
     stopCameraTween();
+    resetAudioSessionState();
 
     activeLessonRef.current = lessonObj;
+    lessonIndexRef.current = indexLessonStructure(lessonObj);
+
+    const hasTimeline = Array.isArray(lessonObj.cue_timeline) && lessonObj.cue_timeline.length > 0;
+    const hasAudio = Boolean(lessonObj.audio_url || hasTimeline);
+    setAudioAvailable(hasAudio);
+    const inferredDur = lessonObj.duration_seconds
+      || (hasTimeline ? Math.ceil((lessonObj.cue_timeline[lessonObj.cue_timeline.length - 1]?.time || 0) + 2) : 0);
+    setAudioDuration(inferredDur || 0);
+
     nodeRegistryRef.current.clear();
     nodeCounterRef.current = 0;
     isOverviewRef.current = false;
@@ -226,7 +300,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
     setHasLesson(true);
     triggerCanvasRender(true, { animateCamera: true, instantCamera: true });
-  }, [flushActiveAnimations, stopCameraTween, triggerCanvasRender]);
+  }, [flushActiveAnimations, stopCameraTween, resetAudioSessionState, triggerCanvasRender]);
 
   // Feed prop updates automatically when backend supplies lessonData
   useEffect(() => {
@@ -553,7 +627,10 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
               if (valid) {
                 fb.className = 'mv-cp-feedback is-ok';
                 fb.textContent = 'ትክክል ነው! ጎበዝ — ቀጥል...';
-                setTimeout(() => handleNextStep(), 650);
+                setTimeout(() => {
+                  if (isAudioModeRef.current) resumeAudioAfterCheckpoint(pausedForCheckpoint?.time);
+                  else handleNextStep();
+                }, 650);
               } else {
                 fb.className = 'mv-cp-feedback is-hint';
                 fb.textContent = `ትንሽ ሞክር! ፍንጭ፦ ${beat.hint}`;
@@ -563,6 +640,10 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
             input.addEventListener('keydown', e => { if (e.key === 'Enter') checkAns(); });
             cpCard.querySelector('.mv-cp-skip').addEventListener('click', e => {
               e.stopPropagation();
+              if (isAudioModeRef.current) {
+                resumeAudioAfterCheckpoint(pausedForCheckpoint?.time);
+                return;
+              }
               if (!isFocusedCol) focusColumnStep(colNode.id, idx + 1, 0);
               else handleNextStep();
             });
@@ -588,7 +669,8 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
           const fIdx = Math.min(colNode.frameIdx || 0, Math.max(0, frames.length - 1));
           const curFrame = frames[fIdx];
           const beforeTokens = getBeforeTokensFor(colNode, idx, fIdx);
-          const showAfter = !isFocusedCol || !beforeTokens || Boolean(colNode.isRevealed);
+          const hasProgressiveVisible = isAudioModeRef.current && audioProgressiveRef.current && audioVisibleTokensRef.current.size > 0;
+          const showAfter = !isFocusedCol || !beforeTokens || Boolean(colNode.isRevealed) || hasProgressiveVisible;
           const branchKey = `${idx}:${fIdx}`;
           const existingBranch = colNode.childrenMap.get(branchKey);
           const shouldPulseLanded = pulseAnchorKeyRef.current && pulseAnchorKeyRef.current === `${colNode.id}:${branchKey}`;
@@ -1299,6 +1381,153 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         activeAnimsRef.current.push({ ctrl });
       });
     };
+    const animateProgressiveTokens = (heroCardEl, beforeEl, afterEl, visibleSet, newlySet) => {
+      if (!heroCardEl || !afterEl) return;
+      const activeScale = camStateRef.current.scale || 1;
+      const getLocalRect = (el) => {
+        const cRect = heroCardEl.getBoundingClientRect();
+        const eRect = el.getBoundingClientRect();
+        return {
+          left: (eRect.left - cRect.left) / activeScale,
+          top: (eRect.top - cRect.top) / activeScale,
+          width: eRect.width / activeScale,
+          height: eRect.height / activeScale
+        };
+      };
+
+      const allTidEls = Array.from(afterEl.querySelectorAll('[data-tid]'));
+      const isElRevealed = (el) => {
+        let cur = el;
+        while (cur && afterEl.contains(cur)) {
+          const tid = cur.getAttribute('data-tid');
+          if (tid && visibleSet.has(tid)) return true;
+          cur = cur.parentElement?.closest('[data-tid]');
+        }
+        return Array.from(el.querySelectorAll('[data-tid]')).some(ch => visibleSet.has(ch.getAttribute('data-tid')));
+      };
+
+      const isElNewlyRevealed = (el) => {
+        let cur = el;
+        while (cur && afterEl.contains(cur)) {
+          const tid = cur.getAttribute('data-tid');
+          if (tid && newlySet.has(tid)) return true;
+          cur = cur.parentElement?.closest('[data-tid]');
+        }
+        return Array.from(el.querySelectorAll('[data-tid]')).some(ch => newlySet.has(ch.getAttribute('data-tid')));
+      };
+
+      // Handle fraction bars & boxes based on child visibility
+      afterEl.querySelectorAll('.mv-math-frac').forEach(fracEl => {
+        const bar = fracEl.querySelector('.mv-frac-bar');
+        if (!bar) return;
+        const innerTids = Array.from(fracEl.querySelectorAll('[data-tid]'));
+        const anyRev = innerTids.some(t => isElRevealed(t));
+        const anyNew = innerTids.some(t => isElNewlyRevealed(t));
+        if (!anyRev) {
+          bar.style.transform = 'scaleX(0)';
+        } else if (anyNew) {
+          const ctrl = animate(bar, { scaleX: [0, 1] }, { duration: 0.34, ease: [0.22, 1, 0.36, 1] });
+          activeAnimsRef.current.push({ ctrl });
+        } else {
+          bar.style.transform = '';
+        }
+      });
+
+      const animQueue = [];
+      allTidEls.forEach(el => {
+        const tid = el.getAttribute('data-tid');
+        if (!isElRevealed(el)) {
+          el.style.opacity = '0';
+          return;
+        }
+        const parentTidEl = el.parentElement?.closest('[data-tid]');
+        const parentAlreadyAnim = parentTidEl && afterEl.contains(parentTidEl) && isElNewlyRevealed(parentTidEl) && !newlySet.has(tid);
+
+        if (newlySet.has(tid) && !parentAlreadyAnim) {
+          animQueue.push(el);
+        } else {
+          el.style.opacity = '1';
+          el.querySelectorAll('.mv-cut-line').forEach(l => { l.style.strokeDashoffset = '0'; });
+          el.querySelectorAll('.mv-math-cut-inner').forEach(i => { i.style.opacity = '0.36'; });
+          el.querySelectorAll('.mv-rep-badge').forEach(b => { b.style.opacity = '1'; });
+        }
+      });
+
+      animQueue.forEach(targetEl => {
+        const tid = targetEl.getAttribute('data-tid');
+        const fromId = targetEl.getAttribute('data-from') || tid;
+        const role = targetEl.getAttribute('data-role') || 'auto';
+        const dropFrom = targetEl.getAttribute('data-drop-from');
+
+        let sourceEl = null;
+        if (beforeEl) {
+          if (dropFrom) sourceEl = beforeEl.querySelector(`[data-hold-id="${dropFrom}"]`);
+          else if (role !== 'new') sourceEl = beforeEl.querySelector(`[data-tid="${fromId}"]`);
+        }
+
+        if (sourceEl) {
+          const src = getLocalRect(sourceEl);
+          const dst = getLocalRect(targetEl);
+          if (src.width > 0 && dst.width > 0) {
+            targetEl.style.opacity = '0';
+            const clone = document.createElement('div');
+            clone.className = `mv-flying-clone is-${role === 'move' ? 'move' : 'stay'}`;
+            clone.innerHTML = sourceEl.innerHTML;
+            clone.style.left = `${src.left}px`;
+            clone.style.top = `${src.top}px`;
+            heroCardEl.appendChild(clone);
+
+            const dx = dst.left - src.left;
+            const dy = dst.top - src.top;
+            const arcLift = role === 'move' ? Math.min(-20, dy * 0.15 - 22) : 0;
+            let morphed = false;
+            const ctrl = animate(0, 1, {
+              duration: role === 'move' ? 0.58 : 0.44,
+              ease: [0.22, 1, 0.36, 1],
+              onUpdate: p => {
+                if (!morphed && p >= 0.5) { morphed = true; clone.innerHTML = targetEl.innerHTML; }
+                const arc = 4 * p * (1 - p);
+                clone.style.transform = `translate3d(${dx * p}px, ${dy * p + arcLift * arc}px, 0) scale(${1 + (role === 'move' ? 0.12 * arc : 0)})`;
+              },
+              onComplete: () => {
+                if (clone.parentNode) clone.remove();
+                restoreTokenWithChildren(targetEl);
+              }
+            });
+            activeAnimsRef.current.push({ ctrl, clone, targetEl, onFlush: () => restoreTokenWithChildren(targetEl) });
+            return;
+          }
+        }
+
+        const ctrl = animate(targetEl, { opacity: [0, 1], scale: [0.78, 1], y: [8, 0] }, {
+          duration: 0.36,
+          ease: [0.34, 1.56, 0.64, 1]
+        });
+        activeAnimsRef.current.push({ ctrl, targetEl });
+
+        targetEl.querySelectorAll('.mv-cut-line').forEach(line => {
+          const cutCtrl = animate(1, 0, {
+            duration: 0.34,
+            delay: 0.18,
+            ease: [0.22, 1, 0.36, 1],
+            onUpdate: v => { line.style.strokeDashoffset = `${v}`; }
+          });
+          activeAnimsRef.current.push({ ctrl: cutCtrl });
+        });
+        targetEl.querySelectorAll('.mv-math-cut-inner').forEach(inner => {
+          const fadeCtrl = animate(inner, { opacity: [1, 0.36] }, { duration: 0.25, delay: 0.3 });
+          activeAnimsRef.current.push({ ctrl: fadeCtrl });
+        });
+        targetEl.querySelectorAll('.mv-rep-badge').forEach(badge => {
+          const repCtrl = animate(badge, { opacity: [0, 1], scale: [0.4, 1], y: [6, 0] }, {
+            duration: 0.34,
+            delay: 0.35,
+            ease: [0.34, 1.56, 0.64, 1]
+          });
+          activeAnimsRef.current.push({ ctrl: repCtrl });
+        });
+      });
+    };
 
     const runGuidedCurveTransition = (curveMeta, startCam, endCam, onArrive) => {
       stopCameraTween();
@@ -1380,7 +1609,14 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     const startCam = { ...camStateRef.current };
     applyTransformInstant(startCam);
 
-    const willAnimateHero = Boolean(focusRefs.heroCardEl && shouldAnimateHeroRef.current && focusRefs.afterEl);
+    const isAudioProgressive = Boolean(
+      isAudioModeRef.current &&
+      audioProgressiveRef.current &&
+      !focusedCol.isRevealed &&
+      focusRefs.heroCardEl &&
+      focusRefs.afterEl
+    );
+    const willAnimateHero = Boolean(!isAudioProgressive && focusRefs.heroCardEl && shouldAnimateHeroRef.current && focusRefs.afterEl);
 
     if (guidePluckMeta && targetCam) {
       if (willAnimateHero) {
@@ -1392,6 +1628,10 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         }
       });
     } else if (guideReturnMeta && targetCam) {
+      if (isAudioProgressive) {
+        animateProgressiveTokens(focusRefs.heroCardEl, focusRefs.beforeEl, focusRefs.afterEl, audioVisibleTokensRef.current, audioNewlyRevealedTokensRef.current);
+        audioNewlyRevealedTokensRef.current = new Set();
+      }
       // Hold pulse until camera lands on the parent equation
       if (focusRefs.afterEl) {
         focusRefs.afterEl.querySelectorAll('.mv-plug-pulse').forEach(el => el.classList.remove('mv-plug-pulse'));
@@ -1406,7 +1646,10 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         const dur = opts.cameraDuration !== undefined ? opts.cameraDuration : (opts.instantCamera ? 0 : 0.48);
         tweenCameraTo(targetCam, dur);
       }
-      if (willAnimateHero) {
+      if (isAudioProgressive) {
+        animateProgressiveTokens(focusRefs.heroCardEl, focusRefs.beforeEl, focusRefs.afterEl, audioVisibleTokensRef.current, audioNewlyRevealedTokensRef.current);
+        audioNewlyRevealedTokensRef.current = new Set();
+      } else if (willAnimateHero) {
         primeHeroForStoryReveal(focusRefs.heroCardEl, focusRefs.beforeEl, focusRefs.afterEl);
         animateHeroTransition(focusRefs.heroCardEl, focusRefs.beforeEl, focusRefs.afterEl);
       }
@@ -1509,11 +1752,12 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     };
   }, [stopCameraTween, zoomCanvasBy]);
 
-  // Cleanup animations on unmount
+  // Cleanup animations & audio timer on unmount
   useEffect(() => {
     return () => {
       flushActiveAnimations();
       stopCameraTween();
+      cancelAnimationFrame(audioRafRef.current);
     };
   }, [flushActiveAnimations, stopCameraTween]);
 
@@ -1560,6 +1804,508 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     if (!activeLessonRef.current) return;
     loadNormalizedLesson(activeLessonRef.current);
   };
+  // =========================================================================
+  // AUDIO TUTOR ENGINE (Deterministic Sync, Progressive Writing & Branching)
+  // =========================================================================
+  const ensureColumnForBranchPath = useCallback((branchPath) => {
+    let curCol = rootNodeRef.current;
+    if (!curCol) return null;
+    for (const branchKey of branchPath) {
+      let child = curCol.childrenMap.get(branchKey);
+      if (!child) {
+        const [bStr, fStr] = branchKey.split(':');
+        const bIdx = parseInt(bStr, 10);
+        const fIdx = parseInt(fStr, 10) || 0;
+        const beat = curCol.beats[bIdx];
+        const frames = getBeatFrames(beat);
+        const frameObj = frames[fIdx];
+        if (!frameObj?.detail?.beats?.length) break;
+        child = createColumnNode({
+          title: frameObj.detail.title || frameObj.label || 'Detailed steps',
+          beats: frameObj.detail.beats,
+          parentId: curCol.id,
+          anchorBeatIdx: bIdx,
+          anchorFrameIdx: fIdx,
+          highlightIds: frameObj.highlightPrev || [],
+          landedIds: collectAccentIds(frameObj.tokens)
+        });
+        curCol.childrenMap.set(branchKey, child);
+      }
+      curCol = child;
+    }
+    return curCol;
+  }, []);
+
+  const stepHasWriteCuesInTimeline = useCallback((stepEntry, timeline, cueStartIdx) => {
+    if (!stepEntry || !stepEntry.tokenIds || stepEntry.tokenIds.size === 0) return false;
+    for (let i = cueStartIdx + 1; i < timeline.length; i++) {
+      const c = timeline[i];
+      if (c.type === 'math_step' || c.type === 'math_branch' || c.type === 'math_plug_back' || c.type === 'math_checkpoint') {
+        break;
+      }
+      if (c.type === 'math_write' && c.target) {
+        const tids = String(c.target).split(',').map(s => s.trim()).filter(Boolean);
+        if (tids.some(tid => stepEntry.tokenIds.has(tid))) return true;
+      }
+    }
+    return false;
+  }, []);
+
+  const resumeAudioAfterCheckpoint = useCallback((checkpointTime) => {
+    if (checkpointTime !== undefined && checkpointTime !== null) {
+      completedCheckpointTimesRef.current.add(Number(checkpointTime).toFixed(2));
+    }
+    setPausedForCheckpoint(null);
+    if (!isAudioModeRef.current) return;
+    if (audioElRef.current && activeLessonRef.current?.audio_url) {
+      audioElRef.current.play()
+        .then(() => setIsAudioPlaying(true))
+        .catch(() => setIsAudioPlaying(false));
+    } else {
+      simTickPerfRef.current = performance.now();
+      setIsAudioPlaying(true);
+    }
+  }, []);
+
+  const syncAudioTimelineToTime = useCallback((targetTime, isScrubJump = false) => {
+    const lesson = activeLessonRef.current;
+    if (!lesson || !Array.isArray(lesson.cue_timeline) || lesson.cue_timeline.length === 0) return;
+
+    const timeline = lesson.cue_timeline;
+    const { stepMap, branchMap } = lessonIndexRef.current;
+
+    const jumpedBackward = targetTime + 0.05 < lastAppliedAudioTimeRef.current;
+    let activeCueIdx = -1;
+    for (let i = 0; i < timeline.length; i++) {
+      if ((timeline[i].time || 0) <= targetTime) activeCueIdx = i;
+      else break;
+    }
+
+    const skippedMultiple = (activeCueIdx - lastProcessedCueIdxRef.current) > 1;
+    const mustRebuild = isScrubJump || jumpedBackward || skippedMultiple || lastProcessedCueIdxRef.current === -1;
+
+    if (!mustRebuild && activeCueIdx === lastProcessedCueIdxRef.current) {
+      lastAppliedAudioTimeRef.current = targetTime;
+      return;
+    }
+
+    const applyCueMutation = (cue, cueIdx, allowAnimations) => {
+      const cType = cue.type;
+      const cTarget = String(cue.target || '').trim();
+
+      if (cType === 'math_step') {
+        const entry = stepMap.get(cTarget);
+        if (!entry) return { camOpts: null, animateHero: false };
+        const col = ensureColumnForBranchPath(entry.branchPath);
+        if (!col) return { camOpts: null, animateHero: false };
+
+        col.activeIdx = entry.beatIdx;
+        col.frameIdx = entry.frameIdx || 0;
+        const usesProgressive = stepHasWriteCuesInTimeline(entry, timeline, cueIdx);
+        col.isRevealed = !usesProgressive;
+
+        audioProgressiveRef.current = usesProgressive;
+        audioVisibleTokensRef.current = new Set();
+        audioNewlyRevealedTokensRef.current = new Set();
+
+        navPathRef.current = findPathToNode(col.id);
+        isOverviewRef.current = false;
+        syncBranchCompletionState(col);
+
+        return {
+          camOpts: { animateCamera: true, instantCamera: !allowAnimations, cameraDuration: 0.45 },
+          animateHero: allowAnimations && !usesProgressive
+        };
+      }
+
+      if (cType === 'math_write') {
+        const tids = cTarget.split(',').map(s => s.trim()).filter(Boolean);
+        const col = getCurrentColNode();
+        if (!col) return { camOpts: null, animateHero: false };
+        audioProgressiveRef.current = true;
+        const newly = new Set();
+        tids.forEach(tid => {
+          if (!audioVisibleTokensRef.current.has(tid)) newly.add(tid);
+          audioVisibleTokensRef.current.add(tid);
+        });
+        audioNewlyRevealedTokensRef.current = newly;
+        return {
+          camOpts: { animateCamera: false },
+          animateHero: allowAnimations
+        };
+      }
+
+      if (cType === 'math_reveal') {
+        const col = getCurrentColNode();
+        if (!col) return { camOpts: null, animateHero: false };
+        col.isRevealed = true;
+        audioProgressiveRef.current = false;
+        audioNewlyRevealedTokensRef.current = new Set();
+        syncBranchCompletionState(col);
+        return {
+          camOpts: { animateCamera: true, instantCamera: !allowAnimations },
+          animateHero: allowAnimations
+        };
+      }
+
+      if (cType === 'math_branch') {
+        const br = branchMap.get(cTarget);
+        if (!br) return { camOpts: null, animateHero: false };
+        const parentCol = ensureColumnForBranchPath(br.parentBranchPath);
+        if (!parentCol) return { camOpts: null, animateHero: false };
+
+        parentCol.activeIdx = br.beatIdx;
+        parentCol.frameIdx = br.frameIdx;
+        parentCol.isRevealed = true;
+
+        let childCol = parentCol.childrenMap.get(br.branchKey);
+        if (!childCol) {
+          childCol = createColumnNode({
+            title: br.detail.title || 'Detailed steps',
+            beats: br.detail.beats,
+            parentId: parentCol.id,
+            anchorBeatIdx: br.beatIdx,
+            anchorFrameIdx: br.frameIdx,
+            highlightIds: br.highlightIds,
+            landedIds: br.landedIds
+          });
+          parentCol.childrenMap.set(br.branchKey, childCol);
+        }
+
+        childCol.activeIdx = 0;
+        childCol.frameIdx = 0;
+        childCol.isRevealed = true;
+        audioProgressiveRef.current = false;
+        audioVisibleTokensRef.current = new Set();
+        audioNewlyRevealedTokensRef.current = new Set();
+
+        if (allowAnimations) pendingPluckIdRef.current = childCol.id;
+        navPathRef.current = findPathToNode(childCol.id);
+        isOverviewRef.current = false;
+
+        return {
+          camOpts: { animateCamera: true, instantCamera: !allowAnimations, cameraDuration: 0.68 },
+          animateHero: allowAnimations
+        };
+      }
+
+      if (cType === 'math_plug_back') {
+        if (navPathRef.current.length <= 1) return { camOpts: null, animateHero: false };
+        const leavingColId = navPathRef.current[navPathRef.current.length - 1];
+        const leavingCol = nodeRegistryRef.current.get(leavingColId);
+        if (leavingCol) {
+          markBranchFinished(leavingCol);
+          if (allowAnimations) {
+            pendingGuideReturnIdRef.current = leavingCol.id;
+            pulseAnchorKeyRef.current = `${leavingCol.parentId}:${leavingCol.anchorBeatIdx}:${leavingCol.anchorFrameIdx}`;
+          }
+        }
+        navPathRef.current = navPathRef.current.slice(0, navPathRef.current.length - 1);
+        isOverviewRef.current = false;
+
+        const parentCol = getCurrentColNode();
+        const usesProgressive = parentCol ? (() => {
+          const b = parentCol.beats[parentCol.activeIdx];
+          const fr = getBeatFrames(b)[parentCol.frameIdx || 0];
+          const sId = fr?.id || b?.id;
+          const entry = sId ? stepMap.get(sId) : null;
+          return entry ? stepHasWriteCuesInTimeline(entry, timeline, cueIdx) : false;
+        })() : false;
+
+        if (parentCol) {
+          parentCol.isRevealed = !usesProgressive;
+          audioProgressiveRef.current = usesProgressive;
+          audioVisibleTokensRef.current = new Set();
+          audioNewlyRevealedTokensRef.current = new Set();
+        }
+
+        return {
+          camOpts: { animateCamera: true, instantCamera: !allowAnimations, cameraDuration: 0.68 },
+          animateHero: false
+        };
+      }
+
+      if (cType === 'math_checkpoint') {
+        const entry = stepMap.get(cTarget);
+        if (entry) {
+          const col = ensureColumnForBranchPath(entry.branchPath);
+          if (col) {
+            col.activeIdx = entry.beatIdx;
+            col.frameIdx = 0;
+            col.isRevealed = true;
+            navPathRef.current = findPathToNode(col.id);
+          }
+        }
+        isOverviewRef.current = false;
+        audioProgressiveRef.current = false;
+
+        const cpKey = Number(cue.time).toFixed(2);
+        if (allowAnimations && !completedCheckpointTimesRef.current.has(cpKey)) {
+          if (audioElRef.current && !audioElRef.current.paused) {
+            try { audioElRef.current.pause(); } catch (e) {}
+          }
+          setIsAudioPlaying(false);
+          setPausedForCheckpoint({ time: cue.time, stepId: cTarget });
+        }
+
+        return {
+          camOpts: { animateCamera: true, instantCamera: !allowAnimations, cameraDuration: 0.45 },
+          animateHero: allowAnimations
+        };
+      }
+
+      if (cType === 'math_map' || cType === 'math_overview') {
+        isOverviewRef.current = true;
+        return {
+          camOpts: { animateCamera: true, instantCamera: !allowAnimations, cameraDuration: 0.55 },
+          animateHero: false
+        };
+      }
+
+      if (cType === 'math_focus') {
+        isOverviewRef.current = false;
+        return {
+          camOpts: { animateCamera: true, instantCamera: !allowAnimations, cameraDuration: 0.48 },
+          animateHero: false
+        };
+      }
+
+      return { camOpts: null, animateHero: false };
+    };
+
+    if (mustRebuild) {
+      flushActiveAnimations();
+      stopCameraTween();
+      nodeRegistryRef.current.clear();
+      nodeCounterRef.current = 0;
+      isOverviewRef.current = false;
+      pulseAnchorKeyRef.current = null;
+      pendingPluckIdRef.current = null;
+      pendingReturnIdRef.current = null;
+      pendingGuideReturnIdRef.current = null;
+      audioProgressiveRef.current = false;
+      audioVisibleTokensRef.current = new Set();
+      audioNewlyRevealedTokensRef.current = new Set();
+      setPausedForCheckpoint(null);
+
+      const root = createColumnNode({ title: lesson.title, beats: lesson.beats });
+      rootNodeRef.current = root;
+      navPathRef.current = [root.id];
+
+      if (activeCueIdx >= 0) {
+        for (let i = 0; i <= activeCueIdx; i++) {
+          applyCueMutation(timeline[i], i, false);
+        }
+      } else {
+        root.activeIdx = 0;
+        root.frameIdx = 0;
+        root.isRevealed = true;
+      }
+
+      lastProcessedCueIdxRef.current = activeCueIdx;
+      lastAppliedAudioTimeRef.current = targetTime;
+      triggerCanvasRender(false, { animateCamera: true, instantCamera: true });
+      return;
+    }
+
+    let finalCamOpts = { animateCamera: false };
+    let finalAnimateHero = false;
+    for (let i = lastProcessedCueIdxRef.current + 1; i <= activeCueIdx; i++) {
+      const res = applyCueMutation(timeline[i], i, true);
+      if (res.camOpts) finalCamOpts = res.camOpts;
+      if (res.animateHero) finalAnimateHero = true;
+    }
+    lastProcessedCueIdxRef.current = activeCueIdx;
+    lastAppliedAudioTimeRef.current = targetTime;
+    triggerCanvasRender(finalAnimateHero, finalCamOpts);
+  }, [ensureColumnForBranchPath, stepHasWriteCuesInTimeline, flushActiveAnimations, stopCameraTween, triggerCanvasRender]);
+
+  useEffect(() => {
+    if (!isAudioMode || !isAudioPlaying) {
+      cancelAnimationFrame(audioRafRef.current);
+      return;
+    }
+
+    const tick = () => {
+      const nowPerf = performance.now();
+      const deltaSec = (nowPerf - simTickPerfRef.current) / 1000;
+      simTickPerfRef.current = nowPerf;
+
+      const hasRealAudio = Boolean(activeLessonRef.current?.audio_url && audioElRef.current?.src);
+      let t = simTimeAccRef.current;
+
+      if (hasRealAudio && audioElRef.current) {
+        t = audioElRef.current.currentTime || 0;
+        simTimeAccRef.current = t;
+      } else {
+        t += deltaSec * audioPlaybackRate;
+        simTimeAccRef.current = t;
+        if (audioDuration > 0 && t >= audioDuration) {
+          setAudioCurrentTime(audioDuration);
+          syncAudioTimelineToTime(audioDuration, false);
+          setIsAudioPlaying(false);
+          return;
+        }
+      }
+
+      setAudioCurrentTime(t);
+      syncAudioTimelineToTime(t, false);
+      audioRafRef.current = requestAnimationFrame(tick);
+    };
+
+    simTickPerfRef.current = performance.now();
+    audioRafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(audioRafRef.current);
+  }, [isAudioMode, isAudioPlaying, audioPlaybackRate, audioDuration, syncAudioTimelineToTime]);
+
+  const handleStartAudioLesson = () => {
+    const lesson = activeLessonRef.current;
+    if (!lesson) return;
+    isAudioModeRef.current = true;
+    setIsAudioMode(true);
+    setPausedForCheckpoint(null);
+    completedCheckpointTimesRef.current = new Set();
+    lastProcessedCueIdxRef.current = -1;
+    lastAppliedAudioTimeRef.current = -1;
+    simTimeAccRef.current = 0;
+    setAudioCurrentTime(0);
+    syncAudioTimelineToTime(0, true);
+
+    if (lesson.audio_url && audioElRef.current) {
+      audioElRef.current.currentTime = 0;
+      audioElRef.current.playbackRate = audioPlaybackRate;
+      audioElRef.current.play()
+        .then(() => setIsAudioPlaying(true))
+        .catch(() => setIsAudioPlaying(false));
+    } else {
+      simTickPerfRef.current = performance.now();
+      setIsAudioPlaying(true);
+    }
+  };
+
+  const handleExitAudioMode = () => {
+    resetAudioSessionState();
+    if (activeLessonRef.current) {
+      const lesson = activeLessonRef.current;
+      flushActiveAnimations();
+      stopCameraTween();
+      nodeRegistryRef.current.clear();
+      nodeCounterRef.current = 0;
+      isOverviewRef.current = false;
+      const root = createColumnNode({ title: lesson.title, beats: lesson.beats });
+      rootNodeRef.current = root;
+      navPathRef.current = [root.id];
+      triggerCanvasRender(true, { animateCamera: true, instantCamera: true });
+    }
+  };
+
+  const handleToggleAudioPlay = () => {
+    if (pausedForCheckpoint) return;
+    const hasRealAudio = Boolean(activeLessonRef.current?.audio_url && audioElRef.current);
+    if (!hasRealAudio) {
+      simTickPerfRef.current = performance.now();
+      setIsAudioPlaying(v => !v);
+      return;
+    }
+    if (audioElRef.current.paused) {
+      audioElRef.current.play()
+        .then(() => setIsAudioPlaying(true))
+        .catch(() => setIsAudioPlaying(false));
+    } else {
+      audioElRef.current.pause();
+      setIsAudioPlaying(false);
+    }
+  };
+
+  const seekAudioTo = (targetSec) => {
+    const maxD = audioDuration || activeLessonRef.current?.duration_seconds || targetSec;
+    const clamped = Math.max(0, Math.min(maxD, targetSec));
+    const nextCompleted = new Set();
+    completedCheckpointTimesRef.current.forEach(k => {
+      if (parseFloat(k) < clamped - 0.5) nextCompleted.add(k);
+    });
+    completedCheckpointTimesRef.current = nextCompleted;
+
+    simTimeAccRef.current = clamped;
+    if (audioElRef.current && activeLessonRef.current?.audio_url) {
+      try { audioElRef.current.currentTime = clamped; } catch (e) {}
+    }
+    setAudioCurrentTime(clamped);
+    syncAudioTimelineToTime(clamped, true);
+  };
+
+  const handleAudioBarScrub = (e) => {
+    if (!audioProgressRef.current || audioDuration <= 0) return;
+    const rect = audioProgressRef.current.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    seekAudioTo(pct * audioDuration);
+  };
+
+  const handleCycleAudioSpeed = () => {
+    const speeds = [1.0, 1.25, 1.5, 2.0];
+    const next = speeds[(speeds.indexOf(audioPlaybackRate) + 1) % speeds.length];
+    setAudioPlaybackRate(next);
+    if (audioElRef.current) audioElRef.current.playbackRate = next;
+  };
+
+  const activeCaptionWords = useMemo(() => {
+    const words = activeLessonRef.current?.word_timestamps;
+    if (!isAudioMode || !ccEnabled || !Array.isArray(words) || words.length === 0) return [];
+    let lo = 0, hi = words.length - 1, activeIdx = 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if ((words[mid].start || 0) <= audioCurrentTime) { activeIdx = mid; lo = mid + 1; }
+      else hi = mid - 1;
+    }
+    const startIdx = Math.max(0, activeIdx - 2);
+    const endIdx = Math.min(words.length, startIdx + 6);
+    return words.slice(startIdx, endIdx).map((w, i) => ({
+      ...w,
+      isCurrent: (startIdx + i) === activeIdx
+    }));
+  }, [isAudioMode, ccEnabled, audioCurrentTime, hasLesson]);
+
+  const audioCheckpointMarkers = useMemo(() => {
+    const tl = activeLessonRef.current?.cue_timeline;
+    if (!Array.isArray(tl) || audioDuration <= 0) return [];
+    return tl
+      .filter(c => c.type === 'math_checkpoint')
+      .map(c => ({
+        time: c.time,
+        pct: Math.max(1, Math.min(99, (c.time / audioDuration) * 100))
+      }));
+  }, [hasLesson, audioDuration]);
+
+  const handleFetchCloudMathLessons = async () => {
+    setCloudLessonsOpen(v => !v);
+    if (cloudLessonsOpen) return;
+    setCloudLoading(true);
+    setCloudError(null);
+    try {
+      const { data, error } = await supabase
+        .from('math_audio_lessons')
+        .select('id, course_code, title, lesson_json, script_raw, audio_url, duration_seconds, cue_timeline, word_timestamps, created_at')
+        .eq('status', 'ready')
+        .order('created_at', { ascending: false })
+        .limit(10);
+      if (error) throw error;
+      setCloudLessons(data || []);
+    } catch (err) {
+      setCloudError(err.message || 'Could not load cloud math lessons.');
+    } finally {
+      setCloudLoading(false);
+    }
+  };
+
+  const handleSelectCloudLesson = (row) => {
+    const check = validateAndSanitizeLessonJSON(row);
+    if (check.ok && check.data) {
+      setActiveTempKey(`cloud_${row.id}`);
+      setCloudLessonsOpen(false);
+      setIsTempBarOpen(false);
+      loadNormalizedLesson(check.data);
+    }
+  };
 
   return (
     <div className="mv-overlay" onTouchStart={e => e.stopPropagation()}>
@@ -1594,6 +2340,24 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         </div>
 
         <div className="mv-header-actions">
+          {hasLesson && audioAvailable && !isAudioMode && (
+            <button
+              type="button"
+              className="mv-header-audio-btn"
+              onClick={handleStartAudioLesson}
+            >
+              🎙️ Teach me in audio
+            </button>
+          )}
+          {isAudioMode && (
+            <button
+              type="button"
+              className="mv-header-audio-btn is-active"
+              onClick={handleExitAudioMode}
+            >
+              ✕ Exit Audio
+            </button>
+          )}
           {uiSnapshot.hasBranches && (
             <button
               type="button"
@@ -1634,12 +2398,42 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
             ))}
             <button
               type="button"
+              className={`mv-cloud-btn ${cloudLessonsOpen ? 'is-open' : ''}`}
+              onClick={handleFetchCloudMathLessons}
+            >
+              ☁️ Cloud Audio
+            </button>
+            <button
+              type="button"
               className="mv-paste-btn"
               onClick={() => { setPasteMsg(null); setIsPasteModalOpen(true); }}
             >
               📥 Paste JSON
             </button>
           </div>
+
+          {cloudLessonsOpen && (
+            <div className="mv-cloud-panel">
+              {cloudLoading && <div className="mv-cloud-status">Loading ready math lessons...</div>}
+              {cloudError && <div className="mv-cloud-status is-err">⚠️ {cloudError}</div>}
+              {!cloudLoading && !cloudError && cloudLessons.length === 0 && (
+                <div className="mv-cloud-status">No ready math lessons in math_audio_lessons yet. Run the GitHub TTS workflow first!</div>
+              )}
+              {!cloudLoading && cloudLessons.map(row => (
+                <button
+                  key={row.id}
+                  type="button"
+                  className="mv-cloud-item"
+                  onClick={() => handleSelectCloudLesson(row)}
+                >
+                  <span className="mv-cloud-item-title">{row.title}</span>
+                  <span className="mv-cloud-item-meta mv-mono">
+                    {row.course_code} • {formatAudioClock(row.duration_seconds)} • {(row.cue_timeline || []).length} cues
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1714,39 +2508,162 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         )}
       </main>
 
+      {/* Hidden Audio Element for Synced Tutor Playback */}
+      {activeLessonRef.current?.audio_url && (
+        <audio
+          ref={audioElRef}
+          src={proxyAudioUrl(activeLessonRef.current.audio_url)}
+          preload="auto"
+          style={{ display: 'none' }}
+          onLoadStart={() => setIsAudioBuffering(true)}
+          onCanPlay={() => setIsAudioBuffering(false)}
+          onWaiting={() => setIsAudioBuffering(true)}
+          onPlaying={() => { setIsAudioBuffering(false); setIsAudioPlaying(true); }}
+          onPlay={() => setIsAudioPlaying(true)}
+          onPause={() => setIsAudioPlaying(false)}
+          onEnded={() => { setIsAudioPlaying(false); setIsAudioBuffering(false); }}
+          onError={() => { setIsAudioPlaying(false); setIsAudioBuffering(false); }}
+          onLoadedMetadata={() => {
+            if (audioElRef.current?.duration && !isNaN(audioElRef.current.duration)) {
+              setAudioDuration(audioElRef.current.duration);
+            }
+          }}
+        />
+      )}
+
+      {/* Live Amharic CC Captions */}
+      {isAudioMode && ccEnabled && activeCaptionWords.length > 0 && (
+        <div className="mv-audio-cc-wrap">
+          <div className="mv-audio-cc-pill">
+            {activeCaptionWords.map((w, idx) => (
+              <span key={idx} className={w.isCurrent ? 'mv-cc-word is-active' : 'mv-cc-word'}>
+                {w.word}{' '}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Bottom Dock */}
       {hasLesson && (
         <footer className="mv-footer">
           <div className="mv-footer-inner">
-            <div className="mv-nav-row">
-              {uiSnapshot.breadcrumbs.length > 1 && (
+            {isAudioMode ? (
+              <div className="mv-audio-dock">
+                {pausedForCheckpoint && (
+                  <div className="mv-audio-checkpoint-notice">
+                    ⏸️ Audio paused for Check-In — solve or skip above to continue!
+                  </div>
+                )}
+
+                <div className="mv-audio-scrubber-row">
+                  <span className="mv-audio-time mv-mono">{formatAudioClock(audioCurrentTime)}</span>
+                  <div
+                    ref={audioProgressRef}
+                    className="mv-audio-track"
+                    onClick={handleAudioBarScrub}
+                  >
+                    <div
+                      className="mv-audio-fill"
+                      style={{ width: `${audioDuration > 0 ? Math.min(100, (audioCurrentTime / audioDuration) * 100) : 0}%` }}
+                    />
+                    {audioCheckpointMarkers.map((m, i) => (
+                      <span
+                        key={i}
+                        className="mv-audio-cp-pip"
+                        style={{ left: `${m.pct}%` }}
+                        title={`Check-In at ${formatAudioClock(m.time)}`}
+                      />
+                    ))}
+                  </div>
+                  <span className="mv-audio-time mv-mono">{formatAudioClock(audioDuration)}</span>
+                </div>
+
+                <div className="mv-audio-controls">
+                  <button
+                    type="button"
+                    className="mv-audio-ctrl-btn"
+                    onClick={() => seekAudioTo(audioCurrentTime - 10)}
+                    title="Rewind 10s"
+                  >
+                    −10s
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`mv-audio-play-btn ${isAudioPlaying ? 'is-playing' : ''}`}
+                    disabled={Boolean(pausedForCheckpoint)}
+                    onClick={handleToggleAudioPlay}
+                  >
+                    {pausedForCheckpoint ? 'Check-In' : isAudioBuffering ? '⏳' : isAudioPlaying ? '⏸ Pause' : '▶ Play'}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="mv-audio-ctrl-btn"
+                    onClick={() => seekAudioTo(audioCurrentTime + 10)}
+                    title="Forward 10s"
+                  >
+                    +10s
+                  </button>
+
+                  <button
+                    type="button"
+                    className="mv-audio-pill-btn mv-mono"
+                    onClick={handleCycleAudioSpeed}
+                  >
+                    {audioPlaybackRate}x
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`mv-audio-pill-btn ${ccEnabled ? 'is-on' : ''}`}
+                    onClick={() => setCcEnabled(v => !v)}
+                  >
+                    CC
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mv-nav-row">
+                {uiSnapshot.breadcrumbs.length > 1 && (
+                  <button
+                    type="button"
+                    className="mv-return-parent-btn"
+                    title="Back to parent equation"
+                    onClick={() => returnToParent(uiSnapshot.breadcrumbs.length - 2)}
+                  >
+                    ↩ Back
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="mv-return-parent-btn"
-                  title="Back to parent equation"
-                  onClick={() => returnToParent(uiSnapshot.breadcrumbs.length - 2)}
+                  className="mv-prev-btn"
+                  disabled={uiSnapshot.prevDisabled}
+                  onClick={handlePrevStep}
+                  aria-label="Previous Step"
                 >
-                  ↩ Back
+                  ←
                 </button>
-              )}
-              <button
-                type="button"
-                className="mv-prev-btn"
-                disabled={uiSnapshot.prevDisabled}
-                onClick={handlePrevStep}
-                aria-label="Previous Step"
-              >
-                ←
-              </button>
-              <button
-                type="button"
-                className="mv-next-btn"
-                disabled={uiSnapshot.nextDisabled}
-                onClick={handleNextStep}
-              >
-                {uiSnapshot.nextLabel}
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className="mv-next-btn"
+                  disabled={uiSnapshot.nextDisabled}
+                  onClick={handleNextStep}
+                >
+                  {uiSnapshot.nextLabel}
+                </button>
+                {audioAvailable && (
+                  <button
+                    type="button"
+                    className="mv-teach-audio-btn"
+                    onClick={handleStartAudioLesson}
+                  >
+                    🎙️ Teach me in audio
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </footer>
       )}
@@ -1766,7 +2683,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
               <textarea
                 className="mv-textarea mv-mono"
                 rows={8}
-                placeholder='Paste JSON here... e.g. { "title": "...", "beats": [...] }'
+                placeholder='Paste math JSON ({ "title": "...", "beats": [...] }) or full pipeline JSON ({ "lesson_json": {...}, "audio_url": "...", "cue_timeline": [...] })'
                 value={pasteInput}
                 onChange={e => setPasteInput(e.target.value)}
               />
