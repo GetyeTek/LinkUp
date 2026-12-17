@@ -12,6 +12,13 @@ if (typeof globalThis.WebSocket === 'undefined') {
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const ALLOWED_TABLES = new Set(['book_audio_lessons', 'math_audio_lessons']);
+const TARGET_TABLE = (process.env.TARGET_TABLE || 'book_audio_lessons').trim();
+if (!ALLOWED_TABLES.has(TARGET_TABLE)) {
+    console.error(`❌ Invalid TARGET_TABLE "${TARGET_TABLE}". Must be book_audio_lessons or math_audio_lessons.`);
+    process.exit(1);
+}
+const isMathTable = TARGET_TABLE === 'math_audio_lessons';
 const BATCH_SIZE = parseInt(process.env.BATCH_SIZE || '20', 10);
 const FORCE_REGENERATE = process.env.FORCE_REGENERATE === 'true';
 const TARGET_LESSON_ID = (process.env.TARGET_LESSON_ID || '').trim();
@@ -44,7 +51,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 function cleanScriptForTTS(rawScript) {
-    const quizCueRegex = /\[\[(?:cue|call):(?:quiz|interactive_quiz)(?::[\s\S]*?)?\]\]/gi;
+    const quizCueRegex = /\[\[(?:cue|call):(?:quiz|interactive_quiz|math_checkpoint)(?::[\s\S]*?)?\]\]/gi;
     const cueRegex = /\[\[(?:cue|call):[a-zA-Z0-9_\-]+(?::[\s\S]*?)?\]\]/g;
     return rawScript
         .replace(quizCueRegex, ' <long pause> ')
@@ -234,8 +241,11 @@ function getAudioDurationSeconds(filePath) {
 }
 
 async function processSynthesis(lesson) {
+    const lessonDisplayTitle = lesson.chapter_title
+        ? `${lesson.chapter_title} -> ${lesson.section_title}`
+        : (lesson.title || 'Math Lesson');
     console.log(`\n======================================================`);
-    console.log(`🎙️ [TTS Synthesis] [${lesson.course_code}] ${lesson.chapter_title} -> ${lesson.section_title} (ID: ${lesson.id})`);
+    console.log(`🎙️ [TTS Synthesis | ${TARGET_TABLE}] [${lesson.course_code}] ${lessonDisplayTitle} (ID: ${lesson.id})`);
     console.log(`======================================================`);
 
     const tempDir = path.join(process.cwd(), 'temp_audio');
@@ -244,11 +254,13 @@ async function processSynthesis(lesson) {
     const rawAudioFile = path.join(tempDir, `${lesson.id}_raw.pcm`);
     const finalMp3File = path.join(tempDir, `${lesson.id}.mp3`);
 
-    const sanitizedFolder = (lesson.course_code || 'misc')
-        .toLowerCase()
-        .trim()
-        .replace(/\s+/g, '_')
-        .replace(/[^a-z0-9_\-]/g, '');
+    const sanitizedFolder = isMathTable
+        ? 'math'
+        : (lesson.course_code || 'misc')
+            .toLowerCase()
+            .trim()
+            .replace(/\s+/g, '_')
+            .replace(/[^a-z0-9_\-]/g, '');
     const releaseTag = `audio-${sanitizedFolder}`;
     const assetFilename = `${lesson.id}.mp3`;
 
@@ -261,6 +273,7 @@ async function processSynthesis(lesson) {
                 stdio: 'inherit',
                 env: {
                     ...process.env,
+                    TARGET_TABLE,
                     TARGET_LESSON_ID: lesson.id
                 }
             });
@@ -279,7 +292,7 @@ async function processSynthesis(lesson) {
         console.log(`📝 Narration clean text: ${cleanText.length} characters`);
 
         await supabase
-            .from('book_audio_lessons')
+            .from(TARGET_TABLE)
             .update({ status: 'processing', updated_at: new Date().toISOString() })
             .eq('id', lesson.id);
 
@@ -358,7 +371,7 @@ async function processSynthesis(lesson) {
         };
 
         console.log(`☁️ Uploading MP3 to GitHub Release: ${releaseTag}/${assetFilename}`);
-        ensureReleaseExists(releaseTag, lesson.course_code || sanitizedFolder);
+        ensureReleaseExists(releaseTag, isMathTable ? 'Math Lessons' : (lesson.course_code || sanitizedFolder));
         execSync(`gh release upload "${releaseTag}" "${finalMp3File}" --clobber`, { stdio: 'pipe' });
 
         const publicUrl = `${GATEWAY_URL}/audio/${sanitizedFolder}/${assetFilename}`;
@@ -374,7 +387,7 @@ async function processSynthesis(lesson) {
         };
 
         let { error: dbError } = await supabase
-            .from('book_audio_lessons')
+            .from(TARGET_TABLE)
             .update(updatePayload)
             .eq('id', lesson.id);
 
@@ -382,7 +395,7 @@ async function processSynthesis(lesson) {
             console.warn('⚠️ Column "sanity_check" not found in DB yet; saving without sanity_check.');
             delete updatePayload.sanity_check;
             const retryRes = await supabase
-                .from('book_audio_lessons')
+                .from(TARGET_TABLE)
                 .update(updatePayload)
                 .eq('id', lesson.id);
             dbError = retryRes.error;
@@ -399,6 +412,7 @@ async function processSynthesis(lesson) {
                 stdio: 'inherit',
                 env: {
                     ...process.env,
+                    TARGET_TABLE,
                     TARGET_LESSON_ID: lesson.id
                 }
             });
@@ -430,12 +444,12 @@ async function processSynthesis(lesson) {
             updated_at: new Date().toISOString()
         };
         const { error: failErr } = await supabase
-            .from('book_audio_lessons')
+            .from(TARGET_TABLE)
             .update(failPayload)
             .eq('id', lesson.id);
         if (failErr && failErr.message && failErr.message.includes('sanity_check')) {
             delete failPayload.sanity_check;
-            await supabase.from('book_audio_lessons').update(failPayload).eq('id', lesson.id);
+            await supabase.from(TARGET_TABLE).update(failPayload).eq('id', lesson.id);
         }
         throw err;
     } finally {
@@ -446,13 +460,14 @@ async function processSynthesis(lesson) {
 
 async function main() {
     console.log(`🚀 Starting Miron Speech Synthesis Engine`);
+    console.log(`🗄️ Target Table: ${TARGET_TABLE}`);
     if (TARGET_LESSON_ID) console.log(`🎯 Targeted Lesson ID: ${TARGET_LESSON_ID}`);
     console.log(`⚙️ Config: Batch Size: ${BATCH_SIZE} | Force Regenerate: ${FORCE_REGENERATE}`);
 
     let lessons = [];
     if (TARGET_LESSON_ID) {
         const { data, error } = await supabase
-            .from('book_audio_lessons')
+            .from(TARGET_TABLE)
             .select('*')
             .eq('id', TARGET_LESSON_ID);
 
@@ -490,7 +505,7 @@ async function main() {
 
         // 1. Lock onto earliest unfinished course
         const { data: nextCourseData, error: courseErr } = await supabase
-            .from('book_audio_lessons')
+            .from(TARGET_TABLE)
             .select('course_code')
             .in('status', statusList)
             .order('created_at', { ascending: true })
@@ -514,7 +529,7 @@ async function main() {
 
         // 2. Fetch batch for locked course
         const { data: lessons, error } = await supabase
-            .from('book_audio_lessons')
+            .from(TARGET_TABLE)
             .select('*')
             .eq('course_code', activeCourse)
             .in('status', statusList)
