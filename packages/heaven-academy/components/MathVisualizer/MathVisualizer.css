@@ -2052,3 +2052,55 @@
   border-color: rgba(192, 132, 252, 0.7);
   color: #f3e8ff;
 }
+.mv-math-cut-wrap.is-exp-cut {
+  font-size: 0.56em;
+  vertical-align: super;
+  margin-left: 0.04em;
+  transform: translateY(-0.4em);
+  padding: 0 0.05em;
+}
+.mv-math-cut-wrap.is-exp-cut .mv-math-sup {
+  font-size: 1em;
+  margin-left: 0;
+  transform: none;
+}
+.mv-math-rep-wrap.is-exp-rep {
+  font-size: 0.56em;
+  vertical-align: super;
+  transform: translateY(-0.4em);
+  margin: 0 0.1em 0 0.04em;
+}
+.mv-math-rep-wrap.is-exp-rep .mv-math-cut-wrap.is-exp-cut {
+  font-size: 1em;
+  transform: none;
+  margin-left: 0;
+}
+.mv-math-cut-wrap.is-rad-cut {
+  padding: 0 0.06em;
+}
+.mv-collapsed-row .mv-root-body.is-cut-bar {
+  border-top-color: rgba(203, 213, 225, 0.42);
+}
+
+.mv-ask-models {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.45rem;
+  flex-wrap: wrap;
+}
+.mv-ask-model-pill {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  font-size: 0.66rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mv-ask-model-pill.is-active {
+  background: rgba(168, 85, 247, 0.3);
+  border-color: rgba(192, 132, 252, 0.7);
+  color: #f3e8ff;
+}
