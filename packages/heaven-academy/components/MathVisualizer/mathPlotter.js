@@ -11,6 +11,15 @@ const MATH_FUNCS = {
   asin: Math.asin,
   acos: Math.acos,
   atan: Math.atan,
+  sinh: Math.sinh,
+  cosh: Math.cosh,
+  tanh: Math.tanh,
+  csch: x => 1 / Math.sinh(x),
+  sech: x => 1 / Math.cosh(x),
+  coth: x => 1 / Math.tanh(x),
+  asinh: Math.asinh,
+  acosh: Math.acosh,
+  atanh: Math.atanh,
   sqrt: Math.sqrt,
   cbrt: Math.cbrt,
   abs: Math.abs,
@@ -229,9 +238,15 @@ export function renderPlotHtml(tok) {
   let axesSvg = '';
   if (yMin <= 0 && yMax >= 0) {
     axesSvg += `<line x1="${padL}" y1="${axisYZero.toFixed(1)}" x2="${padL + plotW}" y2="${axisYZero.toFixed(1)}" class="mv-plot-axis" />`;
+    if (tok.xLabel) {
+      axesSvg += `<text x="${padL + plotW - 2}" y="${Math.max(padT + 10, axisYZero - 5).toFixed(1)}" text-anchor="end" class="mv-plot-axis-lbl">${escapeHtml(tok.xLabel)}</text>`;
+    }
   }
   if (xMin <= 0 && xMax >= 0) {
     axesSvg += `<line x1="${axisXZero.toFixed(1)}" y1="${padT}" x2="${axisXZero.toFixed(1)}" y2="${padT + plotH}" class="mv-plot-axis" />`;
+    if (tok.yLabel) {
+      axesSvg += `<text x="${Math.min(W - 8, axisXZero + 6).toFixed(1)}" y="${padT + 10}" class="mv-plot-axis-lbl">${escapeHtml(tok.yLabel)}</text>`;
+    }
   }
 
   // Shaded Integral Areas & Riemann Rectangles
@@ -361,6 +376,109 @@ export function renderPlotHtml(tok) {
     curvesSvg += `<g class="mv-svg-item" ${tidAttr}><path class="${curveCls}" ${pathLenAttr} d="${dStr}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" ${dashAttr} />${labelHtml}</g>`;
   });
 
+  // Conic Sections (Circles, Ellipses, Horizontal/Vertical Parabolas, Hyperbolas + Axis Rotation)
+  let conicsSvg = '';
+  (tok.conics || []).forEach(cn => {
+    const kind = cn.kind || 'circle';
+    const cx = Number(cn.cx ?? cn.h ?? 0);
+    const cy = Number(cn.cy ?? cn.k ?? 0);
+    const theta = ((Number(cn.angle) || 0) * Math.PI) / 180;
+    const cosT = Math.cos(theta), sinT = Math.sin(theta);
+    const rotPt = (lx, ly) => [cx + lx * cosT - ly * sinT, cy + lx * sinT + ly * cosT];
+    const color = cn.color || '#38bdf8';
+    const dashAttr = cn.dashed ? 'stroke-dasharray="5 4"' : '';
+    const curveCls = cn.dashed ? 'mv-svg-item' : 'mv-plot-curve';
+    const pathLenAttr = cn.dashed ? '' : 'pathLength="1"';
+    const tidAttr = cn.id ? `data-tid="${escapeHtml(cn.id)}"` : '';
+    const paths = [];
+    let extraHtml = '';
+
+    if (kind === 'circle' || kind === 'ellipse') {
+      const rx = Number(kind === 'circle' ? (cn.r ?? 1) : (cn.rx ?? cn.a ?? 2));
+      const ry = Number(kind === 'circle' ? (cn.r ?? 1) : (cn.ry ?? cn.b ?? 1));
+      const N = 140;
+      const pts = [];
+      for (let i = 0; i <= N; i++) {
+        const t = (2 * Math.PI * i) / N;
+        const [wx, wy] = rotPt(rx * Math.cos(t), ry * Math.sin(t));
+        pts.push(`${mapX(wx).toFixed(1)} ${mapY(wy).toFixed(1)}`);
+      }
+      paths.push(`M ${pts.join(' L ')} Z`);
+    } else if (kind === 'parabola') {
+      const p = Number(cn.p ?? 1) || 1;
+      const dir = cn.dir || 'up';
+      const maxSpan = Number(cn.span) || Math.max(xSpan, ySpan) * 1.2;
+      const lim = Math.sqrt(Math.max(4, Math.abs(4 * p * maxSpan)));
+      const N = 140;
+      const pts = [];
+      for (let i = 0; i <= N; i++) {
+        const t = -lim + (2 * lim * i) / N;
+        const v = (t * t) / (4 * p);
+        let lx = t, ly = v;
+        if (dir === 'down') { lx = t; ly = -v; }
+        else if (dir === 'right') { lx = v; ly = t; }
+        else if (dir === 'left') { lx = -v; ly = t; }
+        const [wx, wy] = rotPt(lx, ly);
+        pts.push(`${mapX(wx).toFixed(1)} ${mapY(wy).toFixed(1)}`);
+      }
+      paths.push(`M ${pts.join(' L ')}`);
+    } else if (kind === 'hyperbola') {
+      const a = Number(cn.a ?? 1) || 1;
+      const b = Number(cn.b ?? 1) || 1;
+      const isVert = cn.dir === 'vertical';
+      const tMax = 2.6;
+      const N = 80;
+      [-1, 1].forEach(sign => {
+        const pts = [];
+        for (let i = 0; i <= N; i++) {
+          const t = -tMax + (2 * tMax * i) / N;
+          const u = sign * a * Math.cosh(t);
+          const v = b * Math.sinh(t);
+          const [wx, wy] = isVert ? rotPt(v, u) : rotPt(u, v);
+          pts.push(`${mapX(wx).toFixed(1)} ${mapY(wy).toFixed(1)}`);
+        }
+        paths.push(`M ${pts.join(' L ')}`);
+      });
+      if (cn.showAsymptotes) {
+        const slope = isVert ? (a / b) : (b / a);
+        const S = Math.max(xSpan, ySpan) * 1.3;
+        [slope, -slope].forEach(sl => {
+          const [xA, yA] = rotPt(-S, -S * sl);
+          const [xB, yB] = rotPt(S, S * sl);
+          extraHtml += `<line x1="${mapX(xA).toFixed(1)}" y1="${mapY(yA).toFixed(1)}" x2="${mapX(xB).toFixed(1)}" y2="${mapY(yB).toFixed(1)}" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="5 4" opacity="0.75" />`;
+        });
+      }
+    }
+
+    const pathsHtml = paths.map(d =>
+      `<path class="${curveCls}" ${pathLenAttr} d="${d}" fill="none" stroke="${color}" stroke-width="2.3" stroke-linecap="round" ${dashAttr} />`
+    ).join('');
+    conicsSvg += `<g class="mv-svg-item" ${tidAttr}>${extraHtml}${pathsHtml}</g>`;
+  });
+
+  // Coordinate Segments, Vectors (Argand Plane), Chords & Rotated Axes
+  let segsSvg = '';
+  let segDefs = '';
+  (tok.segments || []).forEach((seg, sIdx) => {
+    const p1 = Array.isArray(seg.from) ? seg.from : [0, 0];
+    const p2 = Array.isArray(seg.to) ? seg.to : [1, 1];
+    const px1 = mapX(Number(p1[0])), py1 = mapY(Number(p1[1]));
+    const px2 = mapX(Number(p2[0])), py2 = mapY(Number(p2[1]));
+    const color = seg.color || '#a78bfa';
+    const dash = seg.dashed ? 'stroke-dasharray="5 4"' : '';
+    const tidAttr = seg.id ? `data-tid="${escapeHtml(seg.id)}"` : '';
+    let markerAttr = '';
+    if (seg.arrow) {
+      const mId = `mv-seg-arr-${escapeHtml(tok.id || 'p')}-${sIdx}`;
+      segDefs += `<marker id="${mId}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="${color}" /></marker>`;
+      markerAttr = `marker-end="url(#${mId})"`;
+    }
+    const lbl = seg.label
+      ? `<text x="${((px1 + px2) * 0.5 + 6).toFixed(1)}" y="${((py1 + py2) * 0.5 - 6).toFixed(1)}" fill="${color}" class="mv-plot-lbl">${escapeHtml(seg.label)}</text>`
+      : '';
+    segsSvg += `<g class="mv-svg-item" ${tidAttr}><line x1="${px1.toFixed(1)}" y1="${py1.toFixed(1)}" x2="${px2.toFixed(1)}" y2="${py2.toFixed(1)}" stroke="${color}" stroke-width="2.1" stroke-linecap="round" ${dash} ${markerAttr} />${lbl}</g>`;
+  });
+
   // Points & Discontinuity Holes
   let pointsSvg = '';
   (tok.points || []).forEach(pt => {
@@ -378,7 +496,7 @@ export function renderPlotHtml(tok) {
   const tidRoot = tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '';
   const titleHtml = tok.title ? `<div class="mv-plot-title mv-mono">${escapeHtml(tok.title)}</div>` : '';
 
-  return `<div class="mv-math-token mv-math-plot" ${tidRoot}>${titleHtml}<svg class="mv-plot-svg" viewBox="0 0 ${W} ${H}"><defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath></defs>${gridSvg}${axesSvg}<g clip-path="url(#${clipId})">${areasSvg}${asymSvg}${curvesSvg}</g>${pointsSvg}</svg></div>`;
+  return `<div class="mv-math-token mv-math-plot" ${tidRoot}>${titleHtml}<svg class="mv-plot-svg" viewBox="0 0 ${W} ${H}"><defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath>${segDefs}</defs>${gridSvg}${axesSvg}<g clip-path="url(#${clipId})">${areasSvg}${asymSvg}${curvesSvg}${conicsSvg}${segsSvg}</g>${pointsSvg}</svg></div>`;
 }
 
 export function renderNumberLineHtml(tok) {
