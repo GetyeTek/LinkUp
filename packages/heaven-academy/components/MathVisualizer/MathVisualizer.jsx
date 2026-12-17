@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { animate } from 'motion/react';
 import { supabase } from '@linkup-platform/sdk-core';
+import { invokeMathSolver } from '../../api.js';
 import {
   escapeHtml,
   validateAndSanitizeLessonJSON,
@@ -63,6 +64,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
   const simTickPerfRef = useRef(performance.now());
   const simTimeAccRef = useRef(0);
   const completedCheckpointTimesRef = useRef(new Set());
+  const audioPollTimerRef = useRef(null);
 
   const viewportRef = useRef(null);
   const transformLayerRef = useRef(null);
@@ -93,6 +95,11 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
   const [cloudLessons, setCloudLessons] = useState([]);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [cloudError, setCloudError] = useState(null);
+  const [audioPrepStatus, setAudioPrepStatus] = useState(null);
+  const [isAskOpen, setIsAskOpen] = useState(false);
+  const [askInput, setAskInput] = useState('');
+  const [askLoading, setAskLoading] = useState(false);
+  const [askError, setAskError] = useState(null);
 
   const [uiSnapshot, setUiSnapshot] = useState({
     title: '',
@@ -257,6 +264,8 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
       try { audioElRef.current.pause(); audioElRef.current.currentTime = 0; } catch (e) {}
     }
     cancelAnimationFrame(audioRafRef.current);
+    clearTimeout(audioPollTimerRef.current);
+    audioPollTimerRef.current = null;
     isAudioModeRef.current = false;
     audioProgressiveRef.current = false;
     audioVisibleTokensRef.current = new Set();
@@ -271,6 +280,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     setIsAudioBuffering(false);
     setAudioCurrentTime(0);
     setPausedForCheckpoint(null);
+    setAudioPrepStatus(null);
   }, []);
 
   const loadNormalizedLesson = useCallback((lessonObj) => {
@@ -282,7 +292,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     lessonIndexRef.current = indexLessonStructure(lessonObj);
 
     const hasTimeline = Array.isArray(lessonObj.cue_timeline) && lessonObj.cue_timeline.length > 0;
-    const hasAudio = Boolean(lessonObj.audio_url || hasTimeline);
+    const hasAudio = Boolean(lessonObj.audio_url || hasTimeline || lessonObj.id);
     setAudioAvailable(hasAudio);
     const inferredDur = lessonObj.duration_seconds
       || (hasTimeline ? Math.ceil((lessonObj.cue_timeline[lessonObj.cue_timeline.length - 1]?.time || 0) + 2) : 0);
@@ -1832,12 +1842,13 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     };
   }, [stopCameraTween, zoomCanvasBy]);
 
-  // Cleanup animations & audio timer on unmount
+  // Cleanup animations, audio timer & status poll on unmount
   useEffect(() => {
     return () => {
       flushActiveAnimations();
       stopCameraTween();
       cancelAnimationFrame(audioRafRef.current);
+      clearTimeout(audioPollTimerRef.current);
     };
   }, [flushActiveAnimations, stopCameraTween]);
 
@@ -2256,11 +2267,10 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     return () => cancelAnimationFrame(audioRafRef.current);
   }, [isAudioMode, isAudioPlaying, audioPlaybackRate, audioDuration, syncAudioTimelineToTime]);
 
-  const handleStartAudioLesson = () => {
-    const lesson = activeLessonRef.current;
-    if (!lesson) return;
+  const launchReadyAudioPlayback = useCallback((lesson) => {
     isAudioModeRef.current = true;
     setIsAudioMode(true);
+    setAudioPrepStatus(null);
     setPausedForCheckpoint(null);
     completedCheckpointTimesRef.current = new Set();
     lastProcessedCueIdxRef.current = -1;
@@ -2269,15 +2279,106 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     setAudioCurrentTime(0);
     syncAudioTimelineToTime(0, true);
 
-    if (lesson.audio_url && audioElRef.current) {
-      audioElRef.current.currentTime = 0;
-      audioElRef.current.playbackRate = audioPlaybackRate;
-      audioElRef.current.play()
-        .then(() => setIsAudioPlaying(true))
-        .catch(() => setIsAudioPlaying(false));
-    } else {
-      simTickPerfRef.current = performance.now();
-      setIsAudioPlaying(true);
+    setTimeout(() => {
+      if (lesson.audio_url && audioElRef.current) {
+        audioElRef.current.currentTime = 0;
+        audioElRef.current.playbackRate = audioPlaybackRate;
+        audioElRef.current.play()
+          .then(() => setIsAudioPlaying(true))
+          .catch(() => setIsAudioPlaying(false));
+      } else {
+        simTickPerfRef.current = performance.now();
+        setIsAudioPlaying(true);
+      }
+    }, 80);
+  }, [audioPlaybackRate, syncAudioTimelineToTime]);
+
+  const pollMathAudioUntilReady = useCallback((lessonId) => {
+    clearTimeout(audioPollTimerRef.current);
+    const tickPoll = async () => {
+      try {
+        const res = await invokeMathSolver({ action: 'get_status', lesson_id: lessonId });
+        const row = res?.lesson;
+        if (!row || activeLessonRef.current?.id !== lessonId) return;
+
+        if (row.status === 'ready' && row.audio_url) {
+          const merged = {
+            ...activeLessonRef.current,
+            audio_url: row.audio_url,
+            duration_seconds: row.duration_seconds,
+            cue_timeline: row.cue_timeline || [],
+            word_timestamps: row.word_timestamps || []
+          };
+          activeLessonRef.current = merged;
+          setAudioDuration(row.duration_seconds || 0);
+          setRenderTick(t => t + 1);
+          launchReadyAudioPlayback(merged);
+          return;
+        }
+
+        if (row.status === 'failed') {
+          setAudioPrepStatus({
+            status: 'failed',
+            message: row.error_message || 'Audio generation failed. Tap Teach me in audio to retry.'
+          });
+          return;
+        }
+
+        const statusLabels = {
+          queued: 'Queued for Amharic voice synthesis...',
+          processing: 'Generating Amharic voice...',
+          audio_ready: 'Syncing chalkboard cues & timeline...'
+        };
+        setAudioPrepStatus({
+          status: row.status,
+          message: statusLabels[row.status] || 'Preparing your audio tutor...'
+        });
+        audioPollTimerRef.current = setTimeout(tickPoll, 4000);
+      } catch (err) {
+        setAudioPrepStatus({ status: 'error', message: err.message || 'Status poll failed.' });
+      }
+    };
+    audioPollTimerRef.current = setTimeout(tickPoll, 3500);
+  }, [launchReadyAudioPlayback]);
+
+  const handleStartAudioLesson = async () => {
+    const lesson = activeLessonRef.current;
+    if (!lesson) return;
+
+    const hasReadyMedia = Boolean(lesson.audio_url || (Array.isArray(lesson.cue_timeline) && lesson.cue_timeline.length > 0));
+    if (hasReadyMedia) {
+      launchReadyAudioPlayback(lesson);
+      return;
+    }
+
+    if (!lesson.id || audioPrepStatus?.status === 'queued' || audioPrepStatus?.status === 'processing' || audioPrepStatus?.status === 'audio_ready') {
+      return;
+    }
+
+    setAudioPrepStatus({ status: 'queued', message: 'Initiating Amharic audio pipeline...' });
+    try {
+      const res = await invokeMathSolver({ action: 'request_audio', lesson_id: lesson.id });
+      if (res?.status === 'ready' && res?.lesson?.audio_url) {
+        const merged = {
+          ...activeLessonRef.current,
+          audio_url: res.lesson.audio_url,
+          duration_seconds: res.lesson.duration_seconds,
+          cue_timeline: res.lesson.cue_timeline || [],
+          word_timestamps: res.lesson.word_timestamps || []
+        };
+        activeLessonRef.current = merged;
+        setAudioDuration(res.lesson.duration_seconds || 0);
+        setRenderTick(t => t + 1);
+        launchReadyAudioPlayback(merged);
+        return;
+      }
+      setAudioPrepStatus({
+        status: res?.status || 'queued',
+        message: 'Pipeline started! Synthesizing voice & syncing cues...'
+      });
+      pollMathAudioUntilReady(lesson.id);
+    } catch (err) {
+      setAudioPrepStatus({ status: 'error', message: err.message || 'Could not start audio pipeline.' });
     }
   };
 
@@ -2404,6 +2505,28 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
       loadNormalizedLesson(check.data);
     }
   };
+  const handleAskMathAI = async () => {
+    const q = askInput.trim();
+    if (!q || askLoading) return;
+    setAskLoading(true);
+    setAskError(null);
+    try {
+      const res = await invokeMathSolver({ action: 'solve', question: q });
+      const row = res?.lesson;
+      const check = validateAndSanitizeLessonJSON(row);
+      if (!check.ok || !check.data) {
+        throw new Error((check.errors || []).join(' | ') || 'Invalid math lesson returned.');
+      }
+      setActiveTempKey(`ai_${row.id}`);
+      setIsAskOpen(false);
+      setIsTempBarOpen(false);
+      loadNormalizedLesson(check.data);
+    } catch (err) {
+      setAskError(err.message || 'Failed to solve question.');
+    } finally {
+      setAskLoading(false);
+    }
+  };
 
   return (
     <div className="mv-overlay" onTouchStart={e => e.stopPropagation()}>
@@ -2442,9 +2565,12 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
             <button
               type="button"
               className="mv-header-audio-btn"
+              disabled={Boolean(audioPrepStatus && !['failed', 'error'].includes(audioPrepStatus.status))}
               onClick={handleStartAudioLesson}
             >
-              🎙️ Teach me in audio
+              {audioPrepStatus && !['failed', 'error'].includes(audioPrepStatus.status)
+                ? '⏳ Preparing Audio...'
+                : '🎙️ Teach me in audio'}
             </button>
           )}
           {isAudioMode && (
@@ -2496,8 +2622,15 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
             ))}
             <button
               type="button"
+              className={`mv-ask-btn ${isAskOpen ? 'is-open' : ''}`}
+              onClick={() => { setIsAskOpen(v => !v); setCloudLessonsOpen(false); }}
+            >
+              ✨ Ask AI
+            </button>
+            <button
+              type="button"
               className={`mv-cloud-btn ${cloudLessonsOpen ? 'is-open' : ''}`}
-              onClick={handleFetchCloudMathLessons}
+              onClick={() => { setIsAskOpen(false); handleFetchCloudMathLessons(); }}
             >
               ☁️ Cloud Audio
             </button>
@@ -2509,6 +2642,31 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
               📥 Paste JSON
             </button>
           </div>
+
+          {isAskOpen && (
+            <div className="mv-ask-panel">
+              <div className="mv-ask-row">
+                <input
+                  type="text"
+                  className="mv-ask-input"
+                  placeholder="Type any math problem (e.g. Solve (2x - 3)^2 = 16 or Graph f(x) = (x+2)/(x-1))..."
+                  value={askInput}
+                  onChange={e => setAskInput(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') handleAskMathAI(); }}
+                  disabled={askLoading}
+                />
+                <button
+                  type="button"
+                  className="mv-ask-go-btn"
+                  disabled={askLoading || !askInput.trim()}
+                  onClick={handleAskMathAI}
+                >
+                  {askLoading ? 'Thinking...' : 'Solve ✨'}
+                </button>
+              </div>
+              {askError && <div className="mv-cloud-status is-err">⚠️ {askError}</div>}
+            </div>
+          )}
 
           {cloudLessonsOpen && (
             <div className="mv-cloud-panel">
@@ -2642,6 +2800,16 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         </div>
       )}
 
+      {/* Live Audio Preparation Pill (Option A GitHub Pipeline) */}
+      {audioPrepStatus && !isAudioMode && (
+        <div className="mv-audio-cc-wrap">
+          <div className={`mv-audio-prep-pill ${['failed', 'error'].includes(audioPrepStatus.status) ? 'is-err' : ''}`}>
+            <span>{['failed', 'error'].includes(audioPrepStatus.status) ? '⚠️' : '⏳'}</span>
+            <span>{audioPrepStatus.message}</span>
+          </div>
+        </div>
+      )}
+
       {/* Bottom Dock */}
       {hasLesson && (
         <footer className="mv-footer">
@@ -2755,9 +2923,12 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
                   <button
                     type="button"
                     className="mv-teach-audio-btn"
+                    disabled={Boolean(audioPrepStatus && !['failed', 'error'].includes(audioPrepStatus.status))}
                     onClick={handleStartAudioLesson}
                   >
-                    🎙️ Teach me in audio
+                    {audioPrepStatus && !['failed', 'error'].includes(audioPrepStatus.status)
+                      ? '⏳ Preparing...'
+                      : '🎙️ Teach me in audio'}
                   </button>
                 )}
               </div>
