@@ -30,11 +30,26 @@ export function collectTokenIds(tokens, outSet = new Set()) {
     if (Array.isArray(tok.den)) collectTokenIds(tok.den, outSet);
     if (Array.isArray(tok.lower)) collectTokenIds(tok.lower, outSet);
     if (Array.isArray(tok.upper)) collectTokenIds(tok.upper, outSet);
+    if (Array.isArray(tok.headers)) collectTokenIds(tok.headers, outSet);
+    if (Array.isArray(tok.points)) collectTokenIds(tok.points, outSet);
+    if (Array.isArray(tok.divisor)) collectTokenIds(tok.divisor, outSet);
+    if (Array.isArray(tok.dividend)) collectTokenIds(tok.dividend, outSet);
+    if (Array.isArray(tok.quotient)) collectTokenIds(tok.quotient, outSet);
+    if (Array.isArray(tok.conclusion)) collectTokenIds(tok.conclusion, outSet);
+    if (Array.isArray(tok.steps)) tok.steps.forEach(s => collectTokenIds(s, outSet));
+    if (Array.isArray(tok.premises)) tok.premises.forEach(p => collectTokenIds(p, outSet));
     if (Array.isArray(tok.rows)) {
       tok.rows.forEach(row => {
-        if (!Array.isArray(row)) return;
-        if (row.length > 0 && Array.isArray(row[0])) row.forEach(cell => collectTokenIds(cell, outSet));
-        else collectTokenIds(row, outSet);
+        if (Array.isArray(row)) {
+          row.forEach(cell => {
+            if (Array.isArray(cell)) collectTokenIds(cell, outSet);
+            else if (cell && typeof cell === 'object') collectTokenIds([cell], outSet);
+          });
+        } else if (row && typeof row === 'object') {
+          if (Array.isArray(row.marks)) collectTokenIds(row.marks, outSet);
+          if (Array.isArray(row.cuts)) collectTokenIds(row.cuts, outSet);
+          if (Array.isArray(row.label)) collectTokenIds(row.label, outSet);
+        }
       });
     }
   });
@@ -74,14 +89,83 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
       .filter(r => r.length > 0);
     return clean.rows.length ? clean : null;
   }
+  const normalizeCellInput = (val) => {
+    if (Array.isArray(val)) return val.map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings)).filter(Boolean);
+    if (val && typeof val === 'object') {
+      const s = sanitizeTokenTree(val, pathLabel, counterObj, warnings);
+      return s ? [s] : [];
+    }
+    if (val !== undefined && val !== null) {
+      return [sanitizeTokenTree({ text: String(val) }, pathLabel, counterObj, warnings)].filter(Boolean);
+    }
+    return [];
+  };
+
   if (clean.type === 'matrix') {
     if (!clean.id) clean.id = `auto_mat_${++counterObj.n}`;
+    if (clean.dividerCol !== undefined) {
+      const dc = parseInt(clean.dividerCol, 10);
+      clean.dividerCol = (!isNaN(dc) && dc > 0) ? dc : undefined;
+    }
     clean.rows = (Array.isArray(clean.rows) ? clean.rows : [])
-      .map(row => (Array.isArray(row) ? row : []).map(cell =>
-        (Array.isArray(cell) ? cell : [cell]).map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings)).filter(Boolean)
-      ))
+      .map(row => (Array.isArray(row) ? row : []).map(cell => normalizeCellInput(cell)))
       .filter(r => r.length > 0);
     return clean.rows.length ? clean : null;
+  }
+  if (clean.type === 'eval') {
+    if (!clean.id) clean.id = `auto_eval_${++counterObj.n}`;
+    clean.inner = normalizeCellInput(clean.inner);
+    if (clean.lower !== undefined) clean.lower = normalizeCellInput(clean.lower);
+    if (clean.upper !== undefined) clean.upper = normalizeCellInput(clean.upper);
+    return clean.inner.length ? clean : null;
+  }
+  if (clean.type === 'table') {
+    if (!clean.id) clean.id = `auto_tbl_${++counterObj.n}`;
+    clean.headers = (Array.isArray(clean.headers) ? clean.headers : []).map(h => normalizeCellInput(h));
+    clean.rows = (Array.isArray(clean.rows) ? clean.rows : [])
+      .map(row => (Array.isArray(row) ? row : []).map(cell => normalizeCellInput(cell)))
+      .filter(r => r.length > 0);
+    return (clean.rows.length || clean.headers.length) ? clean : null;
+  }
+  if (clean.type === 'signchart') {
+    if (!clean.id) clean.id = `auto_sc_${++counterObj.n}`;
+    clean.points = (Array.isArray(clean.points) ? clean.points : [])
+      .map(p => (p && typeof p === 'object')
+        ? sanitizeTokenTree(p, pathLabel, counterObj, warnings)
+        : sanitizeTokenTree({ text: String(p ?? '') }, pathLabel, counterObj, warnings))
+      .filter(Boolean);
+    clean.rows = (Array.isArray(clean.rows) ? clean.rows : [])
+      .map(r => {
+        if (!r || typeof r !== 'object') return null;
+        const marks = (Array.isArray(r.marks) ? r.marks : [])
+          .map(m => (m && typeof m === 'object')
+            ? sanitizeTokenTree(m, pathLabel, counterObj, warnings)
+            : sanitizeTokenTree({ text: String(m ?? '') }, pathLabel, counterObj, warnings))
+          .filter(Boolean);
+        const cuts = (Array.isArray(r.cuts) ? r.cuts : [])
+          .map(c => (c && typeof c === 'object')
+            ? sanitizeTokenTree(c, pathLabel, counterObj, warnings)
+            : sanitizeTokenTree({ text: String(c ?? '') }, pathLabel, counterObj, warnings))
+          .filter(Boolean);
+        const label = Array.isArray(r.label) ? normalizeCellInput(r.label) : String(r.label || '');
+        return { ...r, label, marks, cuts };
+      })
+      .filter(Boolean);
+    return clean.points.length ? clean : null;
+  }
+  if (clean.type === 'longdiv') {
+    if (!clean.id) clean.id = `auto_ld_${++counterObj.n}`;
+    clean.divisor = normalizeCellInput(clean.divisor);
+    clean.dividend = normalizeCellInput(clean.dividend);
+    clean.quotient = normalizeCellInput(clean.quotient);
+    clean.steps = (Array.isArray(clean.steps) ? clean.steps : []).map(s => normalizeCellInput(s)).filter(s => s.length > 0);
+    return (clean.divisor.length && clean.dividend.length) ? clean : null;
+  }
+  if (clean.type === 'deduction') {
+    if (!clean.id) clean.id = `auto_ded_${++counterObj.n}`;
+    clean.premises = (Array.isArray(clean.premises) ? clean.premises : []).map(p => normalizeCellInput(p)).filter(p => p.length > 0);
+    clean.conclusion = normalizeCellInput(clean.conclusion);
+    return (clean.premises.length && clean.conclusion.length) ? clean : null;
   }
   if (clean.type === 'bigop') {
     if (!clean.id) clean.id = `auto_op_${++counterObj.n}`;
@@ -325,14 +409,41 @@ export function validateAndSanitizeLessonJSON(rawInput) {
   };
 }
 
+const MATH_UPRIGHT_WORDS = new Set([
+  'sin', 'cos', 'tan', 'csc', 'sec', 'cot',
+  'arcsin', 'arccos', 'arctan',
+  'log', 'ln', 'lim', 'det', 'adj', 'rank', 'dom', 'range', 'exp', 'max', 'min', 'mod',
+  'for', 'and', 'or', 'if', 'then', 'iff', 'not', 'all', 'true', 'false'
+]);
+const MATH_OP_CHARS = new Set([
+  '+', '-', '=', '×', '÷', '→', '⇒', '⇔', '⊢', '∴',
+  '∧', '∨', '¬', '∀', '∃', '∈', '∉', '⊆', '⊂', '⊈', '⊄',
+  '∪', '∩', 'Δ', '≠', '≤', '≥', '<', '>', '±', '≈', '≡', '≢'
+]);
+
 export function formatMathText(text) {
   let out = '';
-  for (let i = 0; i < text.length; i++) {
+  let i = 0;
+  while (i < text.length) {
     const ch = text[i];
-    if (/[a-zA-Z]/.test(ch)) out += `<span class="mv-math-var">${ch}</span>`;
-    else if (['+', '-', '=', '×', '÷', '→'].includes(ch)) out += `<span class="mv-math-op">${ch}</span>`;
+    if (/[a-zA-Z]/.test(ch)) {
+      let j = i;
+      while (j < text.length && /[a-zA-Z]/.test(text[j])) j++;
+      const word = text.slice(i, j);
+      if (word.length >= 2 && MATH_UPRIGHT_WORDS.has(word.toLowerCase())) {
+        out += `<span class="mv-math-fn">${escapeHtml(word)}</span>`;
+      } else {
+        for (let k = 0; k < word.length; k++) {
+          out += `<span class="mv-math-var">${word[k]}</span>`;
+        }
+      }
+      i = j;
+      continue;
+    }
+    if (MATH_OP_CHARS.has(ch)) out += `<span class="mv-math-op">${escapeHtml(ch)}</span>`;
     else if (ch === '·') out += `<span class="mv-math-dot">·</span>`;
     else out += escapeHtml(ch);
+    i++;
   }
   return out;
 }
@@ -396,11 +507,114 @@ export function renderTokenHtml(tok) {
       tok.role ? `data-role="${escapeHtml(tok.role)}"` : ''
     ].filter(Boolean).join(' ');
     const cols = Math.max(1, ...tok.rows.map(r => r.length));
+    const divCol = tok.dividerCol || 0;
     const pair = tok.bracket === 'round' ? ['(', ')'] : (tok.bracket === 'det' ? ['|', '|'] : ['[', ']']);
     const cellsHtml = tok.rows.flatMap(row =>
-      row.map(cell => `<span class="mv-matrix-cell">${cell.map(renderTokenHtml).join('')}</span>`)
+      row.map((cell, cIdx) => {
+        const divCls = (divCol > 0 && cIdx === divCol - 1) ? ' has-divider-after' : '';
+        return `<span class="mv-matrix-cell${divCls}">${cell.map(renderTokenHtml).join('')}</span>`;
+      })
     ).join('');
     return `<span ${attrs}><span class="mv-matrix-bracket">${pair[0]}</span><span class="mv-matrix-grid" style="grid-template-columns:repeat(${cols},auto)">${cellsHtml}</span><span class="mv-matrix-bracket">${pair[1]}</span></span>`;
+  }
+  if (tok.type === 'eval') {
+    const classes = ['mv-math-token', 'mv-math-eval'];
+    if (tok.accent) classes.push('is-accent');
+    const attrs = [
+      `class="${classes.join(' ')}"`,
+      tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '',
+      tok.role ? `data-role="${escapeHtml(tok.role)}"` : ''
+    ].filter(Boolean).join(' ');
+    const isBracket = tok.variant === 'bracket';
+    const leftB = isBracket ? `<span class="mv-eval-bracket">[</span>` : '';
+    const rightB = `<span class="mv-eval-bracket">${isBracket ? ']' : '|'}</span>`;
+    const upHtml = Array.isArray(tok.upper) && tok.upper.length
+      ? `<span class="mv-eval-bound is-upper">${tok.upper.map(renderTokenHtml).join('')}</span>` : '<span></span>';
+    const lowHtml = Array.isArray(tok.lower) && tok.lower.length
+      ? `<span class="mv-eval-bound is-lower">${tok.lower.map(renderTokenHtml).join('')}</span>` : '<span></span>';
+    return `<span ${attrs}>${leftB}<span class="mv-eval-inner">${tok.inner.map(renderTokenHtml).join('')}</span>${rightB}<span class="mv-eval-limits">${upHtml}${lowHtml}</span></span>`;
+  }
+  if (tok.type === 'table') {
+    const classes = ['mv-math-token', 'mv-math-table'];
+    if (tok.variant === 'truth') classes.push('is-truth');
+    if (tok.variant === 'proof') classes.push('is-proof');
+    const attrs = [
+      `class="${classes.join(' ')}"`,
+      tok.id ? `data-tid="${escapeHtml(tok.id)}"` : ''
+    ].filter(Boolean).join(' ');
+    const headHtml = tok.headers?.length
+      ? `<thead><tr>${tok.headers.map(h => `<th>${h.map(renderTokenHtml).join('')}</th>`).join('')}</tr></thead>`
+      : '';
+    const bodyHtml = tok.rows.map(row =>
+      `<tr>${row.map(cell => {
+        const rawTxt = cell.map(c => c.text || '').join('').trim().toUpperCase();
+        const tfCls = tok.variant === 'truth'
+          ? (rawTxt === 'T' ? ' is-tf-true' : (rawTxt === 'F' ? ' is-tf-false' : ''))
+          : '';
+        return `<td class="mv-table-cell${tfCls}">${cell.map(renderTokenHtml).join('')}</td>`;
+      }).join('')}</tr>`
+    ).join('');
+    return `<div ${attrs}><table class="mv-table-el">${headHtml}<tbody>${bodyHtml}</tbody></table></div>`;
+  }
+  if (tok.type === 'signchart') {
+    const classes = ['mv-math-token', 'mv-math-signchart'];
+    const attrs = [
+      `class="${classes.join(' ')}"`,
+      tok.id ? `data-tid="${escapeHtml(tok.id)}"` : ''
+    ].filter(Boolean).join(' ');
+    const pts = tok.points || [];
+    const numIntervals = Math.max(1, pts.length - 1);
+    const colTracks = ['auto'];
+    for (let i = 0; i < pts.length; i++) {
+      colTracks.push('auto');
+      if (i < pts.length - 1) colTracks.push('minmax(2.2em, 1fr)');
+    }
+    let cells = `<div class="mv-sc-label is-head">x</div>`;
+    for (let i = 0; i < pts.length; i++) {
+      cells += `<div class="mv-sc-pt">${renderTokenHtml(pts[i])}</div>`;
+      if (i < pts.length - 1) cells += `<div class="mv-sc-axis-seg"></div>`;
+    }
+    (tok.rows || []).forEach(r => {
+      const lblHtml = Array.isArray(r.label) ? r.label.map(renderTokenHtml).join('') : formatMathText(r.label || '');
+      cells += `<div class="mv-sc-label">${lblHtml}</div>`;
+      for (let i = 0; i < pts.length; i++) {
+        const isEnd = i === 0 || i === pts.length - 1;
+        const cutTok = (!isEnd && Array.isArray(r.cuts) && r.cuts[i - 1]) ? r.cuts[i - 1] : null;
+        cells += `<div class="mv-sc-cut ${isEnd ? 'is-end' : ''}">${cutTok ? renderTokenHtml(cutTok) : (isEnd ? '' : '<span class="mv-sc-vline"></span>')}</div>`;
+        if (i < numIntervals) {
+          const mTok = Array.isArray(r.marks) && r.marks[i] ? r.marks[i] : null;
+          cells += `<div class="mv-sc-mark">${mTok ? renderTokenHtml(mTok) : ''}</div>`;
+        }
+      }
+    });
+    return `<div ${attrs}><div class="mv-sc-grid" style="grid-template-columns:${colTracks.join(' ')}">${cells}</div></div>`;
+  }
+  if (tok.type === 'longdiv') {
+    const attrs = [
+      'class="mv-math-token mv-math-longdiv"',
+      tok.id ? `data-tid="${escapeHtml(tok.id)}"` : ''
+    ].filter(Boolean).join(' ');
+    const stepsHtml = (tok.steps || []).map((st, sIdx) =>
+      `<div class="mv-ld-step ${sIdx % 2 === 0 ? 'is-sub' : 'is-rem'}">${st.map(renderTokenHtml).join('')}</div>`
+    ).join('');
+    return `<div ${attrs}>
+      <div class="mv-ld-top-empty"></div>
+      <div class="mv-ld-quotient">${(tok.quotient || []).map(renderTokenHtml).join('')}</div>
+      <div class="mv-ld-divisor">${tok.divisor.map(renderTokenHtml).join('')}</div>
+      <div class="mv-ld-body">
+        <div class="mv-ld-dividend">${tok.dividend.map(renderTokenHtml).join('')}</div>
+        ${stepsHtml}
+      </div>
+    </div>`;
+  }
+  if (tok.type === 'deduction') {
+    const attrs = [
+      'class="mv-math-token mv-math-deduction"',
+      tok.id ? `data-tid="${escapeHtml(tok.id)}"` : ''
+    ].filter(Boolean).join(' ');
+    const premHtml = tok.premises.map(p => `<div class="mv-ded-row">${p.map(renderTokenHtml).join('')}</div>`).join('');
+    const concHtml = `<div class="mv-ded-conclusion">${tok.conclusion.map(renderTokenHtml).join('')}</div>`;
+    return `<div ${attrs}>${premHtml}<div class="mv-ded-bar"></div>${concHtml}</div>`;
   }
   if (tok.type === 'bigop') {
     const classes = ['mv-math-token', 'mv-math-bigop'];
@@ -494,11 +708,26 @@ export function collectAccentIds(tokens) {
     if (Array.isArray(t.den)) ids.push(...collectAccentIds(t.den));
     if (Array.isArray(t.lower)) ids.push(...collectAccentIds(t.lower));
     if (Array.isArray(t.upper)) ids.push(...collectAccentIds(t.upper));
+    if (Array.isArray(t.headers)) ids.push(...collectAccentIds(t.headers));
+    if (Array.isArray(t.points)) ids.push(...collectAccentIds(t.points));
+    if (Array.isArray(t.divisor)) ids.push(...collectAccentIds(t.divisor));
+    if (Array.isArray(t.dividend)) ids.push(...collectAccentIds(t.dividend));
+    if (Array.isArray(t.quotient)) ids.push(...collectAccentIds(t.quotient));
+    if (Array.isArray(t.conclusion)) ids.push(...collectAccentIds(t.conclusion));
+    if (Array.isArray(t.steps)) t.steps.forEach(s => ids.push(...collectAccentIds(s)));
+    if (Array.isArray(t.premises)) t.premises.forEach(p => ids.push(...collectAccentIds(p)));
     if (Array.isArray(t.rows)) {
       t.rows.forEach(row => {
-        if (!Array.isArray(row)) return;
-        if (row.length > 0 && Array.isArray(row[0])) row.forEach(cell => ids.push(...collectAccentIds(cell)));
-        else ids.push(...collectAccentIds(row));
+        if (Array.isArray(row)) {
+          row.forEach(cell => {
+            if (Array.isArray(cell)) ids.push(...collectAccentIds(cell));
+            else if (cell && typeof cell === 'object') ids.push(...collectAccentIds([cell]));
+          });
+        } else if (row && typeof row === 'object') {
+          if (Array.isArray(row.marks)) ids.push(...collectAccentIds(row.marks));
+          if (Array.isArray(row.cuts)) ids.push(...collectAccentIds(row.cuts));
+          if (Array.isArray(row.label)) ids.push(...collectAccentIds(row.label));
+        }
       });
     }
   });
