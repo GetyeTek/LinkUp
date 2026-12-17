@@ -1782,6 +1782,19 @@ function collectMathLessonIds(lessonJson) {
             if (Array.isArray(t.inner)) walkTokens(t.inner);
             if (Array.isArray(t.num)) walkTokens(t.num);
             if (Array.isArray(t.den)) walkTokens(t.den);
+            if (Array.isArray(t.lower)) walkTokens(t.lower);
+            if (Array.isArray(t.upper)) walkTokens(t.upper);
+            if (Array.isArray(t.rows)) {
+                for (const row of t.rows) {
+                    if (Array.isArray(row)) {
+                        if (row.length > 0 && Array.isArray(row[0])) {
+                            for (const cell of row) walkTokens(cell);
+                        } else {
+                            walkTokens(row);
+                        }
+                    }
+                }
+            }
         }
     };
 
@@ -1838,14 +1851,15 @@ function auditMathCueReferences(lesson, timeline) {
                     message: `Cue [[cue:math_branch:${target}]] at ${c.time}s does not match any detail branch ID in lesson_json.`
                 });
             }
-        } else if (c.type === 'math_write') {
+        } else if (c.type === 'math_write' || c.type === 'math_highlight') {
             const ids = target.split(',').map(s => s.trim()).filter(Boolean);
             for (const tid of ids) {
+                if (c.type === 'math_highlight' && (tid === 'clear' || tid === 'none')) continue;
                 if (!tokenIds.has(tid)) {
                     issues.push({
                         severity: 'flagged',
                         code: 'MISSING_MATH_TOKEN_ID',
-                        message: `Cue [[cue:math_write:${target}]] at ${c.time}s references unknown token ID "${tid}".`
+                        message: `Cue [[cue:${c.type}:${target}]] at ${c.time}s references unknown token ID "${tid}".`
                     });
                 }
             }
