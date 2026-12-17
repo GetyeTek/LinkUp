@@ -978,7 +978,7 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
     });
 }
 async function callGeminiTranscribe(mp3Base64, apiKeyObj, withTimestamps, maxSpotRetries = 3) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-transcribe:generateContent?key=${apiKeyObj.api_key}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-transcribe-1:generateContent?key=${apiKeyObj.api_key}`;
     const audioTranscriptionConfig = withTimestamps
         ? { mode: "VERBATIM", wordTimestamp: true, languageCodes: ["am", "en"] }
         : { mode: "VERBATIM", languageCodes: ["am", "en"] };
@@ -1151,7 +1151,7 @@ async function transcribeDualPassSurgical(mp3Base64, scriptWords, hardwareDurati
     }
 
     // Pass 2: Millisecond Acoustic Word Timestamps
-    console.log(`⏱️ [Pass 2/3] Calling Gemini 3.5 Transcribe (Word Timestamps)...`);
+    console.log(`⏱️ [Pass 2/3] Calling Gemini Transcribe 1 (Word Timestamps)...`);
     const pass2Res = await runWithKeyRetry('Pass2-Timestamps', (k) => callGeminiTranscribe(mp3Base64, k, true), issues);
     const pass2Tokens = pass2Res.words;
     console.log(`⏱️ [Pass 2/3] Extracted ${pass2Tokens.length} timestamped anchor tokens.`);
