@@ -91,6 +91,8 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
     if (clean.exp !== undefined) clean.exp = String(clean.exp).replace(/\$/g, '').trim();
     if (clean.sub !== undefined) clean.sub = String(clean.sub).replace(/\$/g, '').trim();
     if (clean.index !== undefined) clean.index = String(clean.index).replace(/\$/g, '').trim();
+    if (clean.replaceWith !== undefined) clean.replaceWith = String(clean.replaceWith).trim();
+    if (clean.replaceExpWith !== undefined) clean.replaceExpWith = String(clean.replaceExpWith).trim();
     return clean.inner.length ? clean : null;
   }
   if (clean.type === 'stack') {
@@ -220,6 +222,7 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
   if (clean.exp !== undefined) clean.exp = String(clean.exp).replace(/\$/g, '').trim();
   if (clean.sub !== undefined) clean.sub = String(clean.sub).replace(/\$/g, '').trim();
   if (clean.replaceWith !== undefined) clean.replaceWith = String(clean.replaceWith).trim();
+  if (clean.replaceExpWith !== undefined) clean.replaceExpWith = String(clean.replaceExpWith).trim();
   return clean;
 }
 
@@ -468,6 +471,17 @@ export function formatMathText(text) {
   return out;
 }
 
+function renderExpHtml(tok) {
+  if (!tok.exp) return '';
+  const supHtml = `<span class="mv-math-sup">${escapeHtml(tok.exp)}</span>`;
+  if (tok.cutExp && tok.replaceExpWith) {
+    return `<span class="mv-math-rep-wrap is-exp-rep"><span class="mv-math-cut-wrap is-exp-cut"><span class="mv-math-cut-inner">${supHtml}</span><svg class="mv-cut-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><line class="mv-cut-line" pathLength="1" x1="8" y1="88" x2="92" y2="12" /></svg></span><span class="mv-rep-badge">${escapeHtml(tok.replaceExpWith)}</span></span>`;
+  }
+  if (tok.cutExp) {
+    return `<span class="mv-math-cut-wrap is-exp-cut"><span class="mv-math-cut-inner">${supHtml}</span><svg class="mv-cut-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><line class="mv-cut-line" pathLength="1" x1="8" y1="88" x2="92" y2="12" /></svg></span>`;
+  }
+  return supHtml;
+}
 export function renderTokenHtml(tok) {
   if (tok.type === 'tight') {
     const attrs = [
@@ -492,8 +506,15 @@ export function renderTokenHtml(tok) {
     const leftGlyph = tok.left !== undefined ? tok.left : pair[0];
     const rightGlyph = tok.right !== undefined ? tok.right : pair[1];
     const sub = tok.sub ? `<span class="mv-math-sub">${escapeHtml(tok.sub)}</span>` : '';
-    const sup = tok.exp ? `<span class="mv-math-sup">${escapeHtml(tok.exp)}</span>` : '';
-    return `<span ${attrs}><span class="mv-math-paren-glyph">${escapeHtml(leftGlyph)}</span>${tok.inner.map(renderTokenHtml).join('')}<span class="mv-math-paren-glyph">${escapeHtml(rightGlyph)}</span>${sub}${sup}</span>`;
+    const sup = renderExpHtml(tok);
+    const bodyHtml = `<span class="mv-math-paren-glyph">${escapeHtml(leftGlyph)}</span>${tok.inner.map(renderTokenHtml).join('')}<span class="mv-math-paren-glyph">${escapeHtml(rightGlyph)}</span>`;
+    if (tok.cut && tok.replaceWith) {
+      return `<span ${attrs}><span class="mv-math-rep-wrap"><span class="mv-math-cut-wrap"><span class="mv-math-cut-inner">${bodyHtml}</span><svg class="mv-cut-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><line class="mv-cut-line" pathLength="1" x1="8" y1="88" x2="92" y2="12" /></svg></span><span class="mv-rep-badge">${escapeHtml(tok.replaceWith)}</span></span>${sub}${sup}</span>`;
+    }
+    if (tok.cut) {
+      return `<span ${attrs}><span class="mv-math-cut-wrap"><span class="mv-math-cut-inner">${bodyHtml}</span><svg class="mv-cut-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><line class="mv-cut-line" pathLength="1" x1="8" y1="88" x2="92" y2="12" /></svg></span>${sub}${sup}</span>`;
+    }
+    return `<span ${attrs}>${bodyHtml}${sub}${sup}</span>`;
   }
   if (tok.type === 'root' || tok.type === 'sqrt') {
     const classes = ['mv-math-token', 'mv-math-root'];
@@ -504,7 +525,12 @@ export function renderTokenHtml(tok) {
       tok.role ? `data-role="${escapeHtml(tok.role)}"` : ''
     ].filter(Boolean).join(' ');
     const idxHtml = tok.index ? `<span class="mv-root-index">${escapeHtml(tok.index)}</span>` : '';
-    return `<span ${attrs}>${idxHtml}<span class="mv-root-radical">√</span><span class="mv-root-body">${tok.inner.map(renderTokenHtml).join('')}</span></span>`;
+    const isCutRad = Boolean(tok.cutRadical || tok.cut);
+    const radCore = `${idxHtml}<span class="mv-root-radical">√</span>`;
+    const radHtml = isCutRad
+      ? `<span class="mv-math-cut-wrap is-rad-cut"><span class="mv-math-cut-inner">${radCore}</span><svg class="mv-cut-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><line class="mv-cut-line" pathLength="1" x1="8" y1="88" x2="92" y2="12" /></svg></span>`
+      : radCore;
+    return `<span ${attrs}>${radHtml}<span class="mv-root-body${isCutRad ? ' is-cut-bar' : ''}">${tok.inner.map(renderTokenHtml).join('')}</span></span>`;
   }
   if (tok.type === 'stack') {
     const classes = ['mv-math-token', 'mv-math-stack'];
@@ -689,7 +715,7 @@ export function renderTokenHtml(tok) {
     tok.role ? `data-role="${escapeHtml(tok.role)}"` : ''
   ].filter(Boolean).join(' ');
   const sub = tok.sub ? `<span class="mv-math-sub">${escapeHtml(tok.sub)}</span>` : '';
-  const sup = tok.exp ? `<span class="mv-math-sup">${escapeHtml(tok.exp)}</span>` : '';
+  const sup = renderExpHtml(tok);
   const baseTextHtml = tok.overline
     ? `<span class="mv-math-overline">${formatMathText(tok.text)}</span>`
     : formatMathText(tok.text);
