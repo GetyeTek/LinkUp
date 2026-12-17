@@ -3,6 +3,14 @@ name: 2. Align Audio & Cues (Transcribe)
 on:
   workflow_dispatch:
     inputs:
+      target_table:
+        description: 'Target Supabase table (book_audio_lessons or math_audio_lessons)'
+        required: false
+        default: 'book_audio_lessons'
+        type: choice
+        options:
+          - book_audio_lessons
+          - math_audio_lessons
       target_lesson_id:
         description: 'Target Lesson ID (paste UUID to align only this lesson, leave empty for queue)'
         required: false
@@ -38,6 +46,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TARGET_TABLE: ${{ github.event.inputs.target_table || 'book_audio_lessons' }}
           TARGET_LESSON_ID: ${{ github.event.inputs.target_lesson_id || '' }}
           BATCH_SIZE: ${{ github.event.inputs.batch_size || 20 }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
