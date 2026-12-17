@@ -54,6 +54,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
   const audioProgressiveRef = useRef(false);
   const audioVisibleTokensRef = useRef(new Set());
   const audioNewlyRevealedTokensRef = useRef(new Set());
+  const audioHighlightTokensRef = useRef(new Set());
   const lastProcessedCueIdxRef = useRef(-1);
   const lastAppliedAudioTimeRef = useRef(-1);
   const audioElRef = useRef(null);
@@ -260,6 +261,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     audioProgressiveRef.current = false;
     audioVisibleTokensRef.current = new Set();
     audioNewlyRevealedTokensRef.current = new Set();
+    audioHighlightTokensRef.current = new Set();
     lastProcessedCueIdxRef.current = -1;
     lastAppliedAudioTimeRef.current = -1;
     simTimeAccRef.current = 0;
@@ -749,6 +751,12 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
             }
             hero.appendChild(aWrap);
             activeAfterEl = aWrap;
+          }
+
+          if (isAudioModeRef.current && isFocusedCol && audioHighlightTokensRef.current.size > 0) {
+            audioHighlightTokensRef.current.forEach(hid => {
+              hero.querySelectorAll(`[data-tid="${hid}"]`).forEach(el => el.classList.add('mv-live-highlight'));
+            });
           }
 
           if (frames.length > 1) {
@@ -1664,11 +1672,30 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     let dragBaseX = 0, dragBaseY = 0, dragStartX = 0, dragStartY = 0;
     let pinchStartDist = 0, pinchStartScale = 1, pinchWorldX = 0, pinchWorldY = 0;
 
+    const initPinchFromPointers = () => {
+      const pts = Array.from(activePointers.values());
+      if (pts.length < 2) return;
+      pinchStartDist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      pinchStartScale = camStateRef.current.scale;
+      const vpRect = vp.getBoundingClientRect();
+      const midX = (pts[0].x + pts[1].x) * 0.5 - vpRect.left;
+      const midY = (pts[0].y + pts[1].y) * 0.5 - vpRect.top;
+      pinchWorldX = (midX - camStateRef.current.x) / camStateRef.current.scale;
+      pinchWorldY = (midY - camStateRef.current.y) / camStateRef.current.scale;
+    };
+
     const onPointerDown = (e) => {
-      if (e.target.closest('input, textarea, select')) return;
+      if (e.target.closest('input, textarea, select, .mv-hud')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       stopCameraTween();
 
-      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      // Prune stale ghost pointers older than 12s
+      const now = Date.now();
+      for (const [pid, info] of activePointers.entries()) {
+        if (now - info.ts > 12000) activePointers.delete(pid);
+      }
+
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType, ts: now });
       if (activePointers.size === 1) {
         dragMovedRef.current = false;
         dragStartX = e.clientX;
@@ -1677,25 +1704,25 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         dragBaseY = camStateRef.current.y;
       } else if (activePointers.size === 2) {
         dragMovedRef.current = true;
-        const pts = Array.from(activePointers.values());
-        pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
-        pinchStartScale = camStateRef.current.scale;
-        const vpRect = vp.getBoundingClientRect();
-        const midX = (pts[0].x + pts[1].x) * 0.5 - vpRect.left;
-        const midY = (pts[0].y + pts[1].y) * 0.5 - vpRect.top;
-        pinchWorldX = (midX - camStateRef.current.x) / camStateRef.current.scale;
-        pinchWorldY = (midY - camStateRef.current.y) / camStateRef.current.scale;
+        initPinchFromPointers();
       }
     };
 
     const onPointerMove = (e) => {
       if (!activePointers.has(e.pointerId)) return;
-      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+        activePointers.delete(e.pointerId);
+        return;
+      }
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType, ts: Date.now() });
 
       if (activePointers.size === 1) {
         const dx = e.clientX - dragStartX;
         const dy = e.clientY - dragStartY;
-        if (Math.hypot(dx, dy) > 6) dragMovedRef.current = true;
+        if (!dragMovedRef.current && Math.hypot(dx, dy) > 6) {
+          dragMovedRef.current = true;
+          try { vp.setPointerCapture(e.pointerId); } catch {}
+        }
         if (dragMovedRef.current) {
           applyTransformInstant({
             ...camStateRef.current,
@@ -1705,7 +1732,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         }
       } else if (activePointers.size === 2) {
         const pts = Array.from(activePointers.values());
-        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        const dist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
         const nextScale = Math.max(0.22, Math.min(1.65, pinchStartScale * (dist / pinchStartDist)));
         const vpRect = vp.getBoundingClientRect();
         const midX = (pts[0].x + pts[1].x) * 0.5 - vpRect.left;
@@ -1719,6 +1746,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
     };
 
     const onPointerUp = (e) => {
+      try { if (vp.hasPointerCapture?.(e.pointerId)) vp.releasePointerCapture(e.pointerId); } catch {}
       activePointers.delete(e.pointerId);
       if (activePointers.size === 1) {
         const rem = Array.from(activePointers.values())[0];
@@ -1731,6 +1759,31 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
       }
     };
 
+    // Hardware touch truth sync: purges any ghost pointers missed by pointerup/pointercancel
+    const onTouchSync = (e) => {
+      if (e.touches.length === 0) {
+        activePointers.clear();
+        setTimeout(() => { dragMovedRef.current = false; }, 60);
+      } else if (e.touches.length === 1 && activePointers.size > 1) {
+        const entries = Array.from(activePointers.entries());
+        const latest = entries[entries.length - 1];
+        activePointers.clear();
+        if (latest) {
+          const t = e.touches[0];
+          activePointers.set(latest[0], { x: t.clientX, y: t.clientY, type: 'touch', ts: Date.now() });
+          dragStartX = t.clientX;
+          dragStartY = t.clientY;
+          dragBaseX = camStateRef.current.x;
+          dragBaseY = camStateRef.current.y;
+        }
+      }
+    };
+
+    const onWindowBlur = () => {
+      activePointers.clear();
+      dragMovedRef.current = false;
+    };
+
     const onWheel = (e) => {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
@@ -1739,15 +1792,25 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
 
     vp.addEventListener('pointerdown', onPointerDown);
     vp.addEventListener('pointermove', onPointerMove);
+    vp.addEventListener('pointerup', onPointerUp);
+    vp.addEventListener('pointercancel', onPointerUp);
+    vp.addEventListener('touchend', onTouchSync, { passive: true });
+    vp.addEventListener('touchcancel', onTouchSync, { passive: true });
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('blur', onWindowBlur);
     vp.addEventListener('wheel', onWheel, { passive: false });
 
     return () => {
       vp.removeEventListener('pointerdown', onPointerDown);
       vp.removeEventListener('pointermove', onPointerMove);
+      vp.removeEventListener('pointerup', onPointerUp);
+      vp.removeEventListener('pointercancel', onPointerUp);
+      vp.removeEventListener('touchend', onTouchSync);
+      vp.removeEventListener('touchcancel', onTouchSync);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('blur', onWindowBlur);
       vp.removeEventListener('wheel', onWheel);
     };
   }, [stopCameraTween, zoomCanvasBy]);
@@ -1907,6 +1970,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         audioProgressiveRef.current = usesProgressive;
         audioVisibleTokensRef.current = new Set();
         audioNewlyRevealedTokensRef.current = new Set();
+        audioHighlightTokensRef.current = new Set();
 
         navPathRef.current = findPathToNode(col.id);
         isOverviewRef.current = false;
@@ -1915,6 +1979,19 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         return {
           camOpts: { animateCamera: true, instantCamera: !allowAnimations, cameraDuration: 0.45 },
           animateHero: allowAnimations && !usesProgressive
+        };
+      }
+
+      if (cType === 'math_highlight') {
+        if (!cTarget || cTarget === 'clear' || cTarget === 'none') {
+          audioHighlightTokensRef.current = new Set();
+        } else {
+          const tids = cTarget.split(',').map(s => s.trim()).filter(Boolean);
+          audioHighlightTokensRef.current = new Set(tids);
+        }
+        return {
+          camOpts: { animateCamera: false },
+          animateHero: false
         };
       }
 
@@ -1978,6 +2055,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         audioProgressiveRef.current = false;
         audioVisibleTokensRef.current = new Set();
         audioNewlyRevealedTokensRef.current = new Set();
+        audioHighlightTokensRef.current = new Set();
 
         if (allowAnimations) pendingPluckIdRef.current = childCol.id;
         navPathRef.current = findPathToNode(childCol.id);
@@ -2017,6 +2095,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
           audioProgressiveRef.current = usesProgressive;
           audioVisibleTokensRef.current = new Set();
           audioNewlyRevealedTokensRef.current = new Set();
+          audioHighlightTokensRef.current = new Set();
         }
 
         return {
@@ -2038,6 +2117,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
         }
         isOverviewRef.current = false;
         audioProgressiveRef.current = false;
+        audioHighlightTokensRef.current = new Set();
 
         const cpKey = Number(cue.time).toFixed(2);
         if (allowAnimations && !completedCheckpointTimesRef.current.has(cpKey)) {
@@ -2086,6 +2166,7 @@ const MathVisualizer = ({ lessonData = null, onClose, onStepChange = null }) => 
       audioProgressiveRef.current = false;
       audioVisibleTokensRef.current = new Set();
       audioNewlyRevealedTokensRef.current = new Set();
+      audioHighlightTokensRef.current = new Set();
       setPausedForCheckpoint(null);
 
       const root = createColumnNode({ title: lesson.title, beats: lesson.beats });
