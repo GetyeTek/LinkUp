@@ -28,6 +28,15 @@ export function collectTokenIds(tokens, outSet = new Set()) {
     if (Array.isArray(tok.inner)) collectTokenIds(tok.inner, outSet);
     if (Array.isArray(tok.num)) collectTokenIds(tok.num, outSet);
     if (Array.isArray(tok.den)) collectTokenIds(tok.den, outSet);
+    if (Array.isArray(tok.lower)) collectTokenIds(tok.lower, outSet);
+    if (Array.isArray(tok.upper)) collectTokenIds(tok.upper, outSet);
+    if (Array.isArray(tok.rows)) {
+      tok.rows.forEach(row => {
+        if (!Array.isArray(row)) return;
+        if (row.length > 0 && Array.isArray(row[0])) row.forEach(cell => collectTokenIds(cell, outSet));
+        else collectTokenIds(row, outSet);
+      });
+    }
   });
   return outSet;
 }
@@ -45,7 +54,7 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
       .filter(Boolean);
     return clean.items.length ? clean : null;
   }
-  if (clean.type === 'paren' || clean.type === 'box') {
+  if (clean.type === 'paren' || clean.type === 'box' || clean.type === 'root' || clean.type === 'sqrt') {
     if (!clean.id) {
       clean.id = `auto_${++counterObj.n}`;
       warnings.push(`${pathLabel}: Auto-assigned ${clean.type} id.`);
@@ -54,7 +63,36 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
       .map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings))
       .filter(Boolean);
     if (clean.exp !== undefined) clean.exp = String(clean.exp).replace(/\$/g, '').trim();
+    if (clean.sub !== undefined) clean.sub = String(clean.sub).replace(/\$/g, '').trim();
+    if (clean.index !== undefined) clean.index = String(clean.index).replace(/\$/g, '').trim();
     return clean.inner.length ? clean : null;
+  }
+  if (clean.type === 'stack') {
+    if (!clean.id) clean.id = `auto_stack_${++counterObj.n}`;
+    clean.rows = (Array.isArray(clean.rows) ? clean.rows : [])
+      .map(row => (Array.isArray(row) ? row : []).map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings)).filter(Boolean))
+      .filter(r => r.length > 0);
+    return clean.rows.length ? clean : null;
+  }
+  if (clean.type === 'matrix') {
+    if (!clean.id) clean.id = `auto_mat_${++counterObj.n}`;
+    clean.rows = (Array.isArray(clean.rows) ? clean.rows : [])
+      .map(row => (Array.isArray(row) ? row : []).map(cell =>
+        (Array.isArray(cell) ? cell : [cell]).map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings)).filter(Boolean)
+      ))
+      .filter(r => r.length > 0);
+    return clean.rows.length ? clean : null;
+  }
+  if (clean.type === 'bigop') {
+    if (!clean.id) clean.id = `auto_op_${++counterObj.n}`;
+    clean.op = String(clean.op || '∑').trim();
+    if (Array.isArray(clean.lower)) {
+      clean.lower = clean.lower.map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings)).filter(Boolean);
+    }
+    if (Array.isArray(clean.upper)) {
+      clean.upper = clean.upper.map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings)).filter(Boolean);
+    }
+    return clean;
   }
   if (clean.type === 'frac') {
     if (!clean.id) clean.id = `auto_frac_${++counterObj.n}`;
@@ -81,6 +119,7 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
   }
   clean.text = String(clean.text).replace(/\$/g, '').trim();
   if (clean.exp !== undefined) clean.exp = String(clean.exp).replace(/\$/g, '').trim();
+  if (clean.sub !== undefined) clean.sub = String(clean.sub).replace(/\$/g, '').trim();
   if (clean.replaceWith !== undefined) clean.replaceWith = String(clean.replaceWith).trim();
   return clean;
 }
@@ -317,8 +356,66 @@ export function renderTokenHtml(tok) {
       tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '',
       tok.role ? `data-role="${escapeHtml(tok.role)}"` : ''
     ].filter(Boolean).join(' ');
+    const bracketPairs = { round: ['(', ')'], square: ['[', ']'], curly: ['{', '}'], abs: ['|', '|'] };
+    const pair = bracketPairs[tok.variant] || ['(', ')'];
+    const leftGlyph = tok.left !== undefined ? tok.left : pair[0];
+    const rightGlyph = tok.right !== undefined ? tok.right : pair[1];
+    const sub = tok.sub ? `<span class="mv-math-sub">${escapeHtml(tok.sub)}</span>` : '';
     const sup = tok.exp ? `<span class="mv-math-sup">${escapeHtml(tok.exp)}</span>` : '';
-    return `<span ${attrs}><span class="mv-math-paren-glyph">(</span>${tok.inner.map(renderTokenHtml).join('')}<span class="mv-math-paren-glyph">)</span>${sup}</span>`;
+    return `<span ${attrs}><span class="mv-math-paren-glyph">${escapeHtml(leftGlyph)}</span>${tok.inner.map(renderTokenHtml).join('')}<span class="mv-math-paren-glyph">${escapeHtml(rightGlyph)}</span>${sub}${sup}</span>`;
+  }
+  if (tok.type === 'root' || tok.type === 'sqrt') {
+    const classes = ['mv-math-token', 'mv-math-root'];
+    if (tok.accent) classes.push('is-accent');
+    const attrs = [
+      `class="${classes.join(' ')}"`,
+      tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '',
+      tok.role ? `data-role="${escapeHtml(tok.role)}"` : ''
+    ].filter(Boolean).join(' ');
+    const idxHtml = tok.index ? `<span class="mv-root-index">${escapeHtml(tok.index)}</span>` : '';
+    return `<span ${attrs}>${idxHtml}<span class="mv-root-radical">√</span><span class="mv-root-body">${tok.inner.map(renderTokenHtml).join('')}</span></span>`;
+  }
+  if (tok.type === 'stack') {
+    const classes = ['mv-math-token', 'mv-math-stack'];
+    if (tok.accent) classes.push('is-accent');
+    const attrs = [
+      `class="${classes.join(' ')}"`,
+      tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '',
+      tok.role ? `data-role="${escapeHtml(tok.role)}"` : ''
+    ].filter(Boolean).join(' ');
+    const braceHtml = tok.brace === 'left' ? `<span class="mv-stack-brace">{</span>` : '';
+    const rowsHtml = tok.rows.map(row => `<div class="mv-stack-row">${row.map(renderTokenHtml).join('')}</div>`).join('');
+    return `<span ${attrs}>${braceHtml}<span class="mv-stack-rows">${rowsHtml}</span></span>`;
+  }
+  if (tok.type === 'matrix') {
+    const classes = ['mv-math-token', 'mv-math-matrix'];
+    if (tok.accent) classes.push('is-accent');
+    const attrs = [
+      `class="${classes.join(' ')}"`,
+      tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '',
+      tok.role ? `data-role="${escapeHtml(tok.role)}"` : ''
+    ].filter(Boolean).join(' ');
+    const cols = Math.max(1, ...tok.rows.map(r => r.length));
+    const pair = tok.bracket === 'round' ? ['(', ')'] : (tok.bracket === 'det' ? ['|', '|'] : ['[', ']']);
+    const cellsHtml = tok.rows.flatMap(row =>
+      row.map(cell => `<span class="mv-matrix-cell">${cell.map(renderTokenHtml).join('')}</span>`)
+    ).join('');
+    return `<span ${attrs}><span class="mv-matrix-bracket">${pair[0]}</span><span class="mv-matrix-grid" style="grid-template-columns:repeat(${cols},auto)">${cellsHtml}</span><span class="mv-matrix-bracket">${pair[1]}</span></span>`;
+  }
+  if (tok.type === 'bigop') {
+    const classes = ['mv-math-token', 'mv-math-bigop'];
+    if (tok.accent) classes.push('is-accent');
+    const attrs = [
+      `class="${classes.join(' ')}"`,
+      tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '',
+      tok.role ? `data-role="${escapeHtml(tok.role)}"` : ''
+    ].filter(Boolean).join(' ');
+    const upperHtml = Array.isArray(tok.upper) && tok.upper.length
+      ? `<span class="mv-bigop-bound is-upper">${tok.upper.map(renderTokenHtml).join('')}</span>` : '';
+    const lowerHtml = Array.isArray(tok.lower) && tok.lower.length
+      ? `<span class="mv-bigop-bound is-lower">${tok.lower.map(renderTokenHtml).join('')}</span>` : '';
+    const symClass = tok.op === 'lim' ? 'mv-bigop-symbol is-text' : 'mv-bigop-symbol';
+    return `<span ${attrs}>${upperHtml}<span class="${symClass}">${escapeHtml(tok.op)}</span>${lowerHtml}</span>`;
   }
   if (tok.type === 'frac') {
     const attrs = tok.id ? `data-tid="${escapeHtml(tok.id)}"` : '';
@@ -343,8 +440,9 @@ export function renderTokenHtml(tok) {
     tok.from ? `data-from="${escapeHtml(tok.from)}"` : '',
     tok.role ? `data-role="${escapeHtml(tok.role)}"` : ''
   ].filter(Boolean).join(' ');
+  const sub = tok.sub ? `<span class="mv-math-sub">${escapeHtml(tok.sub)}</span>` : '';
   const sup = tok.exp ? `<span class="mv-math-sup">${escapeHtml(tok.exp)}</span>` : '';
-  const inner = formatMathText(tok.text) + sup;
+  const inner = formatMathText(tok.text) + sub + sup;
 
   if (tok.cut && tok.replaceWith) {
     return `<span ${attrs}><span class="mv-math-rep-wrap"><span class="mv-math-cut-wrap"><span class="mv-math-cut-inner">${inner}</span><svg class="mv-cut-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><line class="mv-cut-line" pathLength="1" x1="8" y1="88" x2="92" y2="12" /></svg></span><span class="mv-rep-badge">${escapeHtml(tok.replaceWith)}</span></span></span>`;
@@ -394,6 +492,15 @@ export function collectAccentIds(tokens) {
     if (Array.isArray(t.inner)) ids.push(...collectAccentIds(t.inner));
     if (Array.isArray(t.num)) ids.push(...collectAccentIds(t.num));
     if (Array.isArray(t.den)) ids.push(...collectAccentIds(t.den));
+    if (Array.isArray(t.lower)) ids.push(...collectAccentIds(t.lower));
+    if (Array.isArray(t.upper)) ids.push(...collectAccentIds(t.upper));
+    if (Array.isArray(t.rows)) {
+      t.rows.forEach(row => {
+        if (!Array.isArray(row)) return;
+        if (row.length > 0 && Array.isArray(row[0])) row.forEach(cell => ids.push(...collectAccentIds(cell)));
+        else ids.push(...collectAccentIds(row));
+      });
+    }
   });
   return ids;
 }
