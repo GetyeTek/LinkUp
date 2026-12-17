@@ -3,6 +3,14 @@ name: 1. Synthesize Audio Lessons (TTS)
 on:
   workflow_dispatch:
     inputs:
+      target_table:
+        description: 'Target Supabase table (book_audio_lessons or math_audio_lessons)'
+        required: false
+        default: 'book_audio_lessons'
+        type: choice
+        options:
+          - book_audio_lessons
+          - math_audio_lessons
       target_lesson_id:
         description: 'Target Lesson ID (paste UUID to synthesize only this lesson, leave empty for queue)'
         required: false
@@ -53,6 +61,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TARGET_TABLE: ${{ github.event.inputs.target_table || 'book_audio_lessons' }}
           TARGET_LESSON_ID: ${{ github.event.inputs.target_lesson_id || '' }}
           FORCE_REGENERATE: ${{ github.event.inputs.force_regenerate || 'false' }}
           BATCH_SIZE: ${{ github.event.inputs.batch_size || 20 }}
@@ -67,14 +76,15 @@ jobs:
           GH_TOKEN: ${{ secrets.PAT || secrets.GITHUB_TOKEN }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TARGET_TABLE: ${{ github.event.inputs.target_table || 'book_audio_lessons' }}
         run: |
-          REMAINING=$(curl -s "${SUPABASE_URL}/rest/v1/book_audio_lessons?status=in.(pending,failed)&select=id&limit=1" \
+          REMAINING=$(curl -s "${SUPABASE_URL}/rest/v1/${TARGET_TABLE}?status=in.(pending,failed)&select=id&limit=1" \
             -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}")
 
           if [[ "$REMAINING" =~ "\"id\"" ]]; then
-            echo "🔄 Remaining lessons detected in queue! Dispatching next marathon sprint..."
-            gh workflow run "1. Synthesize Audio Lessons (TTS)" -f batch_size="20" || echo "Note: Relay dispatch triggered (or scheduled heartbeat will continue)."
+            echo "🔄 Remaining lessons detected in ${TARGET_TABLE}! Dispatching next marathon sprint..."
+            gh workflow run "1. Synthesize Audio Lessons (TTS)" -f target_table="${TARGET_TABLE}" -f batch_size="20" || echo "Note: Relay dispatch triggered (or scheduled heartbeat will continue)."
           else
-            echo "🎉 [Queue Finished] All courses and lessons are complete!"
+            echo "🎉 [Queue Finished] All courses and lessons in ${TARGET_TABLE} are complete!"
           fi
