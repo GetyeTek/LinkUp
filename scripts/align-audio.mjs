@@ -1792,6 +1792,13 @@ function collectMathLessonIds(lessonJson) {
             if (Array.isArray(t.conclusion)) walkTokens(t.conclusion);
             if (Array.isArray(t.steps)) t.steps.forEach(s => walkTokens(s));
             if (Array.isArray(t.premises)) t.premises.forEach(p => walkTokens(p));
+            if (Array.isArray(t.asymptotes)) walkTokens(t.asymptotes);
+            if (Array.isArray(t.areas)) walkTokens(t.areas);
+            if (Array.isArray(t.curves)) walkTokens(t.curves);
+            if (Array.isArray(t.intervals)) walkTokens(t.intervals);
+            if (Array.isArray(t.regions)) walkTokens(t.regions);
+            if (Array.isArray(t.shapes)) walkTokens(t.shapes);
+            if (Array.isArray(t.shade)) walkTokens(t.shade);
             if (Array.isArray(t.rows)) {
                 for (const row of t.rows) {
                     if (Array.isArray(row)) {
