@@ -66,17 +66,165 @@ export function collectTokenIds(tokens, outSet = new Set()) {
   });
   return outSet;
 }
+function parseShorthandString(rawStr, eqCounter = null) {
+  const s = String(rawStr ?? '').replace(/\$/g, '').trim();
+  if (!s) return { text: '' };
 
-function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
-  if (!tok || typeof tok !== 'object') {
+  if (s === '=' && eqCounter) {
+    eqCounter.eq = (eqCounter.eq || 0) + 1;
+    return { id: `auto_eq_${eqCounter.eq}`, text: '=' };
+  }
+
+  let work = s;
+  let exp;
+  let sub;
+
+  const hasMultiTerms = /\S\s+[+\-=×÷]\s+\S/.test(work);
+  if (!hasMultiTerms) {
+    const expParen = work.match(/\^\(([^()]+)\)$/);
+    if (expParen) {
+      exp = expParen[1].trim();
+      work = work.slice(0, -expParen[0].length);
+    } else {
+      const expSimple = work.match(/\^([+-]?[a-zA-Z0-9πθ∞.]+)$/);
+      if (expSimple && work.length > expSimple[0].length) {
+        exp = expSimple[1].trim();
+        work = work.slice(0, -expSimple[0].length);
+      }
+    }
+
+    const subParen = work.match(/_\(([^()]+)\)$/);
+    if (subParen) {
+      sub = subParen[1].trim();
+      work = work.slice(0, -subParen[0].length);
+    } else {
+      const subSimple = work.match(/_([a-zA-Z0-9]+)$/);
+      if (subSimple && work.length > subSimple[0].length) {
+        sub = subSimple[1].trim();
+        work = work.slice(0, -subSimple[0].length);
+      }
+    }
+  }
+
+  const res = { text: work.trim() };
+  if (sub !== undefined && sub !== '') res.sub = sub;
+  if (exp !== undefined && exp !== '') res.exp = exp;
+  return res;
+}
+
+function expandShorthandToken(tok, counterObj, eqCounter = null) {
+  if (typeof tok === 'string' || typeof tok === 'number') {
+    return parseShorthandString(String(tok), eqCounter);
+  }
+  if (!tok || typeof tok !== 'object') return tok;
+
+  const toArr = (v) => (Array.isArray(v) ? v : (v !== undefined && v !== null ? [v] : []));
+
+  if (!tok.type) {
+    if (Array.isArray(tok.frac)) {
+      const { frac, ...rest } = tok;
+      return { ...rest, type: 'frac', num: toArr(frac[0]), den: toArr(frac[1]) };
+    }
+    if (tok.sqrt !== undefined) {
+      const { sqrt, ...rest } = tok;
+      return { ...rest, type: 'root', inner: toArr(sqrt) };
+    }
+    if (Array.isArray(tok.root)) {
+      const { root, ...rest } = tok;
+      return { ...rest, type: 'root', inner: root };
+    }
+    if (tok.cancelRoot !== undefined) {
+      const expVal = tok.exp !== undefined ? String(tok.exp) : '2';
+      return {
+        id: tok.id || `auto_cr_${++counterObj.n}`,
+        type: 'paren',
+        exp: expVal,
+        cutExp: true,
+        ...(tok.accent ? { accent: true } : {}),
+        inner: [{
+          id: tok.rootId || `auto_crr_${++counterObj.n}`,
+          type: 'root',
+          ...(tok.index !== undefined ? { index: String(tok.index) } : {}),
+          cutRadical: true,
+          inner: toArr(tok.cancelRoot)
+        }]
+      };
+    }
+    if (tok.paren !== undefined) {
+      const { paren, ...rest } = tok;
+      return { ...rest, type: 'paren', inner: toArr(paren) };
+    }
+    if (tok.abs !== undefined) {
+      const { abs, ...rest } = tok;
+      return { ...rest, type: 'paren', variant: 'abs', inner: toArr(abs) };
+    }
+    if (tok.box !== undefined) {
+      const { box, ...rest } = tok;
+      return { ...rest, type: 'box', inner: toArr(box) };
+    }
+    if (tok.tight !== undefined) {
+      const { tight, ...rest } = tok;
+      return { ...rest, type: 'tight', items: toArr(tight) };
+    }
+    if (Array.isArray(tok.stack)) {
+      const { stack, ...rest } = tok;
+      return { ...rest, type: 'stack', brace: tok.brace || 'none', rows: stack.map(toArr) };
+    }
+    if (Array.isArray(tok.overline)) {
+      const { overline, ...rest } = tok;
+      return { ...rest, type: 'overline', inner: overline };
+    }
+    if (tok.move !== undefined && tok.text === undefined) {
+      const { move, ...rest } = tok;
+      const parsed = parseShorthandString(String(move), null);
+      return {
+        ...parsed,
+        ...rest,
+        role: tok.role || 'move',
+        accent: tok.accent !== undefined ? tok.accent : true
+      };
+    }
+    if (tok.new !== undefined && tok.text === undefined) {
+      const { new: newText, ...rest } = tok;
+      const parsed = parseShorthandString(String(newText), null);
+      return {
+        ...parsed,
+        ...rest,
+        role: tok.role || 'new',
+        accent: tok.accent !== undefined ? tok.accent : true
+      };
+    }
+    if (tok.t !== undefined && tok.text === undefined) {
+      const { t, ...rest } = tok;
+      const parsed = parseShorthandString(String(t), null);
+      return { ...parsed, ...rest };
+    }
+    if (typeof tok.cut === 'string' && tok.text === undefined) {
+      const { cut, into, ...rest } = tok;
+      const parsed = parseShorthandString(cut, null);
+      return {
+        ...parsed,
+        ...rest,
+        cut: true,
+        ...(into !== undefined ? { replaceWith: String(into) } : {})
+      };
+    }
+  }
+
+  return tok;
+}
+
+function sanitizeTokenTree(tok, pathLabel, counterObj, warnings, eqCounter = null) {
+  const expanded = expandShorthandToken(tok, counterObj, eqCounter);
+  if (!expanded || typeof expanded !== 'object') {
     warnings.push(`${pathLabel}: Skipped non-object token.`);
     return null;
   }
-  const clean = { ...tok };
+  const clean = { ...expanded };
 
   if (clean.type === 'tight') {
     clean.items = (Array.isArray(clean.items) ? clean.items : [])
-      .map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings))
+      .map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings, eqCounter))
       .filter(Boolean);
     return clean.items.length ? clean : null;
   }
@@ -86,7 +234,7 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
       warnings.push(`${pathLabel}: Auto-assigned ${clean.type} id.`);
     }
     clean.inner = (Array.isArray(clean.inner) ? clean.inner : [])
-      .map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings))
+      .map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings, eqCounter))
       .filter(Boolean);
     if (clean.exp !== undefined) clean.exp = String(clean.exp).replace(/\$/g, '').trim();
     if (clean.sub !== undefined) clean.sub = String(clean.sub).replace(/\$/g, '').trim();
@@ -98,18 +246,19 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
   if (clean.type === 'stack') {
     if (!clean.id) clean.id = `auto_stack_${++counterObj.n}`;
     clean.rows = (Array.isArray(clean.rows) ? clean.rows : [])
-      .map(row => (Array.isArray(row) ? row : []).map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings)).filter(Boolean))
+      .map(row => (Array.isArray(row) ? row : []).map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings, eqCounter)).filter(Boolean))
       .filter(r => r.length > 0);
     return clean.rows.length ? clean : null;
   }
   const normalizeCellInput = (val) => {
-    if (Array.isArray(val)) return val.map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings)).filter(Boolean);
+    if (Array.isArray(val)) return val.map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings, eqCounter)).filter(Boolean);
     if (val && typeof val === 'object') {
-      const s = sanitizeTokenTree(val, pathLabel, counterObj, warnings);
+      const s = sanitizeTokenTree(val, pathLabel, counterObj, warnings, eqCounter);
       return s ? [s] : [];
     }
     if (val !== undefined && val !== null) {
-      return [sanitizeTokenTree({ text: String(val) }, pathLabel, counterObj, warnings)].filter(Boolean);
+      const s = sanitizeTokenTree(String(val), pathLabel, counterObj, warnings, eqCounter);
+      return s ? [s] : [];
     }
     return [];
   };
@@ -143,22 +292,16 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
   if (clean.type === 'signchart') {
     if (!clean.id) clean.id = `auto_sc_${++counterObj.n}`;
     clean.points = (Array.isArray(clean.points) ? clean.points : [])
-      .map(p => (p && typeof p === 'object')
-        ? sanitizeTokenTree(p, pathLabel, counterObj, warnings)
-        : sanitizeTokenTree({ text: String(p ?? '') }, pathLabel, counterObj, warnings))
+      .map(p => sanitizeTokenTree(p, pathLabel, counterObj, warnings, eqCounter))
       .filter(Boolean);
     clean.rows = (Array.isArray(clean.rows) ? clean.rows : [])
       .map(r => {
         if (!r || typeof r !== 'object') return null;
         const marks = (Array.isArray(r.marks) ? r.marks : [])
-          .map(m => (m && typeof m === 'object')
-            ? sanitizeTokenTree(m, pathLabel, counterObj, warnings)
-            : sanitizeTokenTree({ text: String(m ?? '') }, pathLabel, counterObj, warnings))
+          .map(m => sanitizeTokenTree(m, pathLabel, counterObj, warnings, eqCounter))
           .filter(Boolean);
         const cuts = (Array.isArray(r.cuts) ? r.cuts : [])
-          .map(c => (c && typeof c === 'object')
-            ? sanitizeTokenTree(c, pathLabel, counterObj, warnings)
-            : sanitizeTokenTree({ text: String(c ?? '') }, pathLabel, counterObj, warnings))
+          .map(c => sanitizeTokenTree(c, pathLabel, counterObj, warnings, eqCounter))
           .filter(Boolean);
         const label = Array.isArray(r.label) ? normalizeCellInput(r.label) : String(r.label || '');
         return { ...r, label, marks, cuts };
@@ -188,20 +331,20 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
     if (!clean.id) clean.id = `auto_op_${++counterObj.n}`;
     clean.op = String(clean.op || '∑').trim();
     if (Array.isArray(clean.lower)) {
-      clean.lower = clean.lower.map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings)).filter(Boolean);
+      clean.lower = clean.lower.map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings, eqCounter)).filter(Boolean);
     }
     if (Array.isArray(clean.upper)) {
-      clean.upper = clean.upper.map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings)).filter(Boolean);
+      clean.upper = clean.upper.map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings, eqCounter)).filter(Boolean);
     }
     return clean;
   }
   if (clean.type === 'frac') {
     if (!clean.id) clean.id = `auto_frac_${++counterObj.n}`;
     clean.num = (Array.isArray(clean.num) ? clean.num : [])
-      .map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings))
+      .map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings, eqCounter))
       .filter(Boolean);
     clean.den = (Array.isArray(clean.den) ? clean.den : [])
-      .map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings))
+      .map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings, eqCounter))
       .filter(Boolean);
     return (clean.num.length && clean.den.length) ? clean : null;
   }
@@ -221,11 +364,14 @@ function sanitizeTokenTree(tok, pathLabel, counterObj, warnings) {
   clean.text = String(clean.text).replace(/\$/g, '').trim();
   if (clean.exp !== undefined) clean.exp = String(clean.exp).replace(/\$/g, '').trim();
   if (clean.sub !== undefined) clean.sub = String(clean.sub).replace(/\$/g, '').trim();
+  if (clean.into !== undefined && clean.replaceWith === undefined) {
+    clean.replaceWith = String(clean.into).trim();
+    delete clean.into;
+  }
   if (clean.replaceWith !== undefined) clean.replaceWith = String(clean.replaceWith).trim();
   if (clean.replaceExpWith !== undefined) clean.replaceExpWith = String(clean.replaceExpWith).trim();
   return clean;
 }
-
 function validateDetailObj(detail, pathLabel, depth, counterObj, stats, warnings, errors) {
   if (!detail || typeof detail !== 'object' || !Array.isArray(detail.beats) || detail.beats.length === 0) {
     return undefined;
@@ -283,8 +429,9 @@ function validateBeatList(rawBeats, initialPrevIds, prefix, depth, counterObj, s
 
       beat.frames.forEach((fr, fIdx) => {
         const fPath = `${pathLabel}.${fIdx + 1}`;
+        const frameEq = { eq: 0 };
         const tokens = (Array.isArray(fr.tokens) ? fr.tokens : [])
-          .map(t => sanitizeTokenTree(t, fPath, counterObj, warnings))
+          .map(t => sanitizeTokenTree(t, fPath, counterObj, warnings, frameEq))
           .filter(Boolean);
         if (!tokens.length) {
           errors.push(`Frame ${fPath} has no tokens.`);
@@ -321,15 +468,16 @@ function validateBeatList(rawBeats, initialPrevIds, prefix, depth, counterObj, s
       out.push({
         id: beat.id ? String(beat.id) : `step_${pathLabel.replace(/[^a-zA-Z0-9_]/g, '_')}`,
         summaryLabel: String(beat.summaryLabel || cleanFrames.map(f => f.label).join(' / ')),
-        ...(beat.isSolution ? { isSolution: true } : {}),
+        ...(beat.isSolution || beat.is_solution ? { isSolution: true } : {}),
         frames: cleanFrames
       });
       prevIdSet = framePrevIds;
       return;
     }
 
+    const beatEq = { eq: 0 };
     const tokens = (Array.isArray(beat.tokens) ? beat.tokens : [])
-      .map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings))
+      .map(t => sanitizeTokenTree(t, pathLabel, counterObj, warnings, beatEq))
       .filter(Boolean);
     if (!tokens.length) {
       errors.push(`Step ${pathLabel} has no valid math tokens.`);
@@ -349,7 +497,7 @@ function validateBeatList(rawBeats, initialPrevIds, prefix, depth, counterObj, s
       id: beat.id ? String(beat.id) : `step_${pathLabel.replace(/[^a-zA-Z0-9_]/g, '_')}`,
       label: String(beat.label || `ደረጃ ${pathLabel}`),
       say: String(beat.say || beat.label || ''),
-      ...(beat.isSolution ? { isSolution: true } : {}),
+      ...(beat.isSolution || beat.is_solution ? { isSolution: true } : {}),
       ...(highlightPrev?.length ? { highlightPrev } : {}),
       ...(cleanDetail ? { detail: cleanDetail } : {}),
       tokens
