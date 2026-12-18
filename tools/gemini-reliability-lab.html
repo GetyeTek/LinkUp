@@ -1,0 +1,1851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini 503 Outsmart Lab — Adaptive Router & Pattern Miner</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #171f31;
+      --border: #253049;
+      --text: #e6ecf7;
+      --muted: #8b99b5;
+      --accent: #6366f1;
+      --accent-2: #38bdf8;
+      --good: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .app {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: linear-gradient(135deg, #121826, #182238);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+    }
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .title-wrap p {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.03);
+      color: var(--text);
+    }
+    .pill.good { border-color: rgba(34,197,94,0.4); background: rgba(34,197,94,0.12); color: #86efac; }
+    .pill.warn { border-color: rgba(245,158,11,0.4); background: rgba(245,158,11,0.12); color: #fcd34d; }
+    .pill.bad { border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.12); color: #fca5a5; }
+    .pill.info { border-color: rgba(56,189,248,0.4); background: rgba(56,189,248,0.12); color: #7dd3fc; }
+    .pill.purple { border-color: rgba(168,85,247,0.4); background: rgba(168,85,247,0.12); color: #d8b4fe; }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 9px;
+      transition: 0.15s ease;
+    }
+    button:hover { border-color: #465a85; background: #1e2940; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover { background: #5558e6; }
+    button.good {
+      background: rgba(34,197,94,0.16);
+      border-color: rgba(34,197,94,0.45);
+      color: #86efac;
+    }
+    button.danger {
+      background: rgba(239,68,68,0.14);
+      border-color: rgba(239,68,68,0.45);
+      color: #fca5a5;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .top-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 1100px) {
+      .top-grid { grid-template-columns: 1fr; }
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .form-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .form-row.full { grid-column: 1 / -1; }
+    label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    input, select, textarea {
+      background: #0c111c;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+    }
+
+    .inline-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+    }
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-label input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .coach-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(56,189,248,0.35);
+      background: rgba(56,189,248,0.08);
+      font-size: 12px;
+    }
+    .coach-banner.storm {
+      border-color: rgba(245,158,11,0.45);
+      background: rgba(245,158,11,0.1);
+    }
+    .coach-banner.sniper {
+      border-color: rgba(34,197,94,0.45);
+      background: rgba(34,197,94,0.09);
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1.15fr;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Chat Box */
+    .chat-box {
+      display: flex;
+      flex-direction: column;
+      height: 670px;
+    }
+    .race-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+      padding: 8px;
+      background: #0c111c;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .racer-chip {
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .racer-chip.running { border-color: var(--accent-2); color: #7dd3fc; }
+    .racer-chip.won { border-color: var(--good); background: rgba(34,197,94,0.15); color: #86efac; }
+    .racer-chip.fail { border-color: var(--bad); background: rgba(239,68,68,0.13); color: #fca5a5; }
+    .racer-chip.cancelled { opacity: 0.55; }
+
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 10px;
+      background: #0c111c;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 10px;
+    }
+    .msg {
+      max-width: 88%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: #1f2b4d;
+      border: 1px solid #33487e;
+    }
+    .msg.bot {
+      align-self: flex-start;
+      background: #141c2e;
+      border: 1px solid var(--border);
+    }
+    .msg.error {
+      align-self: flex-start;
+      background: rgba(239,68,68,0.12);
+      border: 1px solid rgba(239,68,68,0.4);
+      color: #fecaca;
+    }
+    .msg-meta {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chat-input-wrap {
+      display: flex;
+      gap: 8px;
+    }
+    .chat-input-wrap textarea {
+      flex: 1;
+      resize: none;
+      height: 56px;
+    }
+
+    /* Intelligence Side */
+    .intel-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    @media (max-width: 640px) {
+      .kpi-row { grid-template-columns: repeat(2, 1fr); }
+    }
+    .kpi {
+      background: #0c111c;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 18px; font-weight: 700; margin-top: 2px; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .bar-bg {
+      width: 70px;
+      height: 7px;
+      background: #0c111c;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; }
+
+    /* 24h Heatmap */
+    .heatmap-wrap {
+      overflow-x: auto;
+    }
+    .heatmap-grid {
+      display: grid;
+      grid-template-columns: 110px repeat(24, minmax(18px, 1fr));
+      gap: 3px;
+      align-items: center;
+      font-size: 10px;
+      min-width: 600px;
+    }
+    .hm-head {
+      text-align: center;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .hm-head.now {
+      color: var(--accent-2);
+      text-decoration: underline;
+    }
+    .hm-cell {
+      height: 22px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: 700;
+      color: rgba(255,255,255,0.9);
+      cursor: default;
+    }
+    .hm-label {
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .event-log {
+      max-height: 190px;
+      overflow-y: auto;
+      background: #0c111c;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .log-item {
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+      border-bottom: 1px dashed rgba(255,255,255,0.05);
+      padding-bottom: 3px;
+    }
+    .log-time { color: var(--muted); flex-shrink: 0; }
+    .small-muted { font-size: 11px; color: var(--muted); }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title-wrap">
+      <h1>
+        Gemini 503 Outsmart Lab
+        <span id="gearBadge" class="pill info">Gear: Adaptive</span>
+        <span id="probeBadge" class="pill">Auto-Pilot: Off</span>
+      </h1>
+      <p>Multi-day pattern miner, 24h time-of-day router, Sniper cost-saver &amp; Supabase key-lease bench</p>
+    </div>
+    <div class="header-actions">
+      <button id="btnProbeNow">Run 1 Probe Cycle Now</button>
+      <button id="btnCopyReport" class="primary">Copy Full Report</button>
+      <button id="btnExportJson">Export JSON</button>
+      <button id="btnClearBrain" class="danger">Clear Brain</button>
+    </div>
+  </header>
+
+  <div class="top-grid">
+    <!-- Supabase Lease Credentials -->
+    <div class="card">
+      <div class="card-title">
+        <span>1. Supabase Key-Lease Credentials (Local Only)</span>
+        <span id="credStatus" class="pill warn">Not Saved</span>
+      </div>
+      <div class="form-grid">
+        <div class="form-row full">
+          <label for="sbUrl">Supabase Project URL</label>
+          <input id="sbUrl" type="text" placeholder="https://your-project.supabase.co" />
+        </div>
+        <div class="form-row full">
+          <label for="sbKey">Supabase Service Role Key (SRK)</label>
+          <div style="display:flex; gap:6px;">
+            <input id="sbKey" type="password" style="flex:1;" placeholder="eyJhbGciOi..." />
+            <button id="btnToggleKey" type="button">Show</button>
+          </div>
+        </div>
+      </div>
+      <div class="inline-controls">
+        <button id="btnSaveCreds" class="good" type="button">Save Credentials</button>
+        <button id="btnTestLease" type="button">Test Lease RPC</button>
+        <label class="toggle-label">
+          <input id="chkExcludeSelective" type="checkbox" />
+          <span>p_exclude_selective</span>
+        </label>
+      </div>
+      <div id="leaseStatusText" class="small-muted" style="margin-top:6px;"></div>
+    </div>
+
+    <!-- Routing & Batch Settings -->
+    <div class="card">
+      <div class="card-title">
+        <span>2. Adaptive Router &amp; Batch Controls</span>
+        <span id="stormBadge" class="pill">Storm: --</span>
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="selBatch">Batch Size (Calls / Model)</label>
+          <select id="selBatch">
+            <option value="1">1 (Standard / Lean)</option>
+            <option value="2">2 (Double Shot)</option>
+            <option value="3">3 (Heavy Storm)</option>
+            <option value="4">4 (Max Brute)</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="selPatience">Patience Timeout (ms)</label>
+          <input id="selPatience" type="number" min="1000" max="15000" step="500" value="5000" />
+        </div>
+        <div class="form-row full">
+          <label for="selStrategy">Chat Routing Strategy</label>
+          <select id="selStrategy">
+            <option value="adaptive">Adaptive Brain (Auto Sniper / Smart Hedge / Storm)</option>
+            <option value="race_all">Force Race All 5 Models Every Turn (Baseline Mode)</option>
+          </select>
+        </div>
+      </div>
+      <div class="inline-controls">
+        <label class="toggle-label">
+          <input id="chkAutoBatch" type="checkbox" />
+          <span>Let Brain Auto-Adjust Batch (1–3)</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Multi-Day Auto-Pilot Study Loop -->
+    <div class="card">
+      <div class="card-title">
+        <span>3. Multi-Day Auto-Pilot Prober</span>
+        <span id="nextProbeCountdown" class="small-muted">Idle</span>
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="selProbeInterval">Probe Interval</label>
+          <select id="selProbeInterval">
+            <option value="60000">Every 1 min (Fast Study)</option>
+            <option value="180000" selected>Every 3 mins (Balanced)</option>
+            <option value="300000">Every 5 mins (Multi-Day)</option>
+            <option value="600000">Every 10 mins (Ultra Lean)</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="selProbeBatch">Probe Batch / Model</label>
+          <select id="selProbeBatch">
+            <option value="1" selected>1 ping / model (Recommended)</option>
+            <option value="2">2 pings / model</option>
+          </select>
+        </div>
+      </div>
+      <div class="inline-controls" style="margin-top:10px;">
+        <button id="btnToggleProbe" class="primary" type="button">Start Auto-Pilot Study</button>
+      </div>
+      <div class="small-muted" style="margin-top:8px;">
+        Sends 5-token pings and waits full patience without cancelling slow models, preventing survivor bias while mapping 24h patterns.
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Batch Coach -->
+  <div id="coachBanner" class="coach-banner">
+    <div id="coachText">Coach warming up: run a few chats or probes so the brain can evaluate current 503 patterns.</div>
+    <button id="btnApplyCoach" style="display:none;" type="button">Apply Suggestion</button>
+  </div>
+
+  <div class="main-grid">
+    <!-- Left: Chat Interface -->
+    <div class="card chat-box">
+      <div class="card-title">
+        <span>Live Adaptive Chat</span>
+        <span id="lastTurnSummary" class="small-muted">Ready</span>
+      </div>
+      <div id="raceStrip" class="race-strip">
+        <span class="small-muted">Live race telemetry will light up here when you send a message...</span>
+      </div>
+      <div id="chatMessages" class="chat-messages">
+        <div class="msg bot">Hey Mister X. Paste your Supabase URL + SRK above, save them, and start chatting or flip on the Auto-Pilot Prober to study Google's 503 mood swings across the clock.</div>
+      </div>
+      <div class="chat-input-wrap">
+        <textarea id="chatInput" placeholder="Ask anything... (Enter to send, Shift+Enter for new line)"></textarea>
+        <button id="btnSend" class="primary" type="button">Send</button>
+        <button id="btnResetChat" type="button">Clear Chat</button>
+      </div>
+    </div>
+
+    <!-- Right: Pattern Intelligence -->
+    <div class="intel-stack">
+      <div class="card">
+        <div class="card-title">
+          <span>Brain Snapshot</span>
+          <span id="studySpan" class="small-muted">Started just now</span>
+        </div>
+        <div class="kpi-row">
+          <div class="kpi">
+            <div class="kpi-label">Total Probes + Calls</div>
+            <div id="kpiTotal" class="kpi-val">0</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Global Success</div>
+            <div id="kpiSuccess" class="kpi-val">--</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Global 503 Rate</div>
+            <div id="kpi503" class="kpi-val">--</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Calls Saved (Sniper)</div>
+            <div id="kpiSaved" class="kpi-val">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Model Leaderboard &amp; Live Circuit Breakers</span>
+          <span class="small-muted">Ranked for current hour</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Brain Score</th>
+                <th>Recent (20)</th>
+                <th>Hour Now</th>
+                <th>Avg Speed</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboardBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>24-Hour Availability Heatmap (Local Time)</span>
+          <span class="small-muted">Green ≥75% | Yellow 40–74% | Red &lt;40%</span>
+        </div>
+        <div class="heatmap-wrap">
+          <div id="heatmapGrid" class="heatmap-grid"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Live Telemetry Log</span>
+          <span class="small-muted">Newest first (keeps last 250)</span>
+        </div>
+        <div id="eventLog" class="event-log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const MODELS = [
+    { id: 'gemini-3.5-flash', label: '3.5 Flash' },
+    { id: 'gemini-3.6-flash', label: '3.6 Flash' },
+    { id: 'gemini-3.7-flash', label: '3.7 Flash' },
+    { id: 'gemini-3.8-flash', label: '3.8 Flash' },
+    { id: 'gemini-4-hydrogen', label: 'Hydrogen' }
+  ];
+
+  const STORAGE_BRAIN = 'gemini_outsmart_brain_v1';
+  const STORAGE_CREDS = 'gemini_outsmart_creds_v1';
+  const STORAGE_SETTINGS = 'gemini_outsmart_settings_v1';
+
+  const els = {
+    sbUrl: document.getElementById('sbUrl'),
+    sbKey: document.getElementById('sbKey'),
+    btnToggleKey: document.getElementById('btnToggleKey'),
+    btnSaveCreds: document.getElementById('btnSaveCreds'),
+    btnTestLease: document.getElementById('btnTestLease'),
+    chkExcludeSelective: document.getElementById('chkExcludeSelective'),
+    credStatus: document.getElementById('credStatus'),
+    leaseStatusText: document.getElementById('leaseStatusText'),
+
+    selBatch: document.getElementById('selBatch'),
+    selPatience: document.getElementById('selPatience'),
+    selStrategy: document.getElementById('selStrategy'),
+    chkAutoBatch: document.getElementById('chkAutoBatch'),
+
+    selProbeInterval: document.getElementById('selProbeInterval'),
+    selProbeBatch: document.getElementById('selProbeBatch'),
+    btnToggleProbe: document.getElementById('btnToggleProbe'),
+    btnProbeNow: document.getElementById('btnProbeNow'),
+    nextProbeCountdown: document.getElementById('nextProbeCountdown'),
+    probeBadge: document.getElementById('probeBadge'),
+
+    gearBadge: document.getElementById('gearBadge'),
+    stormBadge: document.getElementById('stormBadge'),
+    coachBanner: document.getElementById('coachBanner'),
+    coachText: document.getElementById('coachText'),
+    btnApplyCoach: document.getElementById('btnApplyCoach'),
+
+    raceStrip: document.getElementById('raceStrip'),
+    chatMessages: document.getElementById('chatMessages'),
+    chatInput: document.getElementById('chatInput'),
+    btnSend: document.getElementById('btnSend'),
+    btnResetChat: document.getElementById('btnResetChat'),
+    lastTurnSummary: document.getElementById('lastTurnSummary'),
+
+    studySpan: document.getElementById('studySpan'),
+    kpiTotal: document.getElementById('kpiTotal'),
+    kpiSuccess: document.getElementById('kpiSuccess'),
+    kpi503: document.getElementById('kpi503'),
+    kpiSaved: document.getElementById('kpiSaved'),
+    leaderboardBody: document.getElementById('leaderboardBody'),
+    heatmapGrid: document.getElementById('heatmapGrid'),
+    eventLog: document.getElementById('eventLog'),
+
+    btnCopyReport: document.getElementById('btnCopyReport'),
+    btnExportJson: document.getElementById('btnExportJson'),
+    btnClearBrain: document.getElementById('btnClearBrain')
+  };
+
+  function createEmptyModelState() {
+    const hours = Array.from({ length: 24 }, () => ({
+      ok: 0, fail503: 0, timeout: 0, rate429: 0, other: 0, latSum: 0, latCount: 0
+    }));
+    return {
+      ok: 0,
+      fail503: 0,
+      timeout: 0,
+      rate429: 0,
+      other: 0,
+      cancelled: 0,
+      emaMs: null,
+      recent: [], // max 20 items: { ok: bool, kind: string, ms: number, ts: number }
+      consecutiveFails: 0,
+      cooldownStrikes: 0,
+      cooldownUntil: 0,
+      lastTestedAt: 0,
+      hours
+    };
+  }
+
+  function createFreshBrain() {
+    const models = {};
+    MODELS.forEach(m => { models[m.id] = createEmptyModelState(); });
+    return {
+      version: 1,
+      startedAt: Date.now(),
+      callsSaved: 0,
+      probeCycles: 0,
+      models,
+      daily: {}, // { 'YYYY-MM-DD': { [modelId]: { ok, fail503, timeout, other } } }
+      events: [] // max 250
+    };
+  }
+
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      return JSON.parse(raw);
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJson(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch (e) {
+      console.warn('Storage save warning:', e);
+    }
+  }
+
+  let brain = loadJson(STORAGE_BRAIN, null);
+  if (!brain || !brain.models) {
+    brain = createFreshBrain();
+  } else {
+    MODELS.forEach(m => {
+      if (!brain.models[m.id]) brain.models[m.id] = createEmptyModelState();
+    });
+    if (!brain.daily) brain.daily = {};
+    if (!brain.events) brain.events = [];
+  }
+
+  let creds = loadJson(STORAGE_CREDS, { url: '', key: '', excludeSelective: false });
+  let settings = loadJson(STORAGE_SETTINGS, {
+    batch: 1,
+    patienceMs: 5000,
+    strategy: 'adaptive',
+    autoBatch: false,
+    probeIntervalMs: 180000,
+    probeBatch: 1
+  });
+
+  let conversation = []; // Gemini chat turns
+  let isSending = false;
+  let isProbing = false;
+  let probeTimerId = null;
+  let countdownTimerId = null;
+  let nextProbeAt = 0;
+  let pendingCoachAction = null;
+
+  // Hydrate inputs
+  els.sbUrl.value = creds.url || '';
+  els.sbKey.value = creds.key || '';
+  els.chkExcludeSelective.checked = Boolean(creds.excludeSelective);
+
+  els.selBatch.value = String(settings.batch || 1);
+  els.selPatience.value = String(settings.patienceMs || 5000);
+  els.selStrategy.value = settings.strategy || 'adaptive';
+  els.chkAutoBatch.checked = Boolean(settings.autoBatch);
+  els.selProbeInterval.value = String(settings.probeIntervalMs || 180000);
+  els.selProbeBatch.value = String(settings.probeBatch || 1);
+
+  function saveBrain() { saveJson(STORAGE_BRAIN, brain); }
+  function saveSettings() { saveJson(STORAGE_SETTINGS, settings); }
+  function saveCreds() { saveJson(STORAGE_CREDS, creds); }
+
+  function updateCredBadge() {
+    if (creds.url && creds.key) {
+      els.credStatus.className = 'pill good';
+      els.credStatus.textContent = 'Saved Locally';
+    } else {
+      els.credStatus.className = 'pill warn';
+      els.credStatus.textContent = 'Missing Credentials';
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function todayKey(ts = Date.now()) {
+    const d = new Date(ts);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function fmtTime(ts) {
+    const d = new Date(ts);
+    return d.toTimeString().slice(0, 8);
+  }
+
+  function fmtDuration(ms) {
+    const s = Math.floor(ms / 1000);
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m}m`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h ${m % 60}m`;
+    const d = Math.floor(h / 24);
+    return `${d}d ${h % 24}h`;
+  }
+
+  // ===== SUPABASE RPC KEY LEASING =====
+  async function leaseGeminiKey() {
+    if (!creds.url || !creds.key) {
+      throw new Error('Please save your Supabase URL and Service Role Key first.');
+    }
+    const baseUrl = creds.url.trim().replace(/\/+$/, '');
+    const res = await fetch(`${baseUrl}/rest/v1/rpc/lease_gemini_api_key`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': creds.key.trim(),
+        'Authorization': `Bearer ${creds.key.trim()}`
+      },
+      body: JSON.stringify({
+        p_cost: 0,
+        p_user_id: null,
+        p_exclude_selective: Boolean(creds.excludeSelective)
+      })
+    });
+
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch {}
+
+    if (!res.ok) {
+      const msg = (data && (data.message || data.error || data.hint)) || text || `HTTP ${res.status}`;
+      throw new Error(`Lease RPC failed: ${msg}`);
+    }
+
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || !row.api_key) {
+      throw new Error('Lease RPC returned empty key.');
+    }
+    return row; // { id, api_key }
+  }
+
+  // ===== ADAPTIVE BRAIN SCORING =====
+  function getHourStats(modelId, hour) {
+    return brain.models[modelId].hours[hour];
+  }
+
+  function calcTotal(bucket) {
+    return bucket.ok + bucket.fail503 + bucket.timeout + bucket.rate429 + bucket.other;
+  }
+
+  function calcRecentRate(ms) {
+    if (!ms.recent.length) return { rate: 0.5, count: 0, storm503: 0 };
+    let ok = 0;
+    let c503 = 0;
+    for (const item of ms.recent) {
+      if (item.ok) ok++;
+      if (item.kind === '503') c503++;
+    }
+    return {
+      rate: (ok + 1) / (ms.recent.length + 2), // Bayesian smoothed
+      rawRate: ok / ms.recent.length,
+      storm503: c503 / ms.recent.length,
+      count: ms.recent.length
+    };
+  }
+
+  function calcHourRate(ms, hour) {
+    const h = ms.hours[hour];
+    const total = calcTotal(h);
+    return {
+      rate: (h.ok + 1) / (total + 2),
+      rawRate: total > 0 ? h.ok / total : null,
+      count: total
+    };
+  }
+
+  function computeModelScore(modelId, hour = new Date().getHours(), now = Date.now()) {
+    const ms = brain.models[modelId];
+    const recent = calcRecentRate(ms);
+    const hr = calcHourRate(ms, hour);
+    const patience = Math.max(1000, Number(settings.patienceMs) || 5000);
+    const speedScore = ms.emaMs == null ? 0.55 : Math.max(0, 1 - Math.min(1, ms.emaMs / patience));
+    const minutesSinceTest = ms.lastTestedAt ? (now - ms.lastTestedAt) / 60000 : 999;
+    const exploreBonus = Math.min(1, minutesSinceTest / 20); // rises up to 1.0 after 20 mins untouched
+
+    let score = (
+      recent.rate * 0.45 +
+      hr.rate * 0.30 +
+      speedScore * 0.15 +
+      exploreBonus * 0.10
+    );
+
+    const inCooldown = ms.cooldownUntil > now;
+    if (inCooldown) {
+      score *= 0.15;
+    }
+
+    return {
+      modelId,
+      score,
+      inCooldown,
+      cooldownRemainingMs: Math.max(0, ms.cooldownUntil - now),
+      recent,
+      hr,
+      emaMs: ms.emaMs
+    };
+  }
+
+  function getGlobalRecentStorm() {
+    let total = 0;
+    let fails = 0;
+    let fail503 = 0;
+    for (const m of MODELS) {
+      const rec = brain.models[m.id].recent;
+      for (const r of rec) {
+        total++;
+        if (!r.ok) fails++;
+        if (r.kind === '503') fail503++;
+      }
+    }
+    return {
+      total,
+      failRate: total ? fails / total : 0,
+      rate503: total ? fail503 / total : 0
+    };
+  }
+
+  function chooseExecutionPlan(now = Date.now()) {
+    const hour = new Date(now).getHours();
+    const ranked = MODELS.map(m => computeModelScore(m.id, hour, now))
+      .sort((a, b) => b.score - a.score);
+
+    const batch = Math.max(1, Math.min(4, Number(settings.batch) || 1));
+    const storm = getGlobalRecentStorm();
+
+    if (settings.strategy === 'race_all') {
+      return {
+        gear: 'RACE_ALL',
+        gearLabel: `Race All 5 × ${batch}`,
+        targets: ranked.map(r => r.modelId),
+        batch,
+        ranked,
+        storm
+      };
+    }
+
+    const top = ranked[0];
+    const healthyNonCooldown = ranked.filter(r => !r.inCooldown);
+    const activePool = healthyNonCooldown.length ? healthyNonCooldown : ranked;
+
+    // Check if top model qualifies for SNIPER gear (cost saver!)
+    const topTrusted = (
+      !top.inCooldown &&
+      top.recent.count >= 5 &&
+      (top.recent.rawRate ?? 0) >= 0.82 &&
+      (top.hr.count < 4 || (top.hr.rawRate ?? 0) >= 0.75) &&
+      storm.rate503 < 0.35
+    );
+
+    if (topTrusted) {
+      // Every ~12th call, silently include a secondary explorer if another model hasn't been checked in 15+ mins
+      const staleRunner = ranked.find((r, idx) => idx > 0 && !r.inCooldown && (now - brain.models[r.modelId].lastTestedAt) > 15 * 60000);
+      const targets = staleRunner && Math.random() < 0.2 ? [top.modelId, staleRunner.modelId] : [top.modelId];
+      return {
+        gear: targets.length === 1 ? 'SNIPER' : 'SNIPER_TASTE',
+        gearLabel: targets.length === 1 ? 'Sniper (1 Call)' : 'Sniper + Taste (2 Calls)',
+        targets,
+        batch: 1, // Sniper always fires 1 call to maximize savings
+        ranked,
+        storm
+      };
+    }
+
+    // Heavy 503 storm -> Storm Survival across all non-cooled models (or all 5 if everyone cooled)
+    if (storm.rate503 >= 0.55 || activePool.length <= 2) {
+      const targets = storm.rate503 >= 0.65 ? ranked.map(r => r.modelId) : activePool.map(r => r.modelId);
+      return {
+        gear: 'STORM',
+        gearLabel: `Storm Survival (${targets.length} × ${batch})`,
+        targets,
+        batch,
+        ranked,
+        storm
+      };
+    }
+
+    // Smart Hedge: top 2-3 models
+    const hedgeCount = Math.min(3, Math.max(2, activePool.length));
+    const targets = activePool.slice(0, hedgeCount).map(r => r.modelId);
+    return {
+      gear: 'HEDGE',
+      gearLabel: `Smart Hedge (${targets.length} × ${batch})`,
+      targets,
+      batch,
+      ranked,
+      storm
+    };
+  }
+
+  // ===== RECORDING OUTCOMES =====
+  function recordOutcome(modelId, outcome, ms, detail = '') {
+    const now = Date.now();
+    const hour = new Date(now).getHours();
+    const dKey = todayKey(now);
+    const mod = brain.models[modelId];
+    const hBucket = mod.hours[hour];
+
+    if (outcome === 'cancelled') {
+      mod.cancelled++;
+      return; // Do not penalize reliability when aborted by a faster race winner
+    }
+
+    mod.lastTestedAt = now;
+
+    if (!brain.daily[dKey]) brain.daily[dKey] = {};
+    if (!brain.daily[dKey][modelId]) {
+      brain.daily[dKey][modelId] = { ok: 0, fail503: 0, timeout: 0, other: 0 };
+    }
+    const dayBucket = brain.daily[dKey][modelId];
+
+    const isOk = outcome === 'ok';
+    if (isOk) {
+      mod.ok++;
+      hBucket.ok++;
+      dayBucket.ok++;
+      mod.consecutiveFails = 0;
+      mod.cooldownStrikes = 0;
+      mod.cooldownUntil = 0;
+      mod.emaMs = mod.emaMs == null ? ms : Math.round(mod.emaMs * 0.72 + ms * 0.28);
+      hBucket.latSum += ms;
+      hBucket.latCount++;
+    } else {
+      mod.consecutiveFails++;
+      if (outcome === '503') {
+        mod.fail503++; hBucket.fail503++; dayBucket.fail503++;
+      } else if (outcome === 'timeout') {
+        mod.timeout++; hBucket.timeout++; dayBucket.timeout++;
+      } else if (outcome === '429') {
+        mod.rate429++; hBucket.rate429++; dayBucket.other++;
+      } else {
+        mod.other++; hBucket.other++; dayBucket.other++;
+      }
+
+      // Circuit breaker triggers on 3 consecutive failures
+      if (mod.consecutiveFails >= 3) {
+        mod.cooldownStrikes = Math.min(3, mod.cooldownStrikes + 1);
+        const cooldownSeconds = mod.cooldownStrikes === 1 ? 60 : mod.cooldownStrikes === 2 ? 180 : 300;
+        mod.cooldownUntil = now + cooldownSeconds * 1000;
+        mod.consecutiveFails = 0;
+        pushEvent(modelId, 'COOLDOWN', 0, `Benched ${cooldownSeconds}s after repeated errors`);
+      }
+    }
+
+    mod.recent.push({ ok: isOk, kind: outcome, ms, ts: now });
+    if (mod.recent.length > 20) mod.recent.shift();
+
+    pushEvent(modelId, outcome.toUpperCase(), ms, detail);
+  }
+
+  function pushEvent(modelId, status, ms, detail) {
+    brain.events.unshift({
+      ts: Date.now(),
+      modelId,
+      status,
+      ms: Math.round(ms),
+      detail: detail || ''
+    });
+    if (brain.events.length > 250) brain.events.length = 250;
+  }
+
+  // ===== GEMINI API CALL =====
+  async function callGeminiOnce({ modelId, apiKey, contents, maxOutputTokens, patienceMs, externalSignal }) {
+    const controller = new AbortController();
+    let abortReason = '';
+
+    const onExternalAbort = () => {
+      abortReason = 'race_won';
+      controller.abort();
+    };
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        return { ok: false, outcome: 'cancelled', ms: 0, detail: 'Winner already replied' };
+      }
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+
+    const timer = setTimeout(() => {
+      abortReason = 'timeout';
+      controller.abort();
+    }, patienceMs);
+
+    const start = performance.now();
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const body = {
+        contents,
+        generationConfig: maxOutputTokens ? { maxOutputTokens, temperature: 0.4 } : { temperature: 0.7 }
+      };
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+
+      const ms = performance.now() - start;
+      const rawText = await res.text();
+      let data = null;
+      try { data = JSON.parse(rawText); } catch {}
+
+      if (res.ok) {
+        const replyText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+        if (replyText) {
+          return { ok: true, outcome: 'ok', ms, text: replyText };
+        }
+        return { ok: false, outcome: 'other', ms, detail: 'Empty candidate text' };
+      }
+
+      const errMsg = data?.error?.message || rawText.slice(0, 120) || `HTTP ${res.status}`;
+      if (res.status === 503 || res.status === 500 || res.status === 502 || res.status === 504 || /overloaded|unavailable/i.test(errMsg)) {
+        return { ok: false, outcome: '503', ms, detail: `HTTP ${res.status}: ${errMsg}` };
+      }
+      if (res.status === 429) {
+        return { ok: false, outcome: '429', ms, detail: `429 Rate Limit: ${errMsg}`, rotateKey: true };
+      }
+      if (res.status === 401 || res.status === 403) {
+        return { ok: false, outcome: 'other', ms, detail: `Auth ${res.status}: ${errMsg}`, rotateKey: true };
+      }
+      return { ok: false, outcome: 'other', ms, detail: `HTTP ${res.status}: ${errMsg}` };
+
+    } catch (err) {
+      const ms = performance.now() - start;
+      if (abortReason === 'race_won') {
+        return { ok: false, outcome: 'cancelled', ms, detail: 'Aborted after winner' };
+      }
+      if (abortReason === 'timeout' || err.name === 'AbortError') {
+        return { ok: false, outcome: 'timeout', ms: patienceMs, detail: `Timed out >${patienceMs}ms` };
+      }
+      return { ok: false, outcome: 'other', ms, detail: err.message || 'Network error' };
+    } finally {
+      clearTimeout(timer);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    }
+  }
+
+  // ===== CHAT EXECUTION (RACING + SNIPER FAILOVER) =====
+  async function sendChatMessage() {
+    if (isSending) return;
+    const text = els.chatInput.value.trim();
+    if (!text) return;
+    if (!creds.url || !creds.key) {
+      appendMessage('error', 'Save your Supabase URL and SRK first so I can lease a Gemini key.');
+      return;
+    }
+
+    isSending = true;
+    els.btnSend.disabled = true;
+    els.chatInput.value = '';
+
+    appendMessage('user', text);
+    conversation.push({ role: 'user', parts: [{ text }] });
+    if (conversation.length > 20) conversation = conversation.slice(-20);
+
+    const patienceMs = Math.max(1000, Number(els.selPatience.value) || 5000);
+    const plan = chooseExecutionPlan();
+
+    let leased;
+    try {
+      leased = await leaseGeminiKey();
+      els.leaseStatusText.textContent = `Last leased key ID #${leased.id} at ${fmtTime(Date.now())}`;
+    } catch (err) {
+      appendMessage('error', err.message);
+      conversation.pop();
+      isSending = false;
+      els.btnSend.disabled = false;
+      return;
+    }
+
+    // Track cost savings compared to full 5 x batch baseline
+    const baselineCalls = MODELS.length * (Number(settings.batch) || 1);
+    const plannedCalls = plan.targets.length * plan.batch;
+    if (plannedCalls < baselineCalls) {
+      brain.callsSaved += (baselineCalls - plannedCalls);
+    }
+
+    const racerStates = {};
+    plan.targets.forEach(id => { racerStates[id] = { status: 'running', info: 'Racing...' }; });
+    renderRaceStrip(racerStates);
+
+    const runWave = async (targets, batchCount, activeKey) => {
+      const raceAbort = new AbortController();
+      let winner = null;
+      let keyRotationNeeded = false;
+
+      const jobs = [];
+      for (const modelId of targets) {
+        racerStates[modelId] = { status: 'running', info: `${batchCount}x` };
+        for (let b = 0; b < batchCount; b++) {
+          jobs.push((async () => {
+            const res = await callGeminiOnce({
+              modelId,
+              apiKey: activeKey,
+              contents: conversation,
+              patienceMs,
+              externalSignal: raceAbort.signal
+            });
+
+            if (res.rotateKey) keyRotationNeeded = true;
+
+            if (res.ok && !winner) {
+              winner = { modelId, ...res };
+              raceAbort.abort();
+              recordOutcome(modelId, 'ok', res.ms, 'Chat winner');
+              racerStates[modelId] = { status: 'won', info: `WON ${Math.round(res.ms)}ms` };
+              renderRaceStrip(racerStates);
+              return;
+            }
+
+            if (res.outcome === 'cancelled') {
+              recordOutcome(modelId, 'cancelled', res.ms);
+              if (racerStates[modelId]?.status === 'running') {
+                racerStates[modelId] = { status: 'cancelled', info: 'Cancelled' };
+              }
+            } else if (!res.ok) {
+              recordOutcome(modelId, res.outcome, res.ms, res.detail);
+              if (racerStates[modelId]?.status === 'running') {
+                racerStates[modelId] = { status: 'fail', info: res.outcome.toUpperCase() };
+              }
+            }
+            renderRaceStrip(racerStates);
+          })());
+        }
+      }
+
+      await Promise.all(jobs);
+      return { winner, keyRotationNeeded };
+    };
+
+    try {
+      let result = await runWave(plan.targets, plan.batch, leased.api_key);
+
+      // Failover wave if Sniper / Hedge missed!
+      if (!result.winner && plan.targets.length < MODELS.length) {
+        const remaining = MODELS.map(m => m.id).filter(id => !plan.targets.includes(id));
+        if (remaining.length) {
+          let failoverKey = leased.api_key;
+          if (result.keyRotationNeeded) {
+            try {
+              const fresh = await leaseGeminiKey();
+              failoverKey = fresh.api_key;
+              els.leaseStatusText.textContent = `Rotated to key ID #${fresh.id} after 429/Auth`;
+            } catch {}
+          }
+          els.lastTurnSummary.textContent = 'Wave 1 missed — failing over to backups...';
+          result = await runWave(remaining, 1, failoverKey);
+        }
+      }
+
+      if (result.winner) {
+        const label = MODELS.find(m => m.id === result.winner.modelId)?.label || result.winner.modelId;
+        conversation.push({ role: 'model', parts: [{ text: result.winner.text }] });
+        appendMessage('bot', result.winner.text, [
+          `Winner: ${label}`,
+          `Speed: ${Math.round(result.winner.ms)}ms`,
+          `Gear: ${plan.gearLabel}`,
+          `Key #${leased.id}`
+        ]);
+        els.lastTurnSummary.textContent = `${label} won in ${Math.round(result.winner.ms)}ms (${plan.gearLabel})`;
+      } else {
+        conversation.pop();
+        appendMessage('error', `Every model failed or timed out (${patienceMs}ms). Google is throwing a heavy 503 wave right now—try bumping Batch or let Auto-Pilot keep mapping.`);
+        els.lastTurnSummary.textContent = 'All attempts failed';
+      }
+
+      evaluateBatchCoach(true);
+      saveBrain();
+      renderDashboard();
+    } finally {
+      isSending = false;
+      els.btnSend.disabled = false;
+    }
+  }
+
+  // ===== AUTO-PILOT STUDY PROBER =====
+  async function runProbeCycle() {
+    if (isProbing) return;
+    if (!creds.url || !creds.key) {
+      els.leaseStatusText.textContent = 'Auto-Pilot skipped: save Supabase URL & SRK first.';
+      return;
+    }
+
+    isProbing = true;
+    els.btnProbeNow.disabled = true;
+    els.probeBadge.textContent = 'Auto-Pilot: Probing...';
+    els.probeBadge.className = 'pill info';
+
+    const patienceMs = Math.max(1000, Number(els.selPatience.value) || 5000);
+    const probeBatch = Math.max(1, Number(els.selProbeBatch.value) || 1);
+
+    let leased;
+    try {
+      leased = await leaseGeminiKey();
+      els.leaseStatusText.textContent = `Probe leased key ID #${leased.id} at ${fmtTime(Date.now())}`;
+    } catch (err) {
+      pushEvent('SYSTEM', 'LEASE_ERR', 0, err.message);
+      isProbing = false;
+      els.btnProbeNow.disabled = false;
+      updateProbeBadge();
+      renderDashboard();
+      return;
+    }
+
+    const probeContents = [{ role: 'user', parts: [{ text: 'Reply with only: ok' }] }];
+    const jobs = [];
+
+    // Probe EVERY model with NO early cancellation so every model gets an unbiased grade
+    for (const m of MODELS) {
+      for (let b = 0; b < probeBatch; b++) {
+        jobs.push((async () => {
+          const res = await callGeminiOnce({
+            modelId: m.id,
+            apiKey: leased.api_key,
+            contents: probeContents,
+            maxOutputTokens: 5,
+            patienceMs
+          });
+          recordOutcome(m.id, res.outcome, res.ms, res.ok ? 'Probe OK' : res.detail);
+        })());
+      }
+    }
+
+    await Promise.all(jobs);
+    brain.probeCycles++;
+    evaluateBatchCoach(true);
+    saveBrain();
+
+    isProbing = false;
+    els.btnProbeNow.disabled = false;
+    updateProbeBadge();
+    renderDashboard();
+  }
+
+  function startAutoProbe() {
+    stopAutoProbe();
+    const intervalMs = Number(els.selProbeInterval.value) || 180000;
+    nextProbeAt = Date.now() + intervalMs;
+
+    runProbeCycle();
+    probeTimerId = setInterval(() => {
+      nextProbeAt = Date.now() + intervalMs;
+      runProbeCycle();
+    }, intervalMs);
+
+    countdownTimerId = setInterval(() => {
+      if (!probeTimerId) return;
+      const rem = Math.max(0, Math.ceil((nextProbeAt - Date.now()) / 1000));
+      els.nextProbeCountdown.textContent = `Next probe in ${rem}s`;
+    }, 1000);
+
+    els.btnToggleProbe.textContent = 'Stop Auto-Pilot Study';
+    els.btnToggleProbe.className = 'danger';
+    updateProbeBadge();
+  }
+
+  function stopAutoProbe() {
+    if (probeTimerId) clearInterval(probeTimerId);
+    if (countdownTimerId) clearInterval(countdownTimerId);
+    probeTimerId = null;
+    countdownTimerId = null;
+    els.nextProbeCountdown.textContent = 'Idle';
+    els.btnToggleProbe.textContent = 'Start Auto-Pilot Study';
+    els.btnToggleProbe.className = 'primary';
+    updateProbeBadge();
+  }
+
+  function updateProbeBadge() {
+    if (probeTimerId) {
+      els.probeBadge.textContent = `Auto-Pilot: ON (${brain.probeCycles} cycles)`;
+      els.probeBadge.className = 'pill good';
+    } else {
+      els.probeBadge.textContent = 'Auto-Pilot: Off';
+      els.probeBadge.className = 'pill';
+    }
+  }
+
+  // ===== BATCH COACH & AUTO-ADJUST =====
+  function evaluateBatchCoach(allowAutoApply = false) {
+    const plan = chooseExecutionPlan();
+    const storm = plan.storm;
+    const currentBatch = Number(settings.batch) || 1;
+    const top = plan.ranked[0];
+
+    els.gearBadge.textContent = `Gear: ${plan.gearLabel}`;
+    els.stormBadge.textContent = storm.total ? `503 Storm: ${Math.round(storm.rate503 * 100)}%` : '503 Storm: --';
+    els.stormBadge.className = storm.rate503 >= 0.5 ? 'pill bad' : storm.rate503 >= 0.25 ? 'pill warn' : 'pill good';
+
+    pendingCoachAction = null;
+    els.btnApplyCoach.style.display = 'none';
+
+    if (storm.total < 8) {
+      els.coachBanner.className = 'coach-banner';
+      els.coachText.textContent = `Gathering baseline (${storm.total} recent samples). Let Auto-Pilot run or send a few chats to unlock smart Batch advice.`;
+      return;
+    }
+
+    if (storm.rate503 >= 0.6 && currentBatch < 2) {
+      els.coachBanner.className = 'coach-banner storm';
+      els.coachText.textContent = `Heavy 503 Storm (${Math.round(storm.rate503 * 100)}% 503s). Recommend bumping Batch from ${currentBatch} → 2 to keep replies reliable.`;
+      pendingCoachAction = () => setBatchValue(2);
+      els.btnApplyCoach.textContent = 'Bump Batch to 2';
+      els.btnApplyCoach.style.display = 'inline-block';
+      if (allowAutoApply && settings.autoBatch) {
+        setBatchValue(2);
+        els.coachText.textContent += ' (Auto-applied!)';
+        els.btnApplyCoach.style.display = 'none';
+      }
+      return;
+    }
+
+    if (storm.rate503 >= 0.78 && currentBatch < 3) {
+      els.coachBanner.className = 'coach-banner storm';
+      els.coachText.textContent = `Extreme 503 outage (${Math.round(storm.rate503 * 100)}% 503s). Recommend Batch 3 until Google recovers.`;
+      pendingCoachAction = () => setBatchValue(3);
+      els.btnApplyCoach.textContent = 'Bump Batch to 3';
+      els.btnApplyCoach.style.display = 'inline-block';
+      if (allowAutoApply && settings.autoBatch) {
+        setBatchValue(3);
+        els.coachText.textContent += ' (Auto-applied!)';
+        els.btnApplyCoach.style.display = 'none';
+      }
+      return;
+    }
+
+    if ((top.recent.rawRate ?? 0) >= 0.85 && storm.rate503 < 0.3 && currentBatch > 1) {
+      const topLabel = MODELS.find(m => m.id === top.modelId)?.label || top.modelId;
+      els.coachBanner.className = 'coach-banner sniper';
+      els.coachText.textContent = `${topLabel} is cruising at ${Math.round((top.recent.rawRate || 0) * 100)}% reliability! Recommend dropping Batch from ${currentBatch} → 1 to save money.`;
+      pendingCoachAction = () => setBatchValue(1);
+      els.btnApplyCoach.textContent = 'Drop Batch to 1';
+      els.btnApplyCoach.style.display = 'inline-block';
+      if (allowAutoApply && settings.autoBatch) {
+        setBatchValue(1);
+        els.coachText.textContent += ' (Auto-applied!)';
+        els.btnApplyCoach.style.display = 'none';
+      }
+      return;
+    }
+
+    els.coachBanner.className = plan.gear.startsWith('SNIPER') ? 'coach-banner sniper' : 'coach-banner';
+    const topLabel = MODELS.find(m => m.id === top.modelId)?.label || top.modelId;
+    els.coachText.textContent = `Optimal setting right now: Batch ${currentBatch} under ${plan.gearLabel}. Current MVP: ${topLabel} (${Math.round((top.recent.rawRate ?? 0) * 100)}% recent).`;
+  }
+
+  function setBatchValue(val) {
+    settings.batch = val;
+    els.selBatch.value = String(val);
+    saveSettings();
+    pushEvent('COACH', 'BATCH_SET', 0, `Batch adjusted to ${val}`);
+    saveBrain();
+    renderDashboard();
+  }
+
+  // ===== UI RENDERING =====
+  function appendMessage(type, text, metaItems = []) {
+    const div = document.createElement('div');
+    div.className = `msg ${type}`;
+    div.textContent = text;
+    if (metaItems.length) {
+      const meta = document.createElement('div');
+      meta.className = 'msg-meta';
+      meta.innerHTML = metaItems.map(item => `<span>${escapeHtml(item)}</span>`).join('');
+      div.appendChild(meta);
+    }
+    els.chatMessages.appendChild(div);
+    els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+  }
+
+  function renderRaceStrip(states) {
+    els.raceStrip.innerHTML = MODELS.map(m => {
+      const st = states[m.id];
+      if (!st) {
+        return `<span class="racer-chip">${escapeHtml(m.label)}: Idle</span>`;
+      }
+      return `<span class="racer-chip ${st.status}">${escapeHtml(m.label)}: ${escapeHtml(st.info)}</span>`;
+    }).join('');
+  }
+
+  function renderDashboard() {
+    const now = Date.now();
+    const hour = new Date(now).getHours();
+    const plan = chooseExecutionPlan(now);
+
+    els.studySpan.textContent = `Studying for ${fmtDuration(now - brain.startedAt)} • ${brain.probeCycles} auto-probes`;
+
+    let totalCalls = 0;
+    let totalOk = 0;
+    let total503 = 0;
+    for (const m of MODELS) {
+      const ms = brain.models[m.id];
+      totalCalls += calcTotal(ms);
+      totalOk += ms.ok;
+      total503 += ms.fail503;
+    }
+
+    els.kpiTotal.textContent = String(totalCalls);
+    els.kpiSuccess.textContent = totalCalls ? `${Math.round((totalOk / totalCalls) * 100)}%` : '--';
+    els.kpi503.textContent = totalCalls ? `${Math.round((total503 / totalCalls) * 100)}%` : '--';
+    els.kpiSaved.textContent = String(brain.callsSaved || 0);
+
+    // Leaderboard
+    els.leaderboardBody.innerHTML = plan.ranked.map((r, idx) => {
+      const label = MODELS.find(m => m.id === r.modelId)?.label || r.modelId;
+      const pct = Math.round(r.score * 100);
+      const color = pct >= 70 ? 'var(--good)' : pct >= 45 ? 'var(--warn)' : 'var(--bad)';
+      const recPct = r.recent.count ? `${Math.round((r.recent.rawRate ?? 0) * 100)}% (${r.recent.count})` : '--';
+      const hrPct = r.hr.count ? `${Math.round((r.hr.rawRate ?? 0) * 100)}% (${r.hr.count})` : '--';
+      const speed = r.emaMs != null ? `${Math.round(r.emaMs)}ms` : '--';
+      const statusHtml = r.inCooldown
+        ? `<span class="pill bad">Cool ${Math.ceil(r.cooldownRemainingMs / 1000)}s</span>`
+        : idx === 0
+          ? `<span class="pill good">#1 Pick</span>`
+          : `<span class="pill">Ready</span>`;
+
+      return `
+        <tr>
+          <td><strong>${escapeHtml(label)}</strong><div class="small-muted">${escapeHtml(r.modelId)}</div></td>
+          <td>
+            <div class="bar-bg"><div class="bar-fill" style="width:${pct}%; background:${color};"></div></div>
+            ${pct}
+          </td>
+          <td>${recPct}</td>
+          <td>${hrPct}</td>
+          <td>${speed}</td>
+          <td>${statusHtml}</td>
+        </tr>
+      `;
+    }).join('');
+
+    // 24h Heatmap
+    let hmHtml = `<div class="hm-head" style="text-align:left;">Model \\ Hr</div>`;
+    for (let h = 0; h < 24; h++) {
+      hmHtml += `<div class="hm-head ${h === hour ? 'now' : ''}">${String(h).padStart(2, '0')}</div>`;
+    }
+    for (const m of MODELS) {
+      hmHtml += `<div class="hm-label" title="${escapeHtml(m.id)}">${escapeHtml(m.label)}</div>`;
+      for (let h = 0; h < 24; h++) {
+        const b = brain.models[m.id].hours[h];
+        const tot = calcTotal(b);
+        if (!tot) {
+          hmHtml += `<div class="hm-cell" style="background:#0f1625;" title="${m.label} @ ${h}:00 — No data">·</div>`;
+        } else {
+          const rate = Math.round((b.ok / tot) * 100);
+          const bg = rate >= 75 ? 'rgba(34,197,94,0.45)' : rate >= 40 ? 'rgba(245,158,11,0.45)' : 'rgba(239,68,68,0.48)';
+          hmHtml += `<div class="hm-cell" style="background:${bg};" title="${m.label} @ ${h}:00 — ${rate}% (${b.ok}/${tot} ok, ${b.fail503} 503s)">${rate}</div>`;
+        }
+      }
+    }
+    els.heatmapGrid.innerHTML = hmHtml;
+
+    // Event Log
+    els.eventLog.innerHTML = brain.events.slice(0, 60).map(ev => {
+      const color = ev.status === 'OK' ? '#86efac' : (ev.status === '503' || ev.status === 'TIMEOUT' || ev.status === 'COOLDOWN') ? '#fca5a5' : '#fcd34d';
+      const shortModel = MODELS.find(m => m.id === ev.modelId)?.label || ev.modelId;
+      return `
+        <div class="log-item">
+          <span class="log-time">[${fmtTime(ev.ts)}]</span>
+          <strong style="color:${color}; min-width:74px;">${escapeHtml(ev.status)}</strong>
+          <span style="min-width:80px;">${escapeHtml(shortModel)}</span>
+          <span class="small-muted">${ev.ms ? ev.ms + 'ms ' : ''}${escapeHtml(ev.detail)}</span>
+        </div>
+      `;
+    }).join('') || `<div class="small-muted">No events recorded yet.</div>`;
+  }
+
+  // ===== COPYABLE REPORT GENERATOR =====
+  function buildFullReport() {
+    const now = Date.now();
+    const hourNow = new Date(now).getHours();
+    const plan = chooseExecutionPlan(now);
+
+    let totalCalls = 0, totalOk = 0, total503 = 0, totalTo = 0;
+    for (const m of MODELS) {
+      const ms = brain.models[m.id];
+      totalCalls += calcTotal(ms);
+      totalOk += ms.ok;
+      total503 += ms.fail503;
+      totalTo += ms.timeout;
+    }
+
+    const lines = [];
+    lines.push('====================================================');
+    lines.push('GEMINI 503 OUTSMART LAB — INTELLIGENCE REPORT');
+    lines.push('====================================================');
+    lines.push(`Generated:       ${new Date(now).toString()}`);
+    lines.push(`Study Duration:  ${fmtDuration(now - brain.startedAt)}`);
+    lines.push(`Auto-Probes:     ${brain.probeCycles}`);
+    lines.push(`Total Attempts:  ${totalCalls}`);
+    lines.push(`Global Success:  ${totalCalls ? ((totalOk / totalCalls) * 100).toFixed(1) : 0}% (${totalOk}/${totalCalls})`);
+    lines.push(`Global 503 Rate: ${totalCalls ? ((total503 / totalCalls) * 100).toFixed(1) : 0}% (${total503})`);
+    lines.push(`Global Timeouts: ${totalTo}`);
+    lines.push(`Calls Saved:     ${brain.callsSaved || 0} (via Adaptive Sniper/Hedge)`);
+    lines.push('');
+
+    lines.push('--- 1. MODEL LEADERBOARD (RANKED FOR CURRENT HOUR) ---');
+    plan.ranked.forEach((r, idx) => {
+      const ms = brain.models[r.modelId];
+      const tot = calcTotal(ms);
+      const ov = tot ? ((ms.ok / tot) * 100).toFixed(1) : 'N/A';
+      const rec = r.recent.count ? `${((r.recent.rawRate ?? 0) * 100).toFixed(0)}%` : 'N/A';
+      const spd = ms.emaMs != null ? `${Math.round(ms.emaMs)}ms` : 'N/A';
+      lines.push(
+        `#${idx + 1} ${r.modelId.padEnd(20)} | Score: ${Math.round(r.score * 100)} | Overall: ${ov}% (${ms.ok}/${tot}) | Recent20: ${rec} | 503s: ${ms.fail503} | TO: ${ms.timeout} | Speed: ${spd}`
+      );
+    });
+    lines.push('');
+
+    lines.push('--- 2. 24-HOUR BEST MODEL MAP (LOCAL TIME) ---');
+    for (let h = 0; h < 24; h++) {
+      let best = null;
+      const summary = [];
+      for (const m of MODELS) {
+        const b = brain.models[m.id].hours[h];
+        const tot = calcTotal(b);
+        if (tot > 0) {
+          const pct = Math.round((b.ok / tot) * 100);
+          summary.push(`${m.label}:${pct}%(${tot})`);
+          if (!best || (b.ok / tot) > best.rate || ((b.ok / tot) === best.rate && tot > best.tot)) {
+            best = { id: m.label, rate: b.ok / tot, pct, tot };
+          }
+        }
+      }
+      if (best) {
+        const mark = h === hourNow ? ' <-- NOW' : '';
+        lines.push(`Hour ${String(h).padStart(2, '0')}:00 | Best: ${best.id.padEnd(10)} (${best.pct}%) | ${summary.join(', ')}${mark}`);
+      }
+    }
+    lines.push('');
+
+    lines.push('--- 3. MULTI-DAY TREND ---');
+    const days = Object.keys(brain.daily).sort();
+    if (!days.length) {
+      lines.push('No daily snapshots yet.');
+    } else {
+      for (const d of days) {
+        const parts = MODELS.map(m => {
+          const b = brain.daily[d][m.id];
+          if (!b) return null;
+          const tot = b.ok + b.fail503 + b.timeout + b.other;
+          return `${m.label}:${Math.round((b.ok / tot) * 100)}%(${b.ok}/${tot})`;
+        }).filter(Boolean);
+        lines.push(`${d} | ${parts.join(' | ')}`);
+      }
+    }
+    lines.push('');
+
+    lines.push('--- 4. PRODUCTION ROUTING TAKEAWAYS ---');
+    const bestOverall = [...MODELS].sort((a, b) => {
+      const ta = calcTotal(brain.models[a.id]);
+      const tb = calcTotal(brain.models[b.id]);
+      const ra = ta ? brain.models[a.id].ok / ta : 0;
+      const rb = tb ? brain.models[b.id].ok / tb : 0;
+      return rb - ra;
+    })[0];
+    lines.push(`* Top overall survivor: ${bestOverall.id}`);
+    lines.push(`* Recommended Patience Timeout: ${settings.patienceMs}ms`);
+    lines.push(`* Recommended Current Gear: ${plan.gearLabel}`);
+    lines.push('====================================================');
+    return lines.join('\n');
+  }
+
+  // ===== EVENT WIRING =====
+  els.btnToggleKey.addEventListener('click', () => {
+    const isPass = els.sbKey.type === 'password';
+    els.sbKey.type = isPass ? 'text' : 'password';
+    els.btnToggleKey.textContent = isPass ? 'Hide' : 'Show';
+  });
+
+  els.btnSaveCreds.addEventListener('click', () => {
+    creds = {
+      url: els.sbUrl.value.trim(),
+      key: els.sbKey.value.trim(),
+      excludeSelective: els.chkExcludeSelective.checked
+    };
+    saveCreds();
+    updateCredBadge();
+    els.leaseStatusText.textContent = 'Credentials saved to local browser storage.';
+  });
+
+  els.chkExcludeSelective.addEventListener('change', () => {
+    creds.excludeSelective = els.chkExcludeSelective.checked;
+    saveCreds();
+  });
+
+  els.btnTestLease.addEventListener('click', async () => {
+    els.leaseStatusText.textContent = 'Testing lease_gemini_api_key RPC...';
+    try {
+      const row = await leaseGeminiKey();
+      const masked = row.api_key.slice(0, 8) + '...' + row.api_key.slice(-4);
+      els.leaseStatusText.textContent = `Success! Leased Key ID #${row.id} (${masked})`;
+    } catch (err) {
+      els.leaseStatusText.textContent = err.message;
+    }
+  });
+
+  els.selBatch.addEventListener('change', () => {
+    settings.batch = Number(els.selBatch.value) || 1;
+    saveSettings();
+    evaluateBatchCoach(false);
+    renderDashboard();
+  });
+
+  els.selPatience.addEventListener('change', () => {
+    settings.patienceMs = Math.max(1000, Number(els.selPatience.value) || 5000);
+    saveSettings();
+    renderDashboard();
+  });
+
+  els.selStrategy.addEventListener('change', () => {
+    settings.strategy = els.selStrategy.value;
+    saveSettings();
+    evaluateBatchCoach(false);
+    renderDashboard();
+  });
+
+  els.chkAutoBatch.addEventListener('change', () => {
+    settings.autoBatch = els.chkAutoBatch.checked;
+    saveSettings();
+    evaluateBatchCoach(true);
+  });
+
+  els.selProbeInterval.addEventListener('change', () => {
+    settings.probeIntervalMs = Number(els.selProbeInterval.value) || 180000;
+    saveSettings();
+    if (probeTimerId) startAutoProbe();
+  });
+
+  els.selProbeBatch.addEventListener('change', () => {
+    settings.probeBatch = Number(els.selProbeBatch.value) || 1;
+    saveSettings();
+  });
+
+  els.btnToggleProbe.addEventListener('click', () => {
+    if (probeTimerId) stopAutoProbe();
+    else startAutoProbe();
+  });
+
+  els.btnProbeNow.addEventListener('click', () => runProbeCycle());
+
+  els.btnApplyCoach.addEventListener('click', () => {
+    if (pendingCoachAction) pendingCoachAction();
+    evaluateBatchCoach(false);
+  });
+
+  els.btnSend.addEventListener('click', () => sendChatMessage());
+  els.chatInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendChatMessage();
+    }
+  });
+
+  els.btnResetChat.addEventListener('click', () => {
+    conversation = [];
+    els.chatMessages.innerHTML = '<div class="msg bot">Chat history cleared. Brain memory is still intact!</div>';
+  });
+
+  els.btnCopyReport.addEventListener('click', async () => {
+    const report = buildFullReport();
+    try {
+      await navigator.clipboard.writeText(report);
+      const old = els.btnCopyReport.textContent;
+      els.btnCopyReport.textContent = 'Copied!';
+      setTimeout(() => { els.btnCopyReport.textContent = old; }, 1600);
+    } catch {
+      prompt('Copy your full intelligence report below:', report);
+    }
+  });
+
+  els.btnExportJson.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(brain, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gemini-brain-${todayKey()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  els.btnClearBrain.addEventListener('click', () => {
+    if (!confirm('Wipe all multi-day reliability data, heatmaps, and logs?')) return;
+    brain = createFreshBrain();
+    saveBrain();
+    evaluateBatchCoach(false);
+    renderDashboard();
+  });
+
+  // Periodic UI refresh for cooldown countdowns
+  setInterval(() => renderDashboard(), 2000);
+
+  updateCredBadge();
+  updateProbeBadge();
+  evaluateBatchCoach(false);
+  renderDashboard();
+})();
+</script>
+</body>
+</html>
