@@ -58,26 +58,37 @@ A) Standard step: { "id": "b1", "label": "Short English action label (e.g. Move 
 B) Multi-frame micro-step: { "id": "b2", "summaryLabel": "Short English summary", "frames": [ { "id": "b2_f1", "label": "Short English action label", "highlightPrev?": [...], "detail?": {...}, "tokens": [...] } ] }
 C) Interactive Check-In (use 1 in medium/long problems right before the final step): { "id": "b_check", "type": "checkpoint", "question": "Short English question", "expected": ["3", "x=3", "x = 3"], "hint": "Short English hint" }
 
-TOKEN TYPES (every token & visual item MUST have a short unique "id"):
+COMPACT HYBRID SHORTHAND SYNTAX (RECOMMENDED - keeps JSON lean & error-free):
+- Plain Strings for static/unchanged tokens:
+  * Write "=", "+", "3x", "+ 10", "x^2", "x_1", "x^(n+1)" directly as strings inside "tokens" or containers!
+  * "=" strings are automatically anchored across steps so "=" never blinks.
+  * "x^2" and "x_1" automatically split into superscript/subscript.
+- Attach an explicit "id" ONLY when a token needs:
+  (a) audio sync via [[cue:math_write:ID]] or [[cue:math_highlight:ID]],
+  (b) highlightPrev reference, or
+  (c) flying motion across "=" via { "id": "t3x", "move": "- 3x" } (auto-sets role: "move", accent: true).
+- Shorthand Wrappers (all optional "id" supported):
+  * New computed value: { "id?": "t7x", "new": "- 7x" } (auto-sets role: "new", accent: true)
+  * Cut & replace: { "id?": "t6", "cut": "6", "into": "3" }
+  * Fraction: { "id?": "fr1", "frac": [ [numTokensOrStrings], [denTokensOrStrings] ] }
+  * Root: { "id?": "rt1", "sqrt": [innerTokensOrStrings] } (or add "index": "3" for cube root)
+  * Cancelling root + square: { "id?": "p_sqL", "cancelRoot": [innerTokensOrStrings], "exp": "2" } (ONLY on the cancelling side!)
+  * Parentheses / Abs: { "id?": "p1", "paren": [inner], "exp?": "2" } or { "id?": "a1", "abs": [inner] }
+  * Answer Box: { "id?": "box1", "box": [inner] }
+  * Multi-line Stack: { "id?": "st1", "stack": [ [row1], [row2] ], "brace?": "left"|"none" }
+
+FULL VISUAL & MATH BLOCKS (also supported in canonical or shorthand form):
 1. Leaf token: { "id": "t2x", "text": "2x", "from?": "prev_id", "role?": "move" | "new" | "carry", "accent?": true, "exp?": "2", "sub?": "1", "overline?": true, "cut?": true, "replaceWith?": "3", "cutExp?": true, "replaceExpWith?": "2", "group?": "g1" | "g2" }
-   - Note: Reuse an "id" from the immediately previous step ONLY when carrying/moving that exact piece so it flies smoothly; set "role": "move" when crossing "=". Set "role": "new" for newly computed values.
-   - Use "cut": true to slash a factor/number, or "cutExp": true to slash ONLY the exponent (with optional "replaceExpWith").
-2. Tight group (no gap): { "type": "tight", "id": "tg1", "items": [ ...tokens ] }
-3. Parentheses/Brackets/Abs: { "type": "paren", "id": "p1", "variant?": "round"|"square"|"curly"|"abs", "exp?": "2", "sub?": "0", "cut?": true, "replaceWith?": "1", "cutExp?": true, "replaceExpWith?": "2", "inner": [ ...tokens ] }
-4. Fraction: { "type": "frac", "id": "fr1", "num": [ ...tokens ], "den": [ ...tokens ] }
-5. Answer box: { "type": "box", "id": "box1", "inner": [ ...tokens ] }
-6. Radical / Root: { "type": "root", "id": "rt1", "index?": "3", "cutRadical?": true, "inner": [ ...tokens ] }
-   - Use "cutRadical": true when cancelling a root against a matching exponent ("cutExp": true) while keeping the inner expression unslashed!
-7. Overline group: { "type": "overline", "id": "ov1", "inner": [ ...tokens ] }
-8. Multi-line Stack (systems / piecewise / split roots): { "type": "stack", "id": "st1", "brace": "left"|"none", "rows": [ [ ...tokens ], [ ...tokens ] ] }
-9. Matrix / Determinant / Augmented Matrix: { "type": "matrix", "id": "mat1", "bracket": "square"|"round"|"det", "dividerCol?": 2, "rows": [ [ [tok], [tok] ], ... ] }
-10. Calculus Big Operator (lim, sum, integral): { "type": "bigop", "id": "op1", "op": "lim"|"∑"|"∫"|"∏", "lower": [ ...tokens ], "upper": [ ...tokens ] }
-11. Definite Integral Eval Bar: { "type": "eval", "id": "ev1", "variant": "bracket"|"bar", "inner": [ ...tokens ], "lower": [ ...tokens ], "upper": [ ...tokens ] }
-12. Truth Table / Proof Table: { "type": "table", "id": "tb1", "variant": "truth"|"proof"|"plain", "headers": [ [tok], ... ], "rows": [ [ [tok], ... ], ... ] }
-13. Sign Chart: { "type": "signchart", "id": "sc1", "points": [{ "id": "p0", "text": "-∞" }, ...], "rows": [{ "label": "f'(x)", "marks": [{ "id": "m1", "text": "+" }, ...], "cuts": [{ "id": "c1", "text": "0" }] }] }
-14. Polynomial Long Division: { "type": "longdiv", "id": "ld1", "divisor": [...], "dividend": [...], "quotient": [...], "steps": [ [...], [...] ] }
-15. Logic Deduction: { "type": "deduction", "id": "ded1", "premises": [ [...], [...] ], "conclusion": [...] }
-16. 2D Math Plotter (functions, asymptotes, conics, holes, shaded areas, Argand vectors):
+2. Tight group: { "type": "tight", "id": "tg1", "items": [ ...tokens ] } (or { "tight": [...] })
+3. Matrix / Determinant / Augmented Matrix: { "type": "matrix", "id": "mat1", "bracket": "square"|"round"|"det", "dividerCol?": 2, "rows": [ ["2", "-3"], ["1", "4"] ] }
+4. Calculus Big Operator (lim, sum, integral): { "type": "bigop", "id": "op1", "op": "lim"|"∑"|"∫"|"∏", "lower": [ ...tokens ], "upper": [ ...tokens ] }
+5. Definite Integral Eval Bar: { "type": "eval", "id": "ev1", "variant": "bracket"|"bar", "inner": [ ...tokens ], "lower": [ ...tokens ], "upper": [ ...tokens ] }
+6. Truth Table / Proof Table: { "type": "table", "id": "tb1", "variant": "truth"|"proof"|"plain", "headers": ["P", "Q", "P ∧ Q"], "rows": [ ["T", "T", "T"], ... ] }
+7. Sign Chart: { "type": "signchart", "id": "sc1", "points": ["-∞", "0", "2", "+∞"], "rows": [{ "label": "f'(x)", "marks": ["+", "-", "+"], "cuts": ["0", "0"] }] }
+8. Polynomial Long Division: { "type": "longdiv", "id": "ld1", "divisor": [...], "dividend": [...], "quotient": [...], "steps": [ [...], [...] ] }
+9. Logic Deduction: { "type": "deduction", "id": "ded1", "premises": [ [...], [...] ], "conclusion": [...] }
+10. Overline group: { "type": "overline", "id": "ov1", "inner": [ ...tokens ] }
+11. 2D Math Plotter (functions, asymptotes, conics, holes, shaded areas, Argand vectors):
     {
       "type": "plot", "id": "plt1", "title": "...", "xRange": [-5, 5], "yRange": [-5, 5], "xLabel?": "x", "yLabel?": "y",
       "curves?": [{ "id": "cv1", "expr": "(x+2)/(x-1)", "color": "#38bdf8", "dashed?": false, "domain?": [-5, 5], "label?": "f(x)" }],
@@ -88,10 +99,9 @@ TOKEN TYPES (every token & visual item MUST have a short unique "id"):
       "points?": [{ "id": "pt1", "x": 1, "y": 2, "open?": false, "label": "(1, 2)", "color": "#fb7185" }]
     }
     - Math expressions in "expr"/"upper"/"lower" use standard JS-safe syntax: +, -, *, /, ^, sqrt(), abs(), sin(), cos(), tan(), sinh(), cosh(), tanh(), ln(), log(), log_2(), exp(), pi, e.
-17. Number Line: { "type": "numberline", "id": "nl1", "range": [-5, 5], "ticks": [-3, 0, 2], "intervals": [{ "id": "iv1", "from": -5, "to": -3, "leftInf": true, "rightOpen": true }], "points": [{ "id": "np1", "x": 2, "open": false, "label": "2" }] }
-18. Venn Diagram: { "type": "venn", "id": "vn1", "sets": 2|3, "labels": ["A", "B"], "shade": [{ "id": "sh1", "region": "A_only"|"B_only"|"C_only"|"intersect"|"AB"|"ABC"|"union"|"outside"|"symdiff", "color": "#06b6d4" }], "regions": [{ "id": "rg1", "region": "intersect", "text": "6" }] }
-19. Geometry Sketch: { "type": "sketch", "id": "sk1", "viewBox": [300, 185], "shapes": [{ "id": "s1", "kind": "line"|"rect"|"circle"|"cylinder"|"text", ... }] }
-
+12. Number Line: { "type": "numberline", "id": "nl1", "range": [-5, 5], "ticks": [-3, 0, 2], "intervals": [{ "id": "iv1", "from": -5, "to": -3, "leftInf": true, "rightOpen": true }], "points": [{ "id": "np1", "x": 2, "open": false, "label": "2" }] }
+13. Venn Diagram: { "type": "venn", "id": "vn1", "sets": 2|3, "labels": ["A", "B"], "shade": [{ "id": "sh1", "region": "A_only"|"B_only"|"C_only"|"intersect"|"AB"|"ABC"|"union"|"outside"|"symdiff", "color": "#06b6d4" }], "regions": [{ "id": "rg1", "region": "intersect", "text": "6" }] }
+14. Geometry Sketch: { "type": "sketch", "id": "sk1", "viewBox": [300, 185], "shapes": [{ "id": "s1", "kind": "line"|"rect"|"circle"|"cylinder"|"text", ... }] }
 ================================================================
 3. CUE SYNCHRONIZATION RULES IN "script_raw" (CRITICAL)
 ================================================================
@@ -105,6 +115,209 @@ Every cue MUST match an exact "id" inside "lesson_json":
 
 Return ONLY valid raw JSON matching the top-level schema above. No markdown fences.`;
 
+function parseShorthandString(rawStr: string, eqCounter: { eq: number } | null = null): any {
+  const s = String(rawStr ?? '').replace(/\$/g, '').trim();
+  if (!s) return { text: '' };
+
+  if (s === '=' && eqCounter) {
+    eqCounter.eq = (eqCounter.eq || 0) + 1;
+    return { id: `auto_eq_${eqCounter.eq}`, text: '=' };
+  }
+
+  let work = s;
+  let exp: string | undefined;
+  let sub: string | undefined;
+
+  const hasMultiTerms = /\S\s+[+\-=×÷]\s+\S/.test(work);
+  if (!hasMultiTerms) {
+    const expParen = work.match(/\^\(([^()]+)\)$/);
+    if (expParen) {
+      exp = expParen[1].trim();
+      work = work.slice(0, -expParen[0].length);
+    } else {
+      const expSimple = work.match(/\^([+-]?[a-zA-Z0-9πθ∞.]+)$/);
+      if (expSimple && work.length > expSimple[0].length) {
+        exp = expSimple[1].trim();
+        work = work.slice(0, -expSimple[0].length);
+      }
+    }
+
+    const subParen = work.match(/_\(([^()]+)\)$/);
+    if (subParen) {
+      sub = subParen[1].trim();
+      work = work.slice(0, -subParen[0].length);
+    } else {
+      const subSimple = work.match(/_([a-zA-Z0-9]+)$/);
+      if (subSimple && work.length > subSimple[0].length) {
+        sub = subSimple[1].trim();
+        work = work.slice(0, -subSimple[0].length);
+      }
+    }
+  }
+
+  const res: any = { text: work.trim() };
+  if (sub !== undefined && sub !== '') res.sub = sub;
+  if (exp !== undefined && exp !== '') res.exp = exp;
+  return res;
+}
+
+function expandShorthandToken(tok: any, counterObj: { n: number }, eqCounter: { eq: number } | null = null): any {
+  if (typeof tok === 'string' || typeof tok === 'number') {
+    const base = parseShorthandString(String(tok), eqCounter);
+    if (!base.id) base.id = `auto_t_${++counterObj.n}`;
+    return base;
+  }
+  if (!tok || typeof tok !== 'object') return tok;
+
+  const toArr = (v: any) => (Array.isArray(v) ? v : (v !== undefined && v !== null ? [v] : []));
+  const expandArr = (arr: any) => toArr(arr).map((t: any) => expandShorthandToken(t, counterObj, eqCounter)).filter(Boolean);
+
+  let clean: any = { ...tok };
+
+  if (!clean.type) {
+    if (Array.isArray(clean.frac)) {
+      const { frac, ...rest } = clean;
+      clean = { ...rest, type: 'frac', num: toArr(frac[0]), den: toArr(frac[1]) };
+    } else if (clean.sqrt !== undefined) {
+      const { sqrt, ...rest } = clean;
+      clean = { ...rest, type: 'root', inner: toArr(sqrt) };
+    } else if (Array.isArray(clean.root)) {
+      const { root, ...rest } = clean;
+      clean = { ...rest, type: 'root', inner: root };
+    } else if (clean.cancelRoot !== undefined) {
+      const expVal = clean.exp !== undefined ? String(clean.exp) : '2';
+      clean = {
+        id: clean.id || `auto_cr_${++counterObj.n}`,
+        type: 'paren',
+        exp: expVal,
+        cutExp: true,
+        ...(clean.accent ? { accent: true } : {}),
+        inner: [{
+          id: clean.rootId || `auto_crr_${++counterObj.n}`,
+          type: 'root',
+          ...(clean.index !== undefined ? { index: String(clean.index) } : {}),
+          cutRadical: true,
+          inner: toArr(clean.cancelRoot)
+        }]
+      };
+    } else if (clean.paren !== undefined) {
+      const { paren, ...rest } = clean;
+      clean = { ...rest, type: 'paren', inner: toArr(paren) };
+    } else if (clean.abs !== undefined) {
+      const { abs, ...rest } = clean;
+      clean = { ...rest, type: 'paren', variant: 'abs', inner: toArr(abs) };
+    } else if (clean.box !== undefined) {
+      const { box, ...rest } = clean;
+      clean = { ...rest, type: 'box', inner: toArr(box) };
+    } else if (clean.tight !== undefined) {
+      const { tight, ...rest } = clean;
+      clean = { ...rest, type: 'tight', items: toArr(tight) };
+    } else if (Array.isArray(clean.stack)) {
+      const { stack, ...rest } = clean;
+      clean = { ...rest, type: 'stack', brace: clean.brace || 'none', rows: stack.map(toArr) };
+    } else if (Array.isArray(clean.overline)) {
+      const { overline, ...rest } = clean;
+      clean = { ...rest, type: 'overline', inner: overline };
+    } else if (clean.move !== undefined && clean.text === undefined) {
+      const { move, ...rest } = clean;
+      const parsed = parseShorthandString(String(move), null);
+      clean = { ...parsed, ...rest, role: clean.role || 'move', accent: clean.accent !== undefined ? clean.accent : true };
+    } else if (clean.new !== undefined && clean.text === undefined) {
+      const { new: newText, ...rest } = clean;
+      const parsed = parseShorthandString(String(newText), null);
+      clean = { ...parsed, ...rest, role: clean.role || 'new', accent: clean.accent !== undefined ? clean.accent : true };
+    } else if (clean.t !== undefined && clean.text === undefined) {
+      const { t, ...rest } = clean;
+      const parsed = parseShorthandString(String(t), null);
+      clean = { ...parsed, ...rest };
+    } else if (typeof clean.cut === 'string' && clean.text === undefined) {
+      const { cut, into, ...rest } = clean;
+      const parsed = parseShorthandString(cut, null);
+      clean = { ...parsed, ...rest, cut: true, ...(into !== undefined ? { replaceWith: String(into) } : {}) };
+    }
+  }
+
+  if (clean.into !== undefined && clean.replaceWith === undefined) {
+    clean.replaceWith = String(clean.into).trim();
+    delete clean.into;
+  }
+
+  if (!clean.id) clean.id = `auto_${clean.type || 't'}_${++counterObj.n}`;
+
+  if (clean.type === 'tight') clean.items = expandArr(clean.items);
+  else if (clean.type === 'paren' || clean.type === 'box' || clean.type === 'root' || clean.type === 'sqrt' || clean.type === 'overline') {
+    clean.inner = expandArr(clean.inner);
+  } else if (clean.type === 'frac') {
+    clean.num = expandArr(clean.num);
+    clean.den = expandArr(clean.den);
+  } else if (clean.type === 'stack') {
+    clean.rows = toArr(clean.rows).map(expandArr);
+  } else if (clean.type === 'matrix') {
+    clean.rows = toArr(clean.rows).map((row: any) => toArr(row).map(expandArr));
+  } else if (clean.type === 'table') {
+    if (Array.isArray(clean.headers)) clean.headers = clean.headers.map(expandArr);
+    clean.rows = toArr(clean.rows).map((row: any) => toArr(row).map(expandArr));
+  } else if (clean.type === 'eval') {
+    clean.inner = expandArr(clean.inner);
+    if (clean.lower !== undefined) clean.lower = expandArr(clean.lower);
+    if (clean.upper !== undefined) clean.upper = expandArr(clean.upper);
+  } else if (clean.type === 'bigop') {
+    if (clean.lower !== undefined) clean.lower = expandArr(clean.lower);
+    if (clean.upper !== undefined) clean.upper = expandArr(clean.upper);
+  } else if (clean.type === 'signchart') {
+    clean.points = expandArr(clean.points);
+    clean.rows = toArr(clean.rows).map((r: any) => r && typeof r === 'object' ? {
+      ...r,
+      marks: expandArr(r.marks),
+      cuts: expandArr(r.cuts),
+      label: Array.isArray(r.label) ? expandArr(r.label) : r.label
+    } : r);
+  } else if (clean.type === 'longdiv') {
+    clean.divisor = expandArr(clean.divisor);
+    clean.dividend = expandArr(clean.dividend);
+    clean.quotient = expandArr(clean.quotient);
+    clean.steps = toArr(clean.steps).map(expandArr);
+  } else if (clean.type === 'deduction') {
+    clean.premises = toArr(clean.premises).map(expandArr);
+    clean.conclusion = expandArr(clean.conclusion);
+  }
+
+  return clean;
+}
+
+function expandShorthandLessonJson(lessonJson: any) {
+  if (!lessonJson || typeof lessonJson !== 'object' || !Array.isArray(lessonJson.beats)) return lessonJson;
+  const counterObj = { n: 0 };
+
+  const expandBeats = (beats: any[]): any[] => beats.map((b: any) => {
+    if (!b || typeof b !== 'object' || b.type === 'checkpoint') return b;
+    const out: any = { ...b };
+    if (out.is_solution && !out.isSolution) {
+      out.isSolution = true;
+      delete out.is_solution;
+    }
+    if (Array.isArray(out.frames)) {
+      out.frames = out.frames.map((fr: any) => {
+        if (!fr || typeof fr !== 'object') return fr;
+        const eqCounter = { eq: 0 };
+        return {
+          ...fr,
+          ...(Array.isArray(fr.tokens) ? { tokens: fr.tokens.map((t: any) => expandShorthandToken(t, counterObj, eqCounter)) } : {}),
+          ...(fr.detail?.beats ? { detail: { ...fr.detail, beats: expandBeats(fr.detail.beats) } } : {})
+        };
+      });
+    } else if (Array.isArray(out.tokens)) {
+      const eqCounter = { eq: 0 };
+      out.tokens = out.tokens.map((t: any) => expandShorthandToken(t, counterObj, eqCounter));
+    }
+    if (out.detail?.beats) {
+      out.detail = { ...out.detail, beats: expandBeats(out.detail.beats) };
+    }
+    return out;
+  });
+
+  return { ...lessonJson, beats: expandBeats(lessonJson.beats) };
+}
 function collectLessonIds(lessonJson: any) {
   const stepIds = new Set<string>();
   const branchIds = new Set<string>();
@@ -496,6 +709,9 @@ serve(async (req) => {
 
       try {
         parsed = JSON.parse(rawJsonStr.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim());
+        if (parsed && parsed.lesson_json) {
+          parsed.lesson_json = expandShorthandLessonJson(parsed.lesson_json);
+        }
         valErrors = validateGeneratedPayload(parsed);
       } catch (e: any) {
         valErrors = [`Invalid JSON syntax: ${e.message}`];
@@ -513,6 +729,9 @@ serve(async (req) => {
         });
         rawJsonStr = await callGeminiSolver(contents);
         parsed = JSON.parse(rawJsonStr.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim());
+        if (parsed && parsed.lesson_json) {
+          parsed.lesson_json = expandShorthandLessonJson(parsed.lesson_json);
+        }
         valErrors = validateGeneratedPayload(parsed);
         if (valErrors.length > 0) {
           throw new Error(`Generated lesson failed validation: ${valErrors.join(' | ')}`);
