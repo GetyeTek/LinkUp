@@ -713,6 +713,80 @@
     0%, 100% { opacity: 0.8; transform: scale(1); }
     50% { opacity: 1; transform: scale(1.02); border-color: rgba(66, 215, 184, 0.5); }
 }
+/* --- ANIMATED THINKING STATE PILL (NO RAW THOUGHT TEXT) --- */
+.miron-thinking-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px;
+    margin-bottom: 14px;
+    border-radius: 99px;
+    background: linear-gradient(120deg, rgba(66, 215, 184, 0.12) 0%, rgba(155, 89, 182, 0.14) 50%, rgba(66, 215, 184, 0.12) 100%);
+    background-size: 200% 100%;
+    border: 1px solid rgba(66, 215, 184, 0.35);
+    box-shadow: 0 0 18px rgba(66, 215, 184, 0.16), inset 0 0 10px rgba(155, 89, 182, 0.12);
+    width: fit-content;
+    animation: mironThinkingAura 2.6s ease-in-out infinite;
+}
+
+.miron-thinking-orb {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #9ef7e3, #42d7b8 60%, #9b59b6);
+    box-shadow: 0 0 12px rgba(66, 215, 184, 0.85);
+    animation: mironOrbBreath 1.4s ease-in-out infinite;
+    flex-shrink: 0;
+}
+
+.miron-thinking-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.15px;
+    background: linear-gradient(90deg, #9ef7e3 0%, #ffffff 45%, #d6a4ff 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: mironShimmerText 2.2s linear infinite;
+}
+
+.miron-thinking-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.miron-thinking-dots span {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #42d7b8;
+    animation: mironThinkDot 1.2s ease-in-out infinite;
+}
+
+.miron-thinking-dots span:nth-child(2) { animation-delay: 0.18s; background: #7dd3fc; }
+.miron-thinking-dots span:nth-child(3) { animation-delay: 0.36s; background: #c084fc; }
+
+@keyframes mironThinkingAura {
+    0%, 100% { background-position: 0% 50%; border-color: rgba(66, 215, 184, 0.32); }
+    50% { background-position: 100% 50%; border-color: rgba(192, 132, 252, 0.55); }
+}
+
+@keyframes mironOrbBreath {
+    0%, 100% { transform: scale(0.85); opacity: 0.78; }
+    50% { transform: scale(1.22); opacity: 1; }
+}
+
+@keyframes mironShimmerText {
+    0% { background-position: 200% 50%; }
+    100% { background-position: -200% 50%; }
+}
+
+@keyframes mironThinkDot {
+    0%, 80%, 100% { transform: translateY(0); opacity: 0.35; }
+    40% { transform: translateY(-3px); opacity: 1; }
+}
 
 .streaming-cursor {
     display: inline-block;
