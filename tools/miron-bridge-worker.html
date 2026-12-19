@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Miron Bridge Worker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { background: #0D1117; color: #E8EAED; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+        .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-thumb { background: #30363D; border-radius: 3px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-3 space-y-3 text-xs">
+    <header class="flex items-center justify-between bg-[#161B22] border border-[#30363D] rounded-xl px-3 py-2.5">
+        <div class="flex items-center gap-2 min-w-0">
+            <span class="text-lg">📡</span>
+            <div class="min-w-0">
+                <div class="font-bold text-sm text-[#00E5FF] truncate">Miron Bridge Worker</div>
+                <div class="text-[10px] text-[#8B949E]">AI Studio Fleet Node • Turbo v3</div>
+            </div>
+        </div>
+        <span id="status-pill" class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#21262D] text-[#8B949E] border border-[#30363D]">Offline</span>
+    </header>
+
+    <section class="grid grid-cols-4 gap-2 text-center">
+        <div class="bg-[#161B22] border border-[#30363D] rounded-xl py-2">
+            <div id="stat-slots" class="font-bold text-sm text-[#00E5FF]">0/3</div>
+            <div class="text-[9px] text-[#8B949E]">Warm</div>
+        </div>
+        <div class="bg-[#161B22] border border-[#30363D] rounded-xl py-2">
+            <div id="stat-done" class="font-bold text-sm text-[#3FB950]">0</div>
+            <div class="text-[9px] text-[#8B949E]">Served</div>
+        </div>
+        <div class="bg-[#161B22] border border-[#30363D] rounded-xl py-2">
+            <div id="stat-swaps" class="font-bold text-sm text-[#BC8CFF]">0</div>
+            <div class="text-[9px] text-[#8B949E]">Swaps</div>
+        </div>
+        <div class="bg-[#161B22] border border-[#30363D] rounded-xl py-2">
+            <div id="stat-last-ttft" class="font-bold text-sm text-[#E3B341]">--</div>
+            <div class="text-[9px] text-[#8B949E]">Last TTFT</div>
+        </div>
+    </section>
+
+    <section class="bg-[#161B22] border border-[#30363D] rounded-xl p-3 space-y-2">
+        <div class="flex items-center justify-between">
+            <span class="font-bold text-[#8AB4F8] text-[11px] uppercase">Connection & Pool Settings</span>
+            <div class="flex items-center gap-2">
+                <span id="save-badge" class="text-[9px] text-[#3FB950]"></span>
+                <button id="btn-refresh-profiles" class="text-[10px] text-[#00E5FF]">↻ Profiles</button>
+            </div>
+        </div>
+
+        <input id="cfg-url" type="text" placeholder="Supabase URL (https://xxx.supabase.co)" class="cfg-field w-full px-2.5 py-1.5 rounded-lg bg-[#0D1117] border border-[#30363D] mono text-[11px] outline-none">
+        <input id="cfg-anon" type="password" placeholder="Supabase Anon Key" class="cfg-field w-full px-2.5 py-1.5 rounded-lg bg-[#0D1117] border border-[#30363D] mono text-[11px] outline-none">
+        <input id="cfg-secret" type="password" placeholder="Bridge Worker Secret (from SQL)" class="cfg-field w-full px-2.5 py-1.5 rounded-lg bg-[#0D1117] border border-[#30363D] mono text-[11px] outline-none">
+
+        <div class="grid grid-cols-2 gap-2">
+            <input id="cfg-worker-id" type="text" placeholder="Worker ID (e.g. phone_1)" class="cfg-field w-full px-2.5 py-1.5 rounded-lg bg-[#0D1117] border border-[#30363D] mono text-[11px] outline-none">
+            <input id="cfg-model" type="text" placeholder="Model slug (blank=default)" class="cfg-field w-full px-2.5 py-1.5 rounded-lg bg-[#0D1117] border border-[#30363D] mono text-[11px] outline-none">
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 items-center">
+            <div>
+                <label class="block text-[9px] text-[#8B949E] mb-0.5">Profile</label>
+                <select id="cfg-profile" class="cfg-field w-full px-2 py-1.5 rounded-lg bg-[#0D1117] border border-[#30363D] text-[11px] outline-none"></select>
+            </div>
+            <div>
+                <label class="block text-[9px] text-[#8B949E] mb-0.5">Max Concurrent Slots (1-3)</label>
+                <select id="cfg-max-slots" class="cfg-field w-full px-2 py-1.5 rounded-lg bg-[#0D1117] border border-[#30363D] text-[11px] outline-none">
+                    <option value="1">1 (Low RAM safe)</option>
+                    <option value="2">2 (Balanced)</option>
+                    <option value="3" selected>3 (Full Pool)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+                <input id="cfg-temp-chat" type="checkbox" checked class="cfg-field accent-[#00E5FF]">
+                <span class="text-[#C9D1D9] font-semibold">Temp Chat</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+                <input id="cfg-instant" type="checkbox" checked class="cfg-field accent-[#00E5FF]">
+                <span class="text-[#00E5FF] font-semibold">Instant Submit</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+                <input id="cfg-safe-pacing" type="checkbox" class="cfg-field accent-[#E3B341]">
+                <span class="text-[#E3B341] font-semibold">Safe Pacing</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+                <input id="cfg-wakelock" type="checkbox" checked class="cfg-field accent-[#3FB950]">
+                <span class="text-[#3FB950] font-semibold">WakeLock</span>
+            </label>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+            <button id="btn-warm" class="px-3 py-2.5 rounded-xl bg-[#D29922]/25 border border-[#E3B341]/60 text-[#E3B341] font-bold active:scale-95 transition">🔥 Warm Up</button>
+            <button id="btn-start" class="flex-1 py-2.5 rounded-xl bg-[#00E5FF] text-[#0D1117] font-bold active:scale-95 transition">▶ Start Worker</button>
+            <button id="btn-stop" class="hidden flex-1 py-2.5 rounded-xl bg-[#DA3633] text-white font-bold active:scale-95 transition">■ Stop Worker</button>
+        </div>
+    </section>
+
+    <section class="bg-[#161B22] border border-[#30363D] rounded-xl p-3 space-y-2">
+        <div class="font-bold text-[#8AB4F8] text-[11px] uppercase">Session Tray</div>
+        <div id="slots-view" class="space-y-1.5 text-[11px] text-[#8B949E]">No warm sessions yet. Tap 🔥 Warm Up!</div>
+    </section>
+
+    <section class="flex-1 flex flex-col bg-[#010409] border border-[#30363D] rounded-xl overflow-hidden min-h-[190px]">
+        <div class="flex items-center justify-between px-3 py-1.5 bg-[#161B22] border-b border-[#21262D]">
+            <span class="font-bold text-[#3FB950] text-[10px]">LIVE LOGS</span>
+            <button id="btn-clear-log" class="text-[10px] text-[#8B949E]">Clear</button>
+        </div>
+        <pre id="log-box" class="flex-1 p-2.5 mono text-[10px] text-[#C9D1D9] overflow-y-auto whitespace-pre-wrap leading-4">Loading saved credentials...</pre>
+    </section>
+
+    <script>
+        (function() {
+            var CFG_KEY = 'miron_bridge_worker_cfg_v3';
+            var CFG_FILE = 'miron_bridge_cfg.json';
+            var sb = null;
+            var dispatchChannel = null;
+            var heartbeatTimer = null;
+            var pollTimer = null;
+            var running = false;
+            var claiming = false;
+            var warming = false;
+            var savedProfilePref = 'default';
+
+            var stats = { done: 0, swaps: 0, errs: 0 };
+            var slots = [];
+
+            function el(id) { return document.getElementById(id); }
+
+            function log(msg, color) {
+                var box = el('log-box');
+                var time = new Date().toLocaleTimeString();
+                var line = document.createElement('div');
+                line.className = color || 'text-[#C9D1D9]';
+                line.textContent = '[' + time + '] ' + msg;
+                box.appendChild(line);
+                while (box.children.length > 180) box.removeChild(box.firstChild);
+                box.scrollTop = box.scrollHeight;
+            }
+
+            function setStatus(txt, tone) {
+                var p = el('status-pill');
+                p.textContent = txt;
+                var cls = 'bg-[#21262D] text-[#8B949E] border-[#30363D]';
+                if (tone === 'ok') cls = 'bg-[#238636]/20 text-[#3FB950] border-[#3FB950]/50';
+                else if (tone === 'warn') cls = 'bg-[#D29922]/20 text-[#E3B341] border-[#E3B341]/50';
+                else if (tone === 'err') cls = 'bg-[#DA3633]/20 text-[#F85149] border-[#F85149]/50';
+                else if (tone === 'info') cls = 'bg-[#00E5FF]/15 text-[#00E5FF] border-[#00E5FF]/50';
+                p.className = 'px-2.5 py-1 rounded-full text-[10px] font-bold border ' + cls;
+            }
+
+            function renderStatsAndSlots() {
+                var maxSlots = Number(el('cfg-max-slots').value) || 3;
+                el('stat-slots').textContent = slots.length + '/' + maxSlots;
+                el('stat-done').textContent = String(stats.done);
+                el('stat-swaps').textContent = String(stats.swaps);
+
+                var view = el('slots-view');
+                if (slots.length === 0) {
+                    view.innerHTML = '<div class="text-[#8B949E]">No warm sessions yet. Tap 🔥 Warm Up!</div>';
+                    return;
+                }
+                view.innerHTML = '';
+                slots.forEach(function(s, idx) {
+                    var badgeText = s.busy ? 'ACTIVE' : (s.threadKey === '__prewarmed__' ? 'PRE-WARMED' : 'IDLE');
+                    var badge = s.busy ? 'bg-[#00E5FF]/20 text-[#00E5FF]' : (s.threadKey === '__prewarmed__' ? 'bg-[#D29922]/25 text-[#E3B341]' : 'bg-[#238636]/20 text-[#3FB950]');
+                    var card = document.createElement('div');
+                    card.className = 'flex items-center justify-between px-2.5 py-2 rounded-lg bg-[#0D1117] border border-[#30363D]';
+                    card.innerHTML =
+                        '<div class="min-w-0">' +
+                            '<div class="font-bold text-white truncate">Slot #' + (idx + 1) + ' • ' + (s.threadKey ? s.threadKey.slice(0, 14) : 'fresh') + '</div>' +
+                            '<div class="text-[9px] text-[#8B949E] truncate">' + (s.sysTitle || 'No preset') + ' • ' + s.turnsCount + ' turns • ' + (s.model || 'default') + '</div>' +
+                        '</div>' +
+                        '<span class="px-2 py-0.5 rounded-md text-[9px] font-bold ' + badge + '">' + badgeText + '</span>';
+                    view.appendChild(card);
+                });
+            }
+
+            function readFormCfg() {
+                return {
+                    url: el('cfg-url').value.trim(),
+                    anon: el('cfg-anon').value.trim(),
+                    secret: el('cfg-secret').value.trim(),
+                    workerId: el('cfg-worker-id').value.trim() || 'phone_1',
+                    model: el('cfg-model').value.trim(),
+                    profile: el('cfg-profile').value || savedProfilePref || 'default',
+                    maxSlots: Number(el('cfg-max-slots').value) || 3,
+                    tempChat: !!el('cfg-temp-chat').checked,
+                    instantMode: !!el('cfg-instant').checked,
+                    safePacing: !!el('cfg-safe-pacing').checked,
+                    wakeLock: !!el('cfg-wakelock').checked
+                };
+            }
+
+            function applyFormCfg(c) {
+                if (!c || typeof c !== 'object') return;
+                if (c.url) el('cfg-url').value = c.url;
+                if (c.anon) el('cfg-anon').value = c.anon;
+                if (c.secret) el('cfg-secret').value = c.secret;
+                el('cfg-worker-id').value = c.workerId || ('phone_' + Math.random().toString(36).slice(2, 6));
+                if (c.model !== undefined) el('cfg-model').value = c.model || '';
+                if (c.profile) savedProfilePref = c.profile;
+                if (c.maxSlots) el('cfg-max-slots').value = String(c.maxSlots);
+                if (typeof c.tempChat === 'boolean') el('cfg-temp-chat').checked = c.tempChat;
+                if (typeof c.instantMode === 'boolean') el('cfg-instant').checked = c.instantMode;
+                if (typeof c.safePacing === 'boolean') el('cfg-safe-pacing').checked = c.safePacing;
+                if (typeof c.wakeLock === 'boolean') el('cfg-wakelock').checked = c.wakeLock;
+            }
+
+            function saveCfg() {
+                var cfg = readFormCfg();
+                savedProfilePref = cfg.profile;
+                var json = JSON.stringify(cfg, null, 2);
+                try { localStorage.setItem(CFG_KEY, json); } catch(_) {}
+                if (window.Omni && window.Omni.fs && window.Omni.fs.write) {
+                    window.Omni.fs.write(CFG_FILE, json).then(function() {
+                        el('save-badge').textContent = '✓ Saved';
+                        setTimeout(function() { el('save-badge').textContent = ''; }, 1500);
+                    }).catch(function() {});
+                }
+                return cfg;
+            }
+
+            async function loadCfgPersistent() {
+                var loaded = null;
+                if (window.Omni && window.Omni.fs && window.Omni.fs.read) {
+                    try {
+                        var rawFs = await window.Omni.fs.read(CFG_FILE);
+                        if (rawFs) loaded = JSON.parse(rawFs);
+                    } catch(_) {}
+                }
+                if (!loaded) {
+                    try {
+                        var rawLs = localStorage.getItem(CFG_KEY) || localStorage.getItem('miron_bridge_worker_cfg_v2') || localStorage.getItem('miron_bridge_worker_cfg_v1');
+                        if (rawLs) loaded = JSON.parse(rawLs);
+                    } catch(_) {}
+                }
+                if (loaded) {
+                    applyFormCfg(loaded);
+                    log('✅ Loaded saved credentials (' + (loaded.workerId || 'phone_1') + ', profile=' + (loaded.profile || 'default') + ')', 'text-[#3FB950]');
+                } else {
+                    el('cfg-worker-id').value = 'phone_1';
+                    log('No saved credentials yet. Fill once — auto-saves to disk.', 'text-[#8B949E]');
+                }
+                loadProfiles(savedProfilePref);
+            }
+
+            function loadProfiles(preferredId) {
+                var sel = el('cfg-profile');
+                if (!window.Omni || !window.Omni.profiles) {
+                    sel.innerHTML = '<option value="default">default</option>';
+                    return;
+                }
+                window.Omni.profiles.list().then(function(list) {
+                    sel.innerHTML = '';
+                    (list || []).forEach(function(p) {
+                        var opt = document.createElement('option');
+                        opt.value = p.id;
+                        var flag = p.needsVerification ? ' [VERIFY]' : (p.isQuotaExhausted ? ' [QUOTA]' : '');
+                        opt.textContent = p.name + flag;
+                        sel.appendChild(opt);
+                    });
+                    if (preferredId && Array.from(sel.options).some(function(o) { return o.value === preferredId; })) {
+                        sel.value = preferredId;
+                    }
+                }).catch(function() {
+                    sel.innerHTML = '<option value="default">default</option>';
+                });
+            }
+
+            function getStickyIds() {
+                return slots.map(function(s) { return s.threadKey; }).filter(function(k) { return k && k !== '__prewarmed__'; });
+            }
+
+            function extractLatestBoldHeadline(thoughtsText) {
+                if (!thoughtsText || typeof thoughtsText !== 'string') return null;
+                var re = /(?:^|\n)\s*\*\*([^*\n]{3,68}?)\*\*\s*(?::|\n|$)/g;
+                var match;
+                var latest = null;
+                while ((match = re.exec(thoughtsText)) !== null) {
+                    var candidate = match[1].replace(/\s+/g, ' ').replace(/[:.]+$/, '').trim();
+                    if (candidate.length >= 3 && candidate.length <= 68) latest = candidate;
+                }
+                if (!latest) {
+                    var anyRe = /\*\*([A-Z][^*\n]{3,56}?)\*\*/g;
+                    while ((match = anyRe.exec(thoughtsText)) !== null) {
+                        var alt = match[1].replace(/\s+/g, ' ').replace(/[:.]+$/, '').trim();
+                        if (alt.length >= 3 && alt.length <= 60) latest = alt;
+                    }
+                }
+                if (!latest) return null;
+                var blocked = /\b(tool|function|rpc|supabase|database|backend|api|json|xml|cxp|system prompt|bridge note|instructions|webhook|edge function|sql|pinecone|secret|read_book_section|get_book_toc|render_quiz|render_flashcards|render_book_snapshot|fetch_available_boards|open_page|aistudio|ai studio|omni)\b/i;
+                return blocked.test(latest) ? null : latest;
+            }
+
+            async function sendHeartbeat(cfg) {
+                if (!sb || !running) return;
+                var busyCount = slots.filter(function(s) { return s.busy; }).length;
+                var workerStatus = busyCount >= cfg.maxSlots ? 'BUSY' : 'ONLINE';
+                try {
+                    await sb.rpc('bridge_worker_heartbeat', {
+                        p_secret: cfg.secret,
+                        p_worker_id: cfg.workerId,
+                        p_label: cfg.workerId,
+                        p_profile_id: cfg.profile,
+                        p_status: workerStatus,
+                        p_max_slots: cfg.maxSlots,
+                        p_active_slots: busyCount,
+                        p_sticky_threads: getStickyIds()
+                    });
+                } catch(e) {
+                    log('Heartbeat warn: ' + (e.message || e), 'text-[#E3B341]');
+                }
+            }
+
+            async function warmUpSlot() {
+                if (warming) return;
+                var cfg = saveCfg();
+                if (slots.length >= cfg.maxSlots) {
+                    return log('Tray already has ' + slots.length + '/' + cfg.maxSlots + ' warm slot(s).', 'text-[#3FB950]');
+                }
+                warming = true;
+                var t0 = performance.now();
+                el('btn-warm').disabled = true;
+                setStatus('Warming...', 'warn');
+                log('🔥 Pre-warming Slot #' + (slots.length + 1) + ' on ' + cfg.profile + '...', 'text-[#E3B341]');
+                try {
+                    var session = await window.Omni.studio.createSession({
+                        profile: cfg.profile,
+                        model: cfg.model || '',
+                        temporaryChat: cfg.tempChat
+                    });
+                    var slot = {
+                        id: 'slot_' + Date.now() + '_' + slots.length,
+                        session: session,
+                        threadKey: '__prewarmed__',
+                        sysTitle: '',
+                        busy: false,
+                        lastUsedAt: Date.now(),
+                        turnsCount: 0,
+                        model: cfg.model || ''
+                    };
+                    slots.push(slot);
+                    renderStatsAndSlots();
+                    var ms = Math.round(performance.now() - t0);
+                    setStatus(running ? 'Online' : 'Warm Ready', 'ok');
+                    log('🔥 Slot #' + slots.length + ' warm & ready in ' + ms + 'ms!', 'text-[#3FB950]');
+                    if (running) sendHeartbeat(cfg);
+                } catch(e) {
+                    setStatus('Warm Err', 'err');
+                    log('❌ Warm up failed: ' + (e.message || e), 'text-[#F85149]');
+                } finally {
+                    warming = false;
+                    el('btn-warm').disabled = false;
+                }
+            }
+
+            async function acquireSlotForJob(job, cfg) {
+                var threadKey = job.thread_id || ('user_' + job.user_id);
+
+                var sticky = slots.find(function(s) { return s.threadKey === threadKey; });
+                if (sticky) {
+                    if (sticky.busy) throw new Error('Thread already generating on this worker');
+                    sticky.busy = true;
+                    sticky.lastUsedAt = Date.now();
+                    renderStatsAndSlots();
+                    return { slot: sticky, mode: 'sticky' };
+                }
+
+                var prewarmed = slots.find(function(s) { return !s.busy && s.threadKey === '__prewarmed__'; });
+                if (prewarmed) {
+                    prewarmed.busy = true;
+                    prewarmed.threadKey = threadKey;
+                    prewarmed.lastUsedAt = Date.now();
+                    renderStatsAndSlots();
+                    return { slot: prewarmed, mode: 'prewarmed' };
+                }
+
+                if (slots.length < cfg.maxSlots) {
+                    var modelToUse = cfg.model || job.model_slug || '';
+                    log('Booting new warm slot #' + (slots.length + 1) + ' on ' + cfg.profile + '...', 'text-[#00E5FF]');
+                    var session = await window.Omni.studio.createSession({
+                        profile: cfg.profile,
+                        model: modelToUse,
+                        temporaryChat: cfg.tempChat
+                    });
+                    var freshSlot = {
+                        id: 'slot_' + Date.now() + '_' + slots.length,
+                        session: session,
+                        threadKey: threadKey,
+                        sysTitle: '',
+                        busy: true,
+                        lastUsedAt: Date.now(),
+                        turnsCount: 0,
+                        model: modelToUse
+                    };
+                    slots.push(freshSlot);
+                    renderStatsAndSlots();
+                    return { slot: freshSlot, mode: 'new' };
+                }
+
+                var idleSlots = slots.filter(function(s) { return !s.busy; }).sort(function(a, b) { return a.lastUsedAt - b.lastUsedAt; });
+                if (idleSlots.length === 0) return { slot: null, mode: 'all_busy' };
+                var victim = idleSlots[0];
+                victim.busy = true;
+                victim.threadKey = threadKey;
+                victim.lastUsedAt = Date.now();
+                stats.swaps++;
+                renderStatsAndSlots();
+                return { slot: victim, mode: 'swap' };
+            }
+
+            async function executeJob(job, cfg, claimRpcMs) {
+                var pTel = {
+                    claim_rpc_ms: claimRpcMs,
+                    stream_sub_ms: null,
+                    slot_acquire_ms: null,
+                    configure_ms: 0,
+                    swap_ms: 0,
+                    send_to_first_thought_ms: null,
+                    send_to_first_output_ms: null,
+                    send_to_first_token_ms: null,
+                    total_gen_ms: null,
+                    wire_ttft_ms: null,
+                    transport: null,
+                    used_wire: null,
+                    mode: null,
+                    instant_mode: !!cfg.instantMode,
+                    safe_pacing: !!cfg.safePacing
+                };
+
+                var tSub0 = performance.now();
+                var streamChan = sb.channel('miron-bridge-stream:' + job.id, {
+                    config: { broadcast: { self: false } }
+                });
+                await new Promise(function(resolve) {
+                    var done = false;
+                    var t = setTimeout(function() { if (!done) { done = true; resolve(); } }, 2500);
+                    streamChan.subscribe(function(st) {
+                        if (st === 'SUBSCRIBED' && !done) { done = true; clearTimeout(t); resolve(); }
+                    });
+                });
+                pTel.stream_sub_ms = Math.round(performance.now() - tSub0);
+
+                function sendBridgeEvent(payload) {
+                    try {
+                        streamChan.send({ type: 'broadcast', event: 'bridge_event', payload: payload });
+                    } catch(_) {}
+                }
+
+                var slot = null;
+                var sentThinking = false;
+                var lastThoughtHeadline = '';
+                var flushedLen = 0;
+                var latestOut = '';
+                var sentFirstChunk = false;
+                var batchTimer = null;
+
+                function flushDelta() {
+                    if (latestOut.length > flushedLen) {
+                        var delta = latestOut.slice(flushedLen);
+                        flushedLen = latestOut.length;
+                        sendBridgeEvent({ type: 'chunk', delta: delta });
+                    }
+                }
+
+                try {
+                    sendBridgeEvent({ type: 'claimed' });
+
+                    var tAcq0 = performance.now();
+                    var acq = await acquireSlotForJob(job, cfg);
+                    pTel.slot_acquire_ms = Math.round(performance.now() - tAcq0);
+                    pTel.mode = acq.mode;
+
+                    if (acq.mode === 'all_busy' || !acq.slot) {
+                        stats.errs++;
+                        sendBridgeEvent({ type: 'error', message: 'Worker tray full (all slots busy)' });
+                        await sb.rpc('bridge_finish_job', { p_secret: cfg.secret, p_job_id: job.id, p_status: 'failed', p_error_message: 'Worker busy' });
+                        log('Job ' + job.id.slice(0, 8) + ' -> all slots busy (fallback)', 'text-[#E3B341]');
+                        return;
+                    }
+                    slot = acq.slot;
+                    var session = slot.session;
+
+                    var sysTitle = job.system_prompt_title || 'Miron Athena v1';
+                    var sysPrompt = job.system_prompt || '';
+                    var hist = Array.isArray(job.history) ? job.history : [];
+                    var needsSwap = (acq.mode === 'swap') || ((acq.mode === 'new' || acq.mode === 'prewarmed') && hist.length > 0);
+
+                    // 0ms direct signal injection instead of 7.6s Settings Drawer UI clicks!
+                    if (needsSwap) {
+                        var tSwap0 = performance.now();
+                        sendBridgeEvent({ type: 'status', stage: 'swapping', message: 'Loading conversation...' });
+                        var swapRes = await session.swapThread({
+                            turns: hist.map(function(m) {
+                                return { role: m.role === 'user' ? 'user' : 'model', text: String(m.text || '') };
+                            }),
+                            sysPrompt: sysPrompt,
+                            safePacing: cfg.safePacing
+                        });
+                        if (!swapRes || !swapRes.ok) {
+                            throw new Error((swapRes && swapRes.error) ? swapRes.error : 'Synthetic thread swap failed');
+                        }
+                        slot.turnsCount = hist.length;
+                        slot.sysTitle = sysTitle;
+                        pTel.swap_ms = Math.round(performance.now() - tSwap0);
+                    } else if (sysPrompt && slot.sysTitle !== sysTitle) {
+                        var tCfg0 = performance.now();
+                        await session.setSystemPrompt(sysPrompt);
+                        slot.sysTitle = sysTitle;
+                        pTel.configure_ms = Math.round(performance.now() - tCfg0);
+                    }
+
+                    var finalPrompt = job.context
+                        ? ('[Context]\n' + job.context + '\n\n' + job.prompt)
+                        : job.prompt;
+
+                    var tSend0 = performance.now();
+                    batchTimer = setInterval(flushDelta, 150);
+
+                    var turnRes = await session.send({
+                        prompt: finalPrompt,
+                        instantMode: cfg.instantMode,
+                        safePacing: cfg.safePacing
+                    }, function(prog) {
+                        if (!prog) return;
+                        var hasThoughts = prog.thoughts && prog.thoughts.length > 0;
+                        var hasOutput = prog.output && prog.output.length > 0;
+                        if (hasThoughts && pTel.send_to_first_thought_ms === null) {
+                            pTel.send_to_first_thought_ms = Math.round(performance.now() - tSend0);
+                            if (pTel.send_to_first_token_ms === null) {
+                                pTel.send_to_first_token_ms = pTel.send_to_first_thought_ms;
+                            }
+                        }
+                        if (hasThoughts && !hasOutput) {
+                            var headline = extractLatestBoldHeadline(prog.thoughts);
+                            if (headline && headline !== lastThoughtHeadline) {
+                                lastThoughtHeadline = headline;
+                                sentThinking = true;
+                                log('💭 ' + headline, 'text-[#BC8CFF]');
+                                sendBridgeEvent({ type: 'status', stage: 'thinking', headline: headline });
+                            } else if (!sentThinking) {
+                                sentThinking = true;
+                                sendBridgeEvent({ type: 'status', stage: 'thinking' });
+                            }
+                        }
+                        if (hasOutput) {
+                            if (pTel.send_to_first_output_ms === null) {
+                                pTel.send_to_first_output_ms = Math.round(performance.now() - tSend0);
+                                if (pTel.send_to_first_token_ms === null) {
+                                    pTel.send_to_first_token_ms = pTel.send_to_first_output_ms;
+                                }
+                            }
+                            latestOut = prog.output;
+                            if (!sentFirstChunk) {
+                                sentFirstChunk = true;
+                                flushDelta();
+                            }
+                        }
+                    });
+
+                    clearInterval(batchTimer);
+                    batchTimer = null;
+                    pTel.total_gen_ms = Math.round(performance.now() - tSend0);
+                    if (turnRes && turnRes.telemetry) {
+                        pTel.used_wire = !!turnRes.telemetry.usedWire;
+                        pTel.transport = turnRes.telemetry.transport || null;
+                        if (turnRes.telemetry.wireTtftMs != null) {
+                            pTel.wire_ttft_ms = turnRes.telemetry.wireTtftMs;
+                        }
+                    }
+                    if (turnRes && turnRes.output && turnRes.output.length > latestOut.length) {
+                        latestOut = turnRes.output;
+                    }
+                    flushDelta();
+                    sendBridgeEvent({ type: 'done', telemetry: pTel });
+                    slot.turnsCount += 2;
+                    stats.done++;
+                    if (pTel.send_to_first_token_ms !== null) {
+                        el('stat-last-ttft').textContent = (pTel.send_to_first_token_ms / 1000).toFixed(1) + 's';
+                    }
+                    await sb.rpc('bridge_finish_job', { p_secret: cfg.secret, p_job_id: job.id, p_status: 'completed', p_error_message: null });
+                    log('✅ ' + job.id.slice(0, 8) + ' [' + acq.mode + '] cfg=' + pTel.configure_ms + 'ms swap=' + pTel.swap_ms + 'ms sendTTFT=' + pTel.send_to_first_token_ms + 'ms wireTTFT=' + pTel.wire_ttft_ms + 'ms total=' + pTel.total_gen_ms + 'ms', 'text-[#3FB950]');
+                } catch(err) {
+                    if (batchTimer) clearInterval(batchTimer);
+                    stats.errs++;
+                    var errMsg = err && err.message ? err.message : String(err);
+                    sendBridgeEvent({ type: 'error', message: errMsg });
+                    await sb.rpc('bridge_finish_job', { p_secret: cfg.secret, p_job_id: job.id, p_status: 'failed', p_error_message: errMsg });
+                    log('❌ Job ' + job.id.slice(0, 8) + ' err: ' + errMsg, 'text-[#F85149]');
+                } finally {
+                    if (slot) {
+                        slot.busy = false;
+                        slot.lastUsedAt = Date.now();
+                    }
+                    renderStatsAndSlots();
+                    sendHeartbeat(cfg);
+                    setTimeout(function() {
+                        try { sb.removeChannel(streamChan); } catch(_) {}
+                    }, 1200);
+                }
+            }
+
+            async function tryClaimNextJob(cfg) {
+                if (!running || !sb || claiming) return;
+                claiming = true;
+                try {
+                    var tClaim0 = performance.now();
+                    var res = await sb.rpc('bridge_claim_job', {
+                        p_secret: cfg.secret,
+                        p_worker_id: cfg.workerId
+                    });
+                    var claimRpcMs = Math.round(performance.now() - tClaim0);
+                    if (res.error) throw res.error;
+                    var job = res.data;
+                    if (job && job.id) {
+                        log('📥 Claimed ' + job.id.slice(0, 8) + ' (' + claimRpcMs + 'ms)', 'text-[#00E5FF]');
+                        executeJob(job, cfg, claimRpcMs);
+                    }
+                } catch(e) {
+                    if (String(e.message || e).indexOf('UNAUTHORIZED_WORKER') !== -1) {
+                        log('🛑 Invalid Worker Secret! Stopping worker.', 'text-[#F85149]');
+                        stopWorker();
+                    }
+                } finally {
+                    claiming = false;
+                }
+            }
+
+            async function startWorker() {
+                var cfg = saveCfg();
+                if (!cfg.url || !cfg.anon || !cfg.secret) {
+                    return log('Fill Supabase URL, Anon Key, and Worker Secret first.', 'text-[#F85149]');
+                }
+                if (cfg.wakeLock && window.Omni && window.Omni.wakeLock) {
+                    window.Omni.wakeLock.acquire('MironBridge');
+                }
+                sb = window.supabase.createClient(cfg.url, cfg.anon);
+                running = true;
+                el('btn-start').classList.add('hidden');
+                el('btn-stop').classList.remove('hidden');
+                setStatus('Online', 'ok');
+                log('🚀 Worker "' + cfg.workerId + '" online (profile=' + cfg.profile + ', instant=' + cfg.instantMode + ', pacing=' + cfg.safePacing + ', warm=' + slots.length + ')', 'text-[#3FB950]');
+
+                await sendHeartbeat(cfg);
+
+                dispatchChannel = sb.channel('miron-bridge-dispatch', { config: { broadcast: { self: false } } });
+                dispatchChannel.on('broadcast', { event: 'new_job' }, function() {
+                    tryClaimNextJob(cfg);
+                }).subscribe(function(st) {
+                    log('Broadcast doorbell: ' + st, 'text-[#8AB4F8]');
+                });
+
+                heartbeatTimer = setInterval(function() { sendHeartbeat(cfg); }, 15000);
+                pollTimer = setInterval(function() { tryClaimNextJob(cfg); }, 4000);
+            }
+
+            async function stopWorker() {
+                running = false;
+                if (heartbeatTimer) clearInterval(heartbeatTimer);
+                if (pollTimer) clearInterval(pollTimer);
+                heartbeatTimer = null;
+                pollTimer = null;
+                if (sb && dispatchChannel) {
+                    try { await sb.removeChannel(dispatchChannel); } catch(_) {}
+                    dispatchChannel = null;
+                }
+                for (var i = 0; i < slots.length; i++) {
+                    try { await slots[i].session.close(); } catch(_) {}
+                }
+                slots = [];
+                if (window.Omni && window.Omni.wakeLock) {
+                    try { window.Omni.wakeLock.release(); } catch(_) {}
+                }
+                el('btn-start').classList.remove('hidden');
+                el('btn-stop').classList.add('hidden');
+                setStatus('Offline');
+                renderStatsAndSlots();
+                log('Stopped worker and closed warm slots.', 'text-[#8B949E]');
+            }
+
+            document.querySelectorAll('.cfg-field').forEach(function(inp) {
+                inp.addEventListener('change', saveCfg);
+                if (inp.tagName === 'INPUT' && inp.type !== 'checkbox') {
+                    inp.addEventListener('blur', saveCfg);
+                }
+            });
+
+            el('btn-warm').onclick = warmUpSlot;
+            el('btn-start').onclick = startWorker;
+            el('btn-stop').onclick = stopWorker;
+            el('btn-clear-log').onclick = function() { el('log-box').innerHTML = ''; };
+            el('btn-refresh-profiles').onclick = function() { loadProfiles(el('cfg-profile').value); };
+
+            loadCfgPersistent();
+            renderStatsAndSlots();
+        })();
+    </script>
+</body>
+</html>
