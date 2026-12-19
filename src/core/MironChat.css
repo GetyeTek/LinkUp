@@ -866,6 +866,8 @@
     border: 1px solid rgba(66, 215, 184, 0.35);
     box-shadow: 0 0 18px rgba(66, 215, 184, 0.16), inset 0 0 10px rgba(155, 89, 182, 0.12);
     width: fit-content;
+    max-width: 100%;
+    overflow: hidden;
     animation: mironThinkingAura 2.6s ease-in-out infinite;
 }
 
@@ -888,6 +890,19 @@
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     animation: mironShimmerText 2.2s linear infinite;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.miron-headline-roll {
+    animation: mironHeadlineRoll 0.28s cubic-bezier(0.16, 1, 0.3, 1), mironShimmerText 2.2s linear infinite;
+}
+
+@keyframes mironHeadlineRoll {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 .miron-thinking-dots {
