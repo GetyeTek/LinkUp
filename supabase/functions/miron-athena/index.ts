@@ -1594,6 +1594,7 @@ serve(async (req) => {
         };
         // Instant Server Pickup Event: Student sees active verification within 150ms
         sendEvent('status', {
+          kind: 'thinking',
           message: isAmharicChat ? 'ጥያቄህን እያየሁ ነው...' : 'Miron is reviewing your question...'
         });
 
@@ -1763,7 +1764,7 @@ serve(async (req) => {
                     if (evType === 'claimed') {
                       if (tMarks.bridge_claimed === undefined) mark('bridge_claimed');
                       sendEvent('status', {
-                        kind: 'status',
+                        kind: 'thinking',
                         message: isAmharicBridge ? 'ጥያቄህን እየተመለከትኩ ነው...' : 'Connecting to Miron...'
                       });
                     } else if (evType === 'status') {
