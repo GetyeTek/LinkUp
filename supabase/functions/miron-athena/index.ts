@@ -418,6 +418,14 @@ function findBestMatchingTocNode(tocTree: any[], rawQuery: string, confidenceThr
   return { matchedItem: top.item, flatList };
 }
 
+function computeShortHash(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
 // Helper to flatten UI JSON blocks into readable text for the LLM
 function extractTextFromBlockArray(blocks: any[]) {
   return blocks.map(b => {
@@ -468,7 +476,7 @@ serve(async (req) => {
     }
 
     const userId = user.id;
-    const { history, prompt, context, mode, lang, sex, name, provider } = await req.json();
+    const { history, prompt, context, mode, lang, sex, name, provider, thread_id } = await req.json();
     const activeProvider: "gemini" | "nvidia" =
       provider === "nvidia" || provider === "gemini" ? provider : PRIMARY_PROVIDER;
     console.log(
@@ -1573,6 +1581,226 @@ serve(async (req) => {
 
         try {
           // --- FAST PATH: MINI MIRON PASSAGE EXPLANATION ---
+          // --- OPTIONAL BYPASS: LIVE PHONE AI STUDIO BRIDGE ---
+          const tryPhoneBridge = async (): Promise<boolean> => {
+            try {
+              const { data: cfg } = await supabase
+                .from('miron_bridge_config')
+                .select('*')
+                .eq('id', 1)
+                .maybeSingle();
+
+              if (!cfg || !cfg.enabled) return false;
+
+              const staleCutoffIso = new Date(Date.now() - 45_000).toISOString();
+              const { data: workers } = await supabase
+                .from('miron_bridge_workers')
+                .select('*')
+                .in('status', ['ONLINE', 'BUSY'])
+                .gte('last_heartbeat_at', staleCutoffIso)
+                .order('last_heartbeat_at', { ascending: false });
+
+              if (!workers || workers.length === 0) {
+                console.warn(`📱 [BRIDGE] Enabled, but zero online workers — falling back to API.`);
+                return false;
+              }
+
+              const reqThreadId = typeof thread_id === 'string' && thread_id.trim() ? thread_id.trim() : null;
+              let preferredWorker: any = null;
+              if (reqThreadId) {
+                preferredWorker = workers.find((w: any) =>
+                  Array.isArray(w.sticky_threads) && w.sticky_threads.includes(reqThreadId)
+                );
+              }
+              if (!preferredWorker) {
+                const sorted = [...workers].sort((a: any, b: any) => {
+                  const freeA = (a.max_slots || 3) - (a.active_slots || 0);
+                  const freeB = (b.max_slots || 3) - (b.active_slots || 0);
+                  return freeB - freeA;
+                });
+                preferredWorker = sorted[0];
+              }
+
+              const isAmharicBridge = (lang || 'am') === 'am';
+              const isMiniMode = mode === 'passage_explain';
+              const bridgeSystemPrompt = isMiniMode
+                ? (isAmharicBridge ? MINI_MIRON_AMHARIC_PROMPT : MINI_MIRON_SYSTEM_PROMPT)
+                : `${activeSystemPrompt}\n\nBRIDGE NOTE (WAVE 1): Respond conversationally with clear explanations and LaTeX math. Do NOT emit [QUIZ_0], [FLASHCARD_1], [SNAPSHOT_0], or [BOARD_...] tags.`;
+
+              const baseTitle = (cfg.system_prompt_title || 'Miron Athena').trim();
+              const promptHash = computeShortHash(bridgeSystemPrompt);
+              let promptVersion = Number(cfg.system_prompt_version || 1);
+              if (!isMiniMode && cfg.system_prompt_hash !== promptHash) {
+                promptVersion = cfg.system_prompt_hash ? promptVersion + 1 : promptVersion;
+                await supabase
+                  .from('miron_bridge_config')
+                  .update({
+                    system_prompt_version: promptVersion,
+                    system_prompt_hash: promptHash,
+                    updated_at: new Date().toISOString()
+                  })
+                  .eq('id', 1);
+              }
+              const versionedTitle = isMiniMode ? `${baseTitle} Mini v${promptVersion}` : `${baseTitle} v${promptVersion}`;
+
+              const normalizedHistory = (Array.isArray(history) ? history : [])
+                .slice(-20)
+                .filter((m: any) => m && typeof m.text === 'string' && m.text.trim())
+                .map((m: any) => ({
+                  role: m.side === 'user' || m.role === 'user' ? 'user' : 'model',
+                  text: String(m.text)
+                }));
+
+              const { data: jobRow, error: jobErr } = await supabase
+                .from('miron_bridge_jobs')
+                .insert({
+                  user_id: userId,
+                  thread_id: reqThreadId,
+                  preferred_worker_id: preferredWorker?.worker_id || null,
+                  status: 'queued',
+                  prompt: String(prompt),
+                  history: normalizedHistory,
+                  context: context ? String(context) : null,
+                  mode: mode || 'chat',
+                  lang: lang || 'am',
+                  system_prompt_title: versionedTitle,
+                  system_prompt_version: promptVersion,
+                  system_prompt: bridgeSystemPrompt,
+                  model_slug: cfg.model_slug || null
+                })
+                .select('id')
+                .single();
+
+              if (jobErr || !jobRow?.id) {
+                console.warn(`📱 [BRIDGE] Failed inserting job (${jobErr?.message}) — falling back.`);
+                return false;
+              }
+
+              const jobId = jobRow.id;
+              console.log(`📱 [BRIDGE DISPATCH] job=${jobId} preferredWorker=${preferredWorker?.worker_id || 'any'} thread=${reqThreadId || 'none'} sysTitle=${JSON.stringify(versionedTitle)}`);
+
+              const streamChannel = supabase.channel(`miron-bridge-stream:${jobId}`, {
+                config: { broadcast: { self: false } }
+              });
+              const dispatchChannel = supabase.channel('miron-bridge-dispatch', {
+                config: { broadcast: { self: false } }
+              });
+
+              const bridgeOutcome = await new Promise<'completed' | 'fallback' | 'error'>((resolve) => {
+                let settled = false;
+                let pickedUp = false;
+                let pickupTimer: number | null = null;
+                let hardTimer: number | null = null;
+
+                const finish = (outcome: 'completed' | 'fallback' | 'error') => {
+                  if (settled) return;
+                  settled = true;
+                  if (pickupTimer !== null) clearTimeout(pickupTimer);
+                  if (hardTimer !== null) clearTimeout(hardTimer);
+                  resolve(outcome);
+                };
+
+                pickupTimer = setTimeout(() => {
+                  if (!pickedUp) {
+                    console.warn(`📱 [BRIDGE TIMEOUT] job=${jobId} not claimed within 10s — falling back to API.`);
+                    finish('fallback');
+                  }
+                }, 10_000);
+
+                hardTimer = setTimeout(() => {
+                  console.warn(`📱 [BRIDGE HARD TIMEOUT] job=${jobId} exceeded 110s.`);
+                  finish(finalText.length === 0 ? 'fallback' : 'completed');
+                }, 110_000);
+
+                streamChannel
+                  .on('broadcast', { event: 'bridge_event' }, ({ payload }: any) => {
+                    if (!payload || typeof payload !== 'object') return;
+                    pickedUp = true;
+                    if (pickupTimer !== null) {
+                      clearTimeout(pickupTimer);
+                      pickupTimer = null;
+                    }
+
+                    const evType = payload.type;
+                    if (evType === 'claimed') {
+                      sendEvent('status', {
+                        message: isAmharicBridge ? 'ጥያቄህን እየተመለከትኩ ነው...' : 'Connecting to Miron...'
+                      });
+                    } else if (evType === 'status') {
+                      // Never forward raw thinking text — only emit clean animation state
+                      if (payload.stage === 'thinking') {
+                        sendEvent('status', {
+                          message: isAmharicBridge ? 'በጥልቀት በማሰብ ላይ...' : 'Thinking deeply...'
+                        });
+                      } else if (payload.message) {
+                        sendEvent('status', { message: String(payload.message) });
+                      }
+                    } else if (evType === 'chunk' && typeof payload.delta === 'string' && payload.delta) {
+                      finalText += payload.delta;
+                      sendEvent('chunk', { delta: payload.delta });
+                    } else if (evType === 'done') {
+                      finish('completed');
+                    } else if (evType === 'error') {
+                      console.warn(`📱 [BRIDGE WORKER ERR] job=${jobId} err=${payload.message}`);
+                      finish(finalText.length === 0 ? 'fallback' : 'error');
+                    }
+                  })
+                  .subscribe(async (status: string) => {
+                    if (status === 'SUBSCRIBED') {
+                      try {
+                        await new Promise<void>((resSub) => {
+                          const t = setTimeout(() => resSub(), 2500);
+                          dispatchChannel.subscribe((ds: string) => {
+                            if (ds === 'SUBSCRIBED') {
+                              clearTimeout(t);
+                              resSub();
+                            }
+                          });
+                        });
+                        await dispatchChannel.send({
+                          type: 'broadcast',
+                          event: 'new_job',
+                          payload: {
+                            job_id: jobId,
+                            preferred_worker_id: preferredWorker?.worker_id || null,
+                            thread_id: reqThreadId
+                          }
+                        });
+                      } catch (sendErr: any) {
+                        console.warn(`📱 [BRIDGE DOORBELL ERR] ${sendErr?.message}`);
+                      }
+                    }
+                  });
+              });
+
+              try { await supabase.removeChannel(streamChannel); } catch (_) {}
+              try { await supabase.removeChannel(dispatchChannel); } catch (_) {}
+
+              if (bridgeOutcome === 'completed') {
+                await supabase
+                  .from('miron_bridge_jobs')
+                  .update({ status: 'completed', completed_at: new Date().toISOString() })
+                  .eq('id', jobId);
+                return true;
+              }
+              if (bridgeOutcome === 'fallback') {
+                await supabase
+                  .from('miron_bridge_jobs')
+                  .update({ status: 'timeout', error_message: 'Auto-fell back to API', completed_at: new Date().toISOString() })
+                  .eq('id', jobId);
+                return false;
+              }
+              throw new Error('Bridge stream interrupted mid-response.');
+            } catch (bridgeErr: any) {
+              if (finalText.length > 0) throw bridgeErr;
+              console.warn(`📱 [BRIDGE FALLBACK] ${bridgeErr?.message || bridgeErr}`);
+              return false;
+            }
+          };
+
+          if (await tryPhoneBridge()) {
+            return;
+          }
           if (mode === 'passage_explain') {
             const isAmharic = (lang || 'am') === 'am';
             if (activeProvider === 'nvidia') {
