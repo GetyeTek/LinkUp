@@ -1595,6 +1595,7 @@ serve(async (req) => {
         // Instant Server Pickup Event: Student sees active verification within 150ms
         sendEvent('status', {
           kind: 'thinking',
+          stage: 'pickup',
           message: isAmharicChat ? 'ጥያቄህን እያየሁ ነው...' : 'Miron is reviewing your question...'
         });
 
@@ -1765,6 +1766,7 @@ serve(async (req) => {
                       if (tMarks.bridge_claimed === undefined) mark('bridge_claimed');
                       sendEvent('status', {
                         kind: 'thinking',
+                        stage: 'claimed',
                         message: isAmharicBridge ? 'ጥያቄህን እየተመለከትኩ ነው...' : 'Connecting to Miron...'
                       });
                     } else if (evType === 'status') {
@@ -1773,16 +1775,17 @@ serve(async (req) => {
                         const cleanHeadline = sanitizeThoughtHeadline(payload.headline);
                         if (cleanHeadline && cleanHeadline !== lastThoughtHeadline) {
                           lastThoughtHeadline = cleanHeadline;
-                          sendEvent('status', { kind: 'thinking', message: cleanHeadline });
+                          sendEvent('status', { kind: 'thinking', stage: 'thinking', message: cleanHeadline });
                         } else if (!lastThoughtHeadline) {
                           lastThoughtHeadline = '__default__';
                           sendEvent('status', {
                             kind: 'thinking',
+                            stage: 'thinking',
                             message: isAmharicBridge ? 'በጥልቀት በማሰብ ላይ...' : 'Thinking deeply...'
                           });
                         }
                       } else if (payload.message) {
-                        sendEvent('status', { kind: 'status', message: String(payload.message) });
+                        sendEvent('status', { kind: 'status', stage: 'status', message: String(payload.message) });
                       }
                     } else if (evType === 'chunk' && typeof payload.delta === 'string' && payload.delta) {
                       if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
