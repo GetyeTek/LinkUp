@@ -455,6 +455,9 @@
                     } catch(_) {}
                 }
 
+                function isPlaceholderOutput(txt) {
+                    return /^thinking(?:\.{1,3}|…)?$/i.test(String(txt || '').trim());
+                }
                 var slot = null;
                 var sentThinking = false;
                 var lastThoughtHeadline = '';
@@ -552,6 +555,13 @@
                             }
                         }
                         if (hasOutput) {
+                            if (isPlaceholderOutput(prog.output)) {
+                                if (!sentThinking) {
+                                    sentThinking = true;
+                                    sendBridgeEvent({ type: 'status', stage: 'thinking' });
+                                }
+                                return;
+                            }
                             if (pTel.send_to_first_output_ms === null) {
                                 pTel.send_to_first_output_ms = Math.round(performance.now() - tSend0);
                                 if (pTel.send_to_first_token_ms === null) {
