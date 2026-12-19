@@ -450,6 +450,11 @@ serve(async (req) => {
   try {
     const reqStart = performance.now();
     const elapsed = () => `${(performance.now() - reqStart).toFixed(0)}ms`;
+    const tMarks: Record<string, number> = { req_start_epoch: Date.now() };
+    const mark = (k: string) => { tMarks[k] = Math.round(performance.now() - reqStart); };
+    let bridgePhoneTelemetry: any = null;
+    let bridgeProviderUsed: string = activeProvider;
+    let bridgeFallbackReason: string | null = null;
     console.log(`⏱️ [REQ START] Incoming request received`);
 
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -475,6 +480,7 @@ serve(async (req) => {
       });
     }
 
+    mark('auth_done');
     const userId = user.id;
     const { history, prompt, context, mode, lang, sex, name, provider, thread_id } = await req.json();
     const activeProvider: "gemini" | "nvidia" =
@@ -504,6 +510,7 @@ serve(async (req) => {
       }), { status: isBroke ? 402 : 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
+    mark('credits_done');
         // 3. Inspect user Pro status, gender identity, and name for personal address
     const { data: userProfile } = await supabase
       .from('profiles')
@@ -511,6 +518,7 @@ serve(async (req) => {
       .eq('id', userId)
       .maybeSingle();
 
+    mark('profile_done');
     const isPro = Boolean(userProfile?.is_pro && (!userProfile?.pro_expires_at || new Date(userProfile.pro_expires_at) > new Date()));
 
     const rawName = userProfile?.full_name || name || user?.user_metadata?.full_name || '';
@@ -1600,7 +1608,9 @@ serve(async (req) => {
                 .gte('last_heartbeat_at', staleCutoffIso)
                 .order('last_heartbeat_at', { ascending: false });
 
+              mark('bridge_cfg_done');
               if (!workers || workers.length === 0) {
+                bridgeFallbackReason = 'no_online_workers';
                 console.warn(`📱 [BRIDGE] Enabled, but zero online workers — falling back to API.`);
                 return false;
               }
@@ -1676,6 +1686,7 @@ serve(async (req) => {
                 return false;
               }
 
+              mark('job_inserted');
               const jobId = jobRow.id;
               console.log(`📱 [BRIDGE DISPATCH] job=${jobId} preferredWorker=${preferredWorker?.worker_id || 'any'} thread=${reqThreadId || 'none'} sysTitle=${JSON.stringify(versionedTitle)}`);
 
@@ -1723,12 +1734,14 @@ serve(async (req) => {
 
                     const evType = payload.type;
                     if (evType === 'claimed') {
+                      if (tMarks.bridge_claimed === undefined) mark('bridge_claimed');
                       sendEvent('status', {
                         message: isAmharicBridge ? 'ጥያቄህን እየተመለከትኩ ነው...' : 'Connecting to Miron...'
                       });
                     } else if (evType === 'status') {
                       // Never forward raw thinking text — only emit clean animation state
                       if (payload.stage === 'thinking') {
+                        if (tMarks.bridge_first_thinking === undefined) mark('bridge_first_thinking');
                         sendEvent('status', {
                           message: isAmharicBridge ? 'በጥልቀት በማሰብ ላይ...' : 'Thinking deeply...'
                         });
@@ -1736,11 +1749,15 @@ serve(async (req) => {
                         sendEvent('status', { message: String(payload.message) });
                       }
                     } else if (evType === 'chunk' && typeof payload.delta === 'string' && payload.delta) {
+                      if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
                       finalText += payload.delta;
                       sendEvent('chunk', { delta: payload.delta });
                     } else if (evType === 'done') {
+                      mark('bridge_done');
+                      if (payload.telemetry) bridgePhoneTelemetry = payload.telemetry;
                       finish('completed');
                     } else if (evType === 'error') {
+                      bridgeFallbackReason = String(payload.message || 'worker_error');
                       console.warn(`📱 [BRIDGE WORKER ERR] job=${jobId} err=${payload.message}`);
                       finish(finalText.length === 0 ? 'fallback' : 'error');
                     }
@@ -1766,6 +1783,7 @@ serve(async (req) => {
                             thread_id: reqThreadId
                           }
                         });
+                        mark('doorbell_sent');
                       } catch (sendErr: any) {
                         console.warn(`📱 [BRIDGE DOORBELL ERR] ${sendErr?.message}`);
                       }
@@ -1777,6 +1795,7 @@ serve(async (req) => {
               try { await supabase.removeChannel(dispatchChannel); } catch (_) {}
 
               if (bridgeOutcome === 'completed') {
+                bridgeProviderUsed = 'phone_bridge';
                 await supabase
                   .from('miron_bridge_jobs')
                   .update({ status: 'completed', completed_at: new Date().toISOString() })
@@ -1784,6 +1803,7 @@ serve(async (req) => {
                 return true;
               }
               if (bridgeOutcome === 'fallback') {
+                if (!bridgeFallbackReason) bridgeFallbackReason = 'pickup_timeout_10s';
                 await supabase
                   .from('miron_bridge_jobs')
                   .update({ status: 'timeout', error_message: 'Auto-fell back to API', completed_at: new Date().toISOString() })
@@ -2366,12 +2386,19 @@ serve(async (req) => {
               `🏁 [MIRON COMPLETED] runtime=${elapsed()} provider=${activeProvider} textLen=${finalText.length} snapshots=${inlineSnapshots.length} quizzes=${inlineQuizzes.length} flashcards=${inlineFlashcards.length} thoughts=${extractedThoughts.length} uiCommand=${JSON.stringify(uiCommand)} preview=${JSON.stringify(finalText.slice(0, 180))}`
             );
 
+            mark('edge_total');
             sendEvent('done', {
               snapshots: inlineSnapshots,
               quizzes: inlineQuizzes,
               flashcards: inlineFlashcards,
               ui_command: uiCommand,
-              thoughts: extractedThoughts
+              thoughts: extractedThoughts,
+              telemetry: {
+                provider_used: bridgeProviderUsed,
+                fallback_reason: bridgeFallbackReason,
+                edge_ms: tMarks,
+                phone: bridgePhoneTelemetry
+              }
             });
           }
 
