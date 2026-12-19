@@ -857,37 +857,35 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 10px;
-    padding: 7px 14px;
+    gap: 9px;
+    padding: 6px 12px;
     margin-bottom: 14px;
     border-radius: 99px;
-    background: linear-gradient(120deg, rgba(66, 215, 184, 0.12) 0%, rgba(155, 89, 182, 0.14) 50%, rgba(66, 215, 184, 0.12) 100%);
-    background-size: 200% 100%;
-    border: 1px solid rgba(66, 215, 184, 0.35);
-    box-shadow: 0 0 18px rgba(66, 215, 184, 0.16), inset 0 0 10px rgba(155, 89, 182, 0.12);
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: none;
     width: fit-content;
     max-width: 100%;
     overflow: hidden;
-    animation: mironThinkingAura 2.6s ease-in-out infinite;
 }
 
 .miron-thinking-orb {
-    width: 10px;
-    height: 10px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    background: radial-gradient(circle at 30% 30%, #9ef7e3, #42d7b8 60%, #9b59b6);
-    box-shadow: 0 0 12px rgba(66, 215, 184, 0.85);
-    animation: mironOrbBreath 1.4s ease-in-out infinite;
+    background: #42d7b8;
+    opacity: 0.85;
+    animation: mironOrbBreath 2.4s ease-in-out infinite;
     flex-shrink: 0;
 }
 
 .miron-thinking-label {
     font-size: 0.82rem;
-    font-weight: 600;
-    letter-spacing: 0.15px;
-    color: #e8fbf6;
-    -webkit-text-fill-color: #e8fbf6;
-    text-shadow: 0 0 10px rgba(158, 247, 227, 0.28);
+    font-weight: 500;
+    letter-spacing: 0.1px;
+    color: #e6edf3;
+    -webkit-text-fill-color: #e6edf3;
+    text-shadow: none;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -895,11 +893,11 @@
 }
 
 .miron-headline-roll {
-    animation: mironHeadlineRoll 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: mironHeadlineRoll 0.25s ease-out;
 }
 
 @keyframes mironHeadlineRoll {
-    from { opacity: 0; transform: translateY(5px); }
+    from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: translateY(0); }
 }
 
@@ -907,39 +905,29 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
+    opacity: 0.55;
 }
 
 .miron-thinking-dots span {
-    width: 4px;
-    height: 4px;
+    width: 3px;
+    height: 3px;
     border-radius: 50%;
-    background: #42d7b8;
-    animation: mironThinkDot 1.2s ease-in-out infinite;
+    background: #cbd5e1;
+    animation: mironThinkDot 1.8s ease-in-out infinite;
 }
 
-.miron-thinking-dots span:nth-child(2) { animation-delay: 0.18s; background: #7dd3fc; }
-.miron-thinking-dots span:nth-child(3) { animation-delay: 0.36s; background: #c084fc; }
-
-@keyframes mironThinkingAura {
-    0%, 100% { background-position: 0% 50%; border-color: rgba(66, 215, 184, 0.32); }
-    50% { background-position: 100% 50%; border-color: rgba(192, 132, 252, 0.55); }
-}
+.miron-thinking-dots span:nth-child(2) { animation-delay: 0.25s; }
+.miron-thinking-dots span:nth-child(3) { animation-delay: 0.5s; }
 
 @keyframes mironOrbBreath {
-    0%, 100% { transform: scale(0.85); opacity: 0.78; }
-    50% { transform: scale(1.22); opacity: 1; }
-}
-
-@keyframes mironShimmerText {
-    0% { background-position: 200% 50%; }
-    100% { background-position: -200% 50%; }
+    0%, 100% { transform: scale(0.88); opacity: 0.55; }
+    50% { transform: scale(1.1); opacity: 0.95; }
 }
 
 @keyframes mironThinkDot {
-    0%, 80%, 100% { transform: translateY(0); opacity: 0.35; }
-    40% { transform: translateY(-3px); opacity: 1; }
+    0%, 80%, 100% { opacity: 0.3; }
+    40% { opacity: 0.9; }
 }
-
 .streaming-cursor {
     display: inline-block;
     width: 6px;
