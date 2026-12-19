@@ -512,7 +512,18 @@ serve(async (req) => {
     }
 
     mark('credits_done');
-        // 3. Inspect user Pro status, gender identity, and name for personal address
+    // 3. Fetch profile and phone bridge state in parallel to cut serial DB latency
+    const staleCutoffIso = new Date(Date.now() - 45_000).toISOString();
+    const bridgePrefetchPromise = Promise.all([
+      supabase.from('miron_bridge_config').select('*').eq('id', 1).maybeSingle(),
+      supabase
+        .from('miron_bridge_workers')
+        .select('*')
+        .in('status', ['ONLINE', 'BUSY'])
+        .gte('last_heartbeat_at', staleCutoffIso)
+        .order('last_heartbeat_at', { ascending: false })
+    ]);
+
     const { data: userProfile } = await supabase
       .from('profiles')
       .select('is_pro, pro_expires_at, sex, full_name')
@@ -577,7 +588,7 @@ serve(async (req) => {
 
       const selected = availableKeys[0];
       console.log(`🔑 [KEY PICKED] service=${service} id=${selected.id} name=${JSON.stringify(selected.name || 'unnamed')}`);
-      await supabase.from('api_keys').update({ last_used_at: now.toISOString() }).eq('id', selected.id);
+      supabase.from('api_keys').update({ last_used_at: now.toISOString() }).eq('id', selected.id).then(() => {}, () => {});
       return selected;
     }
 
@@ -1593,23 +1604,11 @@ serve(async (req) => {
           // --- OPTIONAL BYPASS: LIVE PHONE AI STUDIO BRIDGE ---
           const tryPhoneBridge = async (): Promise<boolean> => {
             try {
-              const { data: cfg } = await supabase
-                .from('miron_bridge_config')
-                .select('*')
-                .eq('id', 1)
-                .maybeSingle();
+              const [{ data: cfg }, { data: workers }] = await bridgePrefetchPromise;
+              mark('bridge_cfg_done');
 
               if (!cfg || !cfg.enabled) return false;
 
-              const staleCutoffIso = new Date(Date.now() - 45_000).toISOString();
-              const { data: workers } = await supabase
-                .from('miron_bridge_workers')
-                .select('*')
-                .in('status', ['ONLINE', 'BUSY'])
-                .gte('last_heartbeat_at', staleCutoffIso)
-                .order('last_heartbeat_at', { ascending: false });
-
-              mark('bridge_cfg_done');
               if (!workers || workers.length === 0) {
                 bridgeFallbackReason = 'no_online_workers';
                 console.warn(`📱 [BRIDGE] Enabled, but zero online workers — falling back to API.`);
@@ -1643,14 +1642,15 @@ serve(async (req) => {
               let promptVersion = Number(cfg.system_prompt_version || 1);
               if (!isMiniMode && cfg.system_prompt_hash !== promptHash) {
                 promptVersion = cfg.system_prompt_hash ? promptVersion + 1 : promptVersion;
-                await supabase
+                supabase
                   .from('miron_bridge_config')
                   .update({
                     system_prompt_version: promptVersion,
                     system_prompt_hash: promptHash,
                     updated_at: new Date().toISOString()
                   })
-                  .eq('id', 1);
+                  .eq('id', 1)
+                  .then(() => {}, () => {});
               }
               const versionedTitle = isMiniMode ? `${baseTitle} Mini v${promptVersion}` : `${baseTitle} v${promptVersion}`;
 
@@ -1691,6 +1691,21 @@ serve(async (req) => {
               const jobId = jobRow.id;
               console.log(`📱 [BRIDGE DISPATCH] job=${jobId} preferredWorker=${preferredWorker?.worker_id || 'any'} thread=${reqThreadId || 'none'} sysTitle=${JSON.stringify(versionedTitle)}`);
 
+              const sanitizeThoughtHeadline = (raw: unknown): string | null => {
+                if (typeof raw !== 'string') return null;
+                const cleaned = raw
+                  .replace(/[*_`#]+/g, '')
+                  .replace(/\s+/g, ' ')
+                  .replace(/[:.]+$/, '')
+                  .trim();
+                if (cleaned.length < 3 || cleaned.length > 68) return null;
+                if (/[\r\n{}<>]|https?:\/\//i.test(cleaned)) return null;
+                if (/\b(tool|function|rpc|supabase|database|backend|api|json|xml|cxp|system prompt|bridge note|instructions|webhook|edge function|sql|pinecone|secret|read_book_section|get_book_toc|render_quiz|render_flashcards|render_book_snapshot|fetch_available_boards|open_page|aistudio|ai studio|omni)\b/i.test(cleaned)) {
+                  return null;
+                }
+                return cleaned;
+              };
+
               const streamChannel = supabase.channel(`miron-bridge-stream:${jobId}`, {
                 config: { broadcast: { self: false } }
               });
@@ -1698,9 +1713,20 @@ serve(async (req) => {
                 config: { broadcast: { self: false } }
               });
 
+              const dispatchSubPromise = new Promise<void>((resSub) => {
+                const t = setTimeout(() => resSub(), 2500);
+                dispatchChannel.subscribe((ds: string) => {
+                  if (ds === 'SUBSCRIBED') {
+                    clearTimeout(t);
+                    resSub();
+                  }
+                });
+              });
+
               const bridgeOutcome = await new Promise<'completed' | 'fallback' | 'error'>((resolve) => {
                 let settled = false;
                 let pickedUp = false;
+                let lastThoughtHeadline = '';
                 let pickupTimer: number | null = null;
                 let hardTimer: number | null = null;
 
@@ -1737,17 +1763,25 @@ serve(async (req) => {
                     if (evType === 'claimed') {
                       if (tMarks.bridge_claimed === undefined) mark('bridge_claimed');
                       sendEvent('status', {
+                        kind: 'status',
                         message: isAmharicBridge ? 'ጥያቄህን እየተመለከትኩ ነው...' : 'Connecting to Miron...'
                       });
                     } else if (evType === 'status') {
-                      // Never forward raw thinking text — only emit clean animation state
                       if (payload.stage === 'thinking') {
                         if (tMarks.bridge_first_thinking === undefined) mark('bridge_first_thinking');
-                        sendEvent('status', {
-                          message: isAmharicBridge ? 'በጥልቀት በማሰብ ላይ...' : 'Thinking deeply...'
-                        });
+                        const cleanHeadline = sanitizeThoughtHeadline(payload.headline);
+                        if (cleanHeadline && cleanHeadline !== lastThoughtHeadline) {
+                          lastThoughtHeadline = cleanHeadline;
+                          sendEvent('status', { kind: 'thinking', message: cleanHeadline });
+                        } else if (!lastThoughtHeadline) {
+                          lastThoughtHeadline = '__default__';
+                          sendEvent('status', {
+                            kind: 'thinking',
+                            message: isAmharicBridge ? 'በጥልቀት በማሰብ ላይ...' : 'Thinking deeply...'
+                          });
+                        }
                       } else if (payload.message) {
-                        sendEvent('status', { message: String(payload.message) });
+                        sendEvent('status', { kind: 'status', message: String(payload.message) });
                       }
                     } else if (evType === 'chunk' && typeof payload.delta === 'string' && payload.delta) {
                       if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
@@ -1766,15 +1800,7 @@ serve(async (req) => {
                   .subscribe(async (status: string) => {
                     if (status === 'SUBSCRIBED') {
                       try {
-                        await new Promise<void>((resSub) => {
-                          const t = setTimeout(() => resSub(), 2500);
-                          dispatchChannel.subscribe((ds: string) => {
-                            if (ds === 'SUBSCRIBED') {
-                              clearTimeout(t);
-                              resSub();
-                            }
-                          });
-                        });
+                        await dispatchSubPromise;
                         await dispatchChannel.send({
                           type: 'broadcast',
                           event: 'new_job',
@@ -1792,23 +1818,25 @@ serve(async (req) => {
                   });
               });
 
-              try { await supabase.removeChannel(streamChannel); } catch (_) {}
-              try { await supabase.removeChannel(dispatchChannel); } catch (_) {}
+              supabase.removeChannel(streamChannel).catch(() => {});
+              supabase.removeChannel(dispatchChannel).catch(() => {});
 
               if (bridgeOutcome === 'completed') {
                 bridgeProviderUsed = 'phone_bridge';
-                await supabase
+                supabase
                   .from('miron_bridge_jobs')
                   .update({ status: 'completed', completed_at: new Date().toISOString() })
-                  .eq('id', jobId);
+                  .eq('id', jobId)
+                  .then(() => {}, () => {});
                 return true;
               }
               if (bridgeOutcome === 'fallback') {
                 if (!bridgeFallbackReason) bridgeFallbackReason = 'pickup_timeout_10s';
-                await supabase
+                supabase
                   .from('miron_bridge_jobs')
                   .update({ status: 'timeout', error_message: 'Auto-fell back to API', completed_at: new Date().toISOString() })
-                  .eq('id', jobId);
+                  .eq('id', jobId)
+                  .then(() => {}, () => {});
                 return false;
               }
               throw new Error('Bridge stream interrupted mid-response.');
@@ -1818,7 +1846,6 @@ serve(async (req) => {
               return false;
             }
           };
-
           if (await tryPhoneBridge()) {
             return;
           }
