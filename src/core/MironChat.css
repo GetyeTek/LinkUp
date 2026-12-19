@@ -236,6 +236,35 @@
 .athena-telemetry-btn:hover {
     background: rgba(66, 215, 184, 0.18);
 }
+.miron-math-portal {
+    position: fixed;
+    inset: 0;
+    z-index: 2300;
+}
+
+.miron-open-math-btn {
+    margin-top: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 14px;
+    border-radius: 12px;
+    background: rgba(66, 215, 184, 0.12);
+    border: 1px solid rgba(66, 215, 184, 0.38);
+    color: #9ef7e3;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.miron-open-math-btn:hover {
+    background: rgba(66, 215, 184, 0.2);
+}
+
+.miron-open-math-btn:active {
+    transform: scale(0.98);
+}
 
 .miron-telemetry-backdrop {
     position: fixed;
