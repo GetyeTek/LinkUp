@@ -896,6 +896,29 @@ export default {
         }
       }
 
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('text/event-stream')) {
+        responseHeaders.set('Cache-Control', 'no-cache, no-transform');
+        responseHeaders.set('X-Accel-Buffering', 'no');
+        recordDirectTelemetry(request, env, ctx, {
+          reqStart,
+          method: request.method,
+          category: routeInfo.category,
+          label: routeInfo.label,
+          path: cleanPath,
+          reqBytes: postBodyStr ? new TextEncoder().encode(postBodyStr).byteLength : 0,
+          resBytes: 0,
+          status: response.status,
+          isHit: isEdgeHit,
+          cacheTag: 'SSE-PASSTHROUGH'
+        });
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: responseHeaders
+        });
+      }
+
       return wrapResponseWithTelemetry(request, env, ctx, response, responseHeaders, {
         reqStart,
         method: request.method,
