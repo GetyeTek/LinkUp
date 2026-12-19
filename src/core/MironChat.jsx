@@ -214,9 +214,11 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
                         >
                             <i className="fa-solid fa-gauge-high"></i>
                             <span>
-                                {m.telemetry.client?.first_any_token_ms != null
-                                    ? `${(m.telemetry.client.first_any_token_ms / 1000).toFixed(2)}s TTFT`
-                                    : 'Telemetry'}
+                                {m.telemetry.client?.first_chunk_ms != null
+                                    ? `${(m.telemetry.client.first_chunk_ms / 1000).toFixed(2)}s TTFT`
+                                    : (m.telemetry.client?.first_any_token_ms != null
+                                        ? `${(m.telemetry.client.first_any_token_ms / 1000).toFixed(2)}s TTFT`
+                                        : 'Telemetry')}
                             </span>
                         </button>
                     )}
@@ -741,30 +743,34 @@ const MironChat = ({
 
         const currentThreadId = currentThread?.id;
 
-        // 1. Insert User Message to Database
+        // 1. Insert User Message to Database in parallel with Miron request
         let dbUserMsgId = tempId;
-        if (currentThreadId) {
-            try {
-                const { data: savedUserMsg } = await supabase
-                    .from('miron_messages')
-                    .insert({
-                        thread_id: currentThreadId,
-                        user_id: sessionUser.id,
-                        role: 'user',
-                        text: textToSend
-                    })
-                    .select()
-                    .single();
-                if (savedUserMsg) dbUserMsgId = savedUserMsg.id;
-            } catch (e) {
-                console.error("Failed to persist user message:", e);
-            }
-        }
+        const userMsgInsertPromise = currentThreadId
+            ? supabase
+                .from('miron_messages')
+                .insert({
+                    thread_id: currentThreadId,
+                    user_id: sessionUser.id,
+                    role: 'user',
+                    text: textToSend
+                })
+                .select()
+                .single()
+                .then(({ data: savedUserMsg }) => {
+                    if (savedUserMsg?.id) dbUserMsgId = savedUserMsg.id;
+                    return dbUserMsgId;
+                })
+                .catch((e) => {
+                    console.error("Failed to persist user message:", e);
+                    return tempId;
+                })
+            : Promise.resolve(tempId);
 
         // 2. Stream Miron Edge Function Response directly at native wire speed
         let accumulatedText = '';
 
         const finalizeTurn = async (data, completeText) => {
+            await userMsgInsertPromise;
             let persistedCards = data?.flashcards || null;
             if (data?.flashcards && Array.isArray(data.flashcards) && data.flashcards.length > 0) {
                 try {
@@ -869,14 +875,15 @@ const MironChat = ({
             }, {
                 onStatus: (statusMessage, event) => {
                     if (tFirstStatus === null) tFirstStatus = performance.now();
-                    const isThinkingEvent = event?.kind === 'thinking' || /thinking|reasoning|በጥልቀት|እያሰብ|እያሰበ/i.test(statusMessage || '');
-                    if (tFirstThinking === null && isThinkingEvent) {
+                    const isRealThinking = event?.stage === 'thinking' || (!event?.stage && /thinking|reasoning|በጥልቀት|እያሰብ|እያሰበ/i.test(statusMessage || ''));
+                    if (tFirstThinking === null && isRealThinking) {
                         tFirstThinking = performance.now();
                     }
+                    const isThinkingUi = event?.kind === 'thinking' || isRealThinking;
                     setMessages(prev => prev.map(m => m.id === mironTempId ? {
                         ...m,
                         status: statusMessage,
-                        statusKind: isThinkingEvent ? 'thinking' : 'status'
+                        statusKind: isThinkingUi ? 'thinking' : 'status'
                     } : m));
                 },
                 onChunk: (delta) => {
@@ -898,6 +905,7 @@ const MironChat = ({
                 }
             });
         } catch (error) {
+            await userMsgInsertPromise;
             console.error("Miron Communication Error:", error);
             const errMsg = String(error?.message || '').toLowerCase();
             const isBroke = errMsg.includes('402') || errMsg.includes('insufficient_credits') || errMsg.includes('insufficient linkup credits') || errMsg.includes('out of linkup credits');
@@ -1043,8 +1051,9 @@ const MironChat = ({
                     { label: '14. AI Studio -> First Token (Any!)', ms: p.send_to_first_token_ms, highlight: true },
                     { label: '15. AI Studio Internal Wire TTFT', ms: p.wire_ttft_ms, note: p.transport ? `(${p.transport})` : '' },
                     { label: '16. Thinking -> First Output', ms: (p.send_to_first_output_ms != null && p.send_to_first_thought_ms != null) ? Math.max(0, p.send_to_first_output_ms - p.send_to_first_thought_ms) : null },
-                    { label: '17. Total Client TTFT (First Token)', ms: c.first_any_token_ms, highlight: true },
-                    { label: '18. Total Client Wall Time', ms: c.total_ms }
+                    { label: '17. First Real Thinking', ms: c.first_thinking_ms },
+                    { label: '18. Answer TTFT (First Word)', ms: c.first_chunk_ms, highlight: true },
+                    { label: '19. Total Client Wall Time', ms: c.total_ms }
                 ];
                 const numericMs = rows.filter(r => !r.isMeta && !r.highlight && r.ms != null).map(r => r.ms);
                 const maxStep = numericMs.length ? Math.max(...numericMs, 1) : 1;
