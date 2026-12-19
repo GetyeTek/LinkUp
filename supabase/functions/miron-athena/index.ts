@@ -453,7 +453,7 @@ serve(async (req) => {
     const tMarks: Record<string, number> = { req_start_epoch: Date.now() };
     const mark = (k: string) => { tMarks[k] = Math.round(performance.now() - reqStart); };
     let bridgePhoneTelemetry: any = null;
-    let bridgeProviderUsed: string = activeProvider;
+    let bridgeProviderUsed: string = PRIMARY_PROVIDER;
     let bridgeFallbackReason: string | null = null;
     console.log(`⏱️ [REQ START] Incoming request received`);
 
@@ -485,6 +485,7 @@ serve(async (req) => {
     const { history, prompt, context, mode, lang, sex, name, provider, thread_id } = await req.json();
     const activeProvider: "gemini" | "nvidia" =
       provider === "nvidia" || provider === "gemini" ? provider : PRIMARY_PROVIDER;
+    bridgeProviderUsed = activeProvider;
     console.log(
       `🧭 [REQ CONFIG] user=${userId} mode=${mode || 'chat'} lang=${lang || 'am'} requestedProvider=${provider || 'default'} activeProvider=${activeProvider} primary=${PRIMARY_PROVIDER} fallbackNvidia=${ENABLE_NVIDIA_FALLBACK} nvidiaModel=${NVIDIA_MODEL} geminiModel=${GEMINI_MODEL} historyCount=${Array.isArray(history) ? history.length : 0} contextLen=${context ? String(context).length : 0} promptPreview=${JSON.stringify(prompt.slice(0, 140))}`
     );
