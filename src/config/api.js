@@ -63,7 +63,7 @@ export const invokeMironStream = async (payload, { onStatus, onChunk, onDone, on
                 }
 
                 if (event.type === 'status' && onStatus) {
-                    onStatus(event.message);
+                    onStatus(event.message, event);
                 } else if (event.type === 'chunk' && onChunk) {
                     onChunk(event.delta);
                 } else if (event.type === 'done' && onDone) {
