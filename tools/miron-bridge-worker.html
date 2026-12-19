@@ -94,7 +94,13 @@
                 <input id="cfg-wakelock" type="checkbox" checked class="cfg-field accent-[#3FB950]">
                 <span class="text-[#3FB950] font-semibold">WakeLock</span>
             </label>
+            <label class="flex items-center gap-1.5 cursor-pointer col-span-2">
+                <input id="cfg-math-high" type="checkbox" checked class="cfg-field accent-[#BC8CFF]">
+                <span class="text-[#BC8CFF] font-semibold">Math Solver: High Thinking</span>
+            </label>
         </div>
+
+        <input id="cfg-math-model" type="text" placeholder="Math Solver model slug (blank=use default)" class="cfg-field w-full px-2.5 py-1.5 rounded-lg bg-[#0D1117] border border-[#30363D] mono text-[11px] outline-none">
 
         <div class="flex gap-2 pt-1">
             <button id="btn-warm" class="px-3 py-2.5 rounded-xl bg-[#D29922]/25 border border-[#E3B341]/60 text-[#E3B341] font-bold active:scale-95 transition">🔥 Warm Up</button>
@@ -190,6 +196,8 @@
                     secret: el('cfg-secret').value.trim(),
                     workerId: el('cfg-worker-id').value.trim() || 'phone_1',
                     model: el('cfg-model').value.trim(),
+                    mathModel: el('cfg-math-model').value.trim(),
+                    mathHighThinking: !!el('cfg-math-high').checked,
                     profile: el('cfg-profile').value || savedProfilePref || 'default',
                     maxSlots: Number(el('cfg-max-slots').value) || 3,
                     tempChat: !!el('cfg-temp-chat').checked,
@@ -206,6 +214,8 @@
                 if (c.secret) el('cfg-secret').value = c.secret;
                 el('cfg-worker-id').value = c.workerId || ('phone_' + Math.random().toString(36).slice(2, 6));
                 if (c.model !== undefined) el('cfg-model').value = c.model || '';
+                if (c.mathModel !== undefined) el('cfg-math-model').value = c.mathModel || '';
+                if (typeof c.mathHighThinking === 'boolean') el('cfg-math-high').checked = c.mathHighThinking;
                 if (c.profile) savedProfilePref = c.profile;
                 if (c.maxSlots) el('cfg-max-slots').value = String(c.maxSlots);
                 if (typeof c.tempChat === 'boolean') el('cfg-temp-chat').checked = c.tempChat;
@@ -276,7 +286,9 @@
             }
 
             function getStickyIds() {
-                return slots.map(function(s) { return s.threadKey; }).filter(function(k) { return k && k !== '__prewarmed__'; });
+                return slots.map(function(s) { return s.threadKey; }).filter(function(k) {
+                    return k && k !== '__prewarmed__' && k !== '__math_solver__' && k.indexOf('math_solver_') !== 0;
+                });
             }
 
             function extractLatestBoldHeadline(thoughtsText) {
@@ -363,18 +375,26 @@
             }
 
             async function acquireSlotForJob(job, cfg) {
-                var threadKey = job.thread_id || ('user_' + job.user_id);
+                var isMathJob = job.mode === 'math_solver';
+                var threadKey = isMathJob ? '__math_solver__' : (job.thread_id || ('user_' + job.user_id));
+                var desiredModel = isMathJob ? (cfg.mathModel || cfg.model || '') : (cfg.model || job.model_slug || '');
 
-                var sticky = slots.find(function(s) { return s.threadKey === threadKey; });
+                var sticky = slots.find(function(s) {
+                    if (s.threadKey !== threadKey) return false;
+                    if (isMathJob) return !s.busy && (!desiredModel || s.model === desiredModel);
+                    return true;
+                });
                 if (sticky) {
                     if (sticky.busy) throw new Error('Thread already generating on this worker');
                     sticky.busy = true;
                     sticky.lastUsedAt = Date.now();
                     renderStatsAndSlots();
-                    return { slot: sticky, mode: 'sticky' };
+                    return { slot: sticky, mode: isMathJob ? 'math_warm' : 'sticky' };
                 }
 
-                var prewarmed = slots.find(function(s) { return !s.busy && s.threadKey === '__prewarmed__'; });
+                var prewarmed = slots.find(function(s) {
+                    return !s.busy && s.threadKey === '__prewarmed__' && (!isMathJob || !desiredModel || s.model === desiredModel);
+                });
                 if (prewarmed) {
                     prewarmed.busy = true;
                     prewarmed.threadKey = threadKey;
@@ -384,12 +404,11 @@
                 }
 
                 if (slots.length < cfg.maxSlots) {
-                    var modelToUse = cfg.model || job.model_slug || '';
-                    log('Booting new warm slot #' + (slots.length + 1) + ' on ' + cfg.profile + '...', 'text-[#00E5FF]');
+                    log('Booting new ' + (isMathJob ? 'Math Solver ' : 'warm ') + 'slot #' + (slots.length + 1) + ' on ' + cfg.profile + '...', 'text-[#00E5FF]');
                     var session = await window.Omni.studio.createSession({
                         profile: cfg.profile,
-                        model: modelToUse,
-                        temporaryChat: cfg.tempChat
+                        model: desiredModel,
+                        temporaryChat: isMathJob ? true : cfg.tempChat
                     });
                     var freshSlot = {
                         id: 'slot_' + Date.now() + '_' + slots.length,
@@ -399,7 +418,8 @@
                         busy: true,
                         lastUsedAt: Date.now(),
                         turnsCount: 0,
-                        model: modelToUse
+                        model: desiredModel,
+                        mathConfigured: false
                     };
                     slots.push(freshSlot);
                     renderStatsAndSlots();
@@ -492,15 +512,33 @@
                     slot = acq.slot;
                     var session = slot.session;
 
+                    var isMathJob = job.mode === 'math_solver';
                     var sysTitle = job.system_prompt_title || 'Miron Athena v1';
                     var sysPrompt = job.system_prompt || '';
                     var hist = Array.isArray(job.history) ? job.history : [];
-                    var needsSwap = (acq.mode === 'swap') || ((acq.mode === 'new' || acq.mode === 'prewarmed') && hist.length > 0);
+                    var needsSwap = isMathJob || (acq.mode === 'swap') || ((acq.mode === 'new' || acq.mode === 'prewarmed') && hist.length > 0);
+
+                    if (isMathJob && !slot.mathConfigured) {
+                        var tMathCfg0 = performance.now();
+                        var targetMathModel = cfg.mathModel || cfg.model || '';
+                        if (targetMathModel || cfg.mathHighThinking) {
+                            await session.configure({
+                                model: targetMathModel || 'Default',
+                                thinkingLevel: cfg.mathHighThinking ? 'High' : 'Default',
+                                temporaryChat: true
+                            });
+                            if (targetMathModel) slot.model = targetMathModel;
+                        }
+                        slot.mathConfigured = true;
+                        pTel.configure_ms = Math.round(performance.now() - tMathCfg0);
+                    }
 
                     // 0ms direct signal injection instead of 7.6s Settings Drawer UI clicks!
                     if (needsSwap) {
                         var tSwap0 = performance.now();
-                        sendBridgeEvent({ type: 'status', stage: 'swapping', message: 'Loading conversation...' });
+                        if (!isMathJob) {
+                            sendBridgeEvent({ type: 'status', stage: 'swapping', message: 'Loading conversation...' });
+                        }
                         var swapRes = await session.swapThread({
                             turns: hist.map(function(m) {
                                 return { role: m.role === 'user' ? 'user' : 'model', text: String(m.text || '') };
