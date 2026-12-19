@@ -237,6 +237,18 @@ const toolsDefinition = {
         },
         required: ["course_code", "topic", "flashcards"]
       }
+    },
+    {
+      name: "solve_math_lesson",
+      description: "Engage dedicated Math Solver mode to generate an interactive step-by-step chalkboard lesson and audio-ready script for a concrete math problem.",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          question: { type: "STRING", description: "The complete, self-contained math problem statement in English." },
+          course_code: { type: "STRING", description: "Course code: 'MATH1011' or 'MATH1012'." }
+        },
+        required: ["question"]
+      }
     }
   ]
 };
@@ -757,6 +769,69 @@ serve(async (req) => {
       }
       return [];
     }
+    let activeToolStatusSink: ((ev: any) => void) | null = null;
+
+    async function invokeMathSolverStream(
+      mathQuestion: string,
+      mathCourseCode: string,
+      onHeadline?: (headline: string) => void
+    ): Promise<any> {
+      const solverRes = await fetch(`${SUPABASE_URL}/functions/v1/miron-math-solver`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${SUPABASE_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          action: 'solve',
+          question: mathQuestion,
+          course_code: mathCourseCode || 'MATH1011',
+          user_id: userId,
+          skip_credits: true,
+          stream: true
+        })
+      });
+
+      if (!solverRes.ok) {
+        throw new Error(`Math solver failed (${solverRes.status}): ${(await solverRes.text()).slice(0, 180)}`);
+      }
+      if (!solverRes.body) {
+        throw new Error('Math solver stream body missing.');
+      }
+
+      const reader = solverRes.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      let solvedLesson: any = null;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop() || '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const jsonStr = trimmed.slice(5).trim();
+          if (!jsonStr) continue;
+          let ev: any;
+          try { ev = JSON.parse(jsonStr); } catch (_) { continue; }
+          if (ev.type === 'status' && ev.stage === 'thinking' && ev.headline) {
+            onHeadline?.(String(ev.headline));
+          } else if (ev.type === 'done') {
+            solvedLesson = ev.lesson || null;
+          } else if (ev.type === 'error') {
+            throw new Error(ev.message || 'Math solver error');
+          }
+        }
+      }
+
+      if (!solvedLesson) {
+        throw new Error('Math solver finished without a lesson.');
+      }
+      return solvedLesson;
+    }
 // Unified Tool Execution Engine
     async function executeTool(name: string, args: any) {
       const toolStart = performance.now();
@@ -1067,6 +1142,25 @@ serve(async (req) => {
           } else {
             toolResult = { status: "error", message: "No flashcards provided in payload." };
           }
+        }
+        else if (name === "solve_math_lesson") {
+          const mathQ = String(args.question || prompt || '').trim();
+          const mathCode = String(args.course_code || 'MATH1011').trim().toUpperCase();
+          let lastMathHeadline = '';
+          const lesson = await invokeMathSolverStream(mathQ, mathCode, (rawHeadline) => {
+            const cleaned = rawHeadline.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim();
+            if (cleaned && cleaned.length >= 3 && cleaned.length <= 68 && cleaned !== lastMathHeadline) {
+              lastMathHeadline = cleaned;
+              activeToolStatusSink?.({ kind: 'thinking', stage: 'thinking', message: cleaned });
+            }
+          });
+          uiCommand = { action: 'open_math_lesson', lesson };
+          toolResult = {
+            status: "success",
+            title: lesson.title,
+            course_code: lesson.course_code,
+            instruction: "The interactive step-by-step math board has been generated and will open automatically for the student. Reply with only 1-2 brief, encouraging sentences introducing it—do NOT repeat all the steps in text."
+          };
         }
       } catch (e: any) {
         console.error(`❌ [TOOL EXCEPTION] ${name}: ${e.message}`);
@@ -1592,6 +1686,7 @@ serve(async (req) => {
             console.warn("[Miron SSE] Controller write error:", e);
           }
         };
+        activeToolStatusSink = (ev) => sendEvent('status', ev);
         // Instant Server Pickup Event: Student sees active verification within 150ms
         sendEvent('status', {
           kind: 'thinking',
@@ -1637,7 +1732,13 @@ serve(async (req) => {
               const isMiniMode = mode === 'passage_explain';
               const bridgeSystemPrompt = isMiniMode
                 ? (isAmharicBridge ? MINI_MIRON_AMHARIC_PROMPT : MINI_MIRON_SYSTEM_PROMPT)
-                : `${activeSystemPrompt}\n\nBRIDGE NOTE (WAVE 1): Respond conversationally with clear explanations and LaTeX math. Do NOT emit [QUIZ_0], [FLASHCARD_1], [SNAPSHOT_0], or [BOARD_...] tags.`;
+                : `${activeSystemPrompt}
+
+BRIDGE NOTE (MATH MODE HANDOFF):
+- Respond conversationally with clear explanations and LaTeX math. Do NOT emit [QUIZ_0], [FLASHCARD_1], [SNAPSHOT_0], or [BOARD_...] tags.
+- MATH SOLVER TOOL: When the student asks you to solve, evaluate, simplify, differentiate, integrate, factor, graph, or work step-by-step through a concrete math problem (algebra, calculus, matrices, conics, logic tables, Venn diagrams, etc.), write ONLY a warm 1-2 sentence intro keeping the student engaged while the board loads, and end on a new line with this exact single-line tag:
+[MATH_SOLVE: {"course_code":"MATH1011","question":"<full self-contained math problem in English>"}]
+- Do NOT write out the full step-by-step math solution in chat text when emitting [MATH_SOLVE: ...] — the interactive board will display all steps automatically.`;
 
               const baseTitle = (cfg.system_prompt_title || 'Miron Athena').trim();
               const promptHash = computeShortHash(bridgeSystemPrompt);
@@ -1832,6 +1933,41 @@ serve(async (req) => {
                   .update({ status: 'completed', completed_at: new Date().toISOString() })
                   .eq('id', jobId)
                   .then(() => {}, () => {});
+
+                if (capturedMathCall) {
+                  let lastMathHeadline = '';
+                  sendEvent('status', {
+                    kind: 'thinking',
+                    stage: 'thinking',
+                    message: isAmharicBridge ? 'የሂሳብ ሰሌዳውን በማዘጋጀት ላይ...' : 'Solving step by step on Math Board...'
+                  });
+                  try {
+                    const solvedLesson = await invokeMathSolverStream(
+                      capturedMathCall.question,
+                      capturedMathCall.course_code,
+                      (rawHeadline) => {
+                        const cleaned = sanitizeThoughtHeadline(rawHeadline);
+                        if (cleaned && cleaned !== lastMathHeadline) {
+                          lastMathHeadline = cleaned;
+                          sendEvent('status', { kind: 'thinking', stage: 'thinking', message: cleaned });
+                        }
+                      }
+                    );
+                    uiCommand = { action: 'open_math_lesson', lesson: solvedLesson };
+                    const doneNote = isAmharicBridge
+                      ? '\n\n📐 ደረጃ በደረጃ የሂሳብ ሰሌዳው ዝግጁ ነው!'
+                      : '\n\n📐 Your interactive step-by-step Math Board is ready!';
+                    finalText = (finalText.trim() ? finalText.trimEnd() + doneNote : doneNote.trim());
+                    sendEvent('chunk', { delta: finalText === doneNote.trim() ? doneNote.trim() : doneNote });
+                  } catch (mathErr: any) {
+                    console.warn('📱 [BRIDGE MATH SOLVER ERR]', mathErr?.message || mathErr);
+                    const errNote = isAmharicBridge
+                      ? '\n\n(የሂሳብ ሰሌዳውን አሁን መክፈት አልቻልኩም — ጥያቄውን እንደገና ላክልኝ ወይም በጽሁፍ እንየው።)'
+                      : '\n\n(Could not load the interactive Math Board right now — try sending once more.)';
+                    finalText += errNote;
+                    sendEvent('chunk', { delta: errNote });
+                  }
+                }
                 return true;
               }
               if (bridgeOutcome === 'fallback') {
@@ -2408,6 +2544,7 @@ serve(async (req) => {
 
           sendEvent('error', { message: clientErrorMsg });
         } finally {
+          activeToolStatusSink = null;
           // If an unrecoverable stream error occurred, suppress 'done' event completely
           if (!hasStreamError) {
             if (inlineQuizzes.length === 0) finalText = finalText.replace(/\[QUIZ_\d+\]/g, '').trim();
