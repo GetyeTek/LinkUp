@@ -487,6 +487,15 @@ function validateGeneratedPayload(payload: any): string[] {
   return errs;
 }
 
+function extractFirstJsonObject(raw: string): string {
+  const cleaned = String(raw || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start !== -1 && end > start) {
+    return cleaned.slice(start, end + 1);
+  }
+  return cleaned;
+}
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -619,6 +628,11 @@ serve(async (req) => {
     // =========================================================================
     if (action !== 'solve') throw new Error(`Unsupported action "${action}".`);
 
+    if (isServiceRole && body.user_id) {
+      userId = String(body.user_id).trim() || null;
+    }
+    const skipCredits = isServiceRole && Boolean(body.skip_credits);
+    const wantsStream = Boolean(body.stream);
     const question = String(body.question || '').trim();
     const imageBase64 = body.image_base64 ? String(body.image_base64) : null;
     const mimeType = body.mime_type ? String(body.mime_type) : 'image/jpeg';
@@ -635,9 +649,8 @@ serve(async (req) => {
       });
     }
 
-    // Credit check
     let chargedCredits = false;
-    if (userId) {
+    if (userId && !skipCredits) {
       const { error: creditErr } = await supabase.rpc('consume_miron_credits', {
         p_cost: SOLVE_CREDIT_COST,
         p_user_id: userId
@@ -709,22 +722,194 @@ serve(async (req) => {
       throw lastErr || new Error("Gemini 2.5 Flash failed after retries.");
     };
 
-    try {
-      const userParts: any[] = [];
-      if (imageBase64) {
-        userParts.push({ inlineData: { mimeType, data: imageBase64 } });
+    const runPlaybookJob = async (
+      promptText: string,
+      historyTurns: Array<{ role: string; text: string }>,
+      threadKey: string,
+      onStatus?: (ev: { stage: string; headline?: string; message?: string }) => void
+    ): Promise<{ rawText: string; phoneTelemetry: any } | null> => {
+      if (imageBase64) return null;
+
+      const staleCutoffIso = new Date(Date.now() - 45_000).toISOString();
+      const [{ data: cfg }, { data: workers }] = await Promise.all([
+        supabase.from('miron_bridge_config').select('*').eq('id', 1).maybeSingle(),
+        supabase
+          .from('miron_bridge_workers')
+          .select('*')
+          .in('status', ['ONLINE', 'BUSY'])
+          .gte('last_heartbeat_at', staleCutoffIso)
+          .order('last_heartbeat_at', { ascending: false })
+      ]);
+
+      if (!cfg || !cfg.enabled || !workers || workers.length === 0) {
+        return null;
       }
-      userParts.push({
-        text: `Course context: ${courseCode}\nStudent Question:\n${question || 'Solve the math question shown in the image.'}`
+
+      const sorted = [...workers].sort((a: any, b: any) => {
+        const freeA = (a.max_slots || 3) - (a.active_slots || 0);
+        const freeB = (b.max_slots || 3) - (b.active_slots || 0);
+        return freeB - freeA;
+      });
+      const preferredWorker = sorted[0];
+
+      const { data: jobRow, error: jobErr } = await supabase
+        .from('miron_bridge_jobs')
+        .insert({
+          user_id: userId,
+          thread_id: threadKey,
+          preferred_worker_id: preferredWorker?.worker_id || null,
+          status: 'queued',
+          prompt: promptText,
+          history: historyTurns,
+          context: null,
+          mode: 'math_solver',
+          lang: 'am',
+          system_prompt_title: 'Miron Math Solver v1',
+          system_prompt_version: 1,
+          system_prompt: MATH_SOLVER_SYSTEM_INSTRUCTION,
+          model_slug: null
+        })
+        .select('id')
+        .single();
+
+      if (jobErr || !jobRow?.id) {
+        console.warn('[miron-math-solver] Bridge job insert failed:', jobErr?.message);
+        return null;
+      }
+
+      const jobId = jobRow.id;
+      const streamChannel = supabase.channel(`miron-bridge-stream:${jobId}`, {
+        config: { broadcast: { self: false } }
+      });
+      const dispatchChannel = supabase.channel('miron-bridge-dispatch', {
+        config: { broadcast: { self: false } }
       });
 
-      const contents: any[] = [{ role: 'user', parts: userParts }];
-      let rawJsonStr = await callGeminiSolver(contents);
+      const dispatchSubPromise = new Promise<void>((resSub) => {
+        const t = setTimeout(() => resSub(), 2500);
+        dispatchChannel.subscribe((ds: string) => {
+          if (ds === 'SUBSCRIBED') {
+            clearTimeout(t);
+            resSub();
+          }
+        });
+      });
+
+      let rawBridgeText = '';
+      let phoneTelemetry: any = null;
+
+      const outcome = await new Promise<'completed' | 'fallback' | 'error'>((resolve) => {
+        let settled = false;
+        let pickedUp = false;
+        let pickupTimer: number | null = null;
+        let hardTimer: number | null = null;
+
+        const finish = (res: 'completed' | 'fallback' | 'error') => {
+          if (settled) return;
+          settled = true;
+          if (pickupTimer !== null) clearTimeout(pickupTimer);
+          if (hardTimer !== null) clearTimeout(hardTimer);
+          resolve(res);
+        };
+
+        pickupTimer = setTimeout(() => {
+          if (!pickedUp) finish('fallback');
+        }, 10_000);
+
+        hardTimer = setTimeout(() => {
+          finish(rawBridgeText.trim().length > 0 ? 'completed' : 'fallback');
+        }, 150_000);
+
+        streamChannel
+          .on('broadcast', { event: 'bridge_event' }, ({ payload }: any) => {
+            if (!payload || typeof payload !== 'object') return;
+            pickedUp = true;
+            if (pickupTimer !== null) {
+              clearTimeout(pickupTimer);
+              pickupTimer = null;
+            }
+            if (payload.type === 'status' && payload.stage === 'thinking') {
+              onStatus?.({
+                stage: 'thinking',
+                headline: typeof payload.headline === 'string' ? payload.headline : undefined
+              });
+            } else if (payload.type === 'chunk' && typeof payload.delta === 'string') {
+              rawBridgeText += payload.delta;
+            } else if (payload.type === 'done') {
+              if (payload.telemetry) phoneTelemetry = payload.telemetry;
+              finish('completed');
+            } else if (payload.type === 'error') {
+              finish(rawBridgeText.trim().length > 0 ? 'error' : 'fallback');
+            }
+          })
+          .subscribe(async (status: string) => {
+            if (status === 'SUBSCRIBED') {
+              try {
+                await dispatchSubPromise;
+                await dispatchChannel.send({
+                  type: 'broadcast',
+                  event: 'new_job',
+                  payload: {
+                    job_id: jobId,
+                    preferred_worker_id: preferredWorker?.worker_id || null,
+                    thread_id: threadKey,
+                    mode: 'math_solver'
+                  }
+                });
+              } catch (_) {}
+            }
+          });
+      });
+
+      supabase.removeChannel(streamChannel).catch(() => {});
+      supabase.removeChannel(dispatchChannel).catch(() => {});
+
+      if (outcome === 'completed' && rawBridgeText.trim().length > 0) {
+        supabase
+          .from('miron_bridge_jobs')
+          .update({ status: 'completed', completed_at: new Date().toISOString() })
+          .eq('id', jobId)
+          .then(() => {}, () => {});
+        return { rawText: rawBridgeText, phoneTelemetry };
+      }
+
+      supabase
+        .from('miron_bridge_jobs')
+        .update({ status: 'timeout', error_message: 'Math bridge fell back to API', completed_at: new Date().toISOString() })
+        .eq('id', jobId)
+        .then(() => {}, () => {});
+      return null;
+    };
+
+    const executeSolve = async (
+      onStatus?: (ev: { stage: string; headline?: string; message?: string }) => void
+    ) => {
+      const promptText = `Course context: ${courseCode}\nStudent Question:\n${question || 'Solve the math question shown in the image.'}`;
+      const mathThreadKey = `math_solver_${crypto.randomUUID()}`;
+      let usedPhoneBridge = false;
+      let phoneTelemetry: any = null;
+      let rawJsonStr = '';
+
+      const bridgeAttempt = await runPlaybookJob(promptText, [], mathThreadKey, onStatus);
+      if (bridgeAttempt) {
+        usedPhoneBridge = true;
+        rawJsonStr = bridgeAttempt.rawText;
+        phoneTelemetry = bridgeAttempt.phoneTelemetry;
+      } else {
+        onStatus?.({ stage: 'thinking', headline: 'Solving step by step' });
+        const userParts: any[] = [];
+        if (imageBase64) {
+          userParts.push({ inlineData: { mimeType, data: imageBase64 } });
+        }
+        userParts.push({ text: promptText });
+        rawJsonStr = await callGeminiSolver([{ role: 'user', parts: userParts }]);
+      }
+
       let parsed: any = null;
       let valErrors: string[] = [];
 
       try {
-        parsed = JSON.parse(rawJsonStr.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim());
+        parsed = JSON.parse(extractFirstJsonObject(rawJsonStr));
         if (parsed && parsed.lesson_json) {
           parsed.lesson_json = expandShorthandLessonJson(parsed.lesson_json);
         }
@@ -733,18 +918,35 @@ serve(async (req) => {
         valErrors = [`Invalid JSON syntax: ${e.message}`];
       }
 
-      // 1-Shot Self-Healing Repair if validation caught any cue/schema bug
       if (valErrors.length > 0) {
         console.warn('[miron-math-solver] Repairing generated JSON:', valErrors);
-        contents.push({ role: 'model', parts: [{ text: rawJsonStr }] });
-        contents.push({
-          role: 'user',
-          parts: [{
-            text: `Your JSON failed strict engine validation with these exact errors:\n- ${valErrors.join('\n- ')}\n\nFix ALL errors and return ONLY the corrected valid JSON object.`
-          }]
-        });
-        rawJsonStr = await callGeminiSolver(contents);
-        parsed = JSON.parse(rawJsonStr.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim());
+        onStatus?.({ stage: 'thinking', headline: 'Verifying math steps' });
+        const repairPrompt = `Your JSON failed strict engine validation with these exact errors:\n- ${valErrors.join('\n- ')}\n\nFix ALL errors and return ONLY the corrected valid JSON object.`;
+        let repairedStr = '';
+
+        if (usedPhoneBridge) {
+          const repairAttempt = await runPlaybookJob(
+            repairPrompt,
+            [
+              { role: 'user', text: promptText },
+              { role: 'model', text: rawJsonStr }
+            ],
+            mathThreadKey,
+            onStatus
+          );
+          if (repairAttempt) repairedStr = repairAttempt.rawText;
+        }
+
+        if (!repairedStr) {
+          const repairContents: any[] = [
+            { role: 'user', parts: [...(imageBase64 ? [{ inlineData: { mimeType, data: imageBase64 } }] : []), { text: promptText }] },
+            { role: 'model', parts: [{ text: rawJsonStr }] },
+            { role: 'user', parts: [{ text: repairPrompt }] }
+          ];
+          repairedStr = await callGeminiSolver(repairContents);
+        }
+
+        parsed = JSON.parse(extractFirstJsonObject(repairedStr));
         if (parsed && parsed.lesson_json) {
           parsed.lesson_json = expandShorthandLessonJson(parsed.lesson_json);
         }
@@ -775,9 +977,68 @@ serve(async (req) => {
         throw new Error(`Database insert failed: ${dbErr?.message}`);
       }
 
+      return {
+        lesson: inserted,
+        provider_used: usedPhoneBridge ? 'phone_bridge' : solverModel,
+        phone: phoneTelemetry
+      };
+    };
+
+    if (wantsStream) {
+      const sseStream = new ReadableStream({
+        async start(controller) {
+          const encoder = new TextEncoder();
+          const sendSse = (type: string, data: any = {}) => {
+            try {
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type, ...data })}\n\n`));
+            } catch (_) {}
+          };
+          try {
+            const solved = await executeSolve((ev) => {
+              sendSse('status', ev);
+            });
+            sendSse('done', {
+              ok: true,
+              lesson: solved.lesson,
+              provider_used: solved.provider_used,
+              phone: solved.phone
+            });
+          } catch (solveErr: any) {
+            if (chargedCredits && userId) {
+              try {
+                await supabase.from('linkoin_transactions').insert({
+                  user_id: userId,
+                  amount: SOLVE_CREDIT_COST,
+                  transaction_type: 'refund',
+                  description: 'Miron Math Solver Failed',
+                  idempotency_key: `refund_math_${crypto.randomUUID()}`
+                });
+              } catch (_) {}
+            }
+            sendSse('error', { message: solveErr?.message || 'Solver error' });
+          } finally {
+            controller.close();
+          }
+        }
+      });
+
+      return new Response(sseStream, {
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "Connection": "keep-alive",
+          "X-Accel-Buffering": "no"
+        }
+      });
+    }
+
+    try {
+      const solved = await executeSolve();
       return new Response(JSON.stringify({
         ok: true,
-        lesson: inserted
+        lesson: solved.lesson,
+        provider_used: solved.provider_used
       }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     } catch (solveErr: any) {
       if (chargedCredits && userId) {
