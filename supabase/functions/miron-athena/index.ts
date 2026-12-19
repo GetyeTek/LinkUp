@@ -111,6 +111,12 @@ TOOLKIT MASTERY & PEDAGOGICAL PURPOSE:
 6. "open_page":
    - Use when the student asks to view or flip directly to a specific page in their reader.
 
+7. "solve_math_lesson" (Interactive Step-by-Step Math Board & Amharic Audio Tutor):
+   - Pedagogical Purpose: Dedicated heavyweight visual chalkboard solver for concrete university math problems (MATH 1011 & MATH 1012: algebra, functions, conics, matrices, limits, derivatives, integrals, inequalities, logic proofs/truth tables, Venn diagrams).
+   - When to use: Whenever the student asks you to solve, simplify, evaluate, differentiate, integrate, factor, graph, or walk step-by-step through a specific math problem. Do NOT use for casual greetings or pure non-problem conceptual questions unless a worked problem board is warranted.
+   - Pass the complete self-contained math problem in English inside "question" (including any numbers, bounds, or conditions from earlier conversation context) and "course_code" ('MATH1011' or 'MATH1012').
+   - Keep your accompanying chat text very short (1-2 friendly sentences introducing the interactive board) — never duplicate every algebraic step in plain text when the board is delivered.
+
 MATHEMATICAL & SCIENTIFIC FORMULATION (LaTeX MANDATE):
 - ALWAYS format formulas, variables ($x$, $\vec{F}$, $\theta$), reactions, and units in standard LaTeX:
   * Single dollar signs ($...$) for inline variables and equations (e.g. $E_k = \frac{1}{2}mv^2$, $\Delta U = Q - W$).
@@ -1826,6 +1832,68 @@ BRIDGE NOTE (MATH MODE HANDOFF):
                 });
               });
 
+              let pendingMathTagBuf = '';
+              let capturedMathCall: { course_code: string; question: string } | null = null;
+
+              const emitSafeBridgeChunk = (delta: string, isFlushEnd = false) => {
+                pendingMathTagBuf += delta;
+                while (pendingMathTagBuf.length > 0) {
+                  const mathMatch = pendingMathTagBuf.match(/\[MATH_SOLVE:\s*(\{[\s\S]*?\})\s*\]/);
+                  if (mathMatch && mathMatch.index !== undefined) {
+                    const before = pendingMathTagBuf.slice(0, mathMatch.index);
+                    if (before) {
+                      if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
+                      finalText += before;
+                      sendEvent('chunk', { delta: before });
+                    }
+                    try {
+                      const parsedMath = JSON.parse(mathMatch[1]);
+                      capturedMathCall = {
+                        course_code: String(parsedMath.course_code || 'MATH1011').toUpperCase(),
+                        question: String(parsedMath.question || prompt).trim()
+                      };
+                    } catch (_) {
+                      capturedMathCall = { course_code: 'MATH1011', question: String(prompt).trim() };
+                    }
+                    pendingMathTagBuf = pendingMathTagBuf.slice(mathMatch.index + mathMatch[0].length);
+                    continue;
+                  }
+
+                  const bracketIdx = pendingMathTagBuf.indexOf('[');
+                  if (bracketIdx === -1) {
+                    if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
+                    finalText += pendingMathTagBuf;
+                    sendEvent('chunk', { delta: pendingMathTagBuf });
+                    pendingMathTagBuf = '';
+                    break;
+                  }
+
+                  if (bracketIdx > 0) {
+                    const safeHead = pendingMathTagBuf.slice(0, bracketIdx);
+                    if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
+                    finalText += safeHead;
+                    sendEvent('chunk', { delta: safeHead });
+                    pendingMathTagBuf = pendingMathTagBuf.slice(bracketIdx);
+                  }
+
+                  if (!isFlushEnd && pendingMathTagBuf.length < 1800 && (pendingMathTagBuf.startsWith('[MATH_SOLVE') || '[MATH_SOLVE:'.startsWith(pendingMathTagBuf))) {
+                    break;
+                  }
+
+                  if (isFlushEnd) {
+                    if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
+                    finalText += pendingMathTagBuf;
+                    sendEvent('chunk', { delta: pendingMathTagBuf });
+                    pendingMathTagBuf = '';
+                    break;
+                  }
+
+                  if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
+                  finalText += pendingMathTagBuf[0];
+                  sendEvent('chunk', { delta: pendingMathTagBuf[0] });
+                  pendingMathTagBuf = pendingMathTagBuf.slice(1);
+                }
+              };
               const bridgeOutcome = await new Promise<'completed' | 'fallback' | 'error'>((resolve) => {
                 let settled = false;
                 let pickedUp = false;
@@ -1889,10 +1957,9 @@ BRIDGE NOTE (MATH MODE HANDOFF):
                         sendEvent('status', { kind: 'status', stage: 'status', message: String(payload.message) });
                       }
                     } else if (evType === 'chunk' && typeof payload.delta === 'string' && payload.delta) {
-                      if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
-                      finalText += payload.delta;
-                      sendEvent('chunk', { delta: payload.delta });
+                      emitSafeBridgeChunk(payload.delta, false);
                     } else if (evType === 'done') {
+                      emitSafeBridgeChunk('', true);
                       mark('bridge_done');
                       if (payload.telemetry) bridgePhoneTelemetry = payload.telemetry;
                       finish('completed');
