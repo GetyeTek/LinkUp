@@ -171,12 +171,23 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
     return (
         <div className={`chat-node ${m.side}`}>
             <div className="athena-bubble">
-                {m.status && (
-                    <div className="miron-streaming-status">
-                        <i className="fa-solid fa-gear fa-spin"></i>
-                        <span>{m.status}</span>
-                    </div>
-                )}
+                {m.status && (() => {
+                    const isThinkingState = /thinking|reasoning|በጥልቀት|እያሰብ|እያሰበ/i.test(m.status);
+                    return isThinkingState ? (
+                        <div className="miron-thinking-pill">
+                            <span className="miron-thinking-orb"></span>
+                            <span className="miron-thinking-label">{m.status}</span>
+                            <span className="miron-thinking-dots">
+                                <span></span><span></span><span></span>
+                            </span>
+                        </div>
+                    ) : (
+                        <div className="miron-streaming-status">
+                            <i className="fa-solid fa-gear fa-spin"></i>
+                            <span>{m.status}</span>
+                        </div>
+                    );
+                })()}
                 {renderedElements}
                 {m.isStreaming && (
                     <span className="streaming-cursor"></span>
@@ -808,7 +819,8 @@ const MironChat = ({
                 context: currentThread?.context_passage || initialContext,
                 lang,
                 sex: userProfile?.sex || null,
-                name: userProfile?.full_name || null
+                name: userProfile?.full_name || null,
+                thread_id: currentThreadId || null
             }, {
                 onStatus: (statusMessage) => {
                     setMessages(prev => prev.map(m => m.id === mironTempId ? { ...m, status: statusMessage } : m));
