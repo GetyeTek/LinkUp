@@ -56,8 +56,9 @@ import InlineChatQuiz from './components/InlineChatQuiz.jsx';
 import InlineChatCard from './components/InlineChatCard.jsx';
 import MironThreadSidebar from './components/MironThreadSidebar.jsx';
 import './MironChat.css';
+const MathVisualizer = React.lazy(() => import('../../packages/heaven-academy/components/MathVisualizer/MathVisualizer.jsx'));
 
-const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInlineCardRate, sendMessage, setActiveBoardPayload, onOpenTelemetry, t }) => {
+const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInlineCardRate, sendMessage, setActiveBoardPayload, onOpenMathLesson, onOpenTelemetry, t }) => {
     let flashcardDeckRendered = false;
     const parts = (m.text || '').split(/(\[SNAPSHOT_\d+\]|\[QUIZ_\d+\]|\[BOARD_[a-zA-Z0-9_\-]+\]|\[FLASHCARD_\d+\])/g);
 
@@ -195,6 +196,17 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
                 {!flashcardDeckRendered && m.flashcards && m.flashcards.length > 0 && (
                     <InlineChatCard cards={m.flashcards} onRate={handleInlineCardRate} />
                 )}
+                {!m.isStreaming && m.ui_command?.action === 'open_math_lesson' && m.ui_command?.lesson && (
+                    <button
+                        type="button"
+                        className="miron-open-math-btn"
+                        onClick={() => onOpenMathLesson?.(m.ui_command.lesson)}
+                    >
+                        <i className="fa-solid fa-square-root-variable"></i>
+                        <span>{m.ui_command.lesson.title || t('miron_open_math_board', 'Open Step-by-Step Board')}</span>
+                        <i className="fa-solid fa-arrow-up-right-from-square"></i>
+                    </button>
+                )}
             </div>
             {!m.isStreaming && m.text && (
                 <div className="athena-bubble-actions">
@@ -236,6 +248,7 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
         prevProps.m.statusKind === nextProps.m.statusKind &&
         prevProps.m.isStreaming === nextProps.m.isStreaming &&
         prevProps.m.isHighTraffic === nextProps.m.isHighTraffic &&
+        prevProps.m.ui_command === nextProps.m.ui_command &&
         prevProps.m.telemetry === nextProps.m.telemetry &&
         wasCopied === isCopied
     );
@@ -278,6 +291,7 @@ const MironChat = ({
     const [isTyping, setIsTyping] = useState(false);
     const [isLoadingMessages, setIsLoadingMessages] = useState(true);
     const [activeBoardPayload, setActiveBoardPayload] = useState(null);
+    const [activeMathLesson, setActiveMathLesson] = useState(null);
     const [lang, setLang] = useState('am');
     const flowRef = useRef(null);
     const scrollAnchorRef = useRef(null);
@@ -858,6 +872,8 @@ const MironChat = ({
 
             if (data?.ui_command && (data.ui_command.action === 'draw_flow' || data.ui_command.action === 'draw')) {
                 setActiveBoardPayload(data.ui_command);
+            } else if (data?.ui_command?.action === 'open_math_lesson' && data.ui_command.lesson) {
+                setActiveMathLesson(data.ui_command.lesson);
             }
             setIsTyping(false);
         };
@@ -1108,6 +1124,16 @@ const MironChat = ({
                     onClose={() => setActiveBoardPayload(null)} 
                 />
             )}
+            {activeMathLesson && (
+                <div className="miron-math-portal">
+                    <React.Suspense fallback={null}>
+                        <MathVisualizer
+                            lessonData={activeMathLesson}
+                            onClose={() => setActiveMathLesson(null)}
+                        />
+                    </React.Suspense>
+                </div>
+            )}
 
             <main 
                 className="athena-flow" 
@@ -1139,6 +1165,7 @@ const MironChat = ({
                             handleInlineCardRate={handleInlineCardRate}
                             sendMessage={sendMessage}
                             setActiveBoardPayload={setActiveBoardPayload}
+                            onOpenMathLesson={setActiveMathLesson}
                             onOpenTelemetry={setActiveTelemetry}
                             t={t}
                         />
