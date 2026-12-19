@@ -172,11 +172,11 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
         <div className={`chat-node ${m.side}`}>
             <div className="athena-bubble">
                 {m.status && (() => {
-                    const isThinkingState = /thinking|reasoning|በጥልቀት|እያሰብ|እያሰበ/i.test(m.status);
+                    const isThinkingState = m.statusKind === 'thinking' || /thinking|reasoning|በጥልቀት|እያሰብ|እያሰበ/i.test(m.status);
                     return isThinkingState ? (
                         <div className="miron-thinking-pill">
                             <span className="miron-thinking-orb"></span>
-                            <span className="miron-thinking-label">{m.status}</span>
+                            <span key={m.status} className="miron-thinking-label miron-headline-roll">{m.status}</span>
                             <span className="miron-thinking-dots">
                                 <span></span><span></span><span></span>
                             </span>
@@ -231,6 +231,7 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
         prevProps.m.id === nextProps.m.id &&
         prevProps.m.text === nextProps.m.text &&
         prevProps.m.status === nextProps.m.status &&
+        prevProps.m.statusKind === nextProps.m.statusKind &&
         prevProps.m.isStreaming === nextProps.m.isStreaming &&
         prevProps.m.isHighTraffic === nextProps.m.isHighTraffic &&
         prevProps.m.telemetry === nextProps.m.telemetry &&
@@ -685,6 +686,7 @@ const MironChat = ({
             side: 'miron',
             text: '',
             status: initialStatus,
+            statusKind: 'thinking',
             isStreaming: true
         };
 
@@ -841,7 +843,8 @@ const MironChat = ({
                         ui_command: data?.ui_command,
                         telemetry: mergedTelemetry,
                         isStreaming: false,
-                        status: null
+                        status: null,
+                        statusKind: null
                     };
                 }
                 return m;
@@ -864,12 +867,17 @@ const MironChat = ({
                 name: userProfile?.full_name || null,
                 thread_id: currentThreadId || null
             }, {
-                onStatus: (statusMessage) => {
+                onStatus: (statusMessage, event) => {
                     if (tFirstStatus === null) tFirstStatus = performance.now();
-                    if (tFirstThinking === null && /thinking|reasoning|በጥልቀት|እያሰብ|እያሰበ/i.test(statusMessage || '')) {
+                    const isThinkingEvent = event?.kind === 'thinking' || /thinking|reasoning|በጥልቀት|እያሰብ|እያሰበ/i.test(statusMessage || '');
+                    if (tFirstThinking === null && isThinkingEvent) {
                         tFirstThinking = performance.now();
                     }
-                    setMessages(prev => prev.map(m => m.id === mironTempId ? { ...m, status: statusMessage } : m));
+                    setMessages(prev => prev.map(m => m.id === mironTempId ? {
+                        ...m,
+                        status: statusMessage,
+                        statusKind: isThinkingEvent ? 'thinking' : 'status'
+                    } : m));
                 },
                 onChunk: (delta) => {
                     if (tFirstChunk === null) tFirstChunk = performance.now();
@@ -878,6 +886,7 @@ const MironChat = ({
                         ...m, 
                         text: accumulatedText,
                         status: null,
+                        statusKind: null,
                         isStreaming: true 
                     } : m));
                 },
