@@ -57,7 +57,7 @@ import InlineChatCard from './components/InlineChatCard.jsx';
 import MironThreadSidebar from './components/MironThreadSidebar.jsx';
 import './MironChat.css';
 
-const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInlineCardRate, sendMessage, setActiveBoardPayload, t }) => {
+const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInlineCardRate, sendMessage, setActiveBoardPayload, onOpenTelemetry, t }) => {
     let flashcardDeckRendered = false;
     const parts = (m.text || '').split(/(\[SNAPSHOT_\d+\]|\[QUIZ_\d+\]|\[BOARD_[a-zA-Z0-9_\-]+\]|\[FLASHCARD_\d+\])/g);
 
@@ -206,6 +206,20 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
                         <i className={`fa-${copiedId === m.id ? 'solid fa-check' : 'regular fa-copy'}`}></i>
                         <span>{copiedId === m.id ? t('common_copied', 'Copied') : t('common_copy', 'Copy')}</span>
                     </button>
+                    {m.telemetry && (
+                        <button
+                            className="athena-telemetry-btn"
+                            onClick={() => onOpenTelemetry?.(m.telemetry)}
+                            title="Show latency telemetry"
+                        >
+                            <i className="fa-solid fa-gauge-high"></i>
+                            <span>
+                                {m.telemetry.client?.first_any_token_ms != null
+                                    ? `${(m.telemetry.client.first_any_token_ms / 1000).toFixed(2)}s TTFT`
+                                    : 'Telemetry'}
+                            </span>
+                        </button>
+                    )}
                 </div>
             )}
         </div>
@@ -219,6 +233,7 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
         prevProps.m.status === nextProps.m.status &&
         prevProps.m.isStreaming === nextProps.m.isStreaming &&
         prevProps.m.isHighTraffic === nextProps.m.isHighTraffic &&
+        prevProps.m.telemetry === nextProps.m.telemetry &&
         wasCopied === isCopied
     );
 });
@@ -302,6 +317,8 @@ const MironChat = ({
 
     const [copiedId, setCopiedId] = useState(null);
     const [isThreadCopied, setIsThreadCopied] = useState(false);
+    const [activeTelemetry, setActiveTelemetry] = useState(null);
+    const [telemetryCopied, setTelemetryCopied] = useState(false);
 
     // 1. Fetch Threads on Mount & Handle Conversation Handoffs
     useEffect(() => {
@@ -645,6 +662,11 @@ const MironChat = ({
 
     const sendMessage = async (textToSend) => {
         if (!textToSend.trim() || isTyping) return;
+        const tSendStart = performance.now();
+        let tInvokeStart = null;
+        let tFirstStatus = null;
+        let tFirstThinking = null;
+        let tFirstChunk = null;
         hasActiveSessionRef.current = true;
         isAutoScrollEnabled.current = true;
         setIsTyping(true);
@@ -791,6 +813,24 @@ const MironChat = ({
             setMessages(prev => prev.map(m => {
                 if (m.id === tempId) return { ...m, id: dbUserMsgId };
                 if (m.id === mironTempId) {
+                    const tDone = performance.now();
+                    const firstAny = (tFirstThinking != null && tFirstChunk != null)
+                        ? Math.min(tFirstThinking, tFirstChunk)
+                        : (tFirstThinking != null ? tFirstThinking : tFirstChunk);
+                    const mergedTelemetry = {
+                        provider_used: data?.telemetry?.provider_used || 'unknown',
+                        fallback_reason: data?.telemetry?.fallback_reason || null,
+                        client: {
+                            pre_invoke_ms: tInvokeStart != null ? Math.round(tInvokeStart - tSendStart) : null,
+                            first_status_ms: tFirstStatus != null ? Math.round(tFirstStatus - tSendStart) : null,
+                            first_thinking_ms: tFirstThinking != null ? Math.round(tFirstThinking - tSendStart) : null,
+                            first_chunk_ms: tFirstChunk != null ? Math.round(tFirstChunk - tSendStart) : null,
+                            first_any_token_ms: firstAny != null ? Math.round(firstAny - tSendStart) : null,
+                            total_ms: Math.round(tDone - tSendStart)
+                        },
+                        edge: data?.telemetry?.edge_ms || null,
+                        phone: data?.telemetry?.phone || null
+                    };
                     return {
                         id: savedAiMsg?.id || Date.now() + 1,
                         side: 'miron',
@@ -799,6 +839,7 @@ const MironChat = ({
                         quizzes: data?.quizzes,
                         flashcards: persistedCards,
                         ui_command: data?.ui_command,
+                        telemetry: mergedTelemetry,
                         isStreaming: false,
                         status: null
                     };
@@ -813,6 +854,7 @@ const MironChat = ({
         };
 
         try {
+            tInvokeStart = performance.now();
             await invokeMironStream({
                 prompt: textToSend,
                 history: messages.slice(-10),
@@ -823,9 +865,14 @@ const MironChat = ({
                 thread_id: currentThreadId || null
             }, {
                 onStatus: (statusMessage) => {
+                    if (tFirstStatus === null) tFirstStatus = performance.now();
+                    if (tFirstThinking === null && /thinking|reasoning|በጥልቀት|እያሰብ|እያሰበ/i.test(statusMessage || '')) {
+                        tFirstThinking = performance.now();
+                    }
                     setMessages(prev => prev.map(m => m.id === mironTempId ? { ...m, status: statusMessage } : m));
                 },
                 onChunk: (delta) => {
+                    if (tFirstChunk === null) tFirstChunk = performance.now();
                     accumulatedText += delta;
                     setMessages(prev => prev.map(m => m.id === mironTempId ? { 
                         ...m, 
@@ -964,6 +1011,79 @@ const MironChat = ({
                 </div>
             </header>
 
+            {activeTelemetry && (() => {
+                const c = activeTelemetry.client || {};
+                const e = activeTelemetry.edge || {};
+                const p = activeTelemetry.phone || {};
+                const delta = (b, a) => (b != null && a != null) ? Math.max(0, b - a) : null;
+                const rows = [
+                    { label: 'Provider', text: `${activeTelemetry.provider_used || '?'}${activeTelemetry.fallback_reason ? ` (fallback: ${activeTelemetry.fallback_reason})` : ''}`, isMeta: true },
+                    { label: '1. Client Pre-Invoke (DB thread/msg)', ms: c.pre_invoke_ms },
+                    { label: '2. Edge Auth', ms: e.auth_done },
+                    { label: '3. Edge Credits RPC', ms: delta(e.credits_done, e.auth_done) },
+                    { label: '4. Edge Profile Fetch', ms: delta(e.profile_done, e.credits_done) },
+                    { label: '5. Edge Bridge Config & Workers', ms: delta(e.bridge_cfg_done, e.profile_done) },
+                    { label: '6. Edge Job Insert', ms: delta(e.job_inserted, e.bridge_cfg_done) },
+                    { label: '7. Edge Realtime Sub + Doorbell', ms: delta(e.doorbell_sent, e.job_inserted) },
+                    { label: '8. Pickup Wait (Doorbell -> Claim)', ms: delta(e.bridge_claimed, e.doorbell_sent) },
+                    { label: '9. Phone Claim RPC', ms: p.claim_rpc_ms },
+                    { label: '10. Phone Stream Subscribe', ms: p.stream_sub_ms },
+                    { label: '11. Phone Slot Acquire/Boot', ms: p.slot_acquire_ms, note: p.mode ? `(${p.mode})` : '' },
+                    { label: '12. Phone Configure / SysPrompt', ms: p.configure_ms },
+                    { label: '13. Phone Thread Swap', ms: p.swap_ms },
+                    { label: '14. AI Studio -> First Token (Any!)', ms: p.send_to_first_token_ms, highlight: true },
+                    { label: '15. AI Studio Internal Wire TTFT', ms: p.wire_ttft_ms, note: p.transport ? `(${p.transport})` : '' },
+                    { label: '16. Thinking -> First Output', ms: (p.send_to_first_output_ms != null && p.send_to_first_thought_ms != null) ? Math.max(0, p.send_to_first_output_ms - p.send_to_first_thought_ms) : null },
+                    { label: '17. Total Client TTFT (First Token)', ms: c.first_any_token_ms, highlight: true },
+                    { label: '18. Total Client Wall Time', ms: c.total_ms }
+                ];
+                const numericMs = rows.filter(r => !r.isMeta && !r.highlight && r.ms != null).map(r => r.ms);
+                const maxStep = numericMs.length ? Math.max(...numericMs, 1) : 1;
+                return (
+                    <div className="miron-telemetry-backdrop" onClick={() => setActiveTelemetry(null)}>
+                        <div className="miron-telemetry-modal" onClick={(ev) => ev.stopPropagation()}>
+                            <div className="mtm-header">
+                                <span>⏱ Pipeline Latency Telemetry</span>
+                                <button onClick={() => setActiveTelemetry(null)}><i className="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <div className="mtm-body">
+                                {rows.map((r, i) => {
+                                    if (r.isMeta) {
+                                        return <div key={i} className="mtm-meta">{r.label}: <strong>{r.text}</strong></div>;
+                                    }
+                                    if (r.ms == null) return null;
+                                    const pct = r.highlight ? 100 : Math.min(100, Math.max(3, Math.round((r.ms / maxStep) * 100)));
+                                    const isHot = !r.highlight && r.ms >= 1500;
+                                    return (
+                                        <div key={i} className={`mtm-row ${r.highlight ? 'is-highlight' : ''} ${isHot ? 'is-hot' : ''}`}>
+                                            <div className="mtm-row-top">
+                                                <span>{r.label} {r.note || ''}</span>
+                                                <strong>{r.ms} ms</strong>
+                                            </div>
+                                            {!r.highlight && (
+                                                <div className="mtm-bar-bg"><div className="mtm-bar-fill" style={{ width: `${pct}%` }}></div></div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                            <div className="mtm-footer">
+                                <button
+                                    className="mtm-copy-btn"
+                                    onClick={() => {
+                                        navigator.clipboard.writeText(JSON.stringify(activeTelemetry, null, 2));
+                                        setTelemetryCopied(true);
+                                        setTimeout(() => setTelemetryCopied(false), 1800);
+                                    }}
+                                >
+                                    <i className={`fa-${telemetryCopied ? 'solid fa-check' : 'regular fa-copy'}`}></i>
+                                    <span>{telemetryCopied ? 'Copied JSON!' : 'Copy Telemetry JSON'}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
             {activeBoardPayload && (
                 <InteractiveBoard 
                     payload={activeBoardPayload} 
@@ -1001,6 +1121,7 @@ const MironChat = ({
                             handleInlineCardRate={handleInlineCardRate}
                             sendMessage={sendMessage}
                             setActiveBoardPayload={setActiveBoardPayload}
+                            onOpenTelemetry={setActiveTelemetry}
                             t={t}
                         />
                     ))
