@@ -15,6 +15,112 @@ const PRIMARY_PROVIDER: "gemini" | "nvidia" = "gemini"; // Switch to "nvidia" to
 const ENABLE_NVIDIA_FALLBACK = true; // Auto-fallback to NVIDIA when Gemini fails
 const GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
 const EMBEDDING_DIMENSIONS = 768;
+// ===== GEMINI MODE: ladder state, cached per isolate =====
+const LADDER_CACHE_TTL_MS = 30_000;
+let ladderStateCache: any = null;
+let ladderStateInflight: Promise<any> | null = null;
+const localModelFails = new Map<string, { count: number; windowStart: number }>();
+const localModelOpenUntil = new Map<string, number>();
+
+function redactSecrets(s: string): string {
+  return String(s || '')
+    .replace(/([?&]key=)[^&\s)"']+/gi, '$1REDACTED')
+    .replace(/AIza[0-9A-Za-z_\-]{20,}/g, 'AIza...REDACTED');
+}
+
+function parseGoogleError(raw: string): { status: string | null; message: string } {
+  try {
+    const j = JSON.parse(raw);
+    const e = j?.error || j?.[0]?.error;
+    if (e) return { status: e.status || null, message: String(e.message || raw) };
+  } catch (_) {}
+  return { status: null, message: String(raw || '') };
+}
+
+async function loadGeminiLadderState(supabase: any): Promise<any> {
+  const now = Date.now();
+  if (ladderStateCache && now - ladderStateCache.fetchedAt < LADDER_CACHE_TTL_MS) return ladderStateCache;
+  if (!ladderStateInflight) {
+    ladderStateInflight = (async () => {
+      try {
+        const { data, error } = await supabase.rpc('get_gemini_ladder_state');
+        if (error || !data || !data.config) throw new Error(error?.message || 'empty ladder state');
+        ladderStateCache = { config: data.config, models: data.models || [], fetchedAt: Date.now() };
+      } catch (e: any) {
+        console.warn(`🪜 [LADDER STATE] load failed: ${e?.message}`);
+        // Retry in ~5s instead of hammering the DB on every request
+        if (ladderStateCache) ladderStateCache.fetchedAt = Date.now() - LADDER_CACHE_TTL_MS + 5000;
+      } finally {
+        ladderStateInflight = null;
+      }
+      return ladderStateCache;
+    })();
+  }
+  return await ladderStateInflight;
+}
+
+function markLocalModelFailure(modelId: string) {
+  const cfg = ladderStateCache?.config;
+  const threshold = cfg?.breaker_fail_threshold ?? 3;
+  const windowMs = (cfg?.breaker_window_s ?? 60) * 1000;
+  const cooldownMs = (cfg?.breaker_cooldown_s ?? 45) * 1000;
+  const now = Date.now();
+  const cur = localModelFails.get(modelId);
+  if (!cur || now - cur.windowStart > windowMs) {
+    localModelFails.set(modelId, { count: 1, windowStart: now });
+    return;
+  }
+  cur.count++;
+  if (cur.count >= threshold) {
+    localModelOpenUntil.set(modelId, now + cooldownMs);
+    localModelFails.delete(modelId);
+    console.warn(`🔌 [LADDER LOCAL BREAKER] ${modelId} open for ${cooldownMs}ms`);
+  }
+}
+
+function predictedSuccess(m: any): number {
+  const allRate = m.all_attempts > 0 ? m.all_successes / m.all_attempts : 0.85;
+  const todRate = (m.tod_successes + 5 * allRate) / (m.tod_attempts + 5);
+  return (m.recent_successes + 4 * todRate) / (m.recent_attempts + 4);
+}
+
+function buildGeminiAttemptPlan(state: any, stickyModelId: string | null): any[] {
+  const now = Date.now();
+  const cfg = state.config;
+  const scored = state.models.map((m: any) => {
+    const dbOpen = m.cooldown_until ? new Date(m.cooldown_until).getTime() > now : false;
+    const localOpen = (localModelOpenUntil.get(m.model_id) || 0) > now;
+    const p = predictedSuccess(m);
+    const ttft = Number(m.tod_ttft_ms) > 0 ? Number(m.tod_ttft_ms) : 2500;
+    return { ...m, open: dbOpen || localOpen, p, score: p / Math.max(ttft, 300) };
+  });
+
+  const healthy = scored
+    .filter((m: any) => !m.open && m.p >= cfg.min_success_rate)
+    .sort((a: any, b: any) => a.tier - b.tier || b.score - a.score || a.power_rank - b.power_rank);
+  const degraded = scored
+    .filter((m: any) => !m.open && m.p < cfg.min_success_rate)
+    .sort((a: any, b: any) => b.p - a.p);
+  const open = scored
+    .filter((m: any) => m.open)
+    .sort((a: any, b: any) => a.power_rank - b.power_rank);
+
+  let plan = [...healthy, ...degraded, ...open];
+
+  if (stickyModelId) {
+    const sticky = plan.find((m: any) => m.model_id === stickyModelId && !m.open);
+    if (sticky) plan = [sticky, ...plan.filter((m: any) => m !== sticky)];
+  } else if (cfg.probe_pct > 0 && Math.random() * 100 < cfg.probe_pct) {
+    // Probe: occasionally retry a stronger-but-degraded model so recoveries get noticed
+    const leadRank = healthy.length ? healthy[0].power_rank : Infinity;
+    const probe = degraded.find((m: any) => m.power_rank < leadRank);
+    if (probe) {
+      plan = [probe, ...plan.filter((m: any) => m !== probe)];
+      console.log(`🔭 [LADDER PROBE] trying ${probe.model_id} first (p=${probe.p.toFixed(2)})`);
+    }
+  }
+  return plan;
+}
 
 const MINI_MIRON_AMHARIC_PROMPT = `You are Miron (ሚሮን), an authentic, friendly, and articulate university study buddy for Ethiopian university students.
 The student is actively reading their textbook and highlighted a specific sentence or concept.
@@ -501,9 +607,15 @@ serve(async (req) => {
     mark('auth_done');
     const userId = user.id;
     const { history, prompt, context, mode, lang, sex, name, provider, thread_id } = await req.json();
-    const activeProvider: "gemini" | "nvidia" =
-      provider === "nvidia" || provider === "gemini" ? provider : PRIMARY_PROVIDER;
+    // Gemini Mode (DB toggle): forces Gemini first and walks the model ladder; NVIDIA is the last resort
+    const geminiLadderState = await loadGeminiLadderState(supabase).catch(() => null);
+    const geminiModeOn = Boolean(geminiLadderState?.config?.enabled && geminiLadderState?.models?.length > 0);
+    let stickyGeminiModel: string | null = null;
+    const activeProvider: "gemini" | "nvidia" = geminiModeOn
+      ? "gemini"
+      : (provider === "nvidia" || provider === "gemini" ? provider : PRIMARY_PROVIDER);
     bridgeProviderUsed = activeProvider;
+    console.log(`🪜 [GEMINI MODE] on=${geminiModeOn} models=${geminiLadderState?.models?.length ?? 0}`);
     console.log(
       `🧭 [REQ CONFIG] user=${userId} mode=${mode || 'chat'} lang=${lang || 'am'} requestedProvider=${provider || 'default'} activeProvider=${activeProvider} primary=${PRIMARY_PROVIDER} fallbackNvidia=${ENABLE_NVIDIA_FALLBACK} nvidiaModel=${NVIDIA_MODEL} geminiModel=${GEMINI_MODEL} historyCount=${Array.isArray(history) ? history.length : 0} contextLen=${context ? String(context).length : 0} promptPreview=${JSON.stringify(prompt.slice(0, 140))}`
     );
@@ -1201,6 +1313,9 @@ serve(async (req) => {
       onTextChunk: (text: string) => void,
       customModel: string = GEMINI_MODEL
     ) {
+      if (geminiModeOn && customModel === GEMINI_MODEL) {
+        return await streamGeminiLadderTurn(contents, tools, systemInstruction, onTextChunk);
+      }
       let attempts = 0;
       while (attempts < 3) {
         const gemStart = performance.now();
@@ -1313,6 +1428,299 @@ serve(async (req) => {
     }
 
             // Course alias mapper for recovering leaked tool arguments
+    // ===== GEMINI MODE: smart model ladder =====
+    function recordLadderOutcome(modelId: string, outcome: 'success' | '503' | '429' | 'error' | 'loop' | 'timeout', ttftMs: number | null, totalMs: number | null) {
+      if (outcome === '503' || outcome === 'timeout' || outcome === 'error' || outcome === 'loop') {
+        markLocalModelFailure(modelId);
+      } else if (outcome === 'success') {
+        localModelFails.delete(modelId);
+        localModelOpenUntil.delete(modelId);
+      }
+      supabase.rpc('record_gemini_outcome', {
+        p_model: modelId,
+        p_outcome: outcome,
+        p_ttft_ms: ttftMs === null ? null : Math.round(ttftMs),
+        p_total_ms: totalMs === null ? null : Math.round(totalMs)
+      }).then(() => {}, () => {});
+    }
+
+    function logLadderError(kind: string, modelId: string, keyId: number | null, httpStatus: number | null, errorStatus: string | null, message: string) {
+      const safeMsg = redactSecrets(message);
+      console.error(`🧯 [LADDER ERROR] kind=${kind} model=${modelId} keyId=${keyId} http=${httpStatus} status=${errorStatus} msg=${JSON.stringify(safeMsg.slice(0, 300))}`);
+      supabase.rpc('log_gemini_error', {
+        p_kind: kind,
+        p_model: modelId,
+        p_key_id: keyId,
+        p_http_status: httpStatus,
+        p_error_status: errorStatus,
+        p_message: safeMsg
+      }).then(() => {}, () => {});
+    }
+
+    function coolKey(keyId: number, seconds: number) {
+      const until = new Date(Date.now() + seconds * 1000).toISOString();
+      supabase.from('api_keys').update({ cooldown_until: until }).eq('id', keyId).then(() => {}, () => {});
+    }
+
+    async function leaseGeminiKey(excludeSelective: boolean): Promise<{ id: number; api_key: string } | null> {
+      const { data, error } = await supabase.rpc('lease_gemini_api_key', {
+        p_cost: 0, // credits are already charged once per turn above
+        p_user_id: null,
+        p_exclude_selective: excludeSelective
+      });
+      if (error) {
+        if (String(error.message || '').includes('NO_API_KEYS_AVAILABLE')) return null;
+        throw new Error(`Key lease failed: ${error.message}`);
+      }
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row?.api_key) return null;
+      return { id: row.id, api_key: row.api_key };
+    }
+
+    async function attemptGeminiLadderModel(
+      modelId: string,
+      needsNonSelective: boolean,
+      contents: any[],
+      tools: any[] | null,
+      systemInstruction: string,
+      onTextChunk: (text: string) => void,
+      cfg: any
+    ): Promise<any> {
+      let committed = false;
+      let keyTries = 0;
+
+      while (keyTries < 3) {
+        keyTries++;
+        let keyRecord: { id: number; api_key: string } | null = null;
+        try {
+          keyRecord = await leaseGeminiKey(needsNonSelective);
+        } catch (leaseErr: any) {
+          logLadderError('lease_failed', modelId, null, null, null, String(leaseErr?.message || leaseErr));
+          return { ok: false, committed: false, error: leaseErr, reason: 'lease_failed' };
+        }
+        if (!keyRecord) {
+          return { ok: false, committed: false, error: new Error(`No eligible Gemini keys for ${modelId}`), reason: 'no_keys' };
+        }
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:streamGenerateContent?alt=sse&key=${keyRecord.api_key}`;
+        const payload: any = { contents, generationConfig: { maxOutputTokens: 8192 } };
+        if (tools && tools.length > 0) payload.tools = tools;
+        if (systemInstruction) payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+
+        const ac = new AbortController();
+        let timedOut = false;
+        let timer: number | null = setTimeout(() => { timedOut = true; ac.abort(); }, cfg.first_chunk_timeout_ms);
+        const clearTimer = () => { if (timer !== null) { clearTimeout(timer); timer = null; } };
+        const attemptStart = performance.now();
+
+        console.log(`📡 [LADDER REQ] model=${modelId} keyId=${keyRecord.id} keyTry=${keyTries} msgs=${contents.length} tools=${tools ? (tools[0]?.functionDeclarations?.length || tools.length) : 0}`);
+
+        let res: Response;
+        try {
+          res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: ac.signal
+          });
+        } catch (fetchErr: any) {
+          clearTimer();
+          const ms = performance.now() - attemptStart;
+          if (timedOut) {
+            recordLadderOutcome(modelId, 'timeout', null, ms);
+            logLadderError('timeout', modelId, keyRecord.id, null, null, `No response within ${cfg.first_chunk_timeout_ms}ms`);
+            return { ok: false, committed: false, error: new Error(`Gemini timeout (${modelId})`), reason: 'timeout' };
+          }
+          recordLadderOutcome(modelId, 'error', null, ms);
+          logLadderError('exception', modelId, keyRecord.id, null, null, String(fetchErr?.message || fetchErr));
+          return { ok: false, committed: false, error: new Error(redactSecrets(String(fetchErr?.message || fetchErr))), reason: 'fetch_exception' };
+        }
+
+        if (res.status === 503) {
+          clearTimer();
+          const body = await res.text().catch(() => '');
+          recordLadderOutcome(modelId, '503', null, performance.now() - attemptStart);
+          console.warn(`⚠️ [LADDER 503] model=${modelId} keyId=${keyRecord.id}`);
+          return { ok: false, committed: false, error: new Error(`Gemini 503 (${modelId}): ${redactSecrets(body).slice(0, 160)}`), reason: '503' };
+        }
+
+        if (res.status === 429) {
+          clearTimer();
+          await res.text().catch(() => '');
+          recordLadderOutcome(modelId, '429', null, null);
+          console.warn(`⚠️ [LADDER 429] model=${modelId} keyId=${keyRecord.id} -> cooling key, trying another`);
+          await flagKeyCooldown(keyRecord.id);
+          continue;
+        }
+
+        if (!res.ok) {
+          clearTimer();
+          const errText = await res.text().catch(() => '');
+          const g = parseGoogleError(errText);
+          const keyProblem = /API_KEY_INVALID|API key not valid|API key expired|PERMISSION_DENIED|SERVICE_DISABLED|has been suspended/i.test(errText);
+          logLadderError(keyProblem ? 'bad_key' : 'http_error', modelId, keyRecord.id, res.status, g.status, g.message);
+          if (keyProblem) {
+            coolKey(keyRecord.id, 600);
+            continue; // not the model's fault, try another key
+          }
+          recordLadderOutcome(modelId, 'error', null, performance.now() - attemptStart);
+          return { ok: false, committed: false, error: new Error(`Gemini ${res.status} (${modelId}): ${redactSecrets(g.message).slice(0, 160)}`), reason: `http_${res.status}` };
+        }
+
+        if (!res.body) {
+          clearTimer();
+          recordLadderOutcome(modelId, 'error', null, performance.now() - attemptStart);
+          logLadderError('no_body', modelId, keyRecord.id, res.status, null, 'Response had no body');
+          return { ok: false, committed: false, error: new Error(`Gemini empty body (${modelId})`), reason: 'no_body' };
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let sseBuffer = '';
+        let fullText = '';
+        let ttftMs: number | null = null;
+        let degenerate = false;
+        let streamErr: any = null;
+        let readErr: any = null;
+        const functionCalls: any[] = [];
+        const modelParts: any[] = [];
+
+        try {
+          readLoop: while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            sseBuffer += decoder.decode(value, { stream: true });
+            const lines = sseBuffer.split('\n');
+            sseBuffer = lines.pop() || '';
+
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith('data:')) continue;
+              const jsonStr = trimmed.slice(5).trim();
+              if (!jsonStr) continue;
+
+              let parsed: any;
+              try { parsed = JSON.parse(jsonStr); } catch (_) { continue; }
+
+              if (ttftMs === null) {
+                ttftMs = performance.now() - attemptStart;
+                clearTimer();
+                console.log(`⚡ [LADDER TTFT] model=${modelId} ${ttftMs.toFixed(0)}ms`);
+              }
+              if (parsed.error) { streamErr = parsed.error; break readLoop; }
+
+              const parts = parsed.candidates?.[0]?.content?.parts || [];
+              for (const part of parts) {
+                if (part.functionCall) {
+                  modelParts.push(part);
+                  functionCalls.push(part.functionCall);
+                } else if (part.text) {
+                  if (degenerate) continue;
+                  const tail = (fullText + part.text).slice(-40);
+                  if (/(\p{L})\1{11,}/u.test(tail)) {
+                    degenerate = true;
+                    console.warn(`🛑 [LADDER REPETITION LOOP] model=${modelId} tail=${JSON.stringify(tail)}`);
+                    reader.cancel().catch(() => {});
+                    continue;
+                  }
+                  modelParts.push(part);
+                  fullText += part.text;
+                  committed = true;
+                  onTextChunk(part.text);
+                } else {
+                  modelParts.push(part); // keep signature-only parts intact
+                }
+              }
+              if (degenerate) break readLoop;
+            }
+          }
+        } catch (e: any) {
+          readErr = e;
+        }
+        clearTimer();
+        const totalMs = performance.now() - attemptStart;
+
+        if (readErr) {
+          if (timedOut) {
+            recordLadderOutcome(modelId, 'timeout', null, totalMs);
+            logLadderError('timeout', modelId, keyRecord.id, null, null, `No first chunk within ${cfg.first_chunk_timeout_ms}ms`);
+            return { ok: false, committed, error: new Error(`Gemini timeout (${modelId})`), reason: 'timeout' };
+          }
+          recordLadderOutcome(modelId, 'error', ttftMs, totalMs);
+          logLadderError('stream_exception', modelId, keyRecord.id, null, null, String(readErr?.message || readErr));
+          return { ok: false, committed, error: new Error(redactSecrets(String(readErr?.message || readErr))), reason: 'stream_exception' };
+        }
+
+        if (streamErr) {
+          const is503 = Number(streamErr.code) === 503 || /UNAVAILABLE|overloaded/i.test(String(streamErr.status || streamErr.message || ''));
+          if (is503) {
+            recordLadderOutcome(modelId, '503', ttftMs, totalMs);
+          } else {
+            recordLadderOutcome(modelId, 'error', ttftMs, totalMs);
+            logLadderError('stream_error', modelId, keyRecord.id, Number(streamErr.code) || null, streamErr.status || null, String(streamErr.message || JSON.stringify(streamErr)));
+          }
+          return { ok: false, committed, error: new Error(`Gemini stream error (${modelId}): ${redactSecrets(String(streamErr.message || '')).slice(0, 160)}`), reason: is503 ? '503' : 'stream_error' };
+        }
+
+        if (degenerate) {
+          recordLadderOutcome(modelId, 'loop', ttftMs, totalMs);
+          logLadderError('repetition_loop', modelId, keyRecord.id, 200, null, `Aborted after ${fullText.length} chars of good text`);
+          if (fullText.trim().length < 20 && functionCalls.length === 0) {
+            return { ok: false, committed, error: new Error(`Gemini repetition loop (${modelId})`), reason: 'loop' };
+          }
+          return { ok: true, result: { fullText, functionCalls, modelParts } };
+        }
+
+        if (fullText.trim().length === 0 && functionCalls.length === 0) {
+          recordLadderOutcome(modelId, 'error', ttftMs, totalMs);
+          logLadderError('empty_response', modelId, keyRecord.id, 200, null, 'Model returned no text and no tool calls');
+          return { ok: false, committed: false, error: new Error(`Gemini empty response (${modelId})`), reason: 'empty' };
+        }
+
+        recordLadderOutcome(modelId, 'success', ttftMs, totalMs);
+        console.log(`📊 [LADDER SUMMARY] model=${modelId} total=${totalMs.toFixed(0)}ms ttft=${ttftMs?.toFixed(0)}ms textLen=${fullText.length} toolCalls=${functionCalls.length}`);
+        return { ok: true, result: { fullText, functionCalls, modelParts } };
+      }
+
+      return { ok: false, committed: false, error: new Error(`Gemini 429 on all leased keys (${modelId})`), reason: '429_exhausted' };
+    }
+
+    async function streamGeminiLadderTurn(
+      contents: any[],
+      tools: any[] | null,
+      systemInstruction: string,
+      onTextChunk: (text: string) => void
+    ) {
+      const state = await loadGeminiLadderState(supabase);
+      if (!state || !state.models || state.models.length === 0) throw new Error('Gemini ladder state unavailable.');
+
+      const plan = buildGeminiAttemptPlan(state, stickyGeminiModel);
+      console.log(`🪜 [LADDER PLAN] ${plan.map((m: any) => `${m.model_id}(p=${m.p.toFixed(2)}${m.open ? ',OPEN' : ''})`).join(' > ')}`);
+
+      const ladderStart = performance.now();
+      let lastError: Error | null = null;
+      let tried = 0;
+
+      for (const m of plan) {
+        if (tried > 0 && performance.now() - ladderStart > state.config.ladder_budget_ms) {
+          console.warn(`🪜 [LADDER BUDGET] ${state.config.ladder_budget_ms}ms exhausted after ${tried} models.`);
+          break;
+        }
+        tried++;
+        const attempt = await attemptGeminiLadderModel(
+          m.model_id, Boolean(m.needs_non_selective), contents, tools, systemInstruction, onTextChunk, state.config
+        );
+        if (attempt.ok) {
+          stickyGeminiModel = m.model_id;
+          console.log(`🪜 [LADDER PICK] model=${m.model_id} after ${tried} attempt(s) at +${elapsed()}`);
+          return attempt.result;
+        }
+        lastError = attempt.error;
+        console.warn(`🪜 [LADDER FAILOVER] model=${m.model_id} reason=${attempt.reason} committed=${attempt.committed}`);
+        if (attempt.committed) throw attempt.error; // text already reached the client, can't switch
+      }
+      throw lastError || new Error('Gemini ladder exhausted.');
+    }
     const COURSE_ALIAS_MAP: Record<string, string> = {
       'anthropology': 'ANTH 1012', 'anth': 'ANTH 1012',
       'biology': 'BIOL 1012', 'biol': 'BIOL 1012', 'bio': 'BIOL 1012',
