@@ -6,12 +6,12 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, accept-encoding",
 };
 
-const GEMINI_MODEL = "gemini-3.6-flash";
+const GEMINI_MODEL = "gemini-3-flash-preview";
 const GEMINI_FLASH_LITE_MODEL = "gemini-flash-lite-latest";
 const GROQ_MODEL = "qwen/qwen3.8-27b";
 const NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
 const NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1";
-const PRIMARY_PROVIDER: "gemini" | "nvidia" = "nvidia"; // Switch to "nvidia" to use NVIDIA first
+const PRIMARY_PROVIDER: "gemini" | "nvidia" = "gemini"; // Switch to "nvidia" to use NVIDIA first
 const ENABLE_NVIDIA_FALLBACK = true; // Auto-fallback to NVIDIA when Gemini fails
 const GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
 const EMBEDDING_DIMENSIONS = 768;
