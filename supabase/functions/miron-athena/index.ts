@@ -582,6 +582,12 @@ serve(async (req) => {
     if (identityDirective) {
       activeSystemPrompt += identityDirective;
     }
+    if (!isAmharicChat) {
+      activeSystemPrompt += `\n\nLANGUAGE DIRECTIVE:
+- The student is using the English interface. Reply in natural, friendly English by default.
+- Any Amharic greetings, pronoun forms, or examples mentioned above apply only to Amharic conversations. Don't use them here.
+- If the student writes to you in Amharic or explicitly asks for it, feel free to switch and match them.`;
+    }
 
     // 1. API Key Round-Robin Engine (Groq, Gemini & NVIDIA)
     async function getApiKey(service: 'groq' | 'gemini' | 'nvidia') {
