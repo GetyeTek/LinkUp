@@ -1213,6 +1213,7 @@ serve(async (req) => {
         const payload: any = { contents };
         if (tools && tools.length > 0) payload.tools = tools;
         if (systemInstruction) payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+        payload.generationConfig = { maxOutputTokens: 8192 };
 
         const res = await fetch(streamUrl, {
           method: 'POST',
@@ -1248,6 +1249,7 @@ serve(async (req) => {
         let usageMeta: any = null;
         const functionCalls: any[] = [];
         const modelParts: any[] = [];
+        let degenerate = false;
 
         while (true) {
           const { value, done } = await reader.read();
@@ -1279,6 +1281,14 @@ serve(async (req) => {
                   console.log(`🎯 [GEMINI TOOL CALL] name=${part.functionCall.name} args=${JSON.stringify(part.functionCall.args)}`);
                   functionCalls.push(part.functionCall);
                 } else if (part.text) {
+                  if (degenerate) continue;
+                  const tail = (fullText + part.text).slice(-40);
+                  if (/(\p{L})\1{11,}/u.test(tail)) {
+                    degenerate = true;
+                    console.warn(`🛑 [GEMINI REPETITION LOOP] Aborting stream. tail=${JSON.stringify(tail)}`);
+                    reader.cancel().catch(() => {});
+                    continue;
+                  }
                   fullText += part.text;
                   onTextChunk(part.text);
                 }
