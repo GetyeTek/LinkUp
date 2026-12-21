@@ -735,9 +735,20 @@
         </div>
     </div>
     <!-- ========================================================================= -->
-    <!-- DECK 5: INTERACTIVE BOUNDS PREVIEWER                                      -->
+    <!-- DECK 5: INTERACTIVE BOUNDS & DIRECTOR HTML PREVIEWER                      -->
     <!-- ========================================================================= -->
     <div id="deck-preview" class="deck-pane hidden space-y-3">
+        <!-- Preview Sub-Mode Toggle -->
+        <div class="bg-[#161B22] border border-gray-800 rounded-xl p-1 flex items-center gap-1 text-xs font-bold">
+            <button id="btn-prev-mode-bounds" class="flex-1 py-1.5 px-3 rounded-lg bg-indigo-600/25 text-indigo-200 border border-indigo-400/50 transition">
+                📐 Bounds Zoom
+            </button>
+            <button id="btn-prev-mode-director" class="flex-1 py-1.5 px-3 rounded-lg text-gray-400 hover:text-white border border-transparent transition">
+                🎬 Director HTML Scenes
+            </button>
+        </div>
+
+        <div id="preview-bounds-panel" class="space-y-3">
         <!-- Browser Toolbar -->
         <div class="bg-[#161B22] border border-gray-800 rounded-xl p-3 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -833,12 +844,79 @@
                 <span class="font-bold text-sky-400 uppercase tracking-wider">Focal Nodes (Tap to Zoom &amp; Highlight)</span>
                 <span id="preview-node-count" class="text-[10px] font-mono text-gray-400">0 nodes</span>
             </div>
-            <div id="preview-nodes-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div id="preview-nodes-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <span class="text-xs text-gray-500">Select an image to inspect its nodes.</span>
             </div>
         </div>
+        </div>
+
+        <!-- DIRECTOR HTML SCENES PREVIEW PANEL -->
+        <div id="preview-director-panel" class="hidden space-y-3">
+            <div class="bg-[#161B22] border border-gray-800 rounded-xl p-3 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-bold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
+                            <span>🎬</span> Director HTML Scene Player
+                        </h2>
+                        <p class="text-[11px] text-gray-400">Plays animated 4:3 HTML scenes from <code>Video_Directed/</code> inside an isolated frame.</p>
+                    </div>
+                    <button id="btn-dirprev-refresh" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                        ↻ Refresh
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div>
+                        <label class="text-[10px] text-gray-400 uppercase font-bold">Course</label>
+                        <select id="select-dirprev-course" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs font-mono text-gray-200 outline-none focus:border-emerald-500 mt-0.5">
+                            <option value="">No directed JSONs yet...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-[10px] text-gray-400 uppercase font-bold">Directed Script File</label>
+                        <select id="select-dirprev-script" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs font-mono text-gray-200 outline-none focus:border-emerald-500 mt-0.5">
+                            <option value="">Select a course...</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 pt-1 border-t border-gray-800/80 text-xs">
+                    <button id="btn-dirprev-prev" class="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 px-2.5 py-1.5 rounded-lg font-bold shrink-0">◀</button>
+                    <select id="select-dirprev-scene" class="flex-1 min-w-0 bg-[#0D1117] border border-gray-700 rounded-lg p-1.5 text-xs font-mono text-emerald-300 outline-none focus:border-emerald-500">
+                        <option value="">No HTML scenes selected</option>
+                    </select>
+                    <button id="btn-dirprev-next" class="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 px-2.5 py-1.5 rounded-lg font-bold shrink-0">▶</button>
+                    <button id="btn-dirprev-replay" class="bg-emerald-950 hover:bg-emerald-900 text-emerald-200 border border-emerald-600/70 px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0">↻ Replay</button>
+                </div>
+            </div>
+
+            <div class="bg-[#161B22] border border-gray-800 rounded-xl p-3 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span id="dirprev-meta" class="font-mono text-[11px] text-gray-400 truncate">Pick a directed script above to watch its HTML scenes</span>
+                    <span id="dirprev-summary-pills" class="font-mono text-[10px] text-emerald-300"></span>
+                </div>
+                <div class="relative w-full aspect-[4/3] bg-black rounded-xl overflow-hidden border border-gray-800">
+                    <div id="dirprev-empty" class="absolute inset-0 flex items-center justify-center text-xs text-gray-500 p-6 text-center">
+                        Run Director Mode on a script (or tap <strong>↻ Refresh</strong>) to preview HTML animations here.
+                    </div>
+                    <iframe id="dirprev-iframe" sandbox="allow-same-origin" class="hidden w-full h-full border-0 block bg-black" title="HTML scene preview"></iframe>
+                </div>
+            </div>
+
+            <!-- External Internet Image Requests List -->
+            <div class="bg-[#161B22] border border-gray-800 rounded-xl p-3 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="font-bold text-amber-300 uppercase tracking-wider">External Internet Photos Requested</span>
+                    <span id="dirprev-ext-count" class="text-[10px] font-mono text-gray-400">0 requested</span>
+                </div>
+                <div id="dirprev-ext-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <span class="text-xs text-gray-500">Select a directed script to inspect external photo requests.</span>
+                </div>
+            </div>
+        </div>
     </div>
-<!-- ========================================================================= -->
+
+    <!-- ========================================================================= -->
     <!-- DECK 4: FLEET, IMAGE-ONLY QUOTA & ZIP STORAGE                             -->
     <!-- ========================================================================= -->
     <div id="deck-hardware" class="deck-pane hidden space-y-4">
@@ -1324,8 +1402,8 @@
             '{{html_plan_json}}',
             '',
             'Design rules:',
-            '- Every scene renders inside a 4:3 responsive container matching the illustrations (width: 100%; aspect-ratio: 4 / 3; overflow: hidden;).',
-            '- Use clamp(), %, flexbox/grid, and inline SVG with viewBox so it scales effortlessly on both phones and desktops.',
+            '- Every scene renders inside a 4:3 responsive container matching the illustrations (width: 100%; aspect-ratio: 4 / 3; overflow: hidden; container-type: inline-size;).',
+            '- Use container-relative sizing (cqw/cqh inside clamp(), e.g. font-size: clamp(9px, 2.2cqw, 20px)) plus %, flexbox/grid, and inline SVG with viewBox so text and graphics scale identically to the 4:3 stage on every device — avoid viewport-tied vw units.',
             '- Make animations silky, meaningful, and well-paced (CSS @keyframes, inline SVG path/opacity/transform animations)—no distracting jitter.',
             '- Keep typography crisp, readable on mobile, high-contrast on a warm paper OR sleek dark editorial canvas that harmonizes with the lesson.',
             '- 100% self-contained: ZERO external CDNs, fonts, or image URLs. Scope all selectors under a unique root class like .ml-scene-<id>.',
@@ -1592,7 +1670,9 @@
             if (!state.directorTurn1Prompt || !String(state.directorTurn1Prompt).trim()) {
                 state.directorTurn1Prompt = DEFAULT_DIRECTOR_TURN1_PROMPT;
             }
-            if (!state.directorTurn2Prompt || !String(state.directorTurn2Prompt).trim()) {
+            if (!state.directorTurn2Prompt || !String(state.directorTurn2Prompt).trim() ||
+                (state.directorTurn2Prompt.startsWith('Now craft the FULL, high-effort, publication-grade HTML scenes') &&
+                 !state.directorTurn2Prompt.includes('container-type: inline-size'))) {
                 state.directorTurn2Prompt = DEFAULT_DIRECTOR_TURN2_PROMPT;
             }
             ensureDailyImageQuotaFresh();
@@ -1763,7 +1843,11 @@
         tabBtns.pipeline.onclick = function() { switchDeck('pipeline'); };
         tabBtns.preview.onclick = function() {
             switchDeck('preview');
-            if (typeof refreshBoundsPreviewCatalog === 'function') refreshBoundsPreviewCatalog(false);
+            if (typeof activePreviewSubMode !== 'undefined' && activePreviewSubMode === 'director') {
+                if (typeof refreshDirPreviewCatalog === 'function') refreshDirPreviewCatalog(false);
+            } else {
+                if (typeof refreshBoundsPreviewCatalog === 'function') refreshBoundsPreviewCatalog(false);
+            }
         };
         tabBtns.params.onclick = function() { switchDeck('params'); };
         tabBtns.hardware.onclick = function() { switchDeck('hardware'); };
@@ -6645,7 +6729,202 @@
                 }
             }, 2600);
         };
-        btnMasterLaunch.onclick = function() {
+                // =========================================================================
+        // 12. DIRECTOR HTML SCENE PREVIEWER (ISOLATED 4:3 IFRAME STAGE)
+        // =========================================================================
+        let activePreviewSubMode = 'bounds';
+        let dirPrevCatalog = {};
+        let dirPrevData = null;
+        let dirPrevCourse = '';
+        let dirPrevSceneIdx = 0;
+
+        function setPreviewSubMode(sub) {
+            activePreviewSubMode = sub;
+            const isDir = (sub === 'director');
+            const bBtn = document.getElementById('btn-prev-mode-bounds');
+            const dBtn = document.getElementById('btn-prev-mode-director');
+            bBtn.className = 'flex-1 py-1.5 px-3 rounded-lg transition border ' +
+                (!isDir ? 'bg-indigo-600/25 text-indigo-200 border-indigo-400/50' : 'text-gray-400 hover:text-white border-transparent');
+            dBtn.className = 'flex-1 py-1.5 px-3 rounded-lg transition border ' +
+                (isDir ? 'bg-emerald-600/25 text-emerald-200 border-emerald-400/50' : 'text-gray-400 hover:text-white border-transparent');
+            document.getElementById('preview-bounds-panel').classList.toggle('hidden', isDir);
+            document.getElementById('preview-director-panel').classList.toggle('hidden', !isDir);
+            if (isDir) {
+                stopPreviewAutoTour();
+                refreshDirPreviewCatalog(false);
+            } else {
+                refreshBoundsPreviewCatalog(false);
+            }
+        }
+
+        function renderDirPrevSceneAt(idx) {
+            const iframe = document.getElementById('dirprev-iframe');
+            const emptyEl = document.getElementById('dirprev-empty');
+            const sel = document.getElementById('select-dirprev-scene');
+            const scenes = (dirPrevData && Array.isArray(dirPrevData.html_assets)) ? dirPrevData.html_assets : [];
+            if (scenes.length === 0) {
+                iframe.classList.add('hidden');
+                emptyEl.classList.remove('hidden');
+                emptyEl.innerText = 'This directed script has 0 HTML scenes.';
+                document.getElementById('dirprev-meta').innerText = (dirPrevData ? dirPrevData.section_title : '') + ' • 0 HTML scenes';
+                return;
+            }
+            dirPrevSceneIdx = ((idx % scenes.length) + scenes.length) % scenes.length;
+            sel.value = String(dirPrevSceneIdx);
+            const sc = scenes[dirPrevSceneIdx];
+            document.getElementById('dirprev-meta').innerText = (dirPrevSceneIdx + 1) + '/' + scenes.length + ' • ' + (sc.title || sc.id) + ' (' + (sc.mode || 'animated') + ')';
+
+            const docHtml = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+                '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;}' +
+                (sc.css || '') + '</style></head><body>' + (sc.html || '') + '</body></html>';
+            emptyEl.classList.add('hidden');
+            iframe.classList.remove('hidden');
+            iframe.srcdoc = docHtml;
+        }
+
+        function renderDirPrevExtImages() {
+            const listEl = document.getElementById('dirprev-ext-list');
+            const countEl = document.getElementById('dirprev-ext-count');
+            const exts = (dirPrevData && Array.isArray(dirPrevData.external_image_requests)) ? dirPrevData.external_image_requests : [];
+            countEl.innerText = exts.length + ' requested';
+            listEl.innerHTML = '';
+            if (exts.length === 0) {
+                listEl.innerHTML = '<span class="text-xs text-gray-500">No external internet photos requested for this script.</span>';
+                return;
+            }
+            exts.forEach(function(e) {
+                const card = document.createElement('div');
+                card.className = 'bg-[#0D1117] border border-amber-700/40 rounded-xl p-2.5 space-y-1.5';
+                const top = document.createElement('div');
+                top.className = 'flex items-center justify-between gap-2';
+                const t = document.createElement('span');
+                t.className = 'font-bold text-amber-200 truncate';
+                t.innerText = e.title || e.id;
+                const copyBtn = document.createElement('button');
+                copyBtn.className = 'bg-gray-800 hover:bg-gray-700 text-sky-300 border border-gray-700 px-2 py-0.5 rounded text-[10px] font-bold shrink-0';
+                copyBtn.innerText = '📋 Query';
+                copyBtn.onclick = function() {
+                    Omni.copy(e.search_query || e.title || '');
+                    Omni.toast('Copied search query!');
+                };
+                top.appendChild(t);
+                top.appendChild(copyBtn);
+                const desc = document.createElement('div');
+                desc.className = 'text-[10px] text-gray-300 leading-snug';
+                desc.innerText = e.description || '';
+                const q = document.createElement('div');
+                q.className = 'text-[9px] font-mono text-gray-500 truncate';
+                q.innerText = 'id: ' + e.id + ' • ' + (e.orientation || 'landscape') + ' • "' + (e.search_query || '') + '"';
+                card.appendChild(top);
+                card.appendChild(desc);
+                card.appendChild(q);
+                listEl.appendChild(card);
+            });
+        }
+
+        async function loadDirPrevFile(courseCode, filePath) {
+            try {
+                const raw = await Omni.fs.read(filePath);
+                if (!raw) throw new Error('Empty directed JSON.');
+                const parsed = JSON.parse(raw);
+                dirPrevCourse = courseCode;
+                dirPrevData = parsed;
+                const as = parsed.asset_summary || {};
+                document.getElementById('dirprev-summary-pills').innerText =
+                    (as.cue_count || 0) + ' cues • ' + (as.html_count || (parsed.html_assets || []).length) + ' html • ' + (as.external_image_count || (parsed.external_image_requests || []).length) + ' ext • ' + Math.round((as.script_word_match_ratio || 1) * 100) + '% kept';
+
+                const sel = document.getElementById('select-dirprev-scene');
+                sel.innerHTML = '';
+                const scenes = Array.isArray(parsed.html_assets) ? parsed.html_assets : [];
+                scenes.forEach(function(sc, i) {
+                    const opt = document.createElement('option');
+                    opt.value = String(i);
+                    opt.innerText = (i + 1) + '. ' + (sc.title || sc.id) + ' [' + (sc.mode || 'animated') + ']';
+                    sel.appendChild(opt);
+                });
+                renderDirPrevExtImages();
+                renderDirPrevSceneAt(0);
+            } catch (err) {
+                Omni.toast('Director preview error: ' + err.message);
+            }
+        }
+
+        function populateDirPrevScripts(courseCode) {
+            const scSel = document.getElementById('select-dirprev-script');
+            scSel.innerHTML = '';
+            const items = dirPrevCatalog[courseCode] || [];
+            if (items.length === 0) {
+                scSel.innerHTML = '<option value="">No directed files</option>';
+                return;
+            }
+            items.forEach(function(it) {
+                const opt = document.createElement('option');
+                opt.value = it.path;
+                opt.innerText = it.fileName;
+                scSel.appendChild(opt);
+            });
+            scSel.value = items[0].path;
+            loadDirPrevFile(courseCode, items[0].path);
+        }
+
+        async function refreshDirPreviewCatalog(force) {
+            if (!window.Omni || !window.Omni.python) return;
+            try {
+                const dirRoot = getDirectorOutputRoot();
+                const pyOut = await runPythonCapture([
+                    'import os, json',
+                    'root = ' + JSON.stringify(dirRoot),
+                    'cat = {}',
+                    'if os.path.isdir(root):',
+                    '    for cc in sorted(os.listdir(root)):',
+                    '        cdir = os.path.join(root, cc)',
+                    '        if not os.path.isdir(cdir):',
+                    '            continue',
+                    '        files = sorted([f for f in os.listdir(cdir) if f.lower().endswith(".json")])',
+                    '        if files:',
+                    '            cat[cc.upper()] = [{"fileName": f, "path": os.path.join(cdir, f)} for f in files]',
+                    'print("DIRPREV_CAT:" + json.dumps(cat))'
+                ].join('\n'));
+                const line = String(pyOut || '').split(/\r?\n/).find(l => l.startsWith('DIRPREV_CAT:'));
+                if (!line) return;
+                dirPrevCatalog = JSON.parse(line.slice(12));
+                const cSel = document.getElementById('select-dirprev-course');
+                const courses = Object.keys(dirPrevCatalog).sort();
+                cSel.innerHTML = '';
+                if (courses.length === 0) {
+                    cSel.innerHTML = '<option value="">No directed JSONs yet</option>';
+                    document.getElementById('select-dirprev-script').innerHTML = '<option value="">—</option>';
+                    return;
+                }
+                courses.forEach(function(cc) {
+                    const opt = document.createElement('option');
+                    opt.value = cc;
+                    opt.innerText = cc + ' (' + dirPrevCatalog[cc].length + ')';
+                    cSel.appendChild(opt);
+                });
+                const chosen = courses.includes(dirPrevCourse) ? dirPrevCourse : courses[0];
+                cSel.value = chosen;
+                if (force || !dirPrevData || dirPrevCourse !== chosen) {
+                    populateDirPrevScripts(chosen);
+                }
+            } catch (err) {
+                Omni.toast('Director catalog scan failed: ' + err.message);
+            }
+        }
+
+        document.getElementById('btn-prev-mode-bounds').onclick = function() { setPreviewSubMode('bounds'); };
+        document.getElementById('btn-prev-mode-director').onclick = function() { setPreviewSubMode('director'); };
+        document.getElementById('btn-dirprev-refresh').onclick = function() { refreshDirPreviewCatalog(true); Omni.toast('Refreshed directed scenes'); };
+        document.getElementById('select-dirprev-course').onchange = function() { if (this.value) populateDirPrevScripts(this.value); };
+        document.getElementById('select-dirprev-script').onchange = function() {
+            const cc = document.getElementById('select-dirprev-course').value;
+            if (cc && this.value) loadDirPrevFile(cc, this.value);
+        };
+        document.getElementById('select-dirprev-scene').onchange = function() { renderDirPrevSceneAt(parseInt(this.value, 10) || 0); };
+        document.getElementById('btn-dirprev-prev').onclick = function() { renderDirPrevSceneAt(dirPrevSceneIdx - 1); };
+        document.getElementById('btn-dirprev-next').onclick = function() { renderDirPrevSceneAt(dirPrevSceneIdx + 1); };
+        document.getElementById('btn-dirprev-replay').onclick = function() { renderDirPrevSceneAt(dirPrevSceneIdx); };
+btnMasterLaunch.onclick = function() {
             if (state.factoryMode === 'director') launchDirectorFactory();
             else if (state.factoryMode === 'bounds') launchBoundsFactory();
             else launchImageFactory();
