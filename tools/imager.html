@@ -21,9 +21,53 @@
             transform: translate(-50%, -50%) rotate(90deg);
             transform-origin: center center;
         }
-        #modal-lesson-player.ml-player-landscape-compact #player-topbar { padding-top: 0.3rem; padding-bottom: 0.3rem; }
-        #modal-lesson-player.ml-player-landscape-compact #player-controls { padding-top: 0.35rem; padding-bottom: 0.4rem; }
-        #modal-lesson-player.ml-player-landscape-compact #player-captions-bar { margin-top: 0.2rem; padding-top: 0.2rem; padding-bottom: 0.2rem; min-height: 1.5rem; font-size: 0.75rem; }
+        #modal-lesson-player:not(.hidden) {
+            display: grid;
+            grid-template-columns: 1fr;
+            grid-template-rows: auto minmax(0, 1fr) auto auto;
+        }
+        #modal-lesson-player.ml-player-landscape-compact:not(.hidden) {
+            grid-template-columns: minmax(0, 1fr) clamp(240px, 34%, 360px);
+            grid-template-rows: auto auto minmax(0, 1fr) auto;
+        }
+        #modal-lesson-player.ml-player-landscape-compact #player-stage-area {
+            grid-column: 1;
+            grid-row: 1 / -1;
+            padding: 0.35rem;
+        }
+        #modal-lesson-player.ml-player-landscape-compact #player-topbar {
+            grid-column: 2;
+            grid-row: 1;
+            padding: 0.45rem 0.65rem;
+            border-bottom: 1px solid #1f2937;
+            border-left: 1px solid #1f2937;
+        }
+        #modal-lesson-player.ml-player-landscape-compact #player-info-card {
+            display: block;
+            grid-column: 2;
+            grid-row: 2;
+            border-left: 1px solid #1f2937;
+        }
+        #modal-lesson-player.ml-player-landscape-compact #player-captions-bar {
+            grid-column: 2;
+            grid-row: 3;
+            margin-top: 0;
+            border-radius: 0;
+            border: 0;
+            border-left: 1px solid #1f2937;
+            border-top: 1px solid #1f2937;
+            background: rgba(9, 13, 22, 0.92);
+            align-content: center;
+            overflow-y: auto;
+            padding: 0.5rem 0.65rem;
+            font-size: 0.8rem;
+        }
+        #modal-lesson-player.ml-player-landscape-compact #player-controls {
+            grid-column: 2;
+            grid-row: 4;
+            padding: 0.45rem 0.65rem;
+            border-left: 1px solid #1f2937;
+        }
     </style>
 </head>
 <body class="p-3 sm:p-5 max-w-5xl mx-auto space-y-4 pb-28 text-gray-200">
@@ -1090,23 +1134,23 @@
 
     <!-- Fullscreen Synced Micro-Lesson Cinema Player -->
     <div id="modal-lesson-player" class="hidden fixed inset-0 z-[90] bg-[#06090F] flex flex-col select-none">
-        <!-- Top Player Bar -->
+        <!-- Top Player Bar (Close placed on left so Omni floating buttons never overlap) -->
         <div id="player-topbar" class="px-3 sm:px-4 py-2 bg-[#0D1117]/95 border-b border-gray-800 flex items-center justify-between gap-2 shrink-0">
-            <div class="min-w-0">
-                <div id="player-title" class="text-xs sm:text-sm font-black text-white truncate">Micro-Lesson Player</div>
-                <div id="player-subtitle" class="text-[10px] text-sky-400 font-mono truncate">Ready</div>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-                <span id="player-layer-pill" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-gray-800 text-gray-300 border border-gray-700">Stage</span>
-                <button id="btn-player-close" class="bg-gray-800 hover:bg-rose-900/80 text-gray-200 hover:text-white border border-gray-700 px-2.5 py-1 rounded-lg text-xs font-bold transition">
-                    ✕ Close
+            <div class="flex items-center gap-2 min-w-0">
+                <button id="btn-player-close" class="bg-gray-800 hover:bg-rose-900/80 text-gray-200 hover:text-white border border-gray-700 px-2.5 py-1 rounded-lg text-xs font-bold transition shrink-0">
+                    ✕
                 </button>
+                <div class="min-w-0">
+                    <div id="player-title" class="text-xs sm:text-sm font-black text-white truncate">Micro-Lesson Player</div>
+                    <div id="player-subtitle" class="text-[10px] text-sky-400 font-mono truncate">Ready</div>
+                </div>
             </div>
+            <span id="player-layer-pill" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-gray-800 text-gray-300 border border-gray-700 shrink-0 max-w-[140px] truncate">Stage</span>
         </div>
 
-        <!-- Center 4:3 Synced Cinema Stage -->
+        <!-- Center / Left Synced Cinema Stage -->
         <div id="player-stage-area" class="flex-1 min-h-0 flex flex-col items-center justify-center p-1.5 sm:p-3 overflow-hidden relative bg-[#05070C]">
-            <div id="player-stage-wrap" class="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+            <div id="player-stage-wrap" class="w-full h-full flex items-center justify-center overflow-hidden">
             <div id="player-stage-box" class="relative bg-black rounded-xl overflow-hidden border border-gray-800 shadow-2xl" style="width: 100%; aspect-ratio: 4 / 3;">
                 <!-- Idle / Clear Stage Layer -->
                 <div id="player-empty-layer" class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#0F172A] to-[#06090F] transition-opacity duration-300">
@@ -1148,17 +1192,22 @@
                     <span id="player-loading-text">Fetching audio &amp; preloading images...</span>
                 </div>
             </div>
-
-            </div>
-
-            <!-- Live Karaoke Captions Bar -->
-            <div id="player-captions-bar" class="w-full max-w-4xl mt-1.5 px-3 py-1.5 rounded-xl bg-black/75 border border-gray-800/90 text-center text-xs sm:text-sm text-gray-300 min-h-[2.1rem] flex items-center justify-center flex-wrap gap-x-1.5 leading-snug shrink-0">
-                <span class="text-gray-600 font-mono text-[11px]">Captions appear here during playback</span>
             </div>
         </div>
 
-        <!-- Bottom Player Transport Controls -->
-        <div id="player-controls" class="px-3 sm:px-5 py-2.5 bg-[#0D1117]/95 border-t border-gray-800 space-y-2 shrink-0">
+        <!-- Landscape Cockpit Active Focus / Node Summary Card (Hidden in Portrait) -->
+        <div id="player-info-card" class="hidden bg-[#0B1019] px-3 py-2 text-[11px] space-y-0.5 overflow-y-auto max-h-24">
+            <div id="player-info-title" class="font-bold text-sky-300 truncate">Ready</div>
+            <div id="player-info-desc" class="text-[10px] text-gray-400 line-clamp-2 leading-snug">Play to see live scene &amp; focus notes here.</div>
+        </div>
+
+        <!-- Live Karaoke Captions Bar -->
+        <div id="player-captions-bar" class="w-full px-3 py-1.5 bg-black/80 border-t border-gray-800/90 text-center text-xs sm:text-sm text-gray-300 min-h-[2.2rem] flex items-center justify-center flex-wrap gap-x-1.5 leading-snug shrink-0">
+            <span class="text-gray-600 font-mono text-[11px]">Captions appear here during playback</span>
+        </div>
+
+        <!-- Bottom / Dock Transport Controls -->
+        <div id="player-controls" class="px-3 sm:px-4 py-2 bg-[#0D1117]/95 border-t border-gray-800 space-y-2 shrink-0">
             <!-- Timeline Scrubber with Cue Tick Markers -->
             <div class="relative w-full h-5 flex items-center">
                 <div id="player-cue-ticks" class="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-2 pointer-events-none"></div>
@@ -1166,23 +1215,23 @@
                        class="relative z-10 w-full accent-sky-400 cursor-pointer h-1.5 bg-gray-700/80 rounded-lg" />
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div class="flex items-center gap-1.5">
-                    <button id="btn-player-back10" class="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 px-2.5 py-1.5 rounded-lg font-mono font-bold">-10s</button>
-                    <button id="btn-player-playpause" class="bg-sky-500 hover:bg-sky-400 text-[#06090F] px-4 py-1.5 rounded-lg font-black text-xs min-w-[78px]">▶ Play</button>
-                    <button id="btn-player-fwd10" class="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 px-2.5 py-1.5 rounded-lg font-mono font-bold">+10s</button>
-                    <span id="player-time-readout" class="font-mono text-[11px] text-gray-300 ml-1">00:00 / 00:00</span>
+            <div class="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                <div class="flex items-center gap-1">
+                    <button id="btn-player-back10" class="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 px-2 py-1 rounded-lg font-mono font-bold">-10s</button>
+                    <button id="btn-player-playpause" class="bg-sky-500 hover:bg-sky-400 text-[#06090F] px-3 py-1 rounded-lg font-black text-xs min-w-[68px]">▶ Play</button>
+                    <button id="btn-player-fwd10" class="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 px-2 py-1 rounded-lg font-mono font-bold">+10s</button>
+                    <span id="player-time-readout" class="font-mono text-[10px] text-gray-300 ml-0.5">00:00 / 00:00</span>
                 </div>
 
-                <div class="flex items-center gap-1.5">
-                    <button id="btn-player-speed" class="bg-gray-800 hover:bg-gray-700 text-sky-300 border border-gray-700 px-2.5 py-1.5 rounded-lg font-mono font-bold">1×</button>
-                    <button id="btn-player-cc" class="bg-sky-950 text-sky-300 border border-sky-600/70 px-2.5 py-1.5 rounded-lg font-bold">CC</button>
-                    <button id="btn-player-spot" class="bg-indigo-950 text-indigo-300 border border-indigo-600/70 px-2.5 py-1.5 rounded-lg font-bold">Spot</button>
-                    <button id="btn-player-rotate" class="bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-600/70 px-2.5 py-1.5 rounded-lg font-bold" title="Rotate to fullscreen landscape">↻ Rotate</button>
+                <div class="flex items-center gap-1 flex-wrap">
+                    <button id="btn-player-speed" class="bg-gray-800 hover:bg-gray-700 text-sky-300 border border-gray-700 px-2 py-1 rounded-lg font-mono font-bold text-[11px]">1×</button>
+                    <button id="btn-player-cc" class="bg-sky-950 text-sky-300 border border-sky-600/70 px-2 py-1 rounded-lg font-bold text-[11px]">CC</button>
+                    <button id="btn-player-spot" class="bg-indigo-950 text-indigo-300 border border-indigo-600/70 px-2 py-1 rounded-lg font-bold text-[11px]">Spot</button>
+                    <button id="btn-player-wide" class="bg-gray-800 text-gray-400 border border-gray-700 px-2 py-1 rounded-lg font-bold text-[11px]" title="Gently stretch stage wider in landscape (disables zoom)">↔ Wide</button>
+                    <button id="btn-player-rotate" class="bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-600/70 px-2 py-1 rounded-lg font-bold text-[11px]" title="Rotate to fullscreen landscape">↻ Rotate</button>
                 </div>
             </div>
         </div>
-
         <audio id="player-audio-el" preload="auto"></audio>
     </div>
     <!-- Live Worker Stream & Image Preview Modal -->
@@ -7136,6 +7185,7 @@
         let playerSpeedIdx = 0;
         let playerCaptionsOn = true;
         let playerSpotlightOn = true;
+        let playerWideStretchOn = false;
         let playerIsSeeking = false;
         let playerRafId = null;
 
@@ -7330,12 +7380,25 @@
             const camEl = document.getElementById('player-camera');
             const spotEl = document.getElementById('player-spotlight-box');
             const badgeEl = document.getElementById('player-node-badge');
+            const imgEl = document.getElementById('player-stage-img');
             if (!camEl || !spotEl || !badgeEl) return;
 
-            if (!box) {
+            if (imgEl) {
+                imgEl.className = playerWideStretchOn
+                    ? 'w-full h-full object-fill block'
+                    : 'w-full h-full object-contain block';
+            }
+
+            // In Wide stretch mode, aspect ratio is stretched so zoom & spotlight are disabled
+            if (!box || playerWideStretchOn) {
                 camEl.style.transform = 'translate(0%, 0%) scale(1)';
                 spotEl.classList.add('hidden');
-                badgeEl.classList.add('hidden');
+                if (playerWideStretchOn && nodeLabel) {
+                    badgeEl.innerText = nodeLabel;
+                    badgeEl.classList.remove('hidden');
+                } else {
+                    badgeEl.classList.add('hidden');
+                }
                 return;
             }
             const ymin = box[0], xmin = box[1], ymax = box[2], xmax = box[3];
@@ -7445,10 +7508,20 @@
             return { mode, activeImgBase, activeZoomNode, activeHtmlId, activeHtmlSteps, activeExtId };
         }
 
+        function updatePlayerInfoCard(titleText, descText, toneClass) {
+            const tEl = document.getElementById('player-info-title');
+            const dEl = document.getElementById('player-info-desc');
+            if (tEl) {
+                tEl.className = 'font-bold truncate ' + (toneClass || 'text-sky-300');
+                tEl.innerText = titleText || '';
+            }
+            if (dEl) dEl.innerText = descText || '';
+        }
+
         function syncPlayerStageToTime(t) {
             const st = resolvePlayerStageAt(t);
             const stepsKey = st.activeHtmlSteps.join(',');
-            const key = st.mode + '|' + st.activeImgBase + '|' + st.activeZoomNode + '|' + st.activeHtmlId + '|' + st.activeExtId + '|' + stepsKey + '|' + (playerSpotlightOn ? '1' : '0');
+            const key = st.mode + '|' + st.activeImgBase + '|' + st.activeZoomNode + '|' + st.activeHtmlId + '|' + st.activeExtId + '|' + stepsKey + '|' + (playerSpotlightOn ? '1' : '0') + '|' + (playerWideStretchOn ? '1' : '0');
             if (key === playerRenderKey) return;
             const prevParts = playerRenderKey.split('|');
             const prevMode = prevParts[0];
@@ -7467,14 +7540,22 @@
                 const imgRec = playerBoundsByBase.get(st.activeImgBase);
                 let zoomBox = null;
                 let zoomLabel = '';
+                let zoomSummary = '';
                 if (st.activeZoomNode && imgRec && Array.isArray(imgRec.nodes)) {
                     const hit = imgRec.nodes.find(n => String(n.id) === st.activeZoomNode);
-                    if (hit) { zoomBox = hit.box; zoomLabel = hit.label || hit.id; }
+                    if (hit) { zoomBox = hit.box; zoomLabel = hit.label || hit.id; zoomSummary = hit.summary || ''; }
                 }
                 applyPlayerCamera(zoomBox, zoomLabel);
                 setPlayerLayerOpacity('image');
-                pill.innerText = zoomBox ? ('Zoom: ' + (zoomLabel || st.activeZoomNode)) : ('Image: ' + st.activeImgBase);
-                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-950 text-sky-300 border border-sky-700';
+                pill.innerText = zoomBox
+                    ? ((playerWideStretchOn ? 'Wide • ' : 'Zoom: ') + (zoomLabel || st.activeZoomNode))
+                    : ('Image: ' + st.activeImgBase);
+                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-950 text-sky-300 border border-sky-700 shrink-0 max-w-[140px] truncate';
+                updatePlayerInfoCard(
+                    zoomLabel || st.activeImgBase,
+                    zoomSummary || 'Full illustration view (' + st.activeImgBase + ')',
+                    'text-sky-300'
+                );
             } else if (st.mode === 'html') {
                 const iframe = document.getElementById('player-html-iframe');
                 if (prevMode !== 'html' || prevHtml !== st.activeHtmlId) {
@@ -7500,11 +7581,17 @@
                 } else {
                     applyHtmlProgressiveSteps(iframe, st.activeHtmlSteps);
                 }
+                const scObj = playerHtmlById.get(st.activeHtmlId);
                 setPlayerLayerOpacity('html');
                 pill.innerText = st.activeHtmlSteps.length > 0
                     ? ('HTML: ' + st.activeHtmlId + ' (' + st.activeHtmlSteps.length + ' step)')
                     : ('HTML: ' + st.activeHtmlId);
-                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-700';
+                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-700 shrink-0 max-w-[140px] truncate';
+                updatePlayerInfoCard(
+                    (scObj && scObj.title) || st.activeHtmlId,
+                    st.activeHtmlSteps.length > 0 ? ('Revealed: ' + st.activeHtmlSteps.join(' → ')) : 'Interactive HTML stage active',
+                    'text-emerald-300'
+                );
             } else if (st.mode === 'ext') {
                 const ext = playerExtById.get(st.activeExtId);
                 const extImgEl = document.getElementById('player-ext-img');
@@ -7522,11 +7609,21 @@
                 }
                 setPlayerLayerOpacity('ext');
                 pill.innerText = 'Photo: ' + st.activeExtId;
-                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-950 text-amber-300 border border-amber-700';
+                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-950 text-amber-300 border border-amber-700 shrink-0 max-w-[140px] truncate';
+                updatePlayerInfoCard(
+                    (ext && ext.title) || st.activeExtId,
+                    (ext && ext.description) || 'External reference photo',
+                    'text-amber-300'
+                );
             } else {
                 setPlayerLayerOpacity('empty');
                 pill.innerText = 'Stage';
-                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-gray-800 text-gray-300 border border-gray-700';
+                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-gray-800 text-gray-300 border border-gray-700 shrink-0';
+                updatePlayerInfoCard(
+                    (playerLessonData && playerLessonData.section_title) || 'Stage Clear',
+                    'Listening...',
+                    'text-gray-300'
+                );
             }
         }
 
@@ -7604,19 +7701,24 @@
             const wrap = document.getElementById('player-stage-wrap');
             const box = document.getElementById('player-stage-box');
             if (!wrap || !box || playerModalEl.classList.contains('hidden')) return;
-            const availW = wrap.clientWidth;
-            const availH = wrap.clientHeight;
-            if (availW <= 0 || availH <= 0) return;
 
             const isCompactLandscape = playerCssRotated || (window.innerWidth > window.innerHeight && window.innerHeight < 620);
             playerModalEl.classList.toggle('ml-player-landscape-compact', isCompactLandscape);
 
-            const targetRatio = 4 / 3;
+            const availW = wrap.clientWidth;
+            const availH = wrap.clientHeight;
+            if (availW <= 0 || availH <= 0) return;
+
+            const baseRatio = 4 / 3;
             let w = availW;
-            let h = w / targetRatio;
+            let h = w / baseRatio;
             if (h > availH) {
                 h = availH;
-                w = h * targetRatio;
+                w = h * baseRatio;
+                // Wide toggle: gently stretch horizontally (capped at 1.72:1 so artwork never looks distorted)
+                if (playerWideStretchOn && availW > w) {
+                    w = Math.min(availW, Math.round(h * 1.72));
+                }
             }
             box.style.width = Math.max(120, Math.floor(w)) + 'px';
             box.style.height = Math.max(90, Math.floor(h)) + 'px';
@@ -7789,6 +7891,15 @@
         };
         document.getElementById('btn-player-rotate').onclick = function() {
             setPlayerLandscape(!playerCssRotated);
+        };
+        document.getElementById('btn-player-wide').onclick = function() {
+            playerWideStretchOn = !playerWideStretchOn;
+            this.className = playerWideStretchOn
+                ? 'bg-amber-950 text-amber-200 border border-amber-500/80 px-2 py-1 rounded-lg font-bold text-[11px]'
+                : 'bg-gray-800 text-gray-400 border border-gray-700 px-2 py-1 rounded-lg font-bold text-[11px]';
+            this.innerText = playerWideStretchOn ? '↔ Wide ✓' : '↔ Wide';
+            layoutPlayerStageBox();
+            syncPlayerStageToTime(playerAudioEl.currentTime || 0);
         };
         playerSeekBar.addEventListener('input', function() {
             playerIsSeeking = true;
