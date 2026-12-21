@@ -30,6 +30,9 @@
             grid-template-columns: minmax(0, 1fr) clamp(240px, 34%, 360px);
             grid-template-rows: auto auto minmax(0, 1fr) auto;
         }
+        #modal-lesson-player.ml-player-landscape-compact.ml-player-wide-active:not(.hidden) {
+            grid-template-columns: minmax(0, 1fr) clamp(215px, 29%, 305px);
+        }
         #modal-lesson-player.ml-player-landscape-compact #player-stage-area {
             grid-column: 1;
             grid-row: 1 / -1;
@@ -7389,16 +7392,10 @@
                     : 'w-full h-full object-contain block';
             }
 
-            // In Wide stretch mode, aspect ratio is stretched so zoom & spotlight are disabled
-            if (!box || playerWideStretchOn) {
+            if (!box) {
                 camEl.style.transform = 'translate(0%, 0%) scale(1)';
                 spotEl.classList.add('hidden');
-                if (playerWideStretchOn && nodeLabel) {
-                    badgeEl.innerText = nodeLabel;
-                    badgeEl.classList.remove('hidden');
-                } else {
-                    badgeEl.classList.add('hidden');
-                }
+                badgeEl.classList.add('hidden');
                 return;
             }
             const ymin = box[0], xmin = box[1], ymax = box[2], xmax = box[3];
@@ -7445,6 +7442,31 @@
                         el.classList.remove('ml-step-on');
                     }
                 });
+            } catch(_) {}
+        }
+        function fitHtmlSceneToIframe(iframe) {
+            try {
+                const doc = iframe && iframe.contentDocument;
+                if (!doc || !doc.body) return;
+                const root = doc.body.firstElementChild;
+                if (!root) return;
+                root.style.transform = '';
+                root.style.transformOrigin = '';
+                root.style.height = '';
+                root.style.width = '';
+                const availH = doc.documentElement.clientHeight;
+                const availW = doc.documentElement.clientWidth;
+                if (availH <= 0 || availW <= 0) return;
+                const naturalOverflowH = root.scrollHeight;
+                if (naturalOverflowH > availH + 2) {
+                    const bg = doc.defaultView ? doc.defaultView.getComputedStyle(root).background : '';
+                    if (bg) doc.body.style.background = bg;
+                    const scale = Math.max(0.5, (availH - 2) / naturalOverflowH);
+                    root.style.height = naturalOverflowH + 'px';
+                    root.style.width = Math.round(availW / scale) + 'px';
+                    root.style.transformOrigin = 'top left';
+                    root.style.transform = 'scale(' + scale.toFixed(4) + ')';
+                }
             } catch(_) {}
         }
 
@@ -7562,19 +7584,25 @@
                     const sc = playerHtmlById.get(st.activeHtmlId);
                     if (sc) {
                         iframe.onload = function() {
+                            fitHtmlSceneToIframe(iframe);
                             try {
                                 const win = iframe.contentWindow || window;
                                 win.requestAnimationFrame(function() {
                                     win.requestAnimationFrame(function() {
                                         applyHtmlProgressiveSteps(iframe, st.activeHtmlSteps);
+                                        fitHtmlSceneToIframe(iframe);
                                     });
                                 });
                             } catch(_) {
-                                setTimeout(function() { applyHtmlProgressiveSteps(iframe, st.activeHtmlSteps); }, 32);
+                                setTimeout(function() {
+                                    applyHtmlProgressiveSteps(iframe, st.activeHtmlSteps);
+                                    fitHtmlSceneToIframe(iframe);
+                                }, 32);
                             }
                         };
                         iframe.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
                             '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;}' +
+                            'body>*:first-child{width:100% !important;height:100% !important;max-width:100% !important;max-height:100% !important;aspect-ratio:auto !important;}' +
                             '[data-step]{transition:opacity 0.45s ease,transform 0.45s cubic-bezier(.22,.8,.36,1);}' +
                             (sc.css || '') + '</style></head><body>' + (sc.html || '') + '</body></html>';
                     }
@@ -7704,6 +7732,7 @@
 
             const isCompactLandscape = playerCssRotated || (window.innerWidth > window.innerHeight && window.innerHeight < 620);
             playerModalEl.classList.toggle('ml-player-landscape-compact', isCompactLandscape);
+            playerModalEl.classList.toggle('ml-player-wide-active', !!playerWideStretchOn);
 
             const availW = wrap.clientWidth;
             const availH = wrap.clientHeight;
@@ -7722,6 +7751,11 @@
             }
             box.style.width = Math.max(120, Math.floor(w)) + 'px';
             box.style.height = Math.max(90, Math.floor(h)) + 'px';
+
+            const htmlIframe = document.getElementById('player-html-iframe');
+            if (htmlIframe && htmlIframe.srcdoc) {
+                requestAnimationFrame(function() { fitHtmlSceneToIframe(htmlIframe); });
+            }
         }
 
         const playerStageWrapEl = document.getElementById('player-stage-wrap');
@@ -7899,6 +7933,7 @@
                 : 'bg-gray-800 text-gray-400 border border-gray-700 px-2 py-1 rounded-lg font-bold text-[11px]';
             this.innerText = playerWideStretchOn ? '↔ Wide ✓' : '↔ Wide';
             layoutPlayerStageBox();
+            requestAnimationFrame(layoutPlayerStageBox);
             syncPlayerStageToTime(playerAudioEl.currentTime || 0);
         };
         playerSeekBar.addEventListener('input', function() {
