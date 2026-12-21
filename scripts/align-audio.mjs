@@ -12,13 +12,14 @@ if (typeof globalThis.WebSocket === 'undefined') {
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const ALLOWED_TABLES = new Set(['book_audio_lessons', 'math_audio_lessons']);
+const ALLOWED_TABLES = new Set(['book_audio_lessons', 'math_audio_lessons', 'micro_lessons']);
 const TARGET_TABLE = (process.env.TARGET_TABLE || 'book_audio_lessons').trim();
 if (!ALLOWED_TABLES.has(TARGET_TABLE)) {
-    console.error(`❌ Invalid TARGET_TABLE "${TARGET_TABLE}". Must be book_audio_lessons or math_audio_lessons.`);
+    console.error(`❌ Invalid TARGET_TABLE "${TARGET_TABLE}". Must be book_audio_lessons, math_audio_lessons, or micro_lessons.`);
     process.exit(1);
 }
 const isMathTable = TARGET_TABLE === 'math_audio_lessons';
+const isMicroTable = TARGET_TABLE === 'micro_lessons';
 const BATCH_SIZE = parseInt(process.env.BATCH_SIZE || '20', 10);
 const TARGET_LESSON_ID = (process.env.TARGET_LESSON_ID || '').trim();
 
@@ -1441,7 +1442,8 @@ function alignVisualCuesWithDP(visualCues, scriptWords, reconciledWords, scriptT
     return { timeline, monotonicClamps, lowConfidenceCues };
 }
 
-function auditCueOrchestration(timeline) {
+function auditCueOrchestration(timeline, options = {}) {
+    const isMicro = Boolean(options.isMicro);
     const issues = [];
     let hasDiagram = false;
     let lastQuizTime = null;
@@ -1450,8 +1452,8 @@ function auditCueOrchestration(timeline) {
     for (let i = 0; i < timeline.length; i++) {
         const c = timeline[i];
 
-        if (c.type === 'show_diagram') hasDiagram = true;
-        if (['clear_diagram', 'diagram:clear', 'hide_diagram', 'clear_all', 'reset_stage', 'card', 'intro', 'summary'].includes(c.type)) {
+        if (c.type === 'show_diagram' || (isMicro && c.type === 'show_image')) hasDiagram = true;
+        if (['clear_diagram', 'diagram:clear', 'hide_diagram', 'clear_stage', 'show_html', 'show_ext_image', 'clear_all', 'reset_stage', 'card', 'intro', 'summary'].includes(c.type)) {
             hasDiagram = false;
             lastZoomTime = null;
         }
@@ -1888,6 +1890,74 @@ function auditMathCueReferences(lesson, timeline) {
 
     return { issues, missingAssets: [], missingSvgNodes: [], highlightMismatches: [] };
 }
+function auditMicroLessonCueReferences(lesson, timeline) {
+    const issues = [];
+    const missingAssets = [];
+    const missingSvgNodes = [];
+
+    const cleanBase = (s) => String(s || '').trim().replace(/\.(png|jpg|jpeg|webp|gif)$/i, '').toLowerCase();
+    const boundsMap = new Map();
+    const boundsImages = Array.isArray(lesson.bounds_manifest?.images) ? lesson.bounds_manifest.images : [];
+    for (const im of boundsImages) {
+        const base = cleanBase(im.filename || im.archive_file);
+        if (!base) continue;
+        boundsMap.set(base, new Set((im.nodes || []).map(n => String(n.id))));
+    }
+
+    const htmlIds = new Set();
+    if (Array.isArray(lesson.html_assets)) {
+        for (const h of lesson.html_assets) {
+            if (h?.id) htmlIds.add(String(h.id).trim());
+        }
+    }
+
+    const extIds = new Set();
+    if (Array.isArray(lesson.external_image_requests)) {
+        for (const e of lesson.external_image_requests) {
+            if (e?.id) extIds.add(String(e.id).trim());
+        }
+    }
+
+    let activeImgBase = null;
+    for (const c of timeline) {
+        const target = String(c.target || '').trim();
+        if (c.type === 'show_image') {
+            const b = cleanBase(target);
+            if (!boundsMap.has(b)) {
+                missingAssets.push({ time: c.time, type: 'image', target });
+                issues.push({ severity: 'flagged', code: 'MISSING_MICRO_IMAGE', message: `Image "${target}" at ${c.time}s not found in bounds_manifest.` });
+                activeImgBase = null;
+            } else {
+                activeImgBase = b;
+            }
+        } else if (c.type === 'zoom' || c.type === 'focus' || c.type === 'spotlight') {
+            if (target && target !== 'overview' && target !== 'reset') {
+                if (!activeImgBase) {
+                    issues.push({ severity: 'flagged', code: 'ORPHAN_ZOOM_NO_IMAGE', message: `Zoom "${target}" at ${c.time}s fired without an active show_image.` });
+                } else if (!boundsMap.get(activeImgBase)?.has(target)) {
+                    missingSvgNodes.push({ time: c.time, image: activeImgBase, node: target });
+                    issues.push({ severity: 'flagged', code: 'MISSING_BOUND_NODE', message: `Bound node "${target}" at ${c.time}s not found in image "${activeImgBase}".` });
+                }
+            }
+        } else if (c.type === 'show_html') {
+            activeImgBase = null;
+            if (!htmlIds.has(target)) {
+                missingAssets.push({ time: c.time, type: 'html', target });
+                issues.push({ severity: 'flagged', code: 'MISSING_HTML_ASSET', message: `HTML scene "${target}" at ${c.time}s not found in html_assets.` });
+            }
+        } else if (c.type === 'show_ext_image') {
+            activeImgBase = null;
+            if (!extIds.has(target)) {
+                missingAssets.push({ time: c.time, type: 'ext_image', target });
+                issues.push({ severity: 'flagged', code: 'MISSING_EXT_IMAGE_REQUEST', message: `External image "${target}" at ${c.time}s not found in external_image_requests.` });
+            }
+        } else if (['clear_stage', 'clear_all', 'reset_stage', 'sub_section', 'section'].includes(c.type)) {
+            activeImgBase = null;
+        }
+    }
+
+    return { issues, missingAssets, missingSvgNodes, highlightMismatches: [] };
+}
 function buildSectionsManifestWithDP(sectionCues, scriptWords, reconciledWords, scriptToReconciled, totalDuration, defaultLesson) {
     if (!Array.isArray(sectionCues) || sectionCues.length === 0) {
         const fallbackTag = (defaultLesson.section_title || '').match(/^([0-9]+(?:\.[0-9]+)*)/)?.[1] || '1.1';
@@ -2049,10 +2119,12 @@ async function processAlignment(lesson) {
 
         console.log(`🎯 Aligned Events: ${visualTimeline.length} | Sections in Manifest: ${sectionsManifest.length}`);
 
-        const orchestrationIssues = isMathTable ? [] : auditCueOrchestration(visualTimeline);
+        const orchestrationIssues = isMathTable ? [] : auditCueOrchestration(visualTimeline, { isMicro: isMicroTable });
         const dbAudit = isMathTable
             ? auditMathCueReferences(lesson, visualTimeline)
-            : await auditDatabaseReferences(lesson, visualTimeline);
+            : (isMicroTable
+                ? auditMicroLessonCueReferences(lesson, visualTimeline)
+                : await auditDatabaseReferences(lesson, visualTimeline));
         const allAlignmentIssues = [...result.stats.issues, ...orchestrationIssues, ...dbAudit.issues];
 
         for (const run of droppedAmharicRuns) {
