@@ -10,6 +10,17 @@
         ::-webkit-scrollbar { width: 5px; height: 5px; }
         ::-webkit-scrollbar-track { background: #0D1117; }
         ::-webkit-scrollbar-thumb { background: #30363D; border-radius: 3px; }
+        #modal-lesson-player.ml-player-rotated {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 100vh;
+            width: 100dvh;
+            height: 100vw;
+            height: 100dvw;
+            transform: translate(-50%, -50%) rotate(90deg);
+            transform-origin: center center;
+        }
     </style>
 </head>
 <body class="p-3 sm:p-5 max-w-5xl mx-auto space-y-4 pb-28 text-gray-200">
@@ -1161,6 +1172,7 @@
                     <button id="btn-player-speed" class="bg-gray-800 hover:bg-gray-700 text-sky-300 border border-gray-700 px-2.5 py-1.5 rounded-lg font-mono font-bold">1×</button>
                     <button id="btn-player-cc" class="bg-sky-950 text-sky-300 border border-sky-600/70 px-2.5 py-1.5 rounded-lg font-bold">CC</button>
                     <button id="btn-player-spot" class="bg-indigo-950 text-indigo-300 border border-indigo-600/70 px-2.5 py-1.5 rounded-lg font-bold">Spot</button>
+                    <button id="btn-player-rotate" class="bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-600/70 px-2.5 py-1.5 rounded-lg font-bold" title="Rotate to fullscreen landscape">↻ Rotate</button>
                 </div>
             </div>
         </div>
@@ -1447,60 +1459,74 @@
             '}'
         ].join('\n');
         const DEFAULT_DIRECTOR_SYS_PROMPT = [
-            'You are an elite educational video director and motion choreographer designing immersive micro-lessons for university students.',
+            'You are an elite educational video director and motion choreographer designing immersive, calm, studio-grade micro-lessons for university students.',
             '',
-            'You will choreograph a voiceover lecture script using EXACTLY three visual channels:',
+            'You will choreograph the voiceover lecture using EXACTLY three visual channels:',
             '1. Generated Illustrations + Selective Bounds Zooms (using exact filenames and node IDs from the provided JSON files).',
-            '2. Crafted Self-Contained Responsive HTML / Animated Scenes (built by you in Turn 2 with real heart and visual polish).',
-            '3. External Internet Images (real-world photos, historical portraits, maps, or authentic real artifacts that neither the illustrations nor HTML can faithfully draw).',
+            '2. Crafted Self-Contained Responsive HTML Scenes (with PROGRESSIVE NODE REVEALS when a scene has multiple items so the screen NEVER feels crowded).',
+            '3. External Internet Images (authentic real-world photos, maps, or historical portraits that neither the illustrations nor HTML can faithfully draw).',
             '',
-            'STRICT SCRIPT PRESERVATION RULES (CRITICAL):',
-            '- Do NOT rewrite, shorten, summarize, translate, or alter ANY spoken sentence of the voiceover script.',
-            '- Preserve every single Amharic word and English technical term verbatim in order.',
-            '- Only insert [[cue:...]] tags at natural narration moments aligned to what is being spoken right then.',
+            'SCRIPT REWRITE & NATURAL FLOW RULES:',
+            '- Keep 100% of the academic substance, concepts, examples, and exam traps — do NOT shorten or drop sections.',
+            '- You ARE allowed and encouraged to rewrite phrasing, add smooth transitions, extend brief beats, or adjust pacing so every visual cue, zoom, and progressive HTML reveal hits at the exact right moment.',
+            '- STRICTLY FORBIDDEN: Never narrate the screen or say phrases like "here in this image", "as you see on the screen", "on the left side", "በዚህ ምስል ላይ", or "በስክሪኑ ላይ". The viewer already sees the visual; speak directly about the concept!',
             '- Never put HTML, CSS, JS, or nested ]] characters inside any [[cue:...]] tag.',
+            '',
+            'GEMINI 3.8 EXPRESSIVE VOCAL TAGS (ANGLE BRACKETS ONLY):',
+            '- Use subtle inline cues sparingly where emotionally earned so the Addis Amharic voice sounds alive and human: <short pause>, <long pause>, <chuckle>, <laugh>, <sigh>, <breath>, <gasp>.',
+            '- NEVER use square brackets like [laughs] (ignored by Gemini 3.8 TTS), and NEVER spam tags every sentence.',
             '',
             'ALLOWED CUE TAGS ONLY:',
             '- [[cue:show_image:<filename>]]       (exact filename from bounds/prompts JSON)',
             '- [[cue:zoom:<node_id>]]              (exact node id from the currently active image\'s nodes[])',
             '- [[cue:overview]]                    (smooth zoom back out to the full active image)',
-            '- [[cue:show_html:<html_id>]]         (matches an id you declare in html_plan)',
+            '- [[cue:show_html:<html_id>]]         (opens an HTML scene; progressive scenes start clean with only header/anchor visible)',
+            '- [[cue:html_step:<step_id>]]         (reveals one element/node inside the active progressive HTML scene right on beat!)',
             '- [[cue:show_ext_image:<asset_id>]]   (matches an id you declare in external_images)',
             '- [[cue:clear_stage]]                 (clears the visual stage cleanly for breathing room)',
             '',
-            'CHOREOGRAPHY & PACING RULES:',
-            '- Balance immersion and calm: do NOT flash visuals or zoom frantically every second. Let a scene breathe for a real spoken beat.',
-            '- Zoom selectively: you are NOT forced to zoom every node in every image. Skip decorative banners, sticky notes, or minor nodes that do not add real teaching value at that moment.',
-            '- Only emit [[cue:zoom:<node_id>]] AFTER a [[cue:show_image:<filename>]] is active, and only use IDs belonging to THAT active image.',
-            '- Use [[cue:show_html:<html_id>]] where dynamic motion, step-by-step comparison, flow diagrams, timelines, or clean interactive-style educational visuals outperform a static drawing.',
-            '- Use [[cue:show_ext_image:<asset_id>]] only when a genuine real-world photo/map/portrait is clearly valuable.',
+            'ANTI-CROWDING & PROGRESSIVE HTML RULES (CRITICAL):',
+            '- Never dump 4–11 cards/items onto screen simultaneously when a student needs time to absorb each one.',
+            '- Whenever a scene covers multiple items, branches, comparisons, or steps, set "progressive": true and list each step ID in "steps": [...] inside html_plan.',
+            '- Then fire [[cue:show_html:<html_id>]] first (clean title/center anchor), followed by [[cue:html_step:<step_id>]] right when the voiceover introduces each item!',
+            '- If a visual is a single unified metaphor or continuous animation (not step-based), set "progressive": false and keep it airy and minimal (max 3–4 uncluttered elements, generous whitespace).',
+            '- Zoom selectively on images: skip trivial banners/sticky notes that do not serve the narration.',
             '- Never introduce quizzes, cards, or invented cue types.',
             '',
             'HTML CRAFTSMANSHIP RULES (FOR TURN 2):',
-            '- Every HTML scene must be crafted with genuine care—NOT a rough wireframe or lazy bullet box.',
-            '- Choose static editorial polish OR tasteful smooth animation (@keyframes / inline SVG motion / step reveals) based on what serves that moment best.',
-            '- Scale seamlessly across phones, tablets, and desktops inside the exact same 4:3 stage as the illustrations (use relative percentages, clamp(), flex/grid, SVG viewBox, zero fixed pixel overflows).',
-            '- 100% self-contained: NO external CDNs, NO external images, NO remote fonts, NO network calls.',
-            '- Scope every CSS class/animation uniquely to that scene id so scenes never collide with app styles or each other.'
+            '- Every HTML scene renders inside a 4:3 stage (width: 100%; aspect-ratio: 4 / 3; overflow: hidden; container-type: inline-size;).',
+            '- Use container-relative units (cqw/cqh inside clamp()) + %, flex/grid, SVG viewBox. Avoid viewport-tied vw units.',
+            '- For every element listed in a scene\'s steps[], add attribute data-step="<step_id>" and default CSS hidden state: opacity: 0; transform: translateY(10px) scale(0.96); transition: opacity 0.48s ease, transform 0.48s cubic-bezier(.22,.8,.36,1);',
+            '- Reveal state MUST use: [data-step][data-revealed="true"], [data-step].ml-step-on { opacity: 1 !important; transform: translateY(0) scale(1) !important; }',
+            '- 100% self-contained: NO external CDNs, fonts, or image URLs. Scope all selectors under .ml-scene-<id>.'
         ].join('\n');
 
         const DEFAULT_DIRECTOR_TURN1_PROMPT = [
-            'Choreograph the voiceover script below using the exact image prompts JSON and bounds JSON provided.',
+            'Choreograph this micro-lesson using the exact image prompts JSON and bounds JSON below.',
+            'You may smoothly polish/extend phrasing so narration, bounds zooms, and progressive HTML reveals lock together effortlessly — while keeping 100% of the teaching depth and adding subtle Gemini 3.8 <short pause>/<chuckle>/<breath> cues where natural.',
             '',
             'Course: {{course}} | Chapter: {{chapter_num}} | Script: {{script}}',
             'Section Title: {{section}}',
             '',
             'Output EXACTLY two fenced code blocks and nothing else:',
-            '1. A ```text block containing the FULL, UNALTERED voiceover script with ONLY the allowed [[cue:...]] tags inserted at the exact sub-sentence beats.',
-            '2. A ```json block matching this exact schema (do NOT repeat course/chapter/script/title metadata we already know):',
+            '1. A ```text block containing the polished voiceover script with ONLY the allowed [[cue:...]] tags (and optional <...> vocal tags) placed on exact spoken beats.',
+            '2. A ```json block matching this exact schema:',
             '{',
             '  "html_plan": [',
-            '    { "id": "unique_snake_case_id", "title": "Short Title", "style": "animated|static", "purpose": "What this scene teaches and exact visual design direction." }',
+            '    {',
+            '      "id": "unique_snake_case_id",',
+            '      "title": "Short Title",',
+            '      "style": "animated|static",',
+            '      "progressive": true,',
+            '      "steps": ["step_one", "step_two"],',
+            '      "purpose": "Exact visual design direction — uncluttered and breathable."',
+            '    }',
             '  ],',
             '  "external_images": [',
-            '    { "id": "unique_snake_case_id", "title": "Short Title", "description": "Exactly what real-world photo/map/artifact is needed and why.", "search_query": "clean web search query", "orientation": "landscape|portrait|square" }',
+            '    { "id": "unique_snake_case_id", "title": "Short Title", "description": "Exactly what real-world photo/map/artifact is needed.", "search_query": "clean web search query", "orientation": "landscape|portrait|square" }',
             '  ]',
             '}',
+            '(Note: if a scene is a single unified animation with no progressive reveals, set "progressive": false and "steps": [].)',
             '',
             '--- IMAGE PROMPTS JSON ---',
             '{{prompts_json}}',
@@ -1508,20 +1534,20 @@
             '--- IMAGE BOUNDS JSON ---',
             '{{bounds_json}}',
             '',
-            '--- VOICEOVER SCRIPT (TITLE STRIPPED — PRESERVE EVERY WORD) ---',
+            '--- BASE VOICEOVER SCRIPT (TITLE STRIPPED) ---',
             '{{script_body}}'
         ].join('\n');
 
         const DEFAULT_DIRECTOR_TURN2_PROMPT = [
-            'Now craft the FULL, high-effort, publication-grade HTML scenes for every single item in your html_plan above:',
+            'Now craft the FULL, high-effort, uncluttered HTML scenes for every item in your html_plan above:',
             '{{html_plan_json}}',
             '',
-            'Design rules:',
-            '- Every scene renders inside a 4:3 responsive container matching the illustrations (width: 100%; aspect-ratio: 4 / 3; overflow: hidden; container-type: inline-size;).',
-            '- Use container-relative sizing (cqw/cqh inside clamp(), e.g. font-size: clamp(9px, 2.2cqw, 20px)) plus %, flexbox/grid, and inline SVG with viewBox so text and graphics scale identically to the 4:3 stage on every device — avoid viewport-tied vw units.',
-            '- Make animations silky, meaningful, and well-paced (CSS @keyframes, inline SVG path/opacity/transform animations)—no distracting jitter.',
-            '- Keep typography crisp, readable on mobile, high-contrast on a warm paper OR sleek dark editorial canvas that harmonizes with the lesson.',
-            '- 100% self-contained: ZERO external CDNs, fonts, or image URLs. Scope all selectors under a unique root class like .ml-scene-<id>.',
+            'Strict build rules:',
+            '- 4:3 stage: width: 100%; aspect-ratio: 4 / 3; overflow: hidden; container-type: inline-size;',
+            '- Use container-relative sizing (cqw/cqh inside clamp(), e.g. font-size: clamp(9px, 2.2cqw, 20px)) plus %, flexbox/grid, SVG viewBox — avoid vw units.',
+            '- PROGRESSIVE REVEALS: For every scene where "progressive": true, EVERY step ID in "steps" MUST appear verbatim on a DOM/SVG element as data-step="<step_id>". Style [data-step] hidden by default (opacity: 0; transform: translateY(10px) scale(0.96); transition: opacity 0.48s ease, transform 0.48s cubic-bezier(.22,.8,.36,1);) and reveal on [data-step][data-revealed="true"], [data-step].ml-step-on { opacity: 1 !important; transform: translateY(0) scale(1) !important; }.',
+            '- Anti-crowding: generous whitespace, crisp mobile-readable hierarchy, clean contrast.',
+            '- 100% self-contained: ZERO external CDNs, fonts, or image URLs. Scope all selectors under .ml-scene-<id>.',
             '- Do NOT wrap inside [[cue:...]] tags.',
             '',
             'Output ONLY a single ```json code block matching this exact schema:',
@@ -1531,9 +1557,11 @@
             '      "id": "exact_id_from_html_plan",',
             '      "title": "Short Display Title",',
             '      "mode": "animated|static",',
+            '      "progressive": true,',
+            '      "steps": ["step_one", "step_two"],',
             '      "root_class": "ml-scene-exact_id",',
-            '      "css": "scoped CSS including @keyframes",',
-            '      "html": "<div class=\\"ml-scene-exact_id\\">...crafted markup & inline SVG...</div>"',
+            '      "css": "scoped CSS including @keyframes and [data-step] reveal transitions",',
+            '      "html": "<div class=\\"ml-scene-exact_id\\">...crafted markup with data-step attributes...</div>"',
             '    }',
             '  ]',
             '}'
@@ -1781,15 +1809,19 @@
             if (!state.boundsUserPrompt || !String(state.boundsUserPrompt).trim()) {
                 state.boundsUserPrompt = 'Inspect the attached ZIP containing {{batch_count}} image(s) and source JSON ({{json_filename}}) for {{course}} Chapter {{chapter_num}} Script {{script}} (Batch {{batch_index}}/{{batch_total}}). Match every image to its exact filename and archive_file from the JSON. Output ONLY the valid raw JSON immediately with zero planning or prose.';
             }
-            if (!state.directorSysPrompt || !String(state.directorSysPrompt).trim()) {
+            if (!state.directorSysPrompt || !String(state.directorSysPrompt).trim() ||
+                (state.directorSysPrompt.startsWith('You are an elite educational video director') &&
+                 !state.directorSysPrompt.includes('html_step'))) {
                 state.directorSysPrompt = DEFAULT_DIRECTOR_SYS_PROMPT;
             }
-            if (!state.directorTurn1Prompt || !String(state.directorTurn1Prompt).trim()) {
+            if (!state.directorTurn1Prompt || !String(state.directorTurn1Prompt).trim() ||
+                (state.directorTurn1Prompt.startsWith('Choreograph the voiceover script below') &&
+                 !state.directorTurn1Prompt.includes('progressive'))) {
                 state.directorTurn1Prompt = DEFAULT_DIRECTOR_TURN1_PROMPT;
             }
             if (!state.directorTurn2Prompt || !String(state.directorTurn2Prompt).trim() ||
-                (state.directorTurn2Prompt.startsWith('Now craft the FULL, high-effort, publication-grade HTML scenes') &&
-                 !state.directorTurn2Prompt.includes('container-type: inline-size'))) {
+                (state.directorTurn2Prompt.startsWith('Now craft the FULL, high-effort') &&
+                 !state.directorTurn2Prompt.includes('data-step'))) {
                 state.directorTurn2Prompt = DEFAULT_DIRECTOR_TURN2_PROMPT;
             }
             ensureDailyImageQuotaFresh();
@@ -5995,18 +6027,20 @@
             Omni.toast('Restored built-in Director prompts!');
         };
 
-        // Validators
-        function checkDirectorScriptPreservation(originalBody, cuedScript) {
-            const stripCues = (t) => String(t || '').replace(/\[\[(?:cue|call):[a-zA-Z0-9_\-]+(?::[\s\S]*?)?\]\]/g, ' ').replace(/[^\p{L}\p{N}\s]+/gu, ' ').toLowerCase().trim();
-            const origTokens = stripCues(originalBody).split(/\s+/).filter(Boolean);
-            const cuedTokens = stripCues(cuedScript).split(/\s+/).filter(Boolean);
-            if (origTokens.length === 0) return { ratio: 1, origWords: 0, cuedWords: cuedTokens.length };
-            const cuedSet = new Set(cuedTokens);
-            const hits = origTokens.filter(w => cuedSet.has(w)).length;
+        // Deterministic Director Validators (length floor + valid cue graph + progressive step check)
+        function checkDirectorLengthFloor(originalBody, cuedScript) {
+            const stripTags = (t) => String(t || '')
+                .replace(/\[\[(?:cue|call):[a-zA-Z0-9_\-]+(?::[\s\S]*?)?\]\]/g, ' ')
+                .replace(/<\s*(?:short\s+pause|long\s+pause|pause|laugh(?:s|ing)?|chuckle(?:s|ing)?|giggle(?:s|ing)?|sigh(?:s|ing)?|breath(?:e|ing)?|deep\s+breath|inhale|exhale|gasp(?:s|ing)?|yawn(?:s|ing)?|cough(?:s|ing)?|throat[\s\-]clearing|whisper(?:s|ing)?|snort(?:s|ing)?|hum(?:s|ming)?|pause\s+\d+(?:\.\d+)?s?)\s*>/gi, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            const origLen = stripTags(originalBody).length;
+            const cuedLen = stripTags(cuedScript).length;
+            if (origLen === 0) return { ratio: 1, origChars: 0, cuedChars: cuedLen };
             return {
-                ratio: Number((hits / origTokens.length).toFixed(3)),
-                origWords: origTokens.length,
-                cuedWords: cuedTokens.length
+                ratio: Number((cuedLen / origLen).toFixed(3)),
+                origChars: origLen,
+                cuedChars: cuedLen
             };
         }
 
@@ -6025,7 +6059,6 @@
             const htmlPlan = Array.isArray(metaPlan.html_plan) ? metaPlan.html_plan : [];
             const extImages = Array.isArray(metaPlan.external_images) ? metaPlan.external_images : [];
 
-            // Validate cue tag balance & integrity
             const openRe = /\[\[(?:cue|call):/g;
             let om;
             while ((om = openRe.exec(cuedScript)) !== null) {
@@ -6037,18 +6070,24 @@
                 }
             }
 
-            // Build lookup maps from bounds manifest
             const imgNodeMap = new Map();
             (boundsManifest.images || []).forEach(function(im) {
                 const base = cleanImgBase(im.filename || im.archive_file).toLowerCase();
                 imgNodeMap.set(base, new Set((im.nodes || []).map(n => String(n.id))));
             });
-            const htmlIdSet = new Set(htmlPlan.map(h => String(h.id || '').trim()).filter(Boolean));
+            const htmlStepsPlanMap = new Map();
+            htmlPlan.forEach(function(h) {
+                const hid = String(h.id || '').trim();
+                if (!hid) return;
+                const steps = Array.isArray(h.steps) ? h.steps.map(s => String(s).trim()).filter(Boolean) : [];
+                htmlStepsPlanMap.set(hid, new Set(steps));
+            });
             const extIdSet = new Set(extImages.map(e => String(e.id || '').trim()).filter(Boolean));
 
             const cueRe = /\[\[(?:cue|call):([a-zA-Z0-9_\-]+)(?::([\s\S]*?))?\]\]/g;
             const issues = [];
             let activeImgBase = null;
+            let activeHtmlId = null;
             let cueCount = 0;
             let m;
             while ((m = cueRe.exec(cuedScript)) !== null) {
@@ -6056,6 +6095,7 @@
                 const cType = m[1].trim();
                 const target = (m[2] || '').trim();
                 if (cType === 'show_image') {
+                    activeHtmlId = null;
                     const b = cleanImgBase(target).toLowerCase();
                     if (!imgNodeMap.has(b)) issues.push('Unknown image filename "' + target + '"');
                     activeImgBase = b;
@@ -6066,24 +6106,34 @@
                         if (!nodes || !nodes.has(target)) issues.push('Unknown node "' + target + '" for image "' + activeImgBase + '"');
                     }
                 } else if (cType === 'show_html') {
-                    if (!htmlIdSet.has(target)) issues.push('show_html:"' + target + '" missing from html_plan');
                     activeImgBase = null;
+                    if (!htmlStepsPlanMap.has(target)) issues.push('show_html:"' + target + '" missing from html_plan');
+                    activeHtmlId = target;
+                } else if (cType === 'html_step') {
+                    if (!activeHtmlId) issues.push('html_step:"' + target + '" fired with no active show_html');
+                    else if (!htmlStepsPlanMap.get(activeHtmlId).has(target)) issues.push('html_step:"' + target + '" missing from "' + activeHtmlId + '" steps[]');
                 } else if (cType === 'show_ext_image') {
-                    if (!extIdSet.has(target)) issues.push('show_ext_image:"' + target + '" missing from external_images');
                     activeImgBase = null;
+                    activeHtmlId = null;
+                    if (!extIdSet.has(target)) issues.push('show_ext_image:"' + target + '" missing from external_images');
                 } else if (cType === 'clear_stage') {
                     activeImgBase = null;
+                    activeHtmlId = null;
                 }
             }
 
             if (issues.length > 0) {
                 throw new Error('Cue validation failed: ' + issues.slice(0, 5).join(' | '));
             }
-            const pres = checkDirectorScriptPreservation(origBody, cuedScript);
-            if (pres.ratio < 0.72) {
-                throw new Error('Script preservation check failed (' + Math.round(pres.ratio * 100) + '% word overlap — AI shortened or altered the Amharic script).');
+            const lengthCheck = checkDirectorLengthFloor(origBody, cuedScript);
+            if (lengthCheck.ratio < 0.80) {
+                throw new Error('Script length floor failed (' + Math.round(lengthCheck.ratio * 100) + '% of original — must be >=80% so lesson depth is preserved).');
             }
-            return { cuedScript, htmlPlan, extImages, cueCount, preservation: pres };
+            const lazyWarnings = [];
+            if (/በዚህ\s*ምስል\s*ላይ|በስክሪኑ\s*ላይ|here\s+in\s+this\s+image|as\s+you\s+(?:can\s+)?see\s+on\s+(?:the\s+)?screen|on\s+the\s+left\s+side\s+of\s+the\s+image/i.test(cuedScript)) {
+                lazyWarnings.push('Detected screen-narrating phrase (e.g. "in this image" / "በዚህ ምስል ላይ")');
+            }
+            return { cuedScript, htmlPlan, extImages, cueCount, preservation: lengthCheck, warnings: lazyWarnings };
         }
 
         function parseTurn2DirectorHtmlResponse(rawOutput, htmlPlan) {
@@ -6101,6 +6151,8 @@
                         id: String(a.id).trim(),
                         title: String(a.title || a.id).trim(),
                         mode: String(a.mode || 'animated').trim(),
+                        progressive: !!a.progressive,
+                        steps: Array.isArray(a.steps) ? a.steps.map(s => String(s).trim()).filter(Boolean) : [],
                         root_class: String(a.root_class || ('ml-scene-' + a.id)).trim(),
                         css: cssStr,
                         html: htmlStr
@@ -6110,6 +6162,23 @@
             const missing = htmlPlan.map(p => String(p.id || '').trim()).filter(id => id && !byId.has(id));
             if (missing.length > 0) {
                 throw new Error('Turn 2 missing HTML asset(s): ' + missing.join(', '));
+            }
+            // Verify every declared progressive step has a matching data-step attribute in the crafted HTML
+            const stepErrs = [];
+            htmlPlan.forEach(function(p) {
+                const hid = String(p.id || '').trim();
+                const asset = byId.get(hid);
+                if (!asset) return;
+                const plannedSteps = Array.isArray(p.steps) ? p.steps.map(s => String(s).trim()).filter(Boolean) : [];
+                if (p.progressive && plannedSteps.length > 0) {
+                    const found = new Set(Array.from(asset.html.matchAll(/data-step=["']([^"']+)["']/g)).map(m => m[1]));
+                    plannedSteps.forEach(function(st) {
+                        if (!found.has(st)) stepErrs.push(hid + ': missing data-step="' + st + '"');
+                    });
+                }
+            });
+            if (stepErrs.length > 0) {
+                throw new Error('Progressive HTML step mismatch: ' + stepErrs.slice(0, 4).join(' | '));
             }
             return htmlPlan.map(p => byId.get(String(p.id).trim())).filter(Boolean);
         }
@@ -6207,7 +6276,10 @@
 
                     const t1Raw = await sendWithCont(t1Prompt, jobLabel + ' (Turn 1 Cues)');
                     const t1Parsed = parseTurn1DirectorResponse(t1Raw, stripped.body, boundsManifest);
-                    dLog('✅ Turn 1 valid: ' + t1Parsed.cueCount + ' cue(s) • ' + t1Parsed.htmlPlan.length + ' HTML • ' + t1Parsed.extImages.length + ' ext img(s) • ' + Math.round(t1Parsed.preservation.ratio * 100) + '% script kept', 'text-cyan-300');
+                    dLog('✅ Turn 1 valid: ' + t1Parsed.cueCount + ' cue(s) • ' + t1Parsed.htmlPlan.length + ' HTML • ' + t1Parsed.extImages.length + ' ext img(s) • ' + Math.round(t1Parsed.preservation.ratio * 100) + '% length', 'text-cyan-300');
+                    if (t1Parsed.warnings && t1Parsed.warnings.length > 0) {
+                        dLog('⚠️ Style warning: ' + t1Parsed.warnings.join('; '), 'text-amber-300');
+                    }
 
                     let htmlAssets = [];
                     if (t1Parsed.htmlPlan.length > 0) {
@@ -6238,7 +6310,7 @@
                             image_count: (boundsManifest.images || []).length,
                             html_count: htmlAssets.length,
                             external_image_count: t1Parsed.extImages.length,
-                            script_word_match_ratio: t1Parsed.preservation.ratio
+                            script_length_ratio: t1Parsed.preservation.ratio
                         },
                         updated_at: new Date().toISOString()
                     };
@@ -6897,6 +6969,7 @@
 
             const docHtml = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
                 '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;}' +
+                '[data-step]{opacity:1 !important;transform:none !important;}' +
                 (sc.css || '') + '</style></head><body>' + (sc.html || '') + '</body></html>';
             emptyEl.classList.add('hidden');
             iframe.classList.remove('hidden');
@@ -7286,11 +7359,30 @@
             }
         }
 
+        function applyHtmlProgressiveSteps(iframe, revealedIds) {
+            try {
+                const doc = iframe && iframe.contentDocument;
+                if (!doc) return;
+                const revealedSet = new Set(revealedIds || []);
+                doc.querySelectorAll('[data-step]').forEach(function(el) {
+                    const sid = String(el.getAttribute('data-step') || '').trim();
+                    if (revealedSet.has(sid)) {
+                        el.setAttribute('data-revealed', 'true');
+                        el.classList.add('ml-step-on');
+                    } else {
+                        el.removeAttribute('data-revealed');
+                        el.classList.remove('ml-step-on');
+                    }
+                });
+            } catch(_) {}
+        }
+
         function resolvePlayerStageAt(t) {
             let mode = 'empty';
             let activeImgBase = '';
             let activeZoomNode = '';
             let activeHtmlId = '';
+            let activeHtmlSteps = [];
             let activeExtId = '';
 
             for (let i = 0; i < playerCueTimeline.length; i++) {
@@ -7303,6 +7395,7 @@
                     activeImgBase = cleanImgBase(target).toLowerCase();
                     activeZoomNode = '';
                     activeHtmlId = '';
+                    activeHtmlSteps = [];
                     activeExtId = '';
                 } else if (type === 'zoom' || type === 'focus' || type === 'spotlight') {
                     if (activeImgBase) {
@@ -7317,29 +7410,37 @@
                 } else if (type === 'show_html') {
                     mode = 'html';
                     activeHtmlId = target;
+                    activeHtmlSteps = [];
                     activeImgBase = '';
                     activeZoomNode = '';
                     activeExtId = '';
+                } else if (type === 'html_step') {
+                    if (activeHtmlId && target && !activeHtmlSteps.includes(target)) {
+                        activeHtmlSteps.push(target);
+                    }
                 } else if (type === 'show_ext_image') {
                     mode = 'ext';
                     activeExtId = target;
                     activeImgBase = '';
                     activeZoomNode = '';
                     activeHtmlId = '';
+                    activeHtmlSteps = [];
                 } else if (type === 'clear_stage' || type === 'clear_all' || type === 'reset_stage') {
                     mode = 'empty';
                     activeImgBase = '';
                     activeZoomNode = '';
                     activeHtmlId = '';
+                    activeHtmlSteps = [];
                     activeExtId = '';
                 }
             }
-            return { mode, activeImgBase, activeZoomNode, activeHtmlId, activeExtId };
+            return { mode, activeImgBase, activeZoomNode, activeHtmlId, activeHtmlSteps, activeExtId };
         }
 
         function syncPlayerStageToTime(t) {
             const st = resolvePlayerStageAt(t);
-            const key = st.mode + '|' + st.activeImgBase + '|' + st.activeZoomNode + '|' + st.activeHtmlId + '|' + st.activeExtId + '|' + (playerSpotlightOn ? '1' : '0');
+            const stepsKey = st.activeHtmlSteps.join(',');
+            const key = st.mode + '|' + st.activeImgBase + '|' + st.activeZoomNode + '|' + st.activeHtmlId + '|' + st.activeExtId + '|' + stepsKey + '|' + (playerSpotlightOn ? '1' : '0');
             if (key === playerRenderKey) return;
             const prevParts = playerRenderKey.split('|');
             const prevMode = prevParts[0];
@@ -7367,17 +7468,23 @@
                 pill.innerText = zoomBox ? ('Zoom: ' + (zoomLabel || st.activeZoomNode)) : ('Image: ' + st.activeImgBase);
                 pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-950 text-sky-300 border border-sky-700';
             } else if (st.mode === 'html') {
+                const iframe = document.getElementById('player-html-iframe');
                 if (prevMode !== 'html' || prevHtml !== st.activeHtmlId) {
                     const sc = playerHtmlById.get(st.activeHtmlId);
-                    const iframe = document.getElementById('player-html-iframe');
                     if (sc) {
+                        iframe.onload = function() { applyHtmlProgressiveSteps(iframe, st.activeHtmlSteps); };
                         iframe.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
                             '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;}' +
+                            '[data-step]{transition:opacity 0.45s ease,transform 0.45s cubic-bezier(.22,.8,.36,1);}' +
                             (sc.css || '') + '</style></head><body>' + (sc.html || '') + '</body></html>';
                     }
+                } else {
+                    applyHtmlProgressiveSteps(iframe, st.activeHtmlSteps);
                 }
                 setPlayerLayerOpacity('html');
-                pill.innerText = 'HTML: ' + st.activeHtmlId;
+                pill.innerText = st.activeHtmlSteps.length > 0
+                    ? ('HTML: ' + st.activeHtmlId + ' (' + st.activeHtmlSteps.length + ' step)')
+                    : ('HTML: ' + st.activeHtmlId);
                 pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-700';
             } else if (st.mode === 'ext') {
                 const ext = playerExtById.get(st.activeExtId);
@@ -7446,9 +7553,10 @@
                 const pct = Math.min(100, Math.max(0, ((Number(c.time) || 0) / duration) * 100));
                 const dot = document.createElement('span');
                 const col = c.type === 'show_html' ? 'bg-emerald-400'
+                    : (c.type === 'html_step' ? 'bg-teal-300'
                     : (c.type === 'show_image' ? 'bg-sky-400'
                     : (c.type === 'zoom' ? 'bg-amber-300'
-                    : (c.type === 'show_ext_image' ? 'bg-orange-400' : 'bg-gray-400')));
+                    : (c.type === 'show_ext_image' ? 'bg-orange-400' : 'bg-gray-400'))));
                 dot.className = 'absolute top-0 bottom-0 w-1 rounded-full opacity-85 ' + col;
                 dot.style.left = pct.toFixed(2) + '%';
                 wrap.appendChild(dot);
@@ -7473,9 +7581,33 @@
             playerRafId = requestAnimationFrame(tick);
         }
 
+        let playerCssRotated = false;
+        function setPlayerLandscape(enable) {
+            playerCssRotated = !!enable;
+            const rotBtn = document.getElementById('btn-player-rotate');
+            if (enable) {
+                playerModalEl.classList.add('ml-player-rotated');
+                if (rotBtn) rotBtn.innerText = '↺ Portrait';
+                try {
+                    if (screen.orientation && screen.orientation.lock) {
+                        screen.orientation.lock('landscape').then(function() {
+                            playerModalEl.classList.remove('ml-player-rotated');
+                        }).catch(function(){});
+                    }
+                } catch(_) {}
+            } else {
+                playerModalEl.classList.remove('ml-player-rotated');
+                if (rotBtn) rotBtn.innerText = '↻ Rotate';
+                try {
+                    if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+                } catch(_) {}
+            }
+        }
+
         function closeLessonPlayer() {
             if (playerRafId) { cancelAnimationFrame(playerRafId); playerRafId = null; }
             playerAudioEl.pause();
+            setPlayerLandscape(false);
             playerModalEl.classList.add('hidden');
             try { if (document.fullscreenElement) document.exitFullscreen(); } catch(_) {}
         }
@@ -7602,6 +7734,9 @@
                 ? 'bg-indigo-950 text-indigo-300 border border-indigo-600/70 px-2.5 py-1.5 rounded-lg font-bold'
                 : 'bg-gray-800 text-gray-500 border border-gray-700 px-2.5 py-1.5 rounded-lg font-bold';
             syncPlayerStageToTime(playerAudioEl.currentTime || 0);
+        };
+        document.getElementById('btn-player-rotate').onclick = function() {
+            setPlayerLandscape(!playerCssRotated);
         };
         playerSeekBar.addEventListener('input', function() {
             playerIsSeeking = true;
