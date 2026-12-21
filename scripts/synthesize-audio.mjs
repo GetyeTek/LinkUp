@@ -12,13 +12,14 @@ if (typeof globalThis.WebSocket === 'undefined') {
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const ALLOWED_TABLES = new Set(['book_audio_lessons', 'math_audio_lessons']);
+const ALLOWED_TABLES = new Set(['book_audio_lessons', 'math_audio_lessons', 'micro_lessons']);
 const TARGET_TABLE = (process.env.TARGET_TABLE || 'book_audio_lessons').trim();
 if (!ALLOWED_TABLES.has(TARGET_TABLE)) {
-    console.error(`❌ Invalid TARGET_TABLE "${TARGET_TABLE}". Must be book_audio_lessons or math_audio_lessons.`);
+    console.error(`❌ Invalid TARGET_TABLE "${TARGET_TABLE}". Must be book_audio_lessons, math_audio_lessons, or micro_lessons.`);
     process.exit(1);
 }
 const isMathTable = TARGET_TABLE === 'math_audio_lessons';
+const isMicroTable = TARGET_TABLE === 'micro_lessons';
 const BATCH_SIZE = parseInt(process.env.BATCH_SIZE || '20', 10);
 const FORCE_REGENERATE = process.env.FORCE_REGENERATE === 'true';
 const TARGET_LESSON_ID = (process.env.TARGET_LESSON_ID || '').trim();
@@ -83,7 +84,7 @@ function auditRawScriptSyntax(rawScript) {
         const cueType = match[1].trim();
         const rawTarget = (match[2] || '').trim();
 
-        if (['show_diagram', 'show_image', 'zoom', 'focus', 'spotlight', 'highlight', 'show_page', 'page_block'].includes(cueType) && !rawTarget) {
+        if (['show_diagram', 'show_image', 'show_html', 'show_ext_image', 'zoom', 'focus', 'spotlight', 'highlight', 'show_page', 'page_block'].includes(cueType) && !rawTarget) {
             issues.push({
                 severity: 'flagged',
                 code: 'EMPTY_CUE_TARGET',
