@@ -85,6 +85,8 @@ function parseScriptCues(rawScript) {
     }
 
     cleanText += rawScript.slice(lastIdx);
+    // Strip Gemini 3.8 inline vocal/pause tags so they never skew spoken word alignment
+    cleanText = cleanText.replace(/<\s*(?:short\s+pause|long\s+pause|pause|laugh(?:s|ing)?|chuckle(?:s|ing)?|giggle(?:s|ing)?|sigh(?:s|ing)?|breath(?:e|ing)?|deep\s+breath|inhale|exhale|gasp(?:s|ing)?|yawn(?:s|ing)?|cough(?:s|ing)?|throat[\s\-]clearing|whisper(?:s|ing)?|snort(?:s|ing)?|hum(?:s|ming)?|pause\s+\d+(?:\.\d+)?s?)\s*>/gi, ' ');
     cleanText = cleanText.replace(/\s+/g, ' ').trim();
     const scriptWords = cleanText.split(/\s+/).filter(Boolean);
 
@@ -1905,9 +1907,21 @@ function auditMicroLessonCueReferences(lesson, timeline) {
     }
 
     const htmlIds = new Set();
+    const htmlStepsMap = new Map();
     if (Array.isArray(lesson.html_assets)) {
         for (const h of lesson.html_assets) {
-            if (h?.id) htmlIds.add(String(h.id).trim());
+            if (h?.id) {
+                const hid = String(h.id).trim();
+                htmlIds.add(hid);
+                const stepSet = new Set();
+                if (Array.isArray(h.steps)) h.steps.forEach(s => { if (s) stepSet.add(String(s).trim()); });
+                if (typeof h.html === 'string') {
+                    for (const sm of h.html.matchAll(/data-step=["']([^"']+)["']/g)) {
+                        stepSet.add(String(sm[1]).trim());
+                    }
+                }
+                htmlStepsMap.set(hid, stepSet);
+            }
         }
     }
 
@@ -1919,9 +1933,11 @@ function auditMicroLessonCueReferences(lesson, timeline) {
     }
 
     let activeImgBase = null;
+    let activeHtmlId = null;
     for (const c of timeline) {
         const target = String(c.target || '').trim();
         if (c.type === 'show_image') {
+            activeHtmlId = null;
             const b = cleanBase(target);
             if (!boundsMap.has(b)) {
                 missingAssets.push({ time: c.time, type: 'image', target });
@@ -1942,17 +1958,28 @@ function auditMicroLessonCueReferences(lesson, timeline) {
         } else if (c.type === 'show_html') {
             activeImgBase = null;
             if (!htmlIds.has(target)) {
+                activeHtmlId = null;
                 missingAssets.push({ time: c.time, type: 'html', target });
                 issues.push({ severity: 'flagged', code: 'MISSING_HTML_ASSET', message: `HTML scene "${target}" at ${c.time}s not found in html_assets.` });
+            } else {
+                activeHtmlId = target;
+            }
+        } else if (c.type === 'html_step') {
+            if (!activeHtmlId) {
+                issues.push({ severity: 'flagged', code: 'ORPHAN_HTML_STEP', message: `html_step "${target}" at ${c.time}s fired with no active show_html.` });
+            } else if (!htmlStepsMap.get(activeHtmlId)?.has(target)) {
+                issues.push({ severity: 'flagged', code: 'MISSING_HTML_STEP_NODE', message: `html_step "${target}" at ${c.time}s not found in HTML scene "${activeHtmlId}".` });
             }
         } else if (c.type === 'show_ext_image') {
             activeImgBase = null;
+            activeHtmlId = null;
             if (!extIds.has(target)) {
                 missingAssets.push({ time: c.time, type: 'ext_image', target });
                 issues.push({ severity: 'flagged', code: 'MISSING_EXT_IMAGE_REQUEST', message: `External image "${target}" at ${c.time}s not found in external_image_requests.` });
             }
         } else if (['clear_stage', 'clear_all', 'reset_stage', 'sub_section', 'section'].includes(c.type)) {
             activeImgBase = null;
+            activeHtmlId = null;
         }
     }
 
