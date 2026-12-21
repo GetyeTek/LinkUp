@@ -1466,10 +1466,10 @@
             '2. Crafted Self-Contained Responsive HTML Scenes (with PROGRESSIVE NODE REVEALS when a scene has multiple items so the screen NEVER feels crowded).',
             '3. External Internet Images (authentic real-world photos, maps, or historical portraits that neither the illustrations nor HTML can faithfully draw).',
             '',
-            'SCRIPT REWRITE & NATURAL FLOW RULES:',
-            '- Keep 100% of the academic substance, concepts, examples, and exam traps — do NOT shorten or drop sections.',
-            '- You ARE allowed and encouraged to rewrite phrasing, add smooth transitions, extend brief beats, or adjust pacing so every visual cue, zoom, and progressive HTML reveal hits at the exact right moment.',
+            'SCRIPT AS GUIDANCE & NATURAL FLOW RULES:',
+            '- Treat the input script as creative source guidance: keep 100% of its core academic facts, examples, and exam traps without drifting off-topic, and feel free to rewrite, restructure, expand bridges, or polish phrasing however best creates an unforgettable video experience.',
             '- STRICTLY FORBIDDEN: Never narrate the screen or say phrases like "here in this image", "as you see on the screen", "on the left side", "በዚህ ምስል ላይ", or "በስክሪኑ ላይ". The viewer already sees the visual; speak directly about the concept!',
+            '- MANDATORY END RECAP: Always end the script with a short, crisp full recap tying together everything learned in the lesson, paired with a dedicated progressive HTML recap scene (since illustrations do not cover the final wrap-up), and finish cleanly with [[cue:clear_stage]].',
             '- Never put HTML, CSS, JS, or nested ]] characters inside any [[cue:...]] tag.',
             '',
             'GEMINI 3.8 EXPRESSIVE VOCAL TAGS (ANGLE BRACKETS ONLY):',
@@ -1503,7 +1503,7 @@
 
         const DEFAULT_DIRECTOR_TURN1_PROMPT = [
             'Choreograph this micro-lesson using the exact image prompts JSON and bounds JSON below.',
-            'You may smoothly polish/extend phrasing so narration, bounds zooms, and progressive HTML reveals lock together effortlessly — while keeping 100% of the teaching depth and adding subtle Gemini 3.8 <short pause>/<chuckle>/<breath> cues where natural.',
+            'Treat the base script below as creative guidance — rewrite and polish phrasing freely for the best video pacing without drifting off-topic, insert clean category intro HTML scenes (or [[cue:clear_stage]]) when pivoting between major topics so old visuals never linger, add subtle Gemini 3.8 <short pause>/<chuckle>/<breath> cues where natural, and ALWAYS finish with a short progressive HTML-backed full recap of everything learned.',
             '',
             'Course: {{course}} | Chapter: {{chapter_num}} | Script: {{script}}',
             'Section Title: {{section}}',
@@ -1811,12 +1811,13 @@
             }
             if (!state.directorSysPrompt || !String(state.directorSysPrompt).trim() ||
                 (state.directorSysPrompt.startsWith('You are an elite educational video director') &&
-                 !state.directorSysPrompt.includes('html_step'))) {
+                 !state.directorSysPrompt.includes('MANDATORY END RECAP'))) {
                 state.directorSysPrompt = DEFAULT_DIRECTOR_SYS_PROMPT;
             }
             if (!state.directorTurn1Prompt || !String(state.directorTurn1Prompt).trim() ||
-                (state.directorTurn1Prompt.startsWith('Choreograph the voiceover script below') &&
-                 !state.directorTurn1Prompt.includes('progressive'))) {
+                ((state.directorTurn1Prompt.startsWith('Choreograph the voiceover script below') ||
+                  state.directorTurn1Prompt.startsWith('Choreograph this micro-lesson')) &&
+                 !state.directorTurn1Prompt.includes('full recap'))) {
                 state.directorTurn1Prompt = DEFAULT_DIRECTOR_TURN1_PROMPT;
             }
             if (!state.directorTurn2Prompt || !String(state.directorTurn2Prompt).trim() ||
@@ -7472,7 +7473,18 @@
                 if (prevMode !== 'html' || prevHtml !== st.activeHtmlId) {
                     const sc = playerHtmlById.get(st.activeHtmlId);
                     if (sc) {
-                        iframe.onload = function() { applyHtmlProgressiveSteps(iframe, st.activeHtmlSteps); };
+                        iframe.onload = function() {
+                            try {
+                                const win = iframe.contentWindow || window;
+                                win.requestAnimationFrame(function() {
+                                    win.requestAnimationFrame(function() {
+                                        applyHtmlProgressiveSteps(iframe, st.activeHtmlSteps);
+                                    });
+                                });
+                            } catch(_) {
+                                setTimeout(function() { applyHtmlProgressiveSteps(iframe, st.activeHtmlSteps); }, 32);
+                            }
+                        };
                         iframe.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
                             '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;}' +
                             '[data-step]{transition:opacity 0.45s ease,transform 0.45s cubic-bezier(.22,.8,.36,1);}' +
