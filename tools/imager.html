@@ -620,10 +620,13 @@
                 </div>
 
                 <div>
-                    <label class="text-xs text-gray-400">Bounds System Instruction</label>
-                    <textarea id="input-bounds-sys-prompt" rows="4"
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs text-gray-400">Bounds System Instruction <span class="text-[10px] text-emerald-400">(built-in default loaded)</span></label>
+                        <button id="btn-reset-bounds-sys-prompt" class="text-[11px] text-gray-400 hover:text-indigo-300">Use Built-in Default</button>
+                    </div>
+                    <textarea id="input-bounds-sys-prompt" rows="6"
                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 text-xs text-gray-200 outline-none focus:border-indigo-500 mt-1"
-                              placeholder="Paste your external Bounds extraction system instruction here..."></textarea>
+                              placeholder="Built-in Bounds extraction system instruction..."></textarea>
                 </div>
 
                 <div>
@@ -984,6 +987,63 @@
         const sessionThumbnails = {}; // itemKey -> dataUrl (for live preview in Matrix)
 
         // 1. Dual-Layer State Persistence Engine
+        const DEFAULT_BOUNDS_SYS_PROMPT = [
+            'You are a precision visual director creating camera zoom targets for educational videos.',
+            '',
+            'You will receive a ZIP archive containing:',
+            '1. A set of educational illustration images.',
+            '2. One JSON manifest file listing each image\'s exact filename, archive_file, and prompt.',
+            '',
+            'Your job is to inspect every image, match it to its exact entry in the JSON manifest (by comparing visual content against each entry\'s prompt and order), and return bounding boxes ONLY for the major, meaningful focal regions worth zooming into during voiceover narration.',
+            '',
+            'CRITICAL OUTPUT BEHAVIOR:',
+            '- Jump straight into generating ONLY the valid raw JSON immediately.',
+            '- NO planning, NO step-by-step analysis, NO preamble, NO markdown commentary, and NO trailing text outside the JSON.',
+            '',
+            'SELECTION RULES:',
+            '- Select ONLY standout focal elements that a narrator would actively talk about and zoom toward (typically 2 to 7 regions per image).',
+            '- DO NOT box tiny details, decorative borders, background textures, stray arrows, individual nails/bolts, icons, or standalone micro-labels.',
+            '- Group logically: when an object or diagram part has a tightly attached label/callout explaining it, include the element AND its label together in one clean bounding box instead of fragmenting them.',
+            '- Cover distinct major parts (panels, comparison sides, main characters/objects, charts, core diagram sections, key formulas). Do NOT create redundant overlapping boxes for the same thing.',
+            '- If an image is a simple single-focus scene with no distinct sub-regions worth separate zooms, return 1 or 2 meaningful focal boxes covering the primary subject(s).',
+            '- Order nodes logically (reading/flow order: top-to-bottom, left-to-right, or diagram progression).',
+            '',
+            'COORDINATE FORMAT:',
+            '- Every box must be [ymin, xmin, ymax, xmax] using integers from 0 to 1000 (normalized to the image dimensions).',
+            '- Ensure 0 <= ymin < ymax <= 1000 and 0 <= xmin < xmax <= 1000.',
+            '- Frame tightly around the focal region with a slight natural margin so a video zoom looks clean and never cuts off text or edges.',
+            '',
+            'VIVID SUMMARY RULE (VERY IMPORTANT):',
+            '- Write each node\'s summary so clearly and descriptively that another AI reading ONLY this JSON (without ever seeing the image) can mentally picture what is inside that exact region.',
+            '- Mention the key visual elements, any visible headings/labels/numbers/equations, spatial layout, arrows or highlights, and the educational concept it illustrates (1 to 2 crisp sentences).',
+            '',
+            'STRICT JSON RULES:',
+            '- Include EVERY image listed in the attached JSON manifest, using its exact filename and archive_file copied verbatim.',
+            '- id must be a concise, unique snake_case identifier within that image.',
+            '- label must be a short, clear display title (2 to 6 words).',
+            '- kind must be one of: "diagram_region", "panel", "chart", "object", "formula", "concept_group".',
+            '- Output ONLY valid raw JSON matching this exact schema:',
+            '{',
+            '  "course_code": "string",',
+            '  "chapter": 0,',
+            '  "script": 0,',
+            '  "images": [',
+            '    {',
+            '      "filename": "exact_filename_from_manifest",',
+            '      "archive_file": "exact_archive_file_from_manifest",',
+            '      "nodes": [',
+            '        {',
+            '          "id": "unique_snake_case_id",',
+            '          "label": "Short Clear Title",',
+            '          "kind": "diagram_region",',
+            '          "box": [0, 0, 1000, 1000],',
+            '          "summary": "Vivid 1-2 sentence visual and conceptual description so an AI with only this JSON can mentally picture this exact region."',
+            '        }',
+            '      ]',
+            '    }',
+            '  ]',
+            '}'
+        ].join('\n');
         const STORAGE_KEY = 'omni_image_factory_state_v1';
         let state = {
             scriptsRoot: '/storage/emulated/0/Download/Chapters/Scripts_Output',
@@ -1027,8 +1087,8 @@
             boundsCompressQuality: 82,
             boundsMaxEdgePx: 1280,
             boundsSysTitle: '',
-            boundsSysPrompt: '',
-            boundsUserPrompt: 'Analyze the attached ZIP containing {{batch_count}} image(s) and its source JSON ({{json_filename}}) for {{course}} Chapter {{chapter_num}} Script {{script}} (Batch {{batch_index}}/{{batch_total}}). Match every image to its exact filename from the JSON and output the bounds JSON.',
+            boundsSysPrompt: DEFAULT_BOUNDS_SYS_PROMPT,
+            boundsUserPrompt: 'Inspect the attached ZIP containing {{batch_count}} image(s) and source JSON ({{json_filename}}) for {{course}} Chapter {{chapter_num}} Script {{script}} (Batch {{batch_index}}/{{batch_total}}). Match every image to its exact filename and archive_file from the JSON. Output ONLY the valid raw JSON immediately with zero planning or prose.',
             boundsBundlesDir: '',
             boundsResultsDir: '',
             boundsCrossOffs: {},
@@ -1202,6 +1262,12 @@
                 }
                 delete state.jobs;
             } catch(_) {}
+            if (!state.boundsSysPrompt || !String(state.boundsSysPrompt).trim()) {
+                state.boundsSysPrompt = DEFAULT_BOUNDS_SYS_PROMPT;
+            }
+            if (!state.boundsUserPrompt || !String(state.boundsUserPrompt).trim()) {
+                state.boundsUserPrompt = 'Inspect the attached ZIP containing {{batch_count}} image(s) and source JSON ({{json_filename}}) for {{course}} Chapter {{chapter_num}} Script {{script}} (Batch {{batch_index}}/{{batch_total}}). Match every image to its exact filename and archive_file from the JSON. Output ONLY the valid raw JSON immediately with zero planning or prose.';
+            }
             ensureDailyImageQuotaFresh();
             applyStateToUI();
         }
@@ -4044,6 +4110,12 @@
         };
         document.getElementById('input-bounds-sys-title').oninput = function() { state.boundsSysTitle = this.value; saveState(); };
         document.getElementById('input-bounds-sys-prompt').oninput = function() { state.boundsSysPrompt = this.value; saveState(); };
+        document.getElementById('btn-reset-bounds-sys-prompt').onclick = function() {
+            document.getElementById('input-bounds-sys-prompt').value = DEFAULT_BOUNDS_SYS_PROMPT;
+            state.boundsSysPrompt = DEFAULT_BOUNDS_SYS_PROMPT;
+            saveState();
+            Omni.toast('Restored built-in Bounds system instruction');
+        };
         document.getElementById('input-bounds-user-prompt').oninput = function() { state.boundsUserPrompt = this.value; saveState(); };
         document.getElementById('input-bounds-bundles-dir').onchange = function() { state.boundsBundlesDir = this.value.trim(); saveState(); };
         document.getElementById('input-bounds-results-dir').onchange = function() { state.boundsResultsDir = this.value.trim(); saveState(); };
@@ -4277,7 +4349,7 @@
                         const okLine = lines.find(l => l.startsWith('BUNDLE_OK:'));
                         if (!okLine) throw new Error('Bundle build failed: ' + String(pyOut || '').slice(0, 200));
                         const info = JSON.parse(okLine.slice(10));
-                        builtZips.push({ partNum, totalParts, zipPath: info.zipPath, zipName, jsonName, count: info.count, sizeBytes: info.sizeBytes });
+                        builtZips.push({ partNum, totalParts, zipPath: info.zipPath, zipName, jsonName, count: info.count, sizeBytes: info.sizeBytes, expectedItems: planItemsMeta });
                     } else {
                         // Step 1: Extract each image in this batch into tmp_dir as base64 txt
                         const pyExt = [
@@ -4368,7 +4440,7 @@
                         const packOk = String(packOut || '').split(/\r?\n/).find(l => l.startsWith('BUNDLE_OK:'));
                         if (!packOk) throw new Error('Pack failed: ' + String(packOut || '').slice(0, 200));
                         const info = JSON.parse(packOk.slice(10));
-                        builtZips.push({ partNum, totalParts, zipPath: info.zipPath, zipName, jsonName, count: info.count, sizeBytes: info.sizeBytes });
+                        builtZips.push({ partNum, totalParts, zipPath: info.zipPath, zipName, jsonName, count: info.count, sizeBytes: info.sizeBytes, expectedItems: planItemsMeta });
                     }
                 }
                 return builtZips;
@@ -4379,33 +4451,178 @@
             }
         }
 
-        // Placeholder hook — plug in final JSON stitcher & validator once schema/prompt are finalized
+        // Strict Bounds JSON Parser, Validator & Multi-Batch Stitcher
+        const ALLOWED_BOUNDS_KINDS = new Set(['diagram_region', 'panel', 'chart', 'object', 'formula', 'concept_group']);
+
+        function extractBoundsJsonObject(rawText) {
+            let s = String(rawText || '').trim();
+            if (!s) throw new Error('Empty response text');
+            const fenceMatch = s.match(/```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```/i);
+            if (fenceMatch && fenceMatch[1] && fenceMatch[1].trim().startsWith('{')) {
+                s = fenceMatch[1].trim();
+            } else {
+                const firstBrace = s.indexOf('{');
+                const lastBrace = s.lastIndexOf('}');
+                if (firstBrace !== -1 && lastBrace > firstBrace) {
+                    s = s.slice(firstBrace, lastBrace + 1);
+                }
+            }
+            return JSON.parse(s);
+        }
+
+        function parseAndValidateBoundsJson(rawText, expectedItems, job) {
+            let parsed = null;
+            try {
+                parsed = extractBoundsJsonObject(rawText);
+            } catch (e) {
+                throw new Error('Invalid JSON returned: ' + e.message);
+            }
+            if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.images)) {
+                throw new Error('Bounds JSON missing required "images" array.');
+            }
+
+            const warnings = [];
+            const byBase = new Map();
+            parsed.images.forEach(function(im, idx) {
+                if (!im || typeof im !== 'object') {
+                    throw new Error('images[' + idx + '] is not an object.');
+                }
+                const rawName = String(im.filename || im.archive_file || '').trim();
+                if (!rawName) {
+                    throw new Error('images[' + idx + '] is missing "filename".');
+                }
+                if (!Array.isArray(im.nodes) || im.nodes.length === 0) {
+                    throw new Error('Image "' + rawName + '" has no nodes array or 0 nodes.');
+                }
+                const seenNodeIds = new Set();
+                const cleanNodes = im.nodes.map(function(n, nIdx) {
+                    if (!n || typeof n !== 'object') {
+                        throw new Error('Image "' + rawName + '" nodes[' + nIdx + '] is not an object.');
+                    }
+                    const id = String(n.id || '').trim();
+                    const label = String(n.label || '').trim();
+                    const summary = String(n.summary || '').trim();
+                    const kind = String(n.kind || 'diagram_region').trim();
+                    if (!id) throw new Error('Image "' + rawName + '" nodes[' + nIdx + '] missing "id".');
+                    if (seenNodeIds.has(id)) throw new Error('Image "' + rawName + '" has duplicate node id "' + id + '".');
+                    seenNodeIds.add(id);
+                    if (!label) throw new Error('Image "' + rawName + '" node "' + id + '" missing "label".');
+                    if (!summary) throw new Error('Image "' + rawName + '" node "' + id + '" missing "summary".');
+                    if (!ALLOWED_BOUNDS_KINDS.has(kind)) {
+                        warnings.push(rawName + ':' + id + ' used non-standard kind "' + kind + '"');
+                    }
+                    if (!Array.isArray(n.box) || n.box.length !== 4) {
+                        throw new Error('Image "' + rawName + '" node "' + id + '" box must be [ymin, xmin, ymax, xmax].');
+                    }
+                    const coords = n.box.map(v => Math.round(Number(v)));
+                    if (coords.some(v => !isFinite(v))) {
+                        throw new Error('Image "' + rawName + '" node "' + id + '" has non-numeric box coordinates.');
+                    }
+                    const ymin = coords[0], xmin = coords[1], ymax = coords[2], xmax = coords[3];
+                    if (ymin < 0 || xmin < 0 || ymax > 1000 || xmax > 1000 || ymin >= ymax || xmin >= xmax) {
+                        throw new Error('Image "' + rawName + '" node "' + id + '" has invalid box [' + coords.join(',') + '] (must satisfy 0<=min<max<=1000).');
+                    }
+                    return { id: id, label: label, kind: kind, box: [ymin, xmin, ymax, xmax], summary: summary };
+                });
+
+                const entry = {
+                    filename: String(im.filename || rawName).trim(),
+                    archive_file: String(im.archive_file || rawName).trim(),
+                    nodes: cleanNodes
+                };
+                const baseKey = cleanImgBase(entry.filename);
+                byBase.set(baseKey, entry);
+                if (entry.archive_file) byBase.set(cleanImgBase(entry.archive_file), entry);
+            });
+
+            const missing = [];
+            const matchedImages = [];
+            (expectedItems || []).forEach(function(exp) {
+                const key = cleanImgBase(exp.filename);
+                const hit = byBase.get(key);
+                if (!hit) {
+                    missing.push(exp.filename);
+                } else {
+                    matchedImages.push({
+                        filename: exp.filename,
+                        archive_file: hit.archive_file || exp.filename,
+                        nodes: hit.nodes
+                    });
+                }
+            });
+
+            if (missing.length > 0) {
+                throw new Error('Missing bounds for ' + missing.length + ' image(s): ' + missing.slice(0, 6).join(', ') + (missing.length > 6 ? '...' : ''));
+            }
+
+            return {
+                images: matchedImages,
+                totalNodes: matchedImages.reduce((s, im) => s + im.nodes.length, 0),
+                warnings: warnings
+            };
+        }
+
+        function stitchBoundsContinuation(baseText, nextChunk) {
+            if (!baseText) return nextChunk || '';
+            if (!nextChunk) return baseText;
+            let cleanNext = String(nextChunk).replace(/^\s*```(?:json)?\s*\r?\n/i, '');
+            const maxCheck = Math.min(300, baseText.length, cleanNext.length);
+            for (let L = maxCheck; L >= 10; L--) {
+                const tail = baseText.slice(-L);
+                if (tail.trim().length >= 8 && cleanNext.startsWith(tail)) {
+                    return baseText + cleanNext.slice(L);
+                }
+            }
+            return baseText + cleanNext;
+        }
+
         async function saveBoundsJobOutput(job, batchRecords) {
             const resCourseDir = getBoundsResultsRoot() + '/' + job.course_code;
             const scriptBase = getScriptBaseName(job);
             const finalPath = resCourseDir + '/' + scriptBase + '_bounds.json';
 
-            if (batchRecords.length === 1) {
-                await Omni.fs.write(finalPath, batchRecords[0].rawOutput);
-            } else {
-                for (let i = 0; i < batchRecords.length; i++) {
-                    const partPath = resCourseDir + '/' + scriptBase + '_part' + batchRecords[i].partNum + '_raw.txt';
-                    await Omni.fs.write(partPath, batchRecords[i].rawOutput);
+            const mergedByBase = new Map();
+            let totalNodes = 0;
+
+            for (let i = 0; i < batchRecords.length; i++) {
+                const b = batchRecords[i];
+                if (batchRecords.length > 1) {
+                    const partPath = resCourseDir + '/' + scriptBase + '_part' + b.partNum + '_raw.txt';
+                    await Omni.fs.write(partPath, b.rawOutput);
                 }
-                const envelope = {
-                    course_code: job.course_code,
-                    chapter: job.chapter,
-                    script: job.script,
-                    section: job.section,
-                    batch_count: batchRecords.length,
-                    stitch_status: 'raw_batches_pending_schema',
-                    updated_at: new Date().toISOString(),
-                    raw_batches: batchRecords.map(function(b) {
-                        return { part: b.partNum, total_parts: b.totalParts, zip_name: b.zipName, json_name: b.jsonName, raw_output: b.rawOutput };
-                    })
-                };
-                await Omni.fs.write(finalPath, JSON.stringify(envelope, null, 2));
+                const imgs = Array.isArray(b.validatedImages) ? b.validatedImages : [];
+                imgs.forEach(function(im) {
+                    mergedByBase.set(cleanImgBase(im.filename), im);
+                });
             }
+
+            // Re-order strictly to original script body[] order and run final completeness check
+            const orderedImages = [];
+            const finalMissing = [];
+            (job.items || []).forEach(function(it) {
+                const hit = mergedByBase.get(cleanImgBase(it.filename));
+                if (!hit) finalMissing.push(it.filename);
+                else {
+                    orderedImages.push(hit);
+                    totalNodes += hit.nodes.length;
+                }
+            });
+            if (finalMissing.length > 0) {
+                throw new Error('Final stitch missing ' + finalMissing.length + ' image(s): ' + finalMissing.slice(0, 6).join(', '));
+            }
+
+            const finalPayload = {
+                course_code: job.course_code,
+                chapter: job.chapter,
+                script: job.script,
+                section: job.section,
+                batch_count: batchRecords.length,
+                total_images: orderedImages.length,
+                total_nodes: totalNodes,
+                updated_at: new Date().toISOString(),
+                images: orderedImages
+            };
+            await Omni.fs.write(finalPath, JSON.stringify(finalPayload, null, 2));
             return finalPath;
         }
 
@@ -4491,7 +4708,7 @@
             wLog('✅ Built ' + builtZips.length + ' ZIP batch(es) (' + totalZipKb + ' KB total) for ' + jobLabel, 'text-cyan-300');
 
             const resolvedSysTitle = (state.boundsSysTitle || '').trim() || ('Bounds Extractor: ' + job.course_code);
-            const resolvedSysPrompt = (state.boundsSysPrompt || '').trim();
+            const resolvedSysPrompt = (state.boundsSysPrompt || '').trim() || DEFAULT_BOUNDS_SYS_PROMPT;
             let session = warmMap[profileId] || null;
             const batchRecords = [];
 
@@ -4547,7 +4764,7 @@
                         workerStreams[slotIdx].state = 'Analyzing ZIP...';
                         if (activeModalWorkerId === slotIdx) updateModalContent(slotIdx);
 
-                        const res = await session.send({
+                        let res = await session.send({
                             prompt: promptText,
                             attachments: [zInfo.zipPath],
                             label: turnLabel
@@ -4567,15 +4784,45 @@
                         if (!res || !res.output || res.output.trim().length === 0) {
                             throw new Error('Empty bounds output received from AI Studio.');
                         }
+
+                        // Grab Turn 1 directly; only request a continuation if MAX_TOKENS cut the JSON off
+                        let accumulated = res.output;
+                        let contCount = 0;
+                        while ((res.truncated || res.finishReason === 2) && contCount < 2 && !isAborted) {
+                            contCount++;
+                            wLog('✂️ [MAX_TOKENS] Batch ' + zInfo.partNum + ' truncated at ' + accumulated.length + 'c — continuing (' + contCount + '/2)...', 'text-amber-300');
+                            const contPrompt = 'Continue your raw JSON output from the exact next character immediately after:\n' + accumulated.slice(-240) + '\nDo not repeat prior characters or add any prose.';
+                            res = await session.send({ prompt: contPrompt, attachments: [], label: turnLabel + ' (Cont ' + contCount + ')' });
+                            if (!res || !res.output) break;
+                            accumulated = stitchBoundsContinuation(accumulated, res.output);
+                            workerStreams[slotIdx].output = accumulated;
+                            if (activeModalWorkerId === slotIdx) updateModalContent(slotIdx);
+                        }
+
+                        // Strict per-batch validation before accepting
+                        let validated = null;
+                        try {
+                            validated = parseAndValidateBoundsJson(accumulated, zInfo.expectedItems, job);
+                        } catch (valErr) {
+                            const failPath = getBoundsResultsRoot() + '/' + job.course_code + '/' + getScriptBaseName(job) + '_part' + zInfo.partNum + '_FAILED.txt';
+                            try { await Omni.fs.write(failPath, accumulated); } catch(_) {}
+                            throw new Error('Validation failed: ' + valErr.message);
+                        }
+
+                        if (validated.warnings && validated.warnings.length > 0) {
+                            wLog('⚠️ Kind warning: ' + validated.warnings.slice(0, 3).join('; '), 'text-amber-200');
+                        }
+
                         batchRecords.push({
                             partNum: zInfo.partNum,
                             totalParts: zInfo.totalParts,
                             zipName: zInfo.zipName,
                             jsonName: zInfo.jsonName,
-                            rawOutput: res.output
+                            rawOutput: accumulated,
+                            validatedImages: validated.images
                         });
                         batchDone = true;
-                        wLog('✅ Batch ' + zInfo.partNum + '/' + zInfo.totalParts + ' received (' + (res.output.length / 1024).toFixed(1) + ' KB)', 'text-emerald-300');
+                        wLog('✅ Batch ' + zInfo.partNum + '/' + zInfo.totalParts + ' validated (' + validated.images.length + ' imgs, ' + validated.totalNodes + ' nodes, ' + (accumulated.length / 1024).toFixed(1) + ' KB)', 'text-emerald-300');
 
                         const delayMs = Math.max(0, parseInt(state.boundsTurnDelayMs, 10) || 0);
                         if (delayMs > 0 && bIdx < builtZips.length - 1 && !isAborted) {
