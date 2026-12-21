@@ -21,6 +21,9 @@
             transform: translate(-50%, -50%) rotate(90deg);
             transform-origin: center center;
         }
+        #modal-lesson-player.ml-player-landscape-compact #player-topbar { padding-top: 0.3rem; padding-bottom: 0.3rem; }
+        #modal-lesson-player.ml-player-landscape-compact #player-controls { padding-top: 0.35rem; padding-bottom: 0.4rem; }
+        #modal-lesson-player.ml-player-landscape-compact #player-captions-bar { margin-top: 0.2rem; padding-top: 0.2rem; padding-bottom: 0.2rem; min-height: 1.5rem; font-size: 0.75rem; }
     </style>
 </head>
 <body class="p-3 sm:p-5 max-w-5xl mx-auto space-y-4 pb-28 text-gray-200">
@@ -1088,7 +1091,7 @@
     <!-- Fullscreen Synced Micro-Lesson Cinema Player -->
     <div id="modal-lesson-player" class="hidden fixed inset-0 z-[90] bg-[#06090F] flex flex-col select-none">
         <!-- Top Player Bar -->
-        <div class="px-3 sm:px-4 py-2.5 bg-[#0D1117]/95 border-b border-gray-800 flex items-center justify-between gap-2 shrink-0">
+        <div id="player-topbar" class="px-3 sm:px-4 py-2 bg-[#0D1117]/95 border-b border-gray-800 flex items-center justify-between gap-2 shrink-0">
             <div class="min-w-0">
                 <div id="player-title" class="text-xs sm:text-sm font-black text-white truncate">Micro-Lesson Player</div>
                 <div id="player-subtitle" class="text-[10px] text-sky-400 font-mono truncate">Ready</div>
@@ -1102,8 +1105,9 @@
         </div>
 
         <!-- Center 4:3 Synced Cinema Stage -->
-        <div class="flex-1 flex flex-col items-center justify-center p-2 sm:p-4 overflow-hidden relative bg-[#05070C]">
-            <div id="player-stage-box" class="relative w-full max-w-4xl aspect-[4/3] max-h-full bg-black rounded-xl overflow-hidden border border-gray-800 shadow-2xl">
+        <div id="player-stage-area" class="flex-1 min-h-0 flex flex-col items-center justify-center p-1.5 sm:p-3 overflow-hidden relative bg-[#05070C]">
+            <div id="player-stage-wrap" class="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+            <div id="player-stage-box" class="relative bg-black rounded-xl overflow-hidden border border-gray-800 shadow-2xl" style="width: 100%; aspect-ratio: 4 / 3;">
                 <!-- Idle / Clear Stage Layer -->
                 <div id="player-empty-layer" class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#0F172A] to-[#06090F] transition-opacity duration-300">
                     <div class="text-2xl mb-2">🎬</div>
@@ -1145,14 +1149,16 @@
                 </div>
             </div>
 
+            </div>
+
             <!-- Live Karaoke Captions Bar -->
-            <div id="player-captions-bar" class="w-full max-w-4xl mt-2 px-3 py-1.5 rounded-xl bg-black/75 border border-gray-800/90 text-center text-xs sm:text-sm text-gray-300 min-h-[2.2rem] flex items-center justify-center flex-wrap gap-x-1.5 leading-snug">
+            <div id="player-captions-bar" class="w-full max-w-4xl mt-1.5 px-3 py-1.5 rounded-xl bg-black/75 border border-gray-800/90 text-center text-xs sm:text-sm text-gray-300 min-h-[2.1rem] flex items-center justify-center flex-wrap gap-x-1.5 leading-snug shrink-0">
                 <span class="text-gray-600 font-mono text-[11px]">Captions appear here during playback</span>
             </div>
         </div>
 
         <!-- Bottom Player Transport Controls -->
-        <div class="px-3 sm:px-5 py-3 bg-[#0D1117]/95 border-t border-gray-800 space-y-2.5 shrink-0">
+        <div id="player-controls" class="px-3 sm:px-5 py-2.5 bg-[#0D1117]/95 border-t border-gray-800 space-y-2 shrink-0">
             <!-- Timeline Scrubber with Cue Tick Markers -->
             <div class="relative w-full h-5 flex items-center">
                 <div id="player-cue-ticks" class="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-2 pointer-events-none"></div>
@@ -1485,12 +1491,13 @@
             '- [[cue:show_ext_image:<asset_id>]]   (matches an id you declare in external_images)',
             '- [[cue:clear_stage]]                 (clears the visual stage cleanly for breathing room)',
             '',
-            'ANTI-CROWDING & PROGRESSIVE HTML RULES (CRITICAL):',
+            'ANTI-CROWDING, TRANSITIONS & PROGRESSIVE HTML RULES (CRITICAL):',
+            '- Never let an old image or HTML visual linger awkwardly after you pivot to a new category or major subtopic! Drop a crisp Section/Category Intro HTML card (or [[cue:clear_stage]]) when transitioning so the stage always feels intentional.',
             '- Never dump 4–11 cards/items onto screen simultaneously when a student needs time to absorb each one.',
-            '- Whenever a scene covers multiple items, branches, comparisons, or steps, set "progressive": true and list each step ID in "steps": [...] inside html_plan.',
-            '- Then fire [[cue:show_html:<html_id>]] first (clean title/center anchor), followed by [[cue:html_step:<step_id>]] right when the voiceover introduces each item!',
+            '- Whenever a scene covers multiple items, branches, comparisons, or steps (including intro bridges and the final full recap), set "progressive": true and list each step ID in "steps": [...] inside html_plan.',
+            '- Fire [[cue:show_html:<html_id>]] first (clean title/anchor), followed by [[cue:html_step:<step_id>]] right when the voiceover introduces each item!',
             '- If a visual is a single unified metaphor or continuous animation (not step-based), set "progressive": false and keep it airy and minimal (max 3–4 uncluttered elements, generous whitespace).',
-            '- Zoom selectively on images: skip trivial banners/sticky notes that do not serve the narration.',
+            '- Zoom selectively on images: skip trivial banners/sticky notes that do not serve the narration. Gently prefer using [[cue:overview]] only when staying on that image for at least a spoken beat (avoid firing [[cue:overview]] back-to-back with [[cue:show_html:...]] or [[cue:clear_stage]] with zero words in between, unless an instant cut is truly needed).',
             '- Never introduce quizzes, cards, or invented cue types.',
             '',
             'HTML CRAFTSMANSHIP RULES (FOR TURN 2):',
@@ -7593,6 +7600,34 @@
             playerRafId = requestAnimationFrame(tick);
         }
 
+        function layoutPlayerStageBox() {
+            const wrap = document.getElementById('player-stage-wrap');
+            const box = document.getElementById('player-stage-box');
+            if (!wrap || !box || playerModalEl.classList.contains('hidden')) return;
+            const availW = wrap.clientWidth;
+            const availH = wrap.clientHeight;
+            if (availW <= 0 || availH <= 0) return;
+
+            const isCompactLandscape = playerCssRotated || (window.innerWidth > window.innerHeight && window.innerHeight < 620);
+            playerModalEl.classList.toggle('ml-player-landscape-compact', isCompactLandscape);
+
+            const targetRatio = 4 / 3;
+            let w = availW;
+            let h = w / targetRatio;
+            if (h > availH) {
+                h = availH;
+                w = h * targetRatio;
+            }
+            box.style.width = Math.max(120, Math.floor(w)) + 'px';
+            box.style.height = Math.max(90, Math.floor(h)) + 'px';
+        }
+
+        const playerStageWrapEl = document.getElementById('player-stage-wrap');
+        if (playerStageWrapEl && typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(function() { layoutPlayerStageBox(); }).observe(playerStageWrapEl);
+        }
+        window.addEventListener('resize', layoutPlayerStageBox);
+
         let playerCssRotated = false;
         function setPlayerLandscape(enable) {
             playerCssRotated = !!enable;
@@ -7604,6 +7639,7 @@
                     if (screen.orientation && screen.orientation.lock) {
                         screen.orientation.lock('landscape').then(function() {
                             playerModalEl.classList.remove('ml-player-rotated');
+                            requestAnimationFrame(layoutPlayerStageBox);
                         }).catch(function(){});
                     }
                 } catch(_) {}
@@ -7614,6 +7650,8 @@
                     if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
                 } catch(_) {}
             }
+            requestAnimationFrame(layoutPlayerStageBox);
+            setTimeout(layoutPlayerStageBox, 120);
         }
 
         function closeLessonPlayer() {
@@ -7642,6 +7680,8 @@
 
             setPlayerLayerOpacity('empty');
             playerModalEl.classList.remove('hidden');
+            requestAnimationFrame(layoutPlayerStageBox);
+            setTimeout(layoutPlayerStageBox, 100);
             const loadOverlay = document.getElementById('player-loading-overlay');
             const loadTxt = document.getElementById('player-loading-text');
             loadOverlay.classList.remove('hidden');
