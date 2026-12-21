@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       target_table:
-        description: 'Target Supabase table (book_audio_lessons or math_audio_lessons)'
+        description: 'Target Supabase table (book_audio_lessons, math_audio_lessons, or micro_lessons)'
         required: false
         default: 'book_audio_lessons'
         type: choice
         options:
           - book_audio_lessons
           - math_audio_lessons
+          - micro_lessons
       target_lesson_id:
         description: 'Target Lesson ID (paste UUID to align only this lesson, leave empty for queue)'
         required: false
