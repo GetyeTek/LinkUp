@@ -93,10 +93,12 @@ function parseScriptCues(rawScript) {
     return { cleanText, scriptWords, visualCues, sectionCues };
 }
 
-async function getLeasedGeminiKey() {
-    const { data, error } = await supabase.rpc('lease_gemini_api_key');
+async function getLeasedGeminiKey(excludeSelective = false) {
+    const { data, error } = excludeSelective
+        ? await supabase.rpc('lease_gemini_api_key', { p_exclude_selective: true })
+        : await supabase.rpc('lease_gemini_api_key');
     if (error || !data || data.length === 0) {
-        throw new Error(`Failed to lease Gemini API key: ${error?.message || 'No available keys'}`);
+        throw new Error(`Failed to lease Gemini API key${excludeSelective ? ' (non-selective)' : ''}: ${error?.message || 'No available keys'}`);
     }
     return data[0];
 }
@@ -652,13 +654,15 @@ function reconcileDualPassTranscripts(pass1Tokens, pass2Tokens, scriptWords, har
     };
 }
 
-const FLASH_RACE_MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash'];
+const FLASH_RACE_MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash'];
+const SELECTIVE_RESTRICTED_MODELS = new Set(['gemini-2.5-flash']);
 const FLASH_WORKERS_PER_MODEL = parseInt(process.env.FLASH_WORKERS_PER_MODEL || '2', 10);
 const PROBE_HEAD_START_MS = parseInt(process.env.PROBE_HEAD_START_MS || '5000', 10);
 
 // In-Memory Adaptive Scoreboard: tracks health, speed, and 503 penalties across the marathon run
 const MODEL_SCOREBOARD = new Map([
     ['gemini-3.8-flash', { successes: 6, failures503: 0, avgLatencyMs: 2200, penaltyScore: 0 }],
+    ['gemini-2.5-flash', { successes: 5, failures503: 0, avgLatencyMs: 2300, penaltyScore: 0 }],
     ['gemini-3.7-flash', { successes: 5, failures503: 0, avgLatencyMs: 2400, penaltyScore: 0 }],
     ['gemini-3.6-flash', { successes: 4, failures503: 0, avgLatencyMs: 2600, penaltyScore: 0 }],
     ['gemini-3.5-flash', { successes: 3, failures503: 0, avgLatencyMs: 2900, penaltyScore: 0 }],
@@ -703,12 +707,12 @@ function parseTimestampToSeconds(ts) {
     return 0;
 }
 
-async function leaseDistinctGeminiKeys(desiredCount = 3) {
+async function leaseDistinctGeminiKeys(desiredCount = 3, excludeSelective = false) {
     const keyMap = new Map();
     const maxCalls = desiredCount + 3;
     for (let i = 0; i < maxCalls && keyMap.size < desiredCount; i++) {
         try {
-            const k = await getLeasedGeminiKey();
+            const k = await getLeasedGeminiKey(excludeSelective);
             if (k && !keyMap.has(k.id)) {
                 keyMap.set(k.id, k);
             }
@@ -718,7 +722,7 @@ async function leaseDistinctGeminiKeys(desiredCount = 3) {
     }
     const keys = Array.from(keyMap.values());
     if (keys.length === 0) {
-        throw new Error('No Gemini API keys available to lease.');
+        throw new Error(`No Gemini API keys available to lease${excludeSelective ? ' (is_model_selective=false)' : ''}.`);
     }
     return keys;
 }
@@ -758,32 +762,33 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
         `4. Transcribe the entire audio completely from start to finish without skipping spoken English quotes or Amharic explanations.`
     ].filter(Boolean).join('\n');
 
-    const payload = {
-        contents: [{
-            parts: [
-                { text: promptText },
-                { inlineData: { mimeType: 'audio/mp3', data: mp3Base64 } }
-            ]
-        }],
-        generationConfig: {
-            temperature: 0.1,
-            thinkingConfig: {
-                thinkingLevel: 'MEDIUM'
-            },
-            responseMimeType: 'application/json',
-            responseSchema: {
-                type: 'ARRAY',
-                items: {
-                    type: 'OBJECT',
-                    properties: {
-                        start: { type: 'STRING' },
-                        end: { type: 'STRING' },
-                        text: { type: 'STRING' }
-                    },
-                    required: ['start', 'end', 'text']
+    const buildPayloadForModel = (modelName) => {
+        const is25 = modelName.startsWith('gemini-2.5-');
+        return {
+            contents: [{
+                parts: [
+                    { text: promptText },
+                    { inlineData: { mimeType: 'audio/mp3', data: mp3Base64 } }
+                ]
+            }],
+            generationConfig: {
+                temperature: 0.1,
+                thinkingConfig: is25 ? { thinkingBudget: 2048 } : { thinkingLevel: 'MEDIUM' },
+                responseMimeType: 'application/json',
+                responseSchema: {
+                    type: 'ARRAY',
+                    items: {
+                        type: 'OBJECT',
+                        properties: {
+                            start: { type: 'STRING' },
+                            end: { type: 'STRING' },
+                            text: { type: 'STRING' }
+                        },
+                        required: ['start', 'end', 'text']
+                    }
                 }
             }
-        }
+        };
     };
 
     const maxAttemptsPerModel = 3;
@@ -792,28 +797,43 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
 
     // 1. Identify current #1 favorite model and prepare backup burst lanes
     const rankedModels = getRankedModels();
-    const leadModel = rankedModels[0];
+    let leadModel = rankedModels[0];
+    let probeKey = null;
+
+    if (SELECTIVE_RESTRICTED_MODELS.has(leadModel)) {
+        try {
+            const nonSelKeys = await leaseDistinctGeminiKeys(1, true);
+            probeKey = nonSelKeys[0];
+        } catch (nonSelErr) {
+            const fallbackLead = rankedModels.find(m => !SELECTIVE_RESTRICTED_MODELS.has(m)) || 'gemini-3.8-flash';
+            console.warn(`⚠️ No non-selective keys available for ${leadModel}; starting Lead Probe with ${fallbackLead}...`);
+            leadModel = fallbackLead;
+            const anyKeys = await leaseDistinctGeminiKeys(1, false);
+            probeKey = anyKeys[0];
+        }
+    } else {
+        const anyKeys = await leaseDistinctGeminiKeys(1, false);
+        probeKey = anyKeys[0];
+    }
 
     const backupLanes = [];
-    // Secondary worker for the lead model
     for (let w = 2; w <= FLASH_WORKERS_PER_MODEL; w++) {
         backupLanes.push({ model: leadModel, workerId: w });
     }
-    // Workers for all lower-ranked models
-    for (let i = 1; i < rankedModels.length; i++) {
+    for (let i = 0; i < rankedModels.length; i++) {
         const m = rankedModels[i];
+        if (m === leadModel) continue;
         for (let w = 1; w <= FLASH_WORKERS_PER_MODEL; w++) {
             backupLanes.push({ model: m, workerId: w });
         }
     }
 
-    const initialProbeKeys = await leaseDistinctGeminiKeys(1);
-    const probeKey = initialProbeKeys[0];
-
     const executeLane = async (model, workerId, keyObj) => {
         const laneTag = `${model}#W${workerId}`;
+        const excludeSel = SELECTIVE_RESTRICTED_MODELS.has(model);
         const startTime = Date.now();
         let currentKey = keyObj;
+        let lastLaneErrMsg = 'Unknown error';
 
         for (let attempt = 1; attempt <= maxAttemptsPerModel; attempt++) {
             if (raceController.signal.aborted) {
@@ -822,7 +842,7 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
 
             if (attempt > 1) {
                 try {
-                    currentKey = await getLeasedGeminiKey();
+                    currentKey = await getLeasedGeminiKey(excludeSel);
                 } catch (e) {
                     currentKey = keyObj;
                 }
@@ -838,7 +858,7 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
                 const res = await fetch(url, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload),
+                    body: JSON.stringify(buildPayloadForModel(model)),
                     signal: attemptCtrl.signal
                 });
 
@@ -890,12 +910,12 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
             } catch (err) {
                 if (raceController.signal.aborted) throw err;
                 const isTimeout = attemptCtrl.signal.aborted && !raceController.signal.aborted;
-                const msg = isTimeout
+                lastLaneErrMsg = isTimeout
                     ? `[${laneTag} | Key #${currentKey.id} | Try ${attempt}/${maxAttemptsPerModel}] Timeout after ${racerTimeoutMs / 1000}s`
                     : (err?.message || String(err));
 
                 if (attempt < maxAttemptsPerModel && !raceController.signal.aborted) {
-                    const is503 = msg.includes('503') || msg.includes('500');
+                    const is503 = lastLaneErrMsg.includes('503') || lastLaneErrMsg.includes('500');
                     const jitter = is503 ? (600 + Math.floor(Math.random() * 1200)) : 200;
                     await sleep(jitter);
                 }
@@ -904,7 +924,7 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
                 raceController.signal.removeEventListener('abort', onRaceAbort);
             }
         }
-        throw new Error(`[${laneTag}] Exhausted all ${maxAttemptsPerModel} attempts.`);
+        throw new Error(`[${laneTag}] Exhausted all ${maxAttemptsPerModel} attempts (${lastLaneErrMsg})`);
     };
 
     // 2. Adaptive Hedged Coordinator: Solo probe gets 5.0s head start
@@ -952,21 +972,46 @@ async function callFlashTranscriptRace(mp3Base64, hardwareDuration, issuesLog) {
         const triggerBackups = async (reason) => {
             if (backupsStarted || settled) return;
             backupsStarted = true;
+            const restrictedLanes = backupLanes.filter(l => SELECTIVE_RESTRICTED_MODELS.has(l.model));
+            const generalLanes = backupLanes.filter(l => !SELECTIVE_RESTRICTED_MODELS.has(l.model));
             console.warn(`⚡ [Adaptive Hedger] Unleashing ${backupLanes.length} backup burst lanes (${reason})...`);
-            try {
-                const backupKeys = await leaseDistinctGeminiKeys(backupLanes.length);
-                for (let i = 0; i < backupLanes.length; i++) {
-                    if (settled) break;
-                    const lane = backupLanes[i];
-                    const k = backupKeys[i % backupKeys.length];
-                    registerLane(executeLane(lane.model, lane.workerId, k), false);
+
+            let nonSelKeys = [];
+            let generalKeys = [];
+            if (restrictedLanes.length > 0) {
+                try {
+                    nonSelKeys = await leaseDistinctGeminiKeys(restrictedLanes.length, true);
+                } catch (nsErr) {
+                    console.warn(`⚠️ Skipping ${restrictedLanes.length} selective-restricted lane(s) (gemini-2.5-flash): ${nsErr.message}`);
                 }
-            } catch (leaseErr) {
-                console.warn(`⚠️ Failed to lease backup keys: ${leaseErr.message}`);
-                if (activeCount === 0 && !settled) {
-                    settled = true;
-                    reject(new Error(`Backup lease failed after probe error: ${leaseErr.message}`));
+            }
+            if (generalLanes.length > 0) {
+                try {
+                    generalKeys = await leaseDistinctGeminiKeys(generalLanes.length, false);
+                } catch (gErr) {
+                    console.warn(`⚠️ Failed to lease general backup keys: ${gErr.message}`);
                 }
+            }
+
+            let launched = 0;
+            if (nonSelKeys.length > 0) {
+                for (let i = 0; i < restrictedLanes.length && !settled; i++) {
+                    const lane = restrictedLanes[i];
+                    registerLane(executeLane(lane.model, lane.workerId, nonSelKeys[i % nonSelKeys.length]), false);
+                    launched++;
+                }
+            }
+            if (generalKeys.length > 0) {
+                for (let i = 0; i < generalLanes.length && !settled; i++) {
+                    const lane = generalLanes[i];
+                    registerLane(executeLane(lane.model, lane.workerId, generalKeys[i % generalKeys.length]), false);
+                    launched++;
+                }
+            }
+
+            if (launched === 0 && activeCount === 0 && !settled) {
+                settled = true;
+                reject(new Error('No backup keys available after lead probe error.'));
             }
         };
 
