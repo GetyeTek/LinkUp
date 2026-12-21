@@ -1193,6 +1193,20 @@
   </div>
   <!-- TAB 2: MASTER SCRIPT QUEUE -->
   <div class="card" id="tab-panel-script" style="display: none;">
+    <!-- Target Table Switcher -->
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border);">
+      <div class="segmented-control">
+        <button class="segment-btn active" id="target-table-btn-book" onclick="switchAudioTargetTable('book_audio_lessons')">
+          📚 book_audio_lessons
+        </button>
+        <button class="segment-btn" id="target-table-btn-micro" onclick="switchAudioTargetTable('micro_lessons')">
+          🎬 micro_lessons
+        </button>
+      </div>
+      <span id="target-table-hint" style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Uploading to: book_audio_lessons</span>
+    </div>
+
+    <div id="book-lessons-wrapper" style="display: flex; flex-direction: column; gap: 14px;">
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
       <div class="segmented-control">
         <button class="segment-btn active" id="subtab-btn-script-single" onclick="switchScriptSubTab('single')">
@@ -1300,6 +1314,64 @@
           </div>
         </div>
         <textarea id="zip-flags-textarea" class="zip-flags-textarea" readonly></textarea>
+      </div>
+    </div>
+    </div>
+
+    <!-- MICRO LESSONS (DIRECTOR JSON) UPLOADER PANEL -->
+    <div id="micro-lessons-panel" style="display: none; flex-direction: column; gap: 14px;">
+      <div style="font-size: 12px; color: var(--text-muted); line-height: 1.5;">
+        Upload <strong>Director Mode</strong> JSON files straight into <code>micro_lessons</code>. Automatically strips local-only keys (like <code>table</code>), sets <code>status: "pending"</code>, skips <code>book_id</code> lookup, and upserts cleanly by <code>(course_code, chapter_number, script_number)</code>.
+      </div>
+
+      <input type="file" id="micro-file-input" accept=".json,.zip,application/json,application/zip" multiple style="display: none;" onchange="handleMicroFilesSelected(this)">
+
+      <div class="zip-dropzone" id="micro-dropzone" onclick="document.getElementById('micro-file-input').click()">
+        <div style="font-size: 28px;">🎬</div>
+        <div style="font-size: 14px; font-weight: 800; color: #fff;">Tap to Select Director .json File(s) or a Video_Directed .zip</div>
+        <div style="font-size: 12px; color: var(--text-muted);">
+          Pick 1 JSON, multiple JSONs, or a whole ZIP archive — or paste a single JSON below.
+        </div>
+      </div>
+
+      <div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px; flex-wrap: wrap;">
+          <label style="margin: 0;">Or Paste Single Director JSON</label>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="parsePastedMicroJson()">+ Load Pasted JSON into Queue</button>
+        </div>
+        <textarea id="micro-json-paste" style="min-height: 120px;" placeholder='{"course_code": "ANTH_1012", "chapter_number": 1, "script_number": 3, "section_title": "...", "script_raw": "...", ...}'></textarea>
+      </div>
+
+      <div id="micro-summary-bar" class="zip-stats-row" style="display: none;">
+        <span class="zip-stat-pill" style="background: var(--blue-glow); color: var(--blue);" id="micro-courses-count">0 course(s)</span>
+        <span class="zip-stat-pill" style="background: var(--green-dim); color: var(--green);" id="micro-lessons-count">0 lesson(s)</span>
+        <span class="zip-stat-pill" style="background: rgba(148,163,184,0.15); color: var(--text);" id="micro-assets-count">0 cues • 0 html • 0 ext</span>
+        <span class="zip-stat-pill" style="background: rgba(245,158,11,0.15); color: var(--amber); display: none;" id="micro-flags-count">0 flagged</span>
+      </div>
+
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+        <button class="btn btn-green" id="btn-start-micro-upload" onclick="startMicroUpload(false)" disabled>
+          🚀 Upload Queue to micro_lessons
+        </button>
+        <button class="btn btn-secondary" id="btn-retry-micro-failed" onclick="startMicroUpload(true)" style="display: none;">
+          🔄 Retry Failed Only
+        </button>
+        <button class="btn btn-secondary btn-sm" onclick="clearMicroQueue()">Clear Queue</button>
+        <span id="micro-live-status" style="font-size: 12px; font-weight: 700; color: var(--blue);"></span>
+      </div>
+
+      <div class="progress-bar-container" id="micro-progress-container">
+        <div class="progress-bar" id="micro-progress-bar"></div>
+      </div>
+
+      <div id="micro-queue-list" class="zip-chapter-list" style="display: none;"></div>
+
+      <div id="micro-flags-box" class="zip-flags-box" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <label id="micro-flags-label" style="margin: 0; color: var(--amber);">⚠️ Issues & Errors</label>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="copyMicroFlags()">📋 Copy Issues</button>
+        </div>
+        <textarea id="micro-flags-textarea" class="zip-flags-textarea" readonly></textarea>
       </div>
     </div>
   </div>
@@ -4435,7 +4507,341 @@
     }
   }
 
-  function downloadCurrentFluxImage() {
+    // ========================================================
+  // TAB 2C: MICRO_LESSONS (DIRECTOR JSON) UPLOADER
+  // ========================================================
+  let microQueue = [];
+  let microFlags = [];
+  let microFailedIndices = new Set();
+  let microUploading = false;
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const mdz = document.getElementById('micro-dropzone');
+    if (mdz) {
+      mdz.addEventListener('dragover', (e) => { e.preventDefault(); mdz.classList.add('dragover'); });
+      mdz.addEventListener('dragleave', () => mdz.classList.remove('dragover'));
+      mdz.addEventListener('drop', (e) => {
+        e.preventDefault();
+        mdz.classList.remove('dragover');
+        if (e.dataTransfer?.files?.length) ingestMicroFileList(e.dataTransfer.files);
+      });
+    }
+  });
+
+  function switchAudioTargetTable(tableName) {
+    const isMicro = tableName === 'micro_lessons';
+    document.getElementById('target-table-btn-book').className = `segment-btn ${!isMicro ? 'active' : ''}`;
+    document.getElementById('target-table-btn-micro').className = `segment-btn ${isMicro ? 'active' : ''}`;
+    document.getElementById('book-lessons-wrapper').style.display = isMicro ? 'none' : 'flex';
+    document.getElementById('micro-lessons-panel').style.display = isMicro ? 'flex' : 'none';
+    const hint = document.getElementById('target-table-hint');
+    if (hint) hint.textContent = `Uploading to: ${tableName}`;
+  }
+
+  function addMicroFlag(msg) {
+    microFlags.push(msg);
+    const box = document.getElementById('micro-flags-box');
+    const ta = document.getElementById('micro-flags-textarea');
+    const lbl = document.getElementById('micro-flags-label');
+    const pill = document.getElementById('micro-flags-count');
+    if (box && ta) {
+      box.style.display = 'flex';
+      box.className = 'zip-flags-box has-errors';
+      ta.style.color = '#fde68a';
+      ta.value = microFlags.join('\n');
+    }
+    if (lbl) { lbl.textContent = `⚠️ Issues & Errors (${microFlags.length})`; lbl.style.color = '#fca5a5'; }
+    if (pill) { pill.style.display = 'inline-block'; pill.textContent = `${microFlags.length} flagged`; }
+  }
+
+  function resetMicroFlags() {
+    microFlags = [];
+    const box = document.getElementById('micro-flags-box');
+    const ta = document.getElementById('micro-flags-textarea');
+    const pill = document.getElementById('micro-flags-count');
+    if (box) { box.style.display = 'none'; box.className = 'zip-flags-box'; }
+    if (ta) ta.value = '';
+    if (pill) { pill.style.display = 'none'; pill.textContent = '0 flagged'; }
+  }
+
+  function clearMicroQueue() {
+    if (microUploading) return alert('Wait for current upload to finish.');
+    microQueue = [];
+    microFailedIndices = new Set();
+    resetMicroFlags();
+    document.getElementById('micro-queue-list').style.display = 'none';
+    document.getElementById('micro-summary-bar').style.display = 'none';
+    document.getElementById('btn-start-micro-upload').disabled = true;
+    document.getElementById('btn-retry-micro-failed').style.display = 'none';
+    document.getElementById('micro-live-status').textContent = '';
+  }
+
+  function normalizeMicroLessonRecord(rawObj, label) {
+    if (!rawObj || typeof rawObj !== 'object') throw new Error('JSON is not an object.');
+    const courseCode = String(rawObj.course_code || '').trim().toUpperCase();
+    const chNum = parseInt(rawObj.chapter_number, 10);
+    const scNum = parseInt(rawObj.script_number, 10);
+    const sectionTitle = String(rawObj.section_title || '').trim();
+    const scriptRaw = String(rawObj.script_raw || '').trim();
+
+    if (!courseCode) throw new Error('Missing "course_code".');
+    if (!Number.isFinite(chNum) || chNum < 1) throw new Error('Missing/invalid "chapter_number".');
+    if (!Number.isFinite(scNum) || scNum < 1) throw new Error('Missing/invalid "script_number".');
+    if (!sectionTitle) throw new Error('Missing "section_title".');
+    if (!scriptRaw) throw new Error('Missing "script_raw".');
+
+    const htmlAssets = Array.isArray(rawObj.html_assets) ? rawObj.html_assets : [];
+    const extImages = Array.isArray(rawObj.external_image_requests) ? rawObj.external_image_requests : [];
+    const boundsManifest = (rawObj.bounds_manifest && typeof rawObj.bounds_manifest === 'object') ? rawObj.bounds_manifest : {};
+    const assetSummary = (rawObj.asset_summary && typeof rawObj.asset_summary === 'object') ? rawObj.asset_summary : {};
+    const cueCount = assetSummary.cue_count ?? (scriptRaw.match(/\[\[(?:cue|call):/g) || []).length;
+
+    // Deliberately strips local-only keys like "table"
+    return {
+      payload: {
+        course_code: courseCode,
+        chapter_number: chNum,
+        script_number: scNum,
+        chapter_title: rawObj.chapter_title ? String(rawObj.chapter_title).trim() : null,
+        section_title: sectionTitle,
+        source_script_file: rawObj.source_script_file ? String(rawObj.source_script_file).trim() : null,
+        script_raw: scriptRaw,
+        bounds_manifest: boundsManifest,
+        html_assets: htmlAssets,
+        external_image_requests: extImages,
+        asset_summary: assetSummary,
+        status: 'pending',
+        error_message: null,
+        updated_at: new Date().toISOString()
+      },
+      meta: {
+        label: label || `${courseCode} Ch${chNum} Sc${scNum}`,
+        key: `${courseCode}__${chNum}__${scNum}`,
+        cueCount,
+        htmlCount: htmlAssets.length,
+        extCount: extImages.length
+      }
+    };
+  }
+
+  function renderMicroQueue() {
+    const listEl = document.getElementById('micro-queue-list');
+    const barEl = document.getElementById('micro-summary-bar');
+    const startBtn = document.getElementById('btn-start-micro-upload');
+    if (!listEl || !barEl) return;
+
+    if (microQueue.length === 0) {
+      listEl.style.display = 'none';
+      barEl.style.display = 'none';
+      startBtn.disabled = true;
+      return;
+    }
+
+    const courses = new Set(microQueue.map(x => x.payload.course_code));
+    const totalCues = microQueue.reduce((s, x) => s + (x.meta.cueCount || 0), 0);
+    const totalHtml = microQueue.reduce((s, x) => s + (x.meta.htmlCount || 0), 0);
+    const totalExt = microQueue.reduce((s, x) => s + (x.meta.extCount || 0), 0);
+
+    document.getElementById('micro-courses-count').textContent = `${courses.size} course(s)`;
+    document.getElementById('micro-lessons-count').textContent = `${microQueue.length} lesson(s)`;
+    document.getElementById('micro-assets-count').textContent = `${totalCues} cues • ${totalHtml} html • ${totalExt} ext`;
+    barEl.style.display = 'flex';
+    listEl.style.display = 'flex';
+    listEl.innerHTML = '';
+
+    microQueue.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'zip-chapter-row';
+      const badgeClass = item.status === 'success' ? 'status-success'
+        : item.status === 'error' ? 'status-error'
+        : item.status === 'running' ? 'status-running' : 'status-pending';
+      row.innerHTML = `
+        <div style="min-width: 0; flex: 1;">
+          <strong style="color: #fff;">${escapeHtml(item.payload.course_code)} • Ch ${item.payload.chapter_number} Sc ${item.payload.script_number}</strong>
+          <span style="color: var(--text-muted); margin-left: 8px; font-size: 11px;">${escapeHtml(item.payload.section_title)}</span>
+        </div>
+        <span class="item-status ${badgeClass}" id="micro-row-status-${idx}">${escapeHtml(item.statusText)}</span>
+      `;
+      listEl.appendChild(row);
+    });
+    startBtn.disabled = false;
+  }
+
+  function pushMicroItem(rawText, label) {
+    try {
+      const parsed = JSON.parse(String(rawText || '').replace(/^\uFEFF/, '').trim());
+      const norm = normalizeMicroLessonRecord(parsed, label);
+      const existingIdx = microQueue.findIndex(x => x.meta.key === norm.meta.key);
+      const entry = {
+        ...norm,
+        status: 'pending',
+        statusText: `${norm.meta.cueCount}c • ${norm.meta.htmlCount}h • ${norm.meta.extCount}e`
+      };
+      if (existingIdx >= 0) microQueue[existingIdx] = entry;
+      else microQueue.push(entry);
+    } catch (e) {
+      addMicroFlag(`[${label}] ${e.message}`);
+    }
+  }
+
+  function parsePastedMicroJson() {
+    const raw = (document.getElementById('micro-json-paste').value || '').trim();
+    if (!raw) return alert('Paste a Director JSON first.');
+    resetMicroFlags();
+    pushMicroItem(raw, 'Pasted JSON');
+    microQueue.sort((a, b) => a.meta.key.localeCompare(b.meta.key, undefined, { numeric: true }));
+    renderMicroQueue();
+    document.getElementById('micro-live-status').textContent = microFlags.length ? `${microFlags.length} issue(s)` : 'Ready to upload';
+  }
+
+  function handleMicroFilesSelected(input) {
+    if (input?.files?.length) {
+      ingestMicroFileList(input.files);
+      input.value = '';
+    }
+  }
+
+  async function ingestMicroFileList(fileList) {
+    if (microUploading) return alert('Upload already in progress.');
+    resetMicroFlags();
+    const live = document.getElementById('micro-live-status');
+    live.textContent = 'Reading files...';
+
+    for (const file of Array.from(fileList)) {
+      const lower = (file.name || '').toLowerCase();
+      if (lower.endsWith('.zip')) {
+        if (typeof JSZip === 'undefined') { addMicroFlag(`[${file.name}] JSZip unavailable.`); continue; }
+        try {
+          const zip = await JSZip.loadAsync(file);
+          const entries = [];
+          zip.forEach((relPath, zEnt) => {
+            if (zEnt.dir) return;
+            const norm = relPath.replace(/\\/g, '/');
+            if (norm.startsWith('__MACOSX/') || norm.includes('/__MACOSX/')) return;
+            const base = norm.split('/').pop() || '';
+            if (!base.toLowerCase().endsWith('.json') || base.startsWith('.')) return;
+            if (base.toLowerCase().endsWith('_bounds.json')) return;
+            entries.push({ norm, zEnt });
+          });
+          entries.sort((a, b) => a.norm.localeCompare(b.norm, undefined, { numeric: true }));
+          for (const ent of entries) {
+            const txt = await ent.zEnt.async('string');
+            pushMicroItem(txt, ent.norm);
+          }
+        } catch (err) {
+          addMicroFlag(`[${file.name}] ZIP error: ${err.message}`);
+        }
+      } else if (lower.endsWith('.json')) {
+        try {
+          const txt = await file.text();
+          pushMicroItem(txt, file.name);
+        } catch (err) {
+          addMicroFlag(`[${file.name}] Read error: ${err.message}`);
+        }
+      }
+    }
+
+    microQueue.sort((a, b) => a.meta.key.localeCompare(b.meta.key, undefined, { numeric: true }));
+    renderMicroQueue();
+    live.textContent = microFlags.length ? `Loaded with ${microFlags.length} flag(s)` : `Ready: ${microQueue.length} lesson(s)`;
+  }
+
+  function updateMicroRowStatus(idx, status, text) {
+    if (microQueue[idx]) { microQueue[idx].status = status; microQueue[idx].statusText = text; }
+    const el = document.getElementById(`micro-row-status-${idx}`);
+    if (el) {
+      el.className = `item-status ${status === 'success' ? 'status-success' : status === 'error' ? 'status-error' : status === 'running' ? 'status-running' : 'status-pending'}`;
+      el.textContent = text;
+    }
+  }
+
+  async function startMicroUpload(retryOnlyFailed = false) {
+    const creds = ensureSupabaseReady();
+    if (!creds) return;
+    const indices = retryOnlyFailed ? Array.from(microFailedIndices).sort((a, b) => a - b) : microQueue.map((_, i) => i);
+    if (indices.length === 0) return alert('Nothing queued to upload.');
+
+    microUploading = true;
+    if (!retryOnlyFailed) { microFailedIndices = new Set(); resetMicroFlags(); }
+    document.getElementById('log-container').innerHTML = '';
+    const pCont = document.getElementById('micro-progress-container');
+    const pBar = document.getElementById('micro-progress-bar');
+    const startBtn = document.getElementById('btn-start-micro-upload');
+    const retryBtn = document.getElementById('btn-retry-micro-failed');
+    const live = document.getElementById('micro-live-status');
+    pCont.style.display = 'block';
+    pBar.style.width = '0%';
+    startBtn.disabled = true;
+    retryBtn.style.display = 'none';
+
+    const endpoint = `${creds.supaUrl}/rest/v1/micro_lessons?on_conflict=course_code,chapter_number,script_number`;
+    let okCount = 0, errCount = 0;
+
+    try {
+      for (let s = 0; s < indices.length; s++) {
+        const idx = indices[s];
+        const item = microQueue[idx];
+        updateMicroRowStatus(idx, 'running', 'Uploading...');
+        live.textContent = `Uploading ${s + 1}/${indices.length}: ${item.meta.label}`;
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${creds.supaKey}`,
+              'apikey': creds.supaKey,
+              'Content-Type': 'application/json',
+              'Prefer': 'resolution=merge-duplicates'
+            },
+            body: JSON.stringify(item.payload)
+          });
+          if (!res.ok) {
+            const errTxt = await res.text();
+            throw new Error(`HTTP ${res.status}: ${errTxt}`);
+          }
+          okCount++;
+          microFailedIndices.delete(idx);
+          updateMicroRowStatus(idx, 'success', '✔ Saved');
+          appendLog(escapeHtml(item.meta.label), 'Upserted to micro_lessons (pending)', 'success');
+        } catch (err) {
+          errCount++;
+          microFailedIndices.add(idx);
+          updateMicroRowStatus(idx, 'error', 'Failed');
+          addMicroFlag(`[${item.meta.label}] ${err.message}`);
+          appendLog(escapeHtml(item.meta.label), escapeHtml(err.message), 'error');
+        }
+        pBar.style.width = `${Math.round(((s + 1) / indices.length) * 100)}%`;
+      }
+
+      if (errCount === 0 && microFlags.length === 0) {
+        const box = document.getElementById('micro-flags-box');
+        const ta = document.getElementById('micro-flags-textarea');
+        const lbl = document.getElementById('micro-flags-label');
+        box.style.display = 'flex';
+        box.className = 'zip-flags-box all-clean';
+        lbl.textContent = '✅ Upload Complete — Zero Errors';
+        lbl.style.color = 'var(--green)';
+        ta.style.color = '#6ee7b7';
+        ta.value = `SUCCESS: Upserted ${okCount} lesson(s) into public.micro_lessons with status="pending".`;
+      }
+      live.textContent = `Done: ${okCount} OK, ${errCount} Failed`;
+      document.getElementById('log-summary').textContent = `micro_lessons Upload: ${okCount} saved, ${errCount} failed.`;
+    } finally {
+      microUploading = false;
+      startBtn.disabled = microQueue.length === 0;
+      if (microFailedIndices.size > 0) {
+        retryBtn.style.display = 'inline-flex';
+        retryBtn.textContent = `🔄 Retry Failed Only (${microFailedIndices.size})`;
+      }
+    }
+  }
+
+  function copyMicroFlags() {
+    const ta = document.getElementById('micro-flags-textarea');
+    if (!ta || !ta.value) return;
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(ta.value).catch(() => { ta.select(); document.execCommand('copy'); });
+    else { ta.select(); document.execCommand('copy'); }
+  }
+function downloadCurrentFluxImage() {
     const title = document.getElementById('img-modal-title').innerText || 'image.png';
     if (currentFluxModalUrl) downloadImageFile(currentFluxModalUrl, title);
   }
