@@ -35,7 +35,16 @@
         </div>
     </div>
 
-    <!-- ========================================================================= -->
+        <!-- Dual-Mode Switcher Bar -->
+    <div class="bg-[#161B22] border border-gray-800 rounded-xl p-1 flex items-center gap-1 text-xs font-bold shadow">
+        <button id="btn-mode-image" class="flex-1 py-2 px-3 rounded-lg bg-sky-600/20 text-sky-300 border border-sky-500/40 flex items-center justify-center gap-1.5 transition">
+            <span>🎨</span> <span>Image Mode</span>
+        </button>
+        <button id="btn-mode-bounds" class="flex-1 py-2 px-3 rounded-lg text-gray-400 hover:text-white border border-transparent flex items-center justify-center gap-1.5 transition">
+            <span>📐</span> <span>Bounds Mode (ZIP → AI)</span>
+        </button>
+    </div>
+<!-- ========================================================================= -->
     <!-- DECK 1: MISSION CONTROL                                                   -->
     <!-- ========================================================================= -->
     <div id="deck-mission" class="deck-pane space-y-4">
@@ -325,7 +334,19 @@
                 </div>
             </div>
 
-            <!-- Prompts Cards Matrix -->
+                        <!-- Bounds Mode Readiness & Batch Preview Banner -->
+            <div id="bounds-script-banner" class="hidden bg-[#0D1117] border border-indigo-500/35 rounded-xl px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="space-y-0.5 min-w-0">
+                    <div id="bounds-script-status" class="font-bold text-indigo-300">Bounds Readiness</div>
+                    <div id="bounds-script-detail" class="text-[11px] text-gray-400 font-mono truncate">Checking course ZIP...</div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button id="btn-toggle-bounds-done" class="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 px-2.5 py-1 rounded-lg text-[11px] font-semibold">
+                        Toggle Bounds Done
+                    </button>
+                </div>
+            </div>
+<!-- Prompts Cards Matrix -->
             <div id="prompt-matrix-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-[26rem] overflow-y-auto pt-0.5">
                 <span class="text-xs text-gray-500">Select a script file to inspect its image prompts</span>
             </div>
@@ -335,6 +356,12 @@
     <!-- DECK 3: PARAMETERS & SYSTEM INSTRUCTION                                   -->
     <!-- ========================================================================= -->
     <div id="deck-params" class="deck-pane hidden space-y-4">
+        <div id="params-mode-banner" class="bg-[#161B22] border border-sky-500/30 rounded-xl px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span id="params-mode-label" class="font-bold text-sky-400">🎨 Configuring: Image Generation Mode</span>
+            <span class="text-[10px] text-gray-400">Image &amp; Bounds configs are stored separately</span>
+        </div>
+
+        <div id="params-image-section" class="space-y-4">
         <!-- AI Studio Image Parameters -->
         <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
             <h2 class="text-sm font-bold text-sky-400 uppercase tracking-wider">AI Studio Image &amp; Model Parameters</h2>
@@ -461,14 +488,156 @@
                     <label class="text-xs text-gray-400">Manual System Instruction Override <span class="text-[10px] text-emerald-400">(optional)</span></label>
                     <button id="btn-clear-sys-prompt" class="text-[11px] text-gray-400 hover:text-sky-300">Use JSON Default</button>
                 </div>
-                <textarea id="input-sys-prompt" rows="5"
-                          class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 text-xs text-gray-200 outline-none focus:border-sky-500 mt-1"
-                          placeholder="Leave EMPTY to auto-use the JSON's system_instruction. Anything typed here overrides the JSON and will never be overwritten."></textarea>
+                                    <textarea id="input-sys-prompt" rows="5"
+                              class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 text-xs text-gray-200 outline-none focus:border-sky-500 mt-1"
+                              placeholder="Leave EMPTY to auto-use the JSON's system_instruction. Anything typed here overrides the JSON and will never be overwritten."></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- BOUNDS MODE PARAMETERS (TEXT / VISION AI + TIGHT ZIP BATCHING) -->
+        <div id="params-bounds-section" class="hidden space-y-4">
+            <div class="bg-[#161B22] border border-indigo-500/30 rounded-xl p-4 space-y-3">
+                <h2 class="text-sm font-bold text-indigo-300 uppercase tracking-wider">Bounds AI Studio Model &amp; Parameters</h2>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="text-xs text-gray-400">Primary Bounds Model</label>
+                        <input id="input-bounds-model" type="text" list="bounds-model-suggestions" value="Gemini 2.5 Flash"
+                               placeholder="e.g. Gemini 2.5 Flash, Gemini 2.5 Pro"
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 outline-none focus:border-indigo-500 font-bold mt-0.5" />
+                        <datalist id="bounds-model-suggestions">
+                            <option value="Gemini 2.5 Flash"></option>
+                            <option value="Gemini 2.5 Pro"></option>
+                            <option value="Gemini 3.8 Flash"></option>
+                            <option value="Gemini 3.0 Flash"></option>
+                        </datalist>
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400">Fallback Model (Text Quota Failover)</label>
+                        <input id="input-bounds-secondary-model" type="text" list="bounds-model-suggestions" value=""
+                               placeholder="Optional fallback vision/text model"
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-cyan-300 outline-none focus:border-cyan-500 font-bold mt-0.5" />
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="text-xs text-gray-400">Thinking Level</label>
+                        <select id="select-bounds-thinking" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-emerald-400 font-bold outline-none focus:border-indigo-500 mt-0.5">
+                            <option value="High" selected>High</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Low">Low</option>
+                            <option value="Minimal">Minimal</option>
+                            <option value="Default">Default</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400">Temporary Chat</label>
+                        <select id="select-bounds-temp-chat" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 outline-none focus:border-indigo-500 mt-0.5">
+                            <option value="false" selected>Disabled (Persistent)</option>
+                            <option value="true">Enabled (Incognito)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400">Delay Between Batches (ms)</label>
+                        <input id="input-bounds-delay" type="number" min="0" value="1500"
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 font-mono outline-none focus:border-indigo-500 mt-0.5" />
+                    </div>
+                </div>
+
+                <p class="text-[11px] text-gray-500 pt-1 border-t border-gray-800">
+                    Each batch ZIP gets its own clean <code class="text-indigo-300">newChat()</code> so bounds from one script never leak into another. Text quota is tracked separately from Image Mode quota.
+                </p>
+            </div>
+
+            <!-- Tight ZIP Compression & Batching Controls -->
+            <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+                <div>
+                    <h2 class="text-sm font-bold text-indigo-300 uppercase tracking-wider">Tight ZIP Compression &amp; Batching</h2>
+                    <p class="text-[11px] text-gray-400">Aspect ratio is ALWAYS locked so bounds never distort. The exact filtered source JSON is packed right inside every ZIP alongside its images.</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <label class="flex items-center justify-between bg-[#0D1117] border border-gray-800 px-3 py-2.5 rounded-xl cursor-pointer">
+                        <div>
+                            <div class="font-bold text-gray-200">Auto-Batch Oversized Scripts</div>
+                            <div class="text-[10px] text-gray-500">Splits into _part1.zip, _part2.zip when over cap</div>
+                        </div>
+                        <input type="checkbox" id="check-bounds-auto-batch" class="accent-indigo-400" checked />
+                    </label>
+                    <div class="bg-[#0D1117] border border-gray-800 px-3 py-2 rounded-xl flex items-center justify-between gap-2">
+                        <div>
+                            <div class="font-bold text-gray-200">Max Images per ZIP</div>
+                            <div class="text-[10px] text-gray-500">9 imgs + 1 JSON = 10 files (AI Studio cap)</div>
+                        </div>
+                        <input id="input-bounds-max-images" type="number" min="1" value="9"
+                               class="w-16 bg-[#161B22] border border-gray-700 rounded-lg p-1.5 text-center font-black text-indigo-300 outline-none focus:border-indigo-500" />
+                    </div>
+                </div>
+
+                <div id="bounds-batch-override-warning" class="hidden bg-amber-950/60 border border-amber-600/70 rounded-xl px-3 py-2 text-[11px] text-amber-200">
+                    ⚠️ Warning: Overriding batching above 15 images per ZIP (or disabling auto-batch) may hit AI Studio's file upload cap or cause missed images.
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="text-xs text-gray-400">Compression Format</label>
+                        <select id="select-bounds-compress-format" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-emerald-400 font-bold outline-none focus:border-indigo-500 mt-0.5">
+                            <option value="jpeg" selected>JPEG (Smallest &amp; Universal)</option>
+                            <option value="webp">WebP (Tight Compression)</option>
+                            <option value="original">Original (No Re-encode)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400">Quality (10 – 98)</label>
+                        <input id="input-bounds-compress-quality" type="number" min="10" max="98" value="82"
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 font-mono outline-none focus:border-indigo-500 mt-0.5" />
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400">Max Long Edge px (0 = Original)</label>
+                        <input id="input-bounds-max-edge" type="number" min="0" step="64" value="1280"
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 font-mono outline-none focus:border-indigo-500 mt-0.5" />
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bounds System Instruction & Prompt -->
+            <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+                <div>
+                    <h2 class="text-sm font-bold text-indigo-300 uppercase tracking-wider">Bounds System Instruction &amp; User Prompt</h2>
+                    <p class="text-[11px] text-gray-400">Craft your system instruction outside and paste it below (or match a saved preset title in AI Studio).</p>
+                </div>
+
+                <div>
+                    <label class="text-xs text-gray-400 flex items-center justify-between">
+                        <span>Bounds System Preset Title</span>
+                        <span class="text-[10px] text-indigo-300">Saved &amp; matched by name</span>
+                    </label>
+                    <input id="input-bounds-sys-title" type="text"
+                           class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 text-xs text-indigo-300 font-semibold outline-none focus:border-indigo-500 mt-1"
+                           placeholder="e.g. Image Bounds Extractor (blank = auto-named per course)" />
+                </div>
+
+                <div>
+                    <label class="text-xs text-gray-400">Bounds System Instruction</label>
+                    <textarea id="input-bounds-sys-prompt" rows="4"
+                              class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 text-xs text-gray-200 outline-none focus:border-indigo-500 mt-1"
+                              placeholder="Paste your external Bounds extraction system instruction here..."></textarea>
+                </div>
+
+                <div>
+                    <label class="text-xs text-gray-400 flex items-center justify-between">
+                        <span>Bounds User Prompt Template</span>
+                        <span class="text-[10px] text-gray-500">{{course}}, {{chapter_num}}, {{script}}, {{section}}, {{batch_index}}, {{batch_total}}, {{batch_count}}, {{json_filename}}</span>
+                    </label>
+                    <textarea id="input-bounds-user-prompt" rows="3"
+                              class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2.5 text-xs text-gray-200 outline-none focus:border-indigo-500 mt-1"></textarea>
+                </div>
             </div>
         </div>
     </div>
-
-    <!-- ========================================================================= -->
+<!-- ========================================================================= -->
     <!-- DECK 4: FLEET, IMAGE-ONLY QUOTA & ZIP STORAGE                             -->
     <!-- ========================================================================= -->
     <div id="deck-hardware" class="deck-pane hidden space-y-4">
@@ -539,6 +708,18 @@
                     </div>
                     <input type="checkbox" id="check-save-loose-copy" class="accent-sky-500" />
                 </label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-gray-800">
+                    <div>
+                        <label class="text-gray-400 font-semibold">Bounds Bundles ZIP Dir <span class="text-[10px] text-gray-500">(blank = auto)</span></label>
+                        <input id="input-bounds-bundles-dir" type="text" placeholder="Auto: <outputDest>/Bounds_Bundles"
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 font-mono text-indigo-300 outline-none focus:border-indigo-500 mt-1" />
+                    </div>
+                    <div>
+                        <label class="text-gray-400 font-semibold">Bounds Results Dir <span class="text-[10px] text-gray-500">(blank = auto)</span></label>
+                        <input id="input-bounds-results-dir" type="text" placeholder="Auto: <outputDest>/Bounds_Results"
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 font-mono text-emerald-300 outline-none focus:border-emerald-500 mt-1" />
+                    </div>
+                </div>
 
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <span class="text-[11px] text-gray-400">Verify what is currently inside the selected job's ZIP archive:</span>
@@ -834,7 +1015,28 @@
             selectedJobId: '',
             enabledProfileIds: ['default'],
             itemCrossOffs: {},
+            factoryMode: 'image',
+            boundsModel: 'Gemini 2.5 Flash',
+            boundsSecondaryModel: '',
+            boundsThinkingLevel: 'High',
+            boundsTempChat: false,
+            boundsTurnDelayMs: 1500,
+            boundsAutoBatch: true,
+            boundsMaxImagesPerZip: 9,
+            boundsCompressFormat: 'jpeg',
+            boundsCompressQuality: 82,
+            boundsMaxEdgePx: 1280,
+            boundsSysTitle: '',
+            boundsSysPrompt: '',
+            boundsUserPrompt: 'Analyze the attached ZIP containing {{batch_count}} image(s) and its source JSON ({{json_filename}}) for {{course}} Chapter {{chapter_num}} Script {{script}} (Batch {{batch_index}}/{{batch_total}}). Match every image to its exact filename from the JSON and output the bounds JSON.',
+            boundsBundlesDir: '',
+            boundsResultsDir: '',
+            boundsCrossOffs: {},
             imageQuotaState: {
+                dayKey: new Date().toISOString().slice(0, 10),
+                exhaustedProfiles: {},
+            },
+            textQuotaState: {
                 dayKey: new Date().toISOString().slice(0, 10),
                 exhaustedProfiles: {},
             }
@@ -1027,6 +1229,22 @@
             document.getElementById('input-sys-prompt').value = state.sysPrompt || '';
 
             if (typeof renderPipelineUI === 'function') {
+            document.getElementById('input-bounds-model').value = state.boundsModel || 'Gemini 2.5 Flash';
+            document.getElementById('input-bounds-secondary-model').value = state.boundsSecondaryModel || '';
+            document.getElementById('select-bounds-thinking').value = state.boundsThinkingLevel || 'High';
+            document.getElementById('select-bounds-temp-chat').value = String(state.boundsTempChat === true);
+            document.getElementById('input-bounds-delay').value = state.boundsTurnDelayMs !== undefined ? state.boundsTurnDelayMs : 1500;
+            document.getElementById('check-bounds-auto-batch').checked = state.boundsAutoBatch !== false;
+            document.getElementById('input-bounds-max-images').value = state.boundsMaxImagesPerZip || 9;
+            document.getElementById('select-bounds-compress-format').value = state.boundsCompressFormat || 'jpeg';
+            document.getElementById('input-bounds-compress-quality').value = state.boundsCompressQuality || 82;
+            document.getElementById('input-bounds-max-edge').value = state.boundsMaxEdgePx !== undefined ? state.boundsMaxEdgePx : 1280;
+            document.getElementById('input-bounds-sys-title').value = state.boundsSysTitle || '';
+            document.getElementById('input-bounds-sys-prompt').value = state.boundsSysPrompt || '';
+            document.getElementById('input-bounds-user-prompt').value = state.boundsUserPrompt || '';
+            document.getElementById('input-bounds-bundles-dir').value = state.boundsBundlesDir || '';
+            document.getElementById('input-bounds-results-dir').value = state.boundsResultsDir || '';
+            if (typeof applyModeUI === 'function') applyModeUI();
                 renderPipelineUI();
             }
         }
@@ -1355,20 +1573,25 @@
             if (!container) return;
             container.innerHTML = '';
             ensureDailyImageQuotaFresh();
-            const sec = (state.secondaryModel || '').trim();
+            if (typeof ensureDailyTextQuotaFresh === 'function') ensureDailyTextQuotaFresh();
+            const boundsMode = (state.factoryMode === 'bounds');
+            const sec = (boundsMode ? (state.boundsSecondaryModel || '') : (state.secondaryModel || '')).trim();
+            const quotaBucket = boundsMode
+                ? ((state.textQuotaState && state.textQuotaState.exhaustedProfiles) || {})
+                : ((state.imageQuotaState && state.imageQuotaState.exhaustedProfiles) || {});
 
             deviceProfiles.forEach(function(p) {
                 const h = profileHealthMap[p.id] || {};
                 const isVerifyLocked = !!h.needsVerification || sessionVerifyLockedProfiles.has(p.id);
-                const imgQ = state.imageQuotaState.exhaustedProfiles[p.id];
-                const isImgQuotaDead = !!(imgQ && imgQ.primaryDead && (!sec || imgQ.secondaryDead));
-                const isImgPrimaryDead = !!(imgQ && imgQ.primaryDead && sec && !imgQ.secondaryDead);
-                const hasTextQuotaOnly = !!h.isQuotaExhausted && !isImgQuotaDead;
+                const imgQ = quotaBucket[p.id];
+                const isImgQuotaDead = !!(imgQ && imgQ.primaryDead && (!sec || imgQ.secondaryDead)) || (boundsMode && !!h.isQuotaExhausted);
+                const isImgPrimaryDead = !!(imgQ && imgQ.primaryDead && sec && !imgQ.secondaryDead) && !isImgQuotaDead;
+                const hasTextQuotaOnly = !boundsMode && !!h.isQuotaExhausted && !isImgQuotaDead;
                 const todayCount = h.promptsSentToday || 0;
                 const nowMs = Date.now();
                 const activeResetAt = isImgQuotaDead
-                    ? ((sec && imgQ.secondaryDead && imgQ.secondaryResetAt) ? Math.min(imgQ.primaryResetAt || imgQ.secondaryResetAt, imgQ.secondaryResetAt) : (imgQ.primaryResetAt || 0))
-                    : (isImgPrimaryDead ? (imgQ.primaryResetAt || 0) : 0);
+                    ? ((imgQ && sec && imgQ.secondaryDead && imgQ.secondaryResetAt) ? Math.min(imgQ.primaryResetAt || imgQ.secondaryResetAt, imgQ.secondaryResetAt) : ((imgQ && imgQ.primaryResetAt) || 0))
+                    : (isImgPrimaryDead ? ((imgQ && imgQ.primaryResetAt) || 0) : 0);
                 const remLabel = activeResetAt > nowMs ? (' (' + formatRemainingMs(activeResetAt - nowMs) + ')') : '';
 
                 const wrapper = document.createElement('label');
@@ -1404,9 +1627,10 @@
                      isImgPrimaryDead ? 'bg-amber-950 text-amber-300 border border-amber-700' :
                      'bg-emerald-950 text-emerald-300 border border-emerald-800');
                 badge.textContent = isVerifyLocked ? ('🔒 Verify • ' + todayCount) :
-                                    isImgQuotaDead ? ('🔴 Img Quota' + remLabel) :
+                                    isImgQuotaDead ? ((boundsMode ? '🔴 Txt Quota' : '🔴 Img Quota') + remLabel) :
                                     isImgPrimaryDead ? ('🟡 Fallback' + remLabel) :
-                                    (hasTextQuotaOnly ? ('🟢 Img OK (💬txt-q)') : ('🟢 Img Ready • ' + todayCount));
+                                    (boundsMode ? ('🟢 Txt Ready • ' + todayCount) :
+                                        (hasTextQuotaOnly ? ('🟢 Img OK (💬txt-q)') : ('🟢 Img Ready • ' + todayCount)));
 
                 wrapper.appendChild(left);
                 wrapper.appendChild(badge);
@@ -1419,12 +1643,21 @@
             Omni.toast('Profiles refreshed');
         };
         document.getElementById('btn-reset-img-quotas').onclick = function() {
-            state.imageQuotaState = { dayKey: getTodayKey(), exhaustedProfiles: {} };
-            sessionVerifyLockedProfiles.clear();
-            saveState();
-            renderProfileCards();
-            log(null, '🔄 Image-only quota flags reset for all profiles.', 'text-amber-300');
-            Omni.toast('Image quotas reset!');
+            if (state.factoryMode === 'bounds') {
+                state.textQuotaState = { dayKey: getTodayKey(), exhaustedProfiles: {} };
+                sessionVerifyLockedProfiles.clear();
+                saveState();
+                renderProfileCards();
+                log(null, '🔄 Bounds/Text quota flags reset for all profiles.', 'text-amber-300');
+                Omni.toast('Text quotas reset!');
+            } else {
+                state.imageQuotaState = { dayKey: getTodayKey(), exhaustedProfiles: {} };
+                sessionVerifyLockedProfiles.clear();
+                saveState();
+                renderProfileCards();
+                log(null, '🔄 Image-only quota flags reset for all profiles.', 'text-amber-300');
+                Omni.toast('Image quotas reset!');
+            }
         };
 
         async function loadDeviceProfiles() {
@@ -2020,15 +2253,27 @@
                     }
                 }
             });
-            document.getElementById('pipeline-global-stats').innerText =
-                courseCodes.length + ' Books • ' + grandActiveImgs + ' Active / ' + grandTotalImgs + ' Total Imgs' +
-                (grandDoneActiveImgs > 0 ? (' • ' + grandDoneActiveImgs + ' Done') : '');
+            if (state.factoryMode === 'bounds' && typeof getBoundsGlobalSummary === 'function') {
+                const bs = getBoundsGlobalSummary(courseCodes);
+                document.getElementById('pipeline-global-stats').innerText =
+                    courseCodes.length + ' Books • ' + bs.readyScripts + ' Ready • ' + bs.waitingScripts + ' Waiting • ' + bs.doneScripts + ' Bounds Done';
+                if (!isFactoryRunning) {
+                    const jobProgEl = document.getElementById('label-job-prog');
+                    const imgProgEl = document.getElementById('label-img-prog');
+                    if (jobProgEl) jobProgEl.innerText = 'Bounds Queue: ' + bs.readyScripts + ' Ready Script(s) (' + bs.waitingScripts + ' Waiting)';
+                    if (imgProgEl) imgProgEl.innerText = bs.doneScripts + ' Done • ' + bs.readyBatches + ' ZIP Batch(es) Queued';
+                }
+            } else {
+                document.getElementById('pipeline-global-stats').innerText =
+                    courseCodes.length + ' Books • ' + grandActiveImgs + ' Active / ' + grandTotalImgs + ' Total Imgs' +
+                    (grandDoneActiveImgs > 0 ? (' • ' + grandDoneActiveImgs + ' Done') : '');
 
-            if (!isFactoryRunning) {
-                const jobProgEl = document.getElementById('label-job-prog');
-                const imgProgEl = document.getElementById('label-img-prog');
-                if (jobProgEl) jobProgEl.innerText = 'Queue: ' + grandPendingScripts + ' Script(s) (' + grandActiveBooks + ' Book(s))';
-                if (imgProgEl) imgProgEl.innerText = grandActiveImgs + ' Active Images Queued';
+                if (!isFactoryRunning) {
+                    const jobProgEl = document.getElementById('label-job-prog');
+                    const imgProgEl = document.getElementById('label-img-prog');
+                    if (jobProgEl) jobProgEl.innerText = 'Queue: ' + grandPendingScripts + ' Script(s) (' + grandActiveBooks + ' Book(s))';
+                    if (imgProgEl) imgProgEl.innerText = grandActiveImgs + ' Active Images Queued';
+                }
             }
 
             const vCourses = document.getElementById('pipeline-view-courses');
@@ -2141,30 +2386,56 @@
                 const statsRow = document.createElement('div');
                 statsRow.className = 'grid grid-cols-3 gap-1.5 text-[10px] font-mono';
 
-                statsRow.innerHTML =
-                    '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
-                        '<div class="text-gray-500">Chapters</div>' +
-                        '<div class="text-gray-200 font-bold">' + s.chapterCount + ' (' + s.enabledScripts + '/' + s.totalScripts + ')</div>' +
-                    '</div>' +
-                    '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
-                        '<div class="text-gray-500">Active Imgs</div>' +
-                        '<div class="text-sky-300 font-bold">' + s.activeImages + '</div>' +
-                    '</div>' +
-                    '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
-                        '<div class="text-gray-500">Book Total</div>' +
-                        '<div class="text-emerald-300 font-bold">' + s.totalImages + '</div>' +
-                    '</div>';
-
                 const progWrap = document.createElement('div');
                 progWrap.className = 'space-y-1';
-                progWrap.innerHTML =
-                    '<div class="flex justify-between text-[10px] text-gray-400 font-mono">' +
-                        '<span>Done (Selected): ' + s.doneActiveImages + '/' + s.enabledTotalImages + '</span>' +
-                        '<span>' + pct + '%</span>' +
-                    '</div>' +
-                    '<div class="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">' +
-                        '<div class="bg-gradient-to-r from-sky-500 to-emerald-400 h-full transition-all" style="width:' + pct + '%"></div>' +
-                    '</div>';
+                if (state.factoryMode === 'bounds' && typeof getBoundsCourseSummary === 'function') {
+                    const bcs = getBoundsCourseSummary(cc);
+                    const bPct = bcs.enabledScripts > 0 ? Math.round((bcs.doneScripts / bcs.enabledScripts) * 100) : 0;
+                    statsRow.innerHTML =
+                        '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
+                            '<div class="text-gray-500">Ready Full</div>' +
+                            '<div class="text-indigo-300 font-bold">' + bcs.readyScripts + '</div>' +
+                        '</div>' +
+                        '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
+                            '<div class="text-gray-500">Waiting</div>' +
+                            '<div class="text-amber-300 font-bold">' + bcs.waitingScripts + '</div>' +
+                        '</div>' +
+                        '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
+                            '<div class="text-gray-500">Bounds Done</div>' +
+                            '<div class="text-emerald-300 font-bold">' + bcs.doneScripts + '/' + bcs.enabledScripts + '</div>' +
+                        '</div>';
+                    progWrap.innerHTML =
+                        '<div class="flex justify-between text-[10px] text-gray-400 font-mono">' +
+                            '<span>Bounds Progress: ' + bcs.doneScripts + '/' + bcs.enabledScripts + (bcs.over15Scripts > 0 ? (' • ⚠️ ' + bcs.over15Scripts + ' >15') : '') + '</span>' +
+                            '<span>' + bPct + '%</span>' +
+                        '</div>' +
+                        '<div class="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">' +
+                            '<div class="bg-gradient-to-r from-indigo-500 to-emerald-400 h-full transition-all" style="width:' + bPct + '%"></div>' +
+                        '</div>';
+                } else {
+                    statsRow.innerHTML =
+                        '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
+                            '<div class="text-gray-500">Chapters</div>' +
+                            '<div class="text-gray-200 font-bold">' + s.chapterCount + ' (' + s.enabledScripts + '/' + s.totalScripts + ')</div>' +
+                        '</div>' +
+                        '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
+                            '<div class="text-gray-500">Active Imgs</div>' +
+                            '<div class="text-sky-300 font-bold">' + s.activeImages + '</div>' +
+                        '</div>' +
+                        '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
+                            '<div class="text-gray-500">Book Total</div>' +
+                            '<div class="text-emerald-300 font-bold">' + s.totalImages + '</div>' +
+                        '</div>';
+
+                    progWrap.innerHTML =
+                        '<div class="flex justify-between text-[10px] text-gray-400 font-mono">' +
+                            '<span>Done (Selected): ' + s.doneActiveImages + '/' + s.enabledTotalImages + '</span>' +
+                            '<span>' + pct + '%</span>' +
+                        '</div>' +
+                        '<div class="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">' +
+                            '<div class="bg-gradient-to-r from-sky-500 to-emerald-400 h-full transition-all" style="width:' + pct + '%"></div>' +
+                        '</div>';
+                }
 
                 card.appendChild(top);
                 card.appendChild(statsRow);
@@ -2330,13 +2601,32 @@
 
                     const remainingCount = Math.max(0, counts.total - counts.done);
                     const imgBadge = document.createElement('span');
-                    imgBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded ' +
-                        (remainingCount === 0 && counts.total > 0
-                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                            : 'bg-gray-800 text-sky-300 border border-gray-700');
-                    imgBadge.innerText = (remainingCount === 0 && counts.total > 0)
-                        ? ('Done ✓ (' + counts.total + ')')
-                        : (counts.done > 0 ? (remainingCount + ' active • ' + counts.done + '/' + counts.total) : (remainingCount + ' active'));
+                    if (state.factoryMode === 'bounds' && typeof getJobZipReadiness === 'function') {
+                        const ready = getJobZipReadiness(job);
+                        const plan = getBoundsBatchPlan(job);
+                        const isBoundsDone = isJobBoundsDone(job);
+                        if (isBoundsDone) {
+                            imgBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800';
+                            imgBadge.innerText = 'Bounds Done ✓';
+                        } else if (!ready.isFull) {
+                            imgBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-700/70';
+                            imgBadge.innerText = 'Wait (' + ready.present + '/' + ready.total + ')';
+                        } else {
+                            imgBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded ' +
+                                (plan.largestBatch > 15
+                                    ? 'bg-rose-950 text-rose-300 border border-rose-700'
+                                    : (plan.over15 ? 'bg-amber-950 text-amber-200 border border-amber-600' : 'bg-indigo-950 text-indigo-300 border border-indigo-700'));
+                            imgBadge.innerText = (plan.over15 ? '⚠️ ' : '📐 ') + ready.total + ' imgs • ' + plan.batchCount + 'z';
+                        }
+                    } else {
+                        imgBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded ' +
+                            (remainingCount === 0 && counts.total > 0
+                                ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                                : 'bg-gray-800 text-sky-300 border border-gray-700');
+                        imgBadge.innerText = (remainingCount === 0 && counts.total > 0)
+                            ? ('Done ✓ (' + counts.total + ')')
+                            : (counts.done > 0 ? (remainingCount + ' active • ' + counts.done + '/' + counts.total) : (remainingCount + ' active'));
+                    }
 
                     const chevron = document.createElement('span');
                     chevron.className = 'text-sky-400 text-xs font-bold';
@@ -2364,6 +2654,7 @@
             document.getElementById('active-job-file-label').innerText = job.fileName || job.filePath || '';
             document.getElementById('active-job-meta-label').innerText = job.section || ('Chapter ' + job.chapter + ' Script ' + job.script);
             document.getElementById('active-job-stats-badge').innerText = counts.total + ' imgs (' + queuedCount + ' to go • ' + counts.done + ' done)';
+            if (typeof updateBoundsScriptBanner === 'function') updateBoundsScriptBanner(job);
 
             const enabledCb = document.getElementById('check-active-script-enabled');
             enabledCb.checked = isScriptEnabled(job);
@@ -2563,6 +2854,15 @@
 
         function runSingleCourse(courseCode) {
             const courseJobs = getAllJobs().filter(j => j.course_code === courseCode && isScriptEnabled(j));
+            if (state.factoryMode === 'bounds') {
+                const pendingBounds = courseJobs.filter(j => getJobZipReadiness(j).isFull && !isJobBoundsDone(j));
+                if (pendingBounds.length === 0) {
+                    Omni.toast('No full, pending scripts ready for Bounds in ' + courseCode + '!');
+                    return;
+                }
+                launchBoundsFactory(pendingBounds, 'Bounds Course ' + courseCode);
+                return;
+            }
             const pending = courseJobs.filter(j => {
                 const c = getJobProgressCounts(j);
                 return c.done < c.total;
@@ -2582,6 +2882,15 @@
         document.getElementById('btn-run-this-job').onclick = function() {
             const job = getSelectedJob();
             if (!job) { Omni.toast('Select a script first!'); return; }
+            if (state.factoryMode === 'bounds') {
+                const ready = getJobZipReadiness(job);
+                if (!ready.isFull) {
+                    Omni.toast('Waiting: only ' + ready.present + '/' + ready.total + ' images exist in ' + job.course_code + '.zip!');
+                    return;
+                }
+                launchBoundsFactory([job], 'Bounds ' + job.course_code + ' Ch' + job.chapter + ' Sc' + job.script);
+                return;
+            }
             const c = getJobProgressCounts(job);
             if (c.total > 0 && c.done >= c.total) {
                 Omni.toast('All images in this script are already done!');
@@ -3475,7 +3784,1032 @@
             }
         }
 
-        btnMasterLaunch.onclick = function() { launchImageFactory(); };
+        // =========================================================================
+        // 10. BOUNDS MODE ENGINE (FULL-SCRIPT CHECK, TIGHT ZIP, 9+1 BATCHING, TEXT QUOTA)
+        // =========================================================================
+        function getBoundsBundlesRoot() {
+            const custom = (state.boundsBundlesDir || '').trim();
+            if (custom) return custom.replace(/\/+$/, '');
+            return (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '') + '/Bounds_Bundles';
+        }
+
+        function getBoundsResultsRoot() {
+            const custom = (state.boundsResultsDir || '').trim();
+            if (custom) return custom.replace(/\/+$/, '');
+            return (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '') + '/Bounds_Results';
+        }
+
+        function getScriptBaseName(job) {
+            const fn = String(job.fileName || ('Ch_' + job.chapter + '_Script_' + job.script + '.json')).replace(/\.json$/i, '');
+            const clean = fn.replace(/[\\/:*?"<>|]+/g, '_').trim();
+            return clean || (job.course_code + '_Ch_' + job.chapter + '_Sc_' + job.script);
+        }
+
+        function isJobBoundsDone(job) {
+            if (!job) return false;
+            const entry = state.boundsCrossOffs && state.boundsCrossOffs[getJobStateKey(job)];
+            return !!(entry && entry.done === true);
+        }
+
+        function cleanImgBase(fn) {
+            return String(fn || '').replace(/\.(png|jpg|jpeg|webp|gif)$/i, '').replace(/[\\/:*?"<>|]+/g, '_');
+        }
+
+        function getJobZipReadiness(job) {
+            const names = (job && job.filenames && job.filenames.length > 0)
+                ? job.filenames
+                : ((job && job.items) ? job.items.map(it => it.filename) : []);
+            const total = names.length;
+            const existingList = (job && lastScanZipBases && lastScanZipBases[job.course_code]) || [];
+            const existingSet = new Set(existingList);
+            let present = 0;
+            const missing = [];
+            names.forEach(function(fn) {
+                const base = cleanImgBase(fn);
+                if (existingSet.has(base)) present++;
+                else missing.push(fn);
+            });
+            return {
+                present: present,
+                total: total,
+                isFull: total > 0 && present >= total,
+                isPartial: present > 0 && present < total,
+                missing: missing
+            };
+        }
+
+        function getBoundsBatchPlan(job) {
+            const totalImgs = (job && job.itemCount) || (job && job.items ? job.items.length : 0) || (job && job.filenames ? job.filenames.length : 0);
+            const autoBatch = state.boundsAutoBatch !== false;
+            const maxPerZip = Math.max(1, parseInt(state.boundsMaxImagesPerZip, 10) || 9);
+            const batchCount = totalImgs === 0 ? 0 : (autoBatch ? Math.ceil(totalImgs / maxPerZip) : 1);
+            const largestBatch = totalImgs === 0 ? 0 : (autoBatch ? Math.min(totalImgs, maxPerZip) : totalImgs);
+            return {
+                totalImgs: totalImgs,
+                autoBatch: autoBatch,
+                maxPerZip: maxPerZip,
+                batchCount: batchCount,
+                largestBatch: largestBatch,
+                over15: totalImgs > 15,
+                over10: totalImgs > 10
+            };
+        }
+
+        function getBoundsCourseSummary(courseCode) {
+            const jobs = getAllJobs().filter(j => j.course_code === courseCode);
+            let enabledScripts = 0;
+            let readyScripts = 0;
+            let waitingScripts = 0;
+            let doneScripts = 0;
+            let readyBatches = 0;
+            let over15Scripts = 0;
+            jobs.forEach(function(j) {
+                if (!isScriptEnabled(j)) return;
+                enabledScripts++;
+                const r = getJobZipReadiness(j);
+                const p = getBoundsBatchPlan(j);
+                if (p.over15) over15Scripts++;
+                if (isJobBoundsDone(j)) {
+                    doneScripts++;
+                } else if (r.isFull) {
+                    readyScripts++;
+                    readyBatches += p.batchCount;
+                } else {
+                    waitingScripts++;
+                }
+            });
+            return { enabledScripts, readyScripts, waitingScripts, doneScripts, readyBatches, over15Scripts };
+        }
+
+        function getBoundsGlobalSummary(courseCodes) {
+            let readyScripts = 0, waitingScripts = 0, doneScripts = 0, readyBatches = 0;
+            courseCodes.forEach(function(cc) {
+                if (!isCourseEnabled(cc)) return;
+                const cs = getBoundsCourseSummary(cc);
+                readyScripts += cs.readyScripts;
+                waitingScripts += cs.waitingScripts;
+                doneScripts += cs.doneScripts;
+                readyBatches += cs.readyBatches;
+            });
+            return { readyScripts, waitingScripts, doneScripts, readyBatches };
+        }
+
+        function updateBoundsOverrideWarning() {
+            const warnEl = document.getElementById('bounds-batch-override-warning');
+            if (!warnEl) return;
+            const autoBatch = state.boundsAutoBatch !== false;
+            const maxImgs = Math.max(1, parseInt(state.boundsMaxImagesPerZip, 10) || 9);
+            if (!autoBatch || maxImgs > 15) {
+                warnEl.classList.remove('hidden');
+            } else {
+                warnEl.classList.add('hidden');
+            }
+        }
+
+        function updateBoundsScriptBanner(job) {
+            const banner = document.getElementById('bounds-script-banner');
+            if (!banner) return;
+            if (state.factoryMode !== 'bounds' || !job) {
+                banner.classList.add('hidden');
+                return;
+            }
+            banner.classList.remove('hidden');
+            const ready = getJobZipReadiness(job);
+            const plan = getBoundsBatchPlan(job);
+            const done = isJobBoundsDone(job);
+            const stEl = document.getElementById('bounds-script-status');
+            const dtEl = document.getElementById('bounds-script-detail');
+            const tgBtn = document.getElementById('btn-toggle-bounds-done');
+
+            if (done) {
+                stEl.className = 'font-bold text-emerald-300';
+                stEl.innerText = 'Bounds Done ✓ (' + ready.total + ' imgs)';
+            } else if (!ready.isFull) {
+                stEl.className = 'font-bold text-amber-300';
+                stEl.innerText = '⏳ Waiting for full script (' + ready.present + '/' + ready.total + ' images in ' + job.course_code + '.zip)';
+            } else if (plan.largestBatch > 15) {
+                stEl.className = 'font-bold text-rose-300';
+                stEl.innerText = '⚠️ >15 images in single ZIP (' + ready.total + ' imgs • batching override active)';
+            } else if (plan.over15) {
+                stEl.className = 'font-bold text-amber-200';
+                stEl.innerText = '⚠️ ' + ready.total + ' imgs (>15 total) → auto-split into ' + plan.batchCount + ' ZIP batch(es) of up to ' + plan.maxPerZip + ' + JSON';
+            } else {
+                stEl.className = 'font-bold text-indigo-300';
+                stEl.innerText = '📐 Ready: ' + ready.total + ' imgs → ' + plan.batchCount + ' ZIP batch(es) + filtered JSON';
+            }
+            dtEl.innerText = 'Bundle: ' + getBoundsBundlesRoot() + '/' + job.course_code + '/' + getScriptBaseName(job) + (plan.batchCount > 1 ? '_part1..' + plan.batchCount + '.zip' : '.zip');
+            tgBtn.innerText = done ? 'Unmark Bounds Done' : 'Mark Bounds Done';
+            tgBtn.onclick = function() {
+                const sk = getJobStateKey(job);
+                if (!state.boundsCrossOffs) state.boundsCrossOffs = {};
+                if (isJobBoundsDone(job)) {
+                    delete state.boundsCrossOffs[sk];
+                } else {
+                    state.boundsCrossOffs[sk] = { done: true, manual: true, updatedAt: new Date().toISOString() };
+                }
+                saveState();
+                updateBoundsScriptBanner(job);
+                renderPipelineUI();
+            };
+        }
+
+        function applyModeUI() {
+            const isBounds = (state.factoryMode === 'bounds');
+            const btnImg = document.getElementById('btn-mode-image');
+            const btnBnd = document.getElementById('btn-mode-bounds');
+            if (btnImg && btnBnd) {
+                btnImg.className = 'flex-1 py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition border ' +
+                    (!isBounds ? 'bg-sky-600/20 text-sky-300 border-sky-500/40' : 'text-gray-400 hover:text-white border-transparent');
+                btnBnd.className = 'flex-1 py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition border ' +
+                    (isBounds ? 'bg-indigo-600/25 text-indigo-200 border-indigo-400/50' : 'text-gray-400 hover:text-white border-transparent');
+            }
+
+            const pImg = document.getElementById('params-image-section');
+            const pBnd = document.getElementById('params-bounds-section');
+            const pBanner = document.getElementById('params-mode-banner');
+            const pLabel = document.getElementById('params-mode-label');
+            if (pImg && pBnd) {
+                pImg.classList.toggle('hidden', isBounds);
+                pBnd.classList.toggle('hidden', !isBounds);
+            }
+            if (pBanner && pLabel) {
+                pBanner.className = 'bg-[#161B22] border rounded-xl px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ' +
+                    (isBounds ? 'border-indigo-500/40' : 'border-sky-500/30');
+                pLabel.className = 'font-bold ' + (isBounds ? 'text-indigo-300' : 'text-sky-400');
+                pLabel.innerText = isBounds ? '📐 Configuring: Bounds Extraction Mode (ZIP → AI)' : '🎨 Configuring: Image Generation Mode';
+            }
+
+            const missionSub = document.getElementById('deck-mission-sub');
+            if (missionSub) {
+                missionSub.innerText = isBounds
+                    ? 'Zips full script images (aspect ratio locked) + exact JSON → feeds AI Studio → saves Bounds_Results/<course>/'
+                    : 'Generates named illustrations 1-per-chat & packs into <course_code>.zip + manifest.json';
+            }
+            if (!isFactoryRunning) {
+                btnMasterLaunch.innerHTML = isBounds
+                    ? '<span>📐</span> Launch Bounds Factory'
+                    : '<span>🚀</span> Launch Image Factory';
+                btnMasterLaunch.className = isBounds
+                    ? 'flex-1 bg-gradient-to-r from-indigo-600 to-violet-500 hover:from-indigo-500 hover:to-violet-400 text-white font-black text-sm py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2'
+                    : 'flex-1 bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-500 hover:to-cyan-400 text-white font-black text-sm py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2';
+            }
+
+            const runCourseBtn = document.getElementById('btn-run-this-course');
+            const runJobBtn = document.getElementById('btn-run-this-job');
+            if (runCourseBtn) runCourseBtn.innerHTML = isBounds ? '<span>📐</span> Run Bounds (Course)' : '<span>⚡</span> Run Only This Course';
+            if (runJobBtn) runJobBtn.innerHTML = isBounds ? '<span>📐</span> Run Bounds (Script)' : '<span>⚡</span> Run Only This Script';
+
+            const resetQuotaBtn = document.getElementById('btn-reset-img-quotas');
+            if (resetQuotaBtn) resetQuotaBtn.innerText = isBounds ? '🔄 Reset Text Quotas' : '🔄 Reset Image Quotas';
+
+            updateBoundsOverrideWarning();
+            renderProfileCards();
+            if (typeof renderPipelineUI === 'function') renderPipelineUI();
+        }
+
+        // Mode & Bounds Config Listeners
+        document.getElementById('btn-mode-image').onclick = function() { state.factoryMode = 'image'; saveState(); applyModeUI(); };
+        document.getElementById('btn-mode-bounds').onclick = function() {
+            state.factoryMode = 'bounds';
+            saveState();
+            applyModeUI();
+            syncBoundsResultsFromDisk(true);
+        };
+        document.getElementById('input-bounds-model').onchange = function() { state.boundsModel = this.value.trim() || 'Gemini 2.5 Flash'; saveState(); };
+        document.getElementById('input-bounds-secondary-model').onchange = function() { state.boundsSecondaryModel = this.value.trim(); saveState(); renderProfileCards(); };
+        document.getElementById('select-bounds-thinking').onchange = function() { state.boundsThinkingLevel = this.value; saveState(); };
+        document.getElementById('select-bounds-temp-chat').onchange = function() { state.boundsTempChat = (this.value === 'true'); saveState(); };
+        document.getElementById('input-bounds-delay').onchange = function() { state.boundsTurnDelayMs = Math.max(0, parseInt(this.value, 10) || 0); saveState(); };
+        document.getElementById('check-bounds-auto-batch').onchange = function() { state.boundsAutoBatch = this.checked; saveState(); updateBoundsOverrideWarning(); renderPipelineUI(); };
+        document.getElementById('input-bounds-max-images').onchange = function() {
+            const v = Math.max(1, parseInt(this.value, 10) || 9);
+            this.value = v;
+            state.boundsMaxImagesPerZip = v;
+            saveState();
+            updateBoundsOverrideWarning();
+            renderPipelineUI();
+        };
+        document.getElementById('select-bounds-compress-format').onchange = function() { state.boundsCompressFormat = this.value; saveState(); };
+        document.getElementById('input-bounds-compress-quality').onchange = function() {
+            const v = Math.min(98, Math.max(10, parseInt(this.value, 10) || 82));
+            this.value = v;
+            state.boundsCompressQuality = v;
+            saveState();
+        };
+        document.getElementById('input-bounds-max-edge').onchange = function() {
+            const v = Math.max(0, parseInt(this.value, 10) || 0);
+            this.value = v;
+            state.boundsMaxEdgePx = v;
+            saveState();
+        };
+        document.getElementById('input-bounds-sys-title').oninput = function() { state.boundsSysTitle = this.value; saveState(); };
+        document.getElementById('input-bounds-sys-prompt').oninput = function() { state.boundsSysPrompt = this.value; saveState(); };
+        document.getElementById('input-bounds-user-prompt').oninput = function() { state.boundsUserPrompt = this.value; saveState(); };
+        document.getElementById('input-bounds-bundles-dir').onchange = function() { state.boundsBundlesDir = this.value.trim(); saveState(); };
+        document.getElementById('input-bounds-results-dir').onchange = function() { state.boundsResultsDir = this.value.trim(); saveState(); };
+
+        // Text Quota Pool (completely isolated from imageQuotaState)
+        function ensureDailyTextQuotaFresh() {
+            const now = Date.now();
+            const ptToday = getTodayKey();
+            if (!state.textQuotaState || typeof state.textQuotaState !== 'object') {
+                state.textQuotaState = { dayKey: ptToday, exhaustedProfiles: {} };
+                saveState();
+                return;
+            }
+            if (!state.textQuotaState.exhaustedProfiles) state.textQuotaState.exhaustedProfiles = {};
+            let changed = false;
+            state.textQuotaState.dayKey = ptToday;
+            Object.keys(state.textQuotaState.exhaustedProfiles).forEach(function(pid) {
+                const entry = state.textQuotaState.exhaustedProfiles[pid];
+                if (!entry) return;
+                if (entry.primaryDead) {
+                    const pReset = entry.primaryResetAt || (entry.hitAt ? getNextPacificMidnightMs(entry.hitAt) : 0);
+                    if (!pReset || now >= pReset) { entry.primaryDead = false; entry.primaryResetAt = 0; changed = true; }
+                }
+                if (entry.secondaryDead) {
+                    const sReset = entry.secondaryResetAt || (entry.hitAt ? getNextPacificMidnightMs(entry.hitAt) : 0);
+                    if (!sReset || now >= sReset) { entry.secondaryDead = false; entry.secondaryResetAt = 0; changed = true; }
+                }
+                if (!entry.primaryDead && !entry.secondaryDead) { delete state.textQuotaState.exhaustedProfiles[pid]; changed = true; }
+            });
+            if (changed) saveState();
+        }
+
+        function getActiveBoundsModelForProfile(profileId) {
+            ensureDailyTextQuotaFresh();
+            const m = state.textQuotaState.exhaustedProfiles[profileId];
+            const sec = (state.boundsSecondaryModel || '').trim();
+            if (m && m.primaryDead && sec && !m.secondaryDead) return sec;
+            return (state.boundsModel || 'Gemini 2.5 Flash').trim();
+        }
+
+        function markProfileTextQuotaExhausted(profileId, modelUsed, errMsg) {
+            ensureDailyTextQuotaFresh();
+            const now = Date.now();
+            if (!state.textQuotaState.exhaustedProfiles[profileId]) {
+                state.textQuotaState.exhaustedProfiles[profileId] = { primaryDead: false, secondaryDead: false, hitAt: 0 };
+            }
+            const entry = state.textQuotaState.exhaustedProfiles[profileId];
+            const sec = (state.boundsSecondaryModel || '').trim();
+            const waitMs = parseQuotaWaitMs(errMsg);
+            const resetAt = waitMs > 0 ? (now + waitMs + 60000) : getNextPacificMidnightMs(now);
+            if (sec && modelUsed === sec) {
+                entry.secondaryDead = true;
+                entry.secondaryResetAt = resetAt;
+            } else {
+                entry.primaryDead = true;
+                entry.primaryResetAt = resetAt;
+            }
+            entry.hitAt = now;
+            saveState();
+            renderProfileCards();
+            return { canFallback: !!sec && entry.primaryDead && !entry.secondaryDead, resetAt: resetAt };
+        }
+
+        function isProfileHealthyForBounds(profileId) {
+            ensureDailyTextQuotaFresh();
+            if (sessionVerifyLockedProfiles.has(profileId)) return false;
+            const h = profileHealthMap[profileId];
+            if (h && (h.needsVerification || h.isQuotaExhausted)) return false;
+            const m = state.textQuotaState.exhaustedProfiles[profileId];
+            const sec = (state.boundsSecondaryModel || '').trim();
+            if (m && m.primaryDead && (!sec || m.secondaryDead)) return false;
+            return true;
+        }
+
+        function acquireNextFreeHealthyBoundsProfile(leasedSet, preferredProfileId) {
+            const healthy = getEnabledProfiles().filter(p => isProfileHealthyForBounds(p.id));
+            if (healthy.length === 0) return null;
+            if (preferredProfileId && !leasedSet.has(preferredProfileId)) {
+                const pref = healthy.find(p => p.id === preferredProfileId);
+                if (pref) { leasedSet.add(pref.id); return pref; }
+            }
+            for (let offset = 0; offset < healthy.length; offset++) {
+                const candidate = healthy[(profileRotationIdx + offset) % healthy.length];
+                if (!leasedSet.has(candidate.id)) {
+                    profileRotationIdx = (profileRotationIdx + offset + 1) % healthy.length;
+                    leasedSet.add(candidate.id);
+                    return candidate;
+                }
+            }
+            return null;
+        }
+
+        // Aspect-Ratio-Locked Compression (uses built-in Canvas; zero extra Python deps)
+        function compressImageDataUrl(dataUrl, format, qualityPct, maxEdgePx) {
+            return new Promise(function(resolve, reject) {
+                const img = new Image();
+                img.onload = function() {
+                    try {
+                        let w = img.naturalWidth || img.width;
+                        let h = img.naturalHeight || img.height;
+                        const maxEdge = parseInt(maxEdgePx, 10) || 0;
+                        if (maxEdge > 0 && Math.max(w, h) > maxEdge) {
+                            const scale = maxEdge / Math.max(w, h);
+                            w = Math.max(1, Math.round(w * scale));
+                            h = Math.max(1, Math.round(h * scale));
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        if (format === 'jpeg') {
+                            ctx.fillStyle = '#FFFFFF';
+                            ctx.fillRect(0, 0, w, h);
+                        }
+                        ctx.drawImage(img, 0, 0, w, h);
+                        const mime = format === 'webp' ? 'image/webp' : 'image/jpeg';
+                        const q = Math.min(0.98, Math.max(0.1, (parseInt(qualityPct, 10) || 82) / 100));
+                        const outDataUrl = canvas.toDataURL(mime, q);
+                        resolve({ dataUrl: outDataUrl, ext: format === 'webp' ? 'webp' : 'jpg', width: w, height: h });
+                    } catch (e) { reject(e); }
+                };
+                img.onerror = function() { reject(new Error('Failed to decode image for compression')); };
+                img.src = dataUrl;
+            });
+        }
+
+        async function buildBoundsBatchZips(job, workerLog) {
+            const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
+            const masterZipPath = outputDir + '/' + job.course_code + '.zip';
+            const bundleCourseDir = getBoundsBundlesRoot() + '/' + job.course_code;
+            const scriptBase = getScriptBaseName(job);
+            const plan = getBoundsBatchPlan(job);
+            const format = state.boundsCompressFormat || 'jpeg';
+            const quality = state.boundsCompressQuality || 82;
+            const maxEdge = state.boundsMaxEdgePx !== undefined ? state.boundsMaxEdgePx : 1280;
+
+            if (plan.largestBatch > 15) {
+                workerLog('⚠️ [>15 IMAGES] Single ZIP will hold ' + plan.largestBatch + ' images — override active!', 'text-rose-300 font-bold');
+            } else if (plan.over15) {
+                workerLog('⚠️ Script has ' + plan.totalImgs + ' images (>15) — splitting into ' + plan.batchCount + ' batch(es) of up to ' + plan.maxPerZip + ' + JSON.', 'text-amber-300');
+            }
+
+            const batches = [];
+            const chunkSize = plan.autoBatch ? plan.maxPerZip : Math.max(1, job.items.length);
+            for (let i = 0; i < job.items.length; i += chunkSize) {
+                batches.push(job.items.slice(i, i + chunkSize));
+            }
+
+            const tmpWorkDir = bundleCourseDir + '/.tmp_' + scriptBase + '_' + Date.now();
+            const builtZips = [];
+
+            try {
+                for (let bIdx = 0; bIdx < batches.length; bIdx++) {
+                    const batchItems = batches[bIdx];
+                    const partNum = bIdx + 1;
+                    const totalParts = batches.length;
+                    const zipName = totalParts === 1 ? (scriptBase + '.zip') : (scriptBase + '_part' + partNum + '.zip');
+                    const jsonName = totalParts === 1 ? (scriptBase + '.json') : (scriptBase + '_part' + partNum + '.json');
+                    const zipPath = bundleCourseDir + '/' + zipName;
+
+                    // Prepare ordered batch manifest (exact source JSON filtered to THIS batch only)
+                    const batchManifestEntries = [];
+
+                    const planItemsMeta = batchItems.map(function(it) {
+                        return {
+                            index: it.index,
+                            filename: it.filename,
+                            cleanBase: cleanImgBase(it.filename),
+                            prompt: it.prompt
+                        };
+                    });
+
+                    // Extract raw images from master ZIP & optionally compress one-by-one to keep RAM flat
+                    const specPath = tmpWorkDir + '/spec_part' + partNum + '.json';
+                    const extractSpec = {
+                        master_zip: masterZipPath,
+                        tmp_dir: tmpWorkDir,
+                        bundle_zip: zipPath,
+                        json_name: jsonName,
+                        use_original: (format === 'original'),
+                        items: planItemsMeta,
+                        base_json: {
+                            course_code: job.course_code,
+                            chapter: job.chapter,
+                            section: job.section,
+                            script: job.script,
+                            batch_index: partNum,
+                            batch_total: totalParts,
+                            source_script_file: job.fileName || ''
+                        }
+                    };
+
+                    await Omni.fs.write(specPath, JSON.stringify(extractSpec));
+
+                    if (format === 'original') {
+                        const pyOrig = [
+                            'import os, json, zipfile',
+                            'with open(' + JSON.stringify(specPath) + ', "r", encoding="utf-8") as f:',
+                            '    spec = json.load(f)',
+                            'os.makedirs(os.path.dirname(spec["bundle_zip"]), exist_ok=True)',
+                            'with zipfile.ZipFile(spec["master_zip"], "r") as zin:',
+                            '    by_base = {}',
+                            '    for name in zin.namelist():',
+                            '        if name == "manifest.json":',
+                            '            continue',
+                            '        base = os.path.splitext(os.path.basename(name))[0]',
+                            '        by_base[base] = name',
+                            '    missing = [it["filename"] for it in spec["items"] if it["cleanBase"] not in by_base]',
+                            '    if missing:',
+                            '        print("ZIP_MISSING:" + json.dumps(missing))',
+                            '    else:',
+                            '        body_out = []',
+                            '        tmp_z = spec["bundle_zip"] + ".tmp"',
+                            '        with zipfile.ZipFile(tmp_z, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zout:',
+                            '            for it in spec["items"]:',
+                            '                src_name = by_base[it["cleanBase"]]',
+                            '                ext = os.path.splitext(src_name)[1].lower() or ".png"',
+                            '                arc_name = it["cleanBase"] + ext',
+                            '                zout.writestr(arc_name, zin.read(src_name))',
+                            '                body_out.append({"filename": it["filename"], "archive_file": arc_name, "index": it["index"], "prompt": it["prompt"]})',
+                            '            manifest_obj = dict(spec["base_json"])',
+                            '            manifest_obj["body"] = body_out',
+                            '            zout.writestr(spec["json_name"], json.dumps(manifest_obj, indent=2, ensure_ascii=False).encode("utf-8"))',
+                            '        os.replace(tmp_z, spec["bundle_zip"])',
+                            '        print("BUNDLE_OK:" + json.dumps({"zipPath": spec["bundle_zip"], "sizeBytes": os.path.getsize(spec["bundle_zip"]), "count": len(body_out)}))'
+                        ].join('\n');
+                        const pyOut = await runPythonCapture(pyOrig);
+                        const lines = String(pyOut || '').split(/\r?\n/);
+                        const missLine = lines.find(l => l.startsWith('ZIP_MISSING:'));
+                        if (missLine) throw new Error('Missing images in master ZIP: ' + missLine.slice(12));
+                        const okLine = lines.find(l => l.startsWith('BUNDLE_OK:'));
+                        if (!okLine) throw new Error('Bundle build failed: ' + String(pyOut || '').slice(0, 200));
+                        const info = JSON.parse(okLine.slice(10));
+                        builtZips.push({ partNum, totalParts, zipPath: info.zipPath, zipName, jsonName, count: info.count, sizeBytes: info.sizeBytes });
+                    } else {
+                        // Step 1: Extract each image in this batch into tmp_dir as base64 txt
+                        const pyExt = [
+                            'import os, json, base64, zipfile',
+                            'with open(' + JSON.stringify(specPath) + ', "r", encoding="utf-8") as f:',
+                            '    spec = json.load(f)',
+                            'os.makedirs(spec["tmp_dir"], exist_ok=True)',
+                            'with zipfile.ZipFile(spec["master_zip"], "r") as zin:',
+                            '    by_base = {}',
+                            '    for name in zin.namelist():',
+                            '        if name == "manifest.json":',
+                            '            continue',
+                            '        base = os.path.splitext(os.path.basename(name))[0]',
+                            '        by_base[base] = name',
+                            '    missing = [it["filename"] for it in spec["items"] if it["cleanBase"] not in by_base]',
+                            '    if missing:',
+                            '        print("ZIP_MISSING:" + json.dumps(missing))',
+                            '    else:',
+                            '        extracted = []',
+                            '        for idx, it in enumerate(spec["items"]):',
+                            '            src_name = by_base[it["cleanBase"]]',
+                            '            ext = os.path.splitext(src_name)[1].lower()',
+                            '            mime = "image/jpeg" if ext in (".jpg", ".jpeg") else ("image/webp" if ext == ".webp" else "image/png")',
+                            '            raw_bytes = zin.read(src_name)',
+                            '            raw_b64_path = os.path.join(spec["tmp_dir"], f"raw_{idx}.b64")',
+                            '            with open(raw_b64_path, "w", encoding="utf-8") as bf:',
+                            '                bf.write("data:" + mime + ";base64," + base64.b64encode(raw_bytes).decode("ascii"))',
+                            '            extracted.append({"idx": idx, "rawB64Path": raw_b64_path, "cleanBase": it["cleanBase"], "filename": it["filename"], "index": it["index"], "prompt": it["prompt"]})',
+                            '        print("EXT_OK:" + json.dumps(extracted))'
+                        ].join('\n');
+                        const extOut = await runPythonCapture(pyExt);
+                        const extLines = String(extOut || '').split(/\r?\n/);
+                        const missLine = extLines.find(l => l.startsWith('ZIP_MISSING:'));
+                        if (missLine) throw new Error('Missing images in master ZIP: ' + missLine.slice(12));
+                        const extOk = extLines.find(l => l.startsWith('EXT_OK:'));
+                        if (!extOk) throw new Error('Extract failed: ' + String(extOut || '').slice(0, 200));
+                        const extracted = JSON.parse(extOk.slice(7));
+
+                        // Step 2: Compress one-by-one preserving exact aspect ratio
+                        for (let k = 0; k < extracted.length; k++) {
+                            const ex = extracted[k];
+                            const rawDataUrl = await Omni.fs.read(ex.rawB64Path);
+                            const comp = await compressImageDataUrl(rawDataUrl, format, quality, maxEdge);
+                            const compPath = tmpWorkDir + '/comp_' + k + '.b64';
+                            await Omni.fs.write(compPath, comp.dataUrl);
+                            batchManifestEntries.push({
+                                compB64Path: compPath,
+                                arcName: ex.cleanBase + '.' + comp.ext,
+                                filename: ex.filename,
+                                index: ex.index,
+                                prompt: ex.prompt,
+                                width: comp.width,
+                                height: comp.height
+                            });
+                        }
+
+                        // Step 3: Pack tightly into ZIP_DEFLATED + filtered source JSON
+                        const packSpecPath = tmpWorkDir + '/pack_part' + partNum + '.json';
+                        await Omni.fs.write(packSpecPath, JSON.stringify({
+                            bundle_zip: zipPath,
+                            json_name: jsonName,
+                            base_json: extractSpec.base_json,
+                            entries: batchManifestEntries
+                        }));
+
+                        const pyPack = [
+                            'import os, json, base64, zipfile',
+                            'with open(' + JSON.stringify(packSpecPath) + ', "r", encoding="utf-8") as f:',
+                            '    ps = json.load(f)',
+                            'os.makedirs(os.path.dirname(ps["bundle_zip"]), exist_ok=True)',
+                            'body_out = []',
+                            'tmp_z = ps["bundle_zip"] + ".tmp"',
+                            'with zipfile.ZipFile(tmp_z, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zout:',
+                            '    for e in ps["entries"]:',
+                            '        with open(e["compB64Path"], "r", encoding="utf-8") as bf:',
+                            '            raw = bf.read().strip()',
+                            '        if "," in raw:',
+                            '            raw = raw.split(",", 1)[1]',
+                            '        zout.writestr(e["arcName"], base64.b64decode(raw))',
+                            '        body_out.append({"filename": e["filename"], "archive_file": e["arcName"], "index": e["index"], "width": e["width"], "height": e["height"], "prompt": e["prompt"]})',
+                            '    manifest_obj = dict(ps["base_json"])',
+                            '    manifest_obj["body"] = body_out',
+                            '    zout.writestr(ps["json_name"], json.dumps(manifest_obj, indent=2, ensure_ascii=False).encode("utf-8"))',
+                            'os.replace(tmp_z, ps["bundle_zip"])',
+                            'print("BUNDLE_OK:" + json.dumps({"zipPath": ps["bundle_zip"], "sizeBytes": os.path.getsize(ps["bundle_zip"]), "count": len(body_out)}))'
+                        ].join('\n');
+                        const packOut = await runPythonCapture(pyPack);
+                        const packOk = String(packOut || '').split(/\r?\n/).find(l => l.startsWith('BUNDLE_OK:'));
+                        if (!packOk) throw new Error('Pack failed: ' + String(packOut || '').slice(0, 200));
+                        const info = JSON.parse(packOk.slice(10));
+                        builtZips.push({ partNum, totalParts, zipPath: info.zipPath, zipName, jsonName, count: info.count, sizeBytes: info.sizeBytes });
+                    }
+                }
+                return builtZips;
+            } finally {
+                try {
+                    await runPythonCapture('import shutil, os\np = ' + JSON.stringify(tmpWorkDir) + '\nif os.path.isdir(p): shutil.rmtree(p, ignore_errors=True)');
+                } catch(_) {}
+            }
+        }
+
+        // Placeholder hook — plug in final JSON stitcher & validator once schema/prompt are finalized
+        async function saveBoundsJobOutput(job, batchRecords) {
+            const resCourseDir = getBoundsResultsRoot() + '/' + job.course_code;
+            const scriptBase = getScriptBaseName(job);
+            const finalPath = resCourseDir + '/' + scriptBase + '_bounds.json';
+
+            if (batchRecords.length === 1) {
+                await Omni.fs.write(finalPath, batchRecords[0].rawOutput);
+            } else {
+                for (let i = 0; i < batchRecords.length; i++) {
+                    const partPath = resCourseDir + '/' + scriptBase + '_part' + batchRecords[i].partNum + '_raw.txt';
+                    await Omni.fs.write(partPath, batchRecords[i].rawOutput);
+                }
+                const envelope = {
+                    course_code: job.course_code,
+                    chapter: job.chapter,
+                    script: job.script,
+                    section: job.section,
+                    batch_count: batchRecords.length,
+                    stitch_status: 'raw_batches_pending_schema',
+                    updated_at: new Date().toISOString(),
+                    raw_batches: batchRecords.map(function(b) {
+                        return { part: b.partNum, total_parts: b.totalParts, zip_name: b.zipName, json_name: b.jsonName, raw_output: b.rawOutput };
+                    })
+                };
+                await Omni.fs.write(finalPath, JSON.stringify(envelope, null, 2));
+            }
+            return finalPath;
+        }
+
+        async function syncBoundsResultsFromDisk(silent) {
+            if (!window.Omni || !window.Omni.python) return;
+            try {
+                const resRoot = getBoundsResultsRoot();
+                const pyOut = await runPythonCapture([
+                    'import os, json',
+                    'root = ' + JSON.stringify(resRoot),
+                    'found = {}',
+                    'if os.path.isdir(root):',
+                    '    for cc in os.listdir(root):',
+                    '        cdir = os.path.join(root, cc)',
+                    '        if not os.path.isdir(cdir):',
+                    '            continue',
+                    '        files = [f for f in os.listdir(cdir) if f.lower().endswith("_bounds.json")]',
+                    '        if files:',
+                    '            found[cc.upper()] = files',
+                    'print("BOUNDS_SYNC:" + json.dumps(found))'
+                ].join('\n'));
+                const line = String(pyOut || '').split(/\r?\n/).find(l => l.startsWith('BOUNDS_SYNC:'));
+                if (!line) return;
+                const map = JSON.parse(line.slice(12));
+                let matched = 0;
+                if (!state.boundsCrossOffs) state.boundsCrossOffs = {};
+                getAllJobs().forEach(function(job) {
+                    const list = map[job.course_code];
+                    if (!Array.isArray(list)) return;
+                    const expected = (getScriptBaseName(job) + '_bounds.json').toLowerCase();
+                    if (list.some(f => String(f).toLowerCase() === expected)) {
+                        const sk = getJobStateKey(job);
+                        if (!state.boundsCrossOffs[sk] || !state.boundsCrossOffs[sk].done) {
+                            state.boundsCrossOffs[sk] = { done: true, resultFile: expected, synced: true };
+                            matched++;
+                        }
+                    }
+                });
+                if (matched > 0) saveState();
+                renderPipelineUI();
+                if (!silent) log(null, '📐 Synced Bounds Results: +' + matched + ' script(s) matched on disk.', 'text-emerald-300');
+            } catch(_) {}
+        }
+
+        function renderBoundsUserPrompt(job, zipInfo) {
+            const tpl = state.boundsUserPrompt || 'Analyze the attached ZIP ({{json_filename}}) and return the bounds JSON.';
+            return String(tpl)
+                .replace(/\{\{course\}\}/gi, job.course_code)
+                .replace(/\{\{chapter_num\}\}/gi, String(job.chapter))
+                .replace(/\{\{script\}\}/gi, String(job.script))
+                .replace(/\{\{section\}\}/gi, String(job.section || ''))
+                .replace(/\{\{batch_index\}\}/gi, String(zipInfo.partNum))
+                .replace(/\{\{batch_total\}\}/gi, String(zipInfo.totalParts))
+                .replace(/\{\{batch_count\}\}/gi, String(zipInfo.count))
+                .replace(/\{\{json_filename\}\}/gi, String(zipInfo.jsonName));
+        }
+
+        async function executeSingleBoundsJob(job, workerProfile, slotIdx, workerUI, warmWorkerSessions) {
+            const profileId = workerProfile.id;
+            const profileName = workerProfile.name;
+            const warmMap = warmWorkerSessions || {};
+            let activeModel = getActiveBoundsModelForProfile(profileId);
+            const jobLabel = job.course_code + ' Ch' + job.chapter + ' Sc' + job.script;
+
+            function wLog(msg, color) { log(profileName, msg, color); }
+
+            wLog('📦 Packing tight Bounds ZIP(s) for ' + jobLabel + '...', 'text-indigo-300');
+            if (workerUI) {
+                workerUI.badge.innerText = profileName;
+                workerUI.task.innerText = jobLabel;
+                workerUI.prog.innerText = 'Compressing & zipping...';
+            }
+
+            let builtZips = [];
+            try {
+                builtZips = await buildBoundsBatchZips(job, wLog);
+            } catch (zipErr) {
+                wLog('❌ ZIP build failed on ' + jobLabel + ': ' + zipErr.message, 'text-rose-400');
+                return { ok: false, lockedProfile: false };
+            }
+
+            const totalZipKb = (builtZips.reduce((s, z) => s + (z.sizeBytes || 0), 0) / 1024).toFixed(1);
+            wLog('✅ Built ' + builtZips.length + ' ZIP batch(es) (' + totalZipKb + ' KB total) for ' + jobLabel, 'text-cyan-300');
+
+            const resolvedSysTitle = (state.boundsSysTitle || '').trim() || ('Bounds Extractor: ' + job.course_code);
+            const resolvedSysPrompt = (state.boundsSysPrompt || '').trim();
+            let session = warmMap[profileId] || null;
+            const batchRecords = [];
+
+            for (let bIdx = 0; bIdx < builtZips.length; bIdx++) {
+                if (isAborted) return { ok: false, lockedProfile: false };
+                const zInfo = builtZips[bIdx];
+                const promptText = renderBoundsUserPrompt(job, zInfo);
+                const turnLabel = jobLabel + (zInfo.totalParts > 1 ? (' [Part ' + zInfo.partNum + '/' + zInfo.totalParts + ']') : '');
+
+                workerStreams[slotIdx] = {
+                    workerName: profileName + ' (Slot ' + (slotIdx + 1) + ')',
+                    jobLabel: turnLabel,
+                    filename: zInfo.zipName,
+                    prompt: promptText,
+                    thoughts: '',
+                    output: '',
+                    dataUrl: '',
+                    archiveFile: zInfo.zipName,
+                    lastImageInfo: (zInfo.sizeBytes / 1024).toFixed(1) + ' KB • ' + zInfo.count + ' imgs + JSON',
+                    state: 'Preparing new chat...'
+                };
+                if (activeModalWorkerId === slotIdx) updateModalContent(slotIdx);
+
+                let attempts = 0;
+                let batchDone = false;
+                while (attempts < 2 && !batchDone && !isAborted) {
+                    attempts++;
+                    try {
+                        if (attempts > 1 && session) {
+                            try { await session.close(); } catch(_) {}
+                            session = null;
+                            warmMap[profileId] = null;
+                        }
+                        if (!session) {
+                            session = await Omni.studio.createSession({
+                                profile: profileId,
+                                model: activeModel,
+                                temporaryChat: state.boundsTempChat === true
+                            });
+                            if (state.preserveSession) warmMap[profileId] = session;
+                        } else {
+                            await session.newChat();
+                        }
+                        await session.configure({
+                            thinkingLevel: state.boundsThinkingLevel || 'High',
+                            temporaryChat: state.boundsTempChat === true,
+                            model: activeModel,
+                            sysTitle: resolvedSysTitle,
+                            sysPrompt: resolvedSysPrompt
+                        });
+
+                        if (workerUI) workerUI.prog.innerText = 'Sending ' + zInfo.zipName + '...';
+                        workerStreams[slotIdx].state = 'Analyzing ZIP...';
+                        if (activeModalWorkerId === slotIdx) updateModalContent(slotIdx);
+
+                        const res = await session.send({
+                            prompt: promptText,
+                            attachments: [zInfo.zipPath],
+                            label: turnLabel
+                        }, function(prog) {
+                            if (!prog) return;
+                            workerStreams[slotIdx].thoughts = prog.thoughts || '';
+                            workerStreams[slotIdx].output = prog.output || '';
+                            workerStreams[slotIdx].state = prog.output ? ('Streaming (' + (prog.output.length / 1024).toFixed(1) + ' KB)') : 'Thinking...';
+                            if (workerUI) {
+                                workerUI.prog.innerText = prog.output
+                                    ? ('📐 ' + (prog.output.length / 1024).toFixed(1) + ' KB streamed')
+                                    : '🧠 Thinking...';
+                            }
+                            if (activeModalWorkerId === slotIdx) updateModalContent(slotIdx);
+                        });
+
+                        if (!res || !res.output || res.output.trim().length === 0) {
+                            throw new Error('Empty bounds output received from AI Studio.');
+                        }
+                        batchRecords.push({
+                            partNum: zInfo.partNum,
+                            totalParts: zInfo.totalParts,
+                            zipName: zInfo.zipName,
+                            jsonName: zInfo.jsonName,
+                            rawOutput: res.output
+                        });
+                        batchDone = true;
+                        wLog('✅ Batch ' + zInfo.partNum + '/' + zInfo.totalParts + ' received (' + (res.output.length / 1024).toFixed(1) + ' KB)', 'text-emerald-300');
+
+                        const delayMs = Math.max(0, parseInt(state.boundsTurnDelayMs, 10) || 0);
+                        if (delayMs > 0 && bIdx < builtZips.length - 1 && !isAborted) {
+                            await new Promise(r => setTimeout(r, delayMs));
+                        }
+                    } catch (err) {
+                        const errType = detectImageErrorType(err.message);
+                        if (errType === 'QUOTA') {
+                            const qInfo = markProfileTextQuotaExhausted(profileId, activeModel, err.message);
+                            if (qInfo.canFallback) {
+                                activeModel = getActiveBoundsModelForProfile(profileId);
+                                wLog('⚠️ [TEXT QUOTA] Failing over to ' + activeModel + '...', 'text-amber-300 font-bold');
+                                if (session) { try { await session.close(); } catch(_) {} }
+                                session = null;
+                                warmMap[profileId] = null;
+                                attempts = 0;
+                                continue;
+                            }
+                            wLog('🔴 [TEXT QUOTA EXHAUSTED] Excluding ' + profileName + ' from Bounds pool.', 'text-rose-400 font-bold');
+                            if (session) { try { await session.close(); } catch(_) {} }
+                            warmMap[profileId] = null;
+                            return { ok: false, lockedProfile: true };
+                        }
+                        if (errType === 'VERIFY') {
+                            quarantineProfileVerify(profileId, err.message);
+                            wLog('🔒 [VERIFICATION LOCK] Quarantined ' + profileName + ': ' + err.message, 'text-rose-400 font-bold');
+                            if (session) { try { await session.close(); } catch(_) {} }
+                            warmMap[profileId] = null;
+                            return { ok: false, lockedProfile: true };
+                        }
+                        wLog('⚠️ Attempt ' + attempts + '/2 failed on ' + turnLabel + ': ' + err.message, 'text-rose-400');
+                        if (session) { try { await session.close(); } catch(_) {} session = null; warmMap[profileId] = null; }
+                        await new Promise(r => setTimeout(r, 1500));
+                    }
+                }
+                if (!batchDone) return { ok: false, lockedProfile: false };
+            }
+
+            try {
+                const finalPath = await saveBoundsJobOutput(job, batchRecords);
+                wLog('💾 Saved bounds output → ' + finalPath, 'text-emerald-400 font-bold');
+                return { ok: true, finalPath: finalPath, batchCount: batchRecords.length };
+            } catch (saveErr) {
+                wLog('❌ Failed saving bounds output: ' + saveErr.message, 'text-rose-400');
+                return { ok: false, lockedProfile: false };
+            }
+        }
+
+        async function launchBoundsFactory(customTargetJobs, customRunLabel) {
+            if (isFactoryRunning) return;
+
+            let candidates = [];
+            if (Array.isArray(customTargetJobs) && customTargetJobs.length > 0) {
+                candidates = customTargetJobs.slice();
+            } else if (state.autoAdvanceJobs) {
+                candidates = getAllJobs().filter(j => isCourseEnabled(j.course_code) && isScriptEnabled(j) && !isJobBoundsDone(j));
+            } else {
+                const sel = getSelectedJob();
+                if (sel) candidates = [sel];
+            }
+
+            const readyJobs = [];
+            let waitingCount = 0;
+            candidates.forEach(function(j) {
+                const r = getJobZipReadiness(j);
+                if (r.isFull) readyJobs.push(j);
+                else waitingCount++;
+            });
+
+            if (waitingCount > 0) {
+                log(null, '⏳ Bounds Gate: skipped ' + waitingCount + ' partial/missing script(s) — waiting until all images are in course ZIP.', 'text-amber-300');
+            }
+            if (readyJobs.length === 0) {
+                Omni.toast('No complete scripts ready for Bounds! Generate missing images first.');
+                switchDeck('pipeline');
+                return;
+            }
+
+            isFactoryRunning = true;
+            isAborted = false;
+            sessionVerifyLockedProfiles.clear();
+            await refreshProfileHealth();
+            switchDeck('mission');
+
+            btnMasterLaunch.classList.add('hidden');
+            btnEmergencyAbort.classList.remove('hidden');
+            setFactoryStatus('Loading Scripts...', 'bg-indigo-900 text-indigo-200 border-indigo-700');
+
+            try {
+                await ensureJobsLoaded(readyJobs);
+            } catch (loadErr) {
+                log(null, '⚠️ Error loading script JSONs: ' + loadErr.message, 'text-rose-400');
+            }
+
+            setFactoryStatus('Bounds Factory Running', 'bg-indigo-900 text-indigo-200 border-indigo-600');
+            log(null, '📐 BOUNDS FACTORY LAUNCHED' + (customRunLabel ? (' [' + customRunLabel + ']') : '') + ': ' + readyJobs.length + ' complete script(s)...', 'text-indigo-300 font-bold');
+
+            try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.acquire('Omni_BoundsFactory'); } catch(_) {}
+            if (state.keepScreenAwake !== false) { try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(true); } catch(_) {} }
+            if (state.nightDimmer) await activateNightDimmer('Starting Bounds Factory Night Shift...');
+
+            const warmWorkerSessions = {};
+            const queue = readyJobs.slice();
+            const total = queue.length;
+            let doneCount = 0;
+
+            const limit = Math.max(1, parseInt(state.concurrencyLimit, 10) || 1);
+            const slots = Math.min(limit, total);
+            const cardsGrid = document.getElementById('worker-cards-grid');
+            cardsGrid.innerHTML = '';
+            const slotUIs = [];
+
+            for (let i = 0; i < slots; i++) {
+                const card = document.createElement('div');
+                card.className = 'bg-[#161B22] border border-indigo-900/60 hover:border-indigo-400/70 rounded-xl p-3 space-y-1.5 cursor-pointer transition';
+                card.innerHTML = '<div class="flex items-center justify-between text-xs">' +
+                                    '<span class="font-bold text-white flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>Slot ' + (i + 1) + '</span>' +
+                                    '<span class="slot-badge text-[10px] text-gray-400">Idle</span>' +
+                                 '</div>' +
+                                 '<div class="slot-task text-[11px] text-indigo-300 font-semibold truncate">Waiting...</div>' +
+                                 '<div class="slot-prog text-[10px] text-gray-400 truncate">Tap to inspect</div>';
+                card.onclick = function() { openWorkerStreamModal(i); };
+                cardsGrid.appendChild(card);
+                slotUIs.push({
+                    badge: card.querySelector('.slot-badge'),
+                    task: card.querySelector('.slot-task'),
+                    prog: card.querySelector('.slot-prog')
+                });
+            }
+
+            document.getElementById('stat-active-workers').innerText = slots + ' Active';
+            document.getElementById('label-job-prog').innerText = 'Bounds: 0/' + total + ' Scripts';
+            document.getElementById('label-img-prog').innerText = '0 of ' + total + ' Scripts (0%)';
+            document.getElementById('bar-img-prog').style.width = '0%';
+
+            const leasedProfileIds = new Set();
+
+            async function boundsWorkerLoop(slotIdx) {
+                let assignedProfileId = null;
+                while (queue.length > 0 && !isAborted) {
+                    await refreshProfileHealth();
+                    if (assignedProfileId && !isProfileHealthyForBounds(assignedProfileId)) {
+                        if (warmWorkerSessions[assignedProfileId]) {
+                            try { await warmWorkerSessions[assignedProfileId].close(); } catch(_) {}
+                            warmWorkerSessions[assignedProfileId] = null;
+                        }
+                        assignedProfileId = null;
+                    }
+                    const profile = acquireNextFreeHealthyBoundsProfile(leasedProfileIds, assignedProfileId);
+                    if (!profile) {
+                        if (getEnabledProfiles().filter(p => isProfileHealthyForBounds(p.id)).length === 0) {
+                            log(null, '🛑 All enabled profiles hit text quota or verification lock! Pausing Bounds queue.', 'text-rose-400 font-bold');
+                            Omni.toast('🛑 All profiles hit text quota!');
+                            break;
+                        }
+                        await new Promise(r => setTimeout(r, 900));
+                        continue;
+                    }
+                    assignedProfileId = profile.id;
+                    const job = queue.shift();
+                    if (!job) { leasedProfileIds.delete(profile.id); break; }
+
+                    let res = { ok: false, lockedProfile: false };
+                    try {
+                        res = await executeSingleBoundsJob(job, profile, slotIdx, slotUIs[slotIdx], warmWorkerSessions);
+                    } finally {
+                        leasedProfileIds.delete(profile.id);
+                    }
+                    if (!isProfileHealthyForBounds(profile.id)) assignedProfileId = null;
+
+                    if (res.ok) {
+                        doneCount++;
+                        const sk = getJobStateKey(job);
+                        if (!state.boundsCrossOffs) state.boundsCrossOffs = {};
+                        state.boundsCrossOffs[sk] = { done: true, resultPath: res.finalPath, batchCount: res.batchCount, updatedAt: new Date().toISOString() };
+                        saveState();
+                        renderPipelineUI();
+
+                        const pct = Math.round((doneCount / total) * 100);
+                        document.getElementById('label-job-prog').innerText = 'Bounds: ' + doneCount + '/' + total + ' (' + job.course_code + ')';
+                        document.getElementById('label-img-prog').innerText = doneCount + ' of ' + total + ' Scripts (' + pct + '%)';
+                        document.getElementById('bar-img-prog').style.width = pct + '%';
+                    } else if (!isAborted) {
+                        if (res.lockedProfile || !isProfileHealthyForBounds(profile.id)) {
+                            queue.unshift(job);
+                        } else {
+                            job._boundsFailures = (job._boundsFailures || 0) + 1;
+                            if (job._boundsFailures <= 1) queue.push(job);
+                            else log(profile.name, '🛑 ' + job.course_code + ' Ch' + job.chapter + ' Sc' + job.script + ' failed twice — left unmarked.', 'text-rose-400 font-bold');
+                        }
+                    }
+                }
+                if (slotUIs[slotIdx]) {
+                    slotUIs[slotIdx].badge.innerText = 'Done';
+                    slotUIs[slotIdx].task.innerText = 'All work finished';
+                    slotUIs[slotIdx].prog.innerText = 'Idle';
+                }
+            }
+
+            try {
+                const runners = [];
+                for (let s = 0; s < slots; s++) runners.push(boundsWorkerLoop(s));
+                await Promise.all(runners);
+
+                if (isAborted) {
+                    setFactoryStatus('Aborted', 'bg-rose-900 text-rose-300 border-rose-700');
+                } else {
+                    setFactoryStatus('Bounds Run Complete', 'bg-emerald-900 text-emerald-300 border-emerald-700');
+                    log(null, '🏆 BOUNDS FACTORY FINISHED! Completed ' + doneCount + '/' + total + ' script(s).', 'text-emerald-300 font-extrabold');
+                    Omni.toast('📐 Bounds extraction finished!');
+                    Omni.vibrate(250);
+                }
+            } catch (e) {
+                log(null, '💥 Bounds Pipeline Error: ' + e.message, 'text-rose-400');
+            } finally {
+                for (const s of Object.values(warmWorkerSessions)) {
+                    if (s) { try { await s.close(); } catch(_) {} }
+                }
+                await deactivateNightDimmer();
+                try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(false); } catch(_) {}
+                try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.release(); } catch(_) {}
+
+                isFactoryRunning = false;
+                btnMasterLaunch.classList.remove('hidden');
+                btnEmergencyAbort.classList.add('hidden');
+                document.getElementById('stat-active-workers').innerText = '0 Active';
+                applyModeUI();
+            }
+        }
+
+        btnMasterLaunch.onclick = function() {
+            if (state.factoryMode === 'bounds') launchBoundsFactory();
+            else launchImageFactory();
+        };
         btnEmergencyAbort.onclick = function() {
             isAborted = true;
             try { Omni.studio.abort(); } catch(_) {}
@@ -3495,11 +4829,16 @@
             await loadDeviceProfiles();
             refreshOverlayBanner();
             await scanPhoneScripts({ silent: true, syncNewZips: true });
+            await syncBoundsResultsFromDisk(true);
+            applyModeUI();
         }
         init();
         setInterval(function() {
-            if (Object.keys((state.imageQuotaState && state.imageQuotaState.exhaustedProfiles) || {}).length > 0) {
+            const hasImgQ = Object.keys((state.imageQuotaState && state.imageQuotaState.exhaustedProfiles) || {}).length > 0;
+            const hasTxtQ = Object.keys((state.textQuotaState && state.textQuotaState.exhaustedProfiles) || {}).length > 0;
+            if (hasImgQ || hasTxtQ) {
                 ensureDailyImageQuotaFresh();
+                ensureDailyTextQuotaFresh();
                 renderProfileCards();
             }
         }, 30000);
