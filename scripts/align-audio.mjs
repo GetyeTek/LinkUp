@@ -35,6 +35,8 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 function parseScriptCues(rawScript) {
+    // Strip Gemini 3.8 inline vocal/pause tags BEFORE computing cue word indices so tags never shift cue_timeline
+    const scriptText = String(rawScript || '').replace(/<\s*(?:short\s+pause|long\s+pause|pause|laugh(?:s|ing)?|chuckle(?:s|ing)?|giggle(?:s|ing)?|sigh(?:s|ing)?|breath(?:e|ing)?|deep\s+breath|inhale|exhale|gasp(?:s|ing)?|yawn(?:s|ing)?|cough(?:s|ing)?|throat[\s\-]clearing|whisper(?:s|ing)?|snort(?:s|ing)?|hum(?:s|ming)?|pause\s+\d+(?:\.\d+)?s?)\s*>/gi, ' ');
     const cueRegex = /\[\[(?:cue|call):([a-zA-Z0-9_\-]+)(?::([\s\S]*?))?\]\]/g;
     const visualCues = [];
     const sectionCues = [];
@@ -42,8 +44,8 @@ function parseScriptCues(rawScript) {
     let lastIdx = 0;
     let match;
 
-    while ((match = cueRegex.exec(rawScript)) !== null) {
-        const textBefore = rawScript.slice(lastIdx, match.index);
+    while ((match = cueRegex.exec(scriptText)) !== null) {
+        const textBefore = scriptText.slice(lastIdx, match.index);
         cleanText += textBefore;
 
         const wordsBefore = cleanText.trim().split(/\s+/).filter(Boolean);
@@ -84,9 +86,7 @@ function parseScriptCues(rawScript) {
         lastIdx = match.index + match[0].length;
     }
 
-    cleanText += rawScript.slice(lastIdx);
-    // Strip Gemini 3.8 inline vocal/pause tags so they never skew spoken word alignment
-    cleanText = cleanText.replace(/<\s*(?:short\s+pause|long\s+pause|pause|laugh(?:s|ing)?|chuckle(?:s|ing)?|giggle(?:s|ing)?|sigh(?:s|ing)?|breath(?:e|ing)?|deep\s+breath|inhale|exhale|gasp(?:s|ing)?|yawn(?:s|ing)?|cough(?:s|ing)?|throat[\s\-]clearing|whisper(?:s|ing)?|snort(?:s|ing)?|hum(?:s|ming)?|pause\s+\d+(?:\.\d+)?s?)\s*>/gi, ' ');
+    cleanText += scriptText.slice(lastIdx);
     cleanText = cleanText.replace(/\s+/g, ' ').trim();
     const scriptWords = cleanText.split(/\s+/).filter(Boolean);
 
