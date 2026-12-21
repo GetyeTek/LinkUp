@@ -149,7 +149,6 @@ const MICRO_TTS_VOICES = [
     'Iapetus', 'Algieba', 'Orus', 'Zephyr', 'Erinome', 'Umbriel', 'Schedar'
 ];
 const PRIMARY_TTS_MODEL = 'gemini-3.8-flash-tts';
-const FALLBACK_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 let microVoiceRotationCursor = Math.floor(Math.random() * MICRO_TTS_VOICES.length);
 
 function pickTtsVoiceForLesson(lesson) {
@@ -318,10 +317,11 @@ async function processSynthesis(lesson) {
         let lastTtsErr = null;
         const selectedVoice = pickTtsVoiceForLesson(lesson);
 
-        // Stage 1: Exhaust 3 rotated keys x 3 spot retries on primary gemini-3.8-flash-tts FIRST
-        for (let attempt = 1; attempt <= 3; attempt++) {
+        // Ride primary gemini-3.8-flash-tts persistently across 5 rotated keys x 3 spot retries (no lite fallback)
+        const maxKeyRotations = 5;
+        for (let attempt = 1; attempt <= maxKeyRotations; attempt++) {
             const keyObj = await getLeasedGeminiKey();
-            console.log(`🔑 [Primary TTS] Leased Key #${keyObj.id} (Attempt ${attempt}/3)`);
+            console.log(`🔑 [Primary TTS] Leased Key #${keyObj.id} (Attempt ${attempt}/${maxKeyRotations})`);
             try {
                 console.log(`🔊 Calling ${PRIMARY_TTS_MODEL} (voice="${selectedVoice}")...`);
                 ttsResult = await generateSpeechTTS(cleanText, keyObj, selectedVoice, PRIMARY_TTS_MODEL, 3);
@@ -333,38 +333,12 @@ async function processSynthesis(lesson) {
                 synthesisNotes.push({
                     severity: 'warning',
                     code: isRateLimit ? 'TTS_KEY_RATE_LIMITED' : (isOverloaded ? 'TTS_MODEL_OVERLOADED_503' : 'TTS_ATTEMPT_RETRY'),
-                    message: `[Primary] Attempt ${attempt} with Key #${keyObj.id} failed: ${err.message}`
+                    message: `[Primary] Attempt ${attempt}/${maxKeyRotations} with Key #${keyObj.id} failed: ${err.message}`
                 });
-                if (attempt < 3) {
-                    const rotateDelay = isOverloaded ? (4500 + Math.floor(Math.random() * 2000)) : 1500;
-                    console.warn(`⚠️ [Primary TTS] Attempt ${attempt}/3 failed (${err.message}). Rotating key in ${(rotateDelay / 1000).toFixed(1)}s...`);
+                if (attempt < maxKeyRotations) {
+                    const rotateDelay = isOverloaded ? (4500 + Math.floor(Math.random() * 2500)) : 1500;
+                    console.warn(`⚠️ [Primary TTS] Attempt ${attempt}/${maxKeyRotations} failed (${err.message}). Rotating key in ${(rotateDelay / 1000).toFixed(1)}s...`);
                     await sleep(rotateDelay);
-                }
-            }
-        }
-
-        // Stage 2: Last-resort fallback to lite ONLY if all 3 primary key rotations failed
-        if (!ttsResult && isMicroTable) {
-            console.warn(`↪️ [TTS Fallback] All 3 primary ${PRIMARY_TTS_MODEL} attempts failed — falling back to ${FALLBACK_TTS_MODEL}...`);
-            synthesisNotes.push({
-                severity: 'warning',
-                code: 'TTS_FALLBACK_TO_LITE',
-                message: `Primary ${PRIMARY_TTS_MODEL} failed across 3 keys; fell back to ${FALLBACK_TTS_MODEL}.`
-            });
-            for (let fbAttempt = 1; fbAttempt <= 2; fbAttempt++) {
-                const keyObj = await getLeasedGeminiKey();
-                console.log(`🔑 [Fallback TTS] Leased Key #${keyObj.id} (Attempt ${fbAttempt}/2)`);
-                try {
-                    ttsResult = await generateSpeechTTS(cleanText, keyObj, selectedVoice, FALLBACK_TTS_MODEL, 2);
-                    break;
-                } catch (fbErr) {
-                    lastTtsErr = fbErr;
-                    synthesisNotes.push({
-                        severity: 'warning',
-                        code: 'TTS_FALLBACK_RETRY',
-                        message: `[Lite Fallback] Attempt ${fbAttempt} with Key #${keyObj.id} failed: ${fbErr.message}`
-                    });
-                    if (fbAttempt < 2) await sleep(2000);
                 }
             }
         }
