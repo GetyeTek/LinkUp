@@ -84,7 +84,7 @@ function auditRawScriptSyntax(rawScript) {
         const cueType = match[1].trim();
         const rawTarget = (match[2] || '').trim();
 
-        if (['show_diagram', 'show_image', 'show_html', 'show_ext_image', 'zoom', 'focus', 'spotlight', 'highlight', 'show_page', 'page_block'].includes(cueType) && !rawTarget) {
+        if (['show_diagram', 'show_image', 'show_html', 'html_step', 'show_ext_image', 'zoom', 'focus', 'spotlight', 'highlight', 'show_page', 'page_block'].includes(cueType) && !rawTarget) {
             issues.push({
                 severity: 'flagged',
                 code: 'EMPTY_CUE_TARGET',
@@ -144,9 +144,21 @@ async function cooldownKey(keyId, seconds = 300) {
     }
 }
 
-async function generateSpeechTTS(text, apiKeyObj) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${apiKeyObj.api_key}`;
+const MICRO_TTS_VOICES = [
+    'Kore', 'Aoede', 'Charon', 'Rasalgethi', 'Sadaltager', 'Sulafat', 'Achird',
+    'Iapetus', 'Algieba', 'Orus', 'Zephyr', 'Erinome', 'Umbriel', 'Schedar'
+];
+const TTS_MODEL_CHAIN = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
+let microVoiceRotationCursor = Math.floor(Math.random() * MICRO_TTS_VOICES.length);
 
+function pickTtsVoiceForLesson(lesson) {
+    if (!isMicroTable) return 'Aoede';
+    const voice = MICRO_TTS_VOICES[microVoiceRotationCursor % MICRO_TTS_VOICES.length];
+    microVoiceRotationCursor = (microVoiceRotationCursor + 1) % MICRO_TTS_VOICES.length;
+    return voice;
+}
+
+async function generateSpeechTTS(text, apiKeyObj, voiceName = 'Aoede') {
     const payload = {
         contents: [{
             parts: [{ text: text }]
@@ -156,81 +168,102 @@ async function generateSpeechTTS(text, apiKeyObj) {
             speechConfig: {
                 voiceConfig: {
                     prebuiltVoiceConfig: {
-                        voiceName: "Aoede"
+                        voiceName: voiceName
                     }
                 }
             }
         }
     };
     const ttsTimeoutMs = 240000;
-    const maxSpotRetries = 3;
+    const maxSpotRetries = 2;
+    const modelList = isMicroTable ? TTS_MODEL_CHAIN : [TTS_MODEL_CHAIN[0]];
+    let lastErr = null;
 
-    for (let spotAttempt = 1; spotAttempt <= maxSpotRetries; spotAttempt++) {
-        const ctrl = new AbortController();
-        const timerId = setTimeout(() => ctrl.abort(new Error(`Gemini TTS timeout after ${ttsTimeoutMs / 1000}s`)), ttsTimeoutMs);
+    for (let mIdx = 0; mIdx < modelList.length; mIdx++) {
+        const ttsModel = modelList[mIdx];
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${apiKeyObj.api_key}`;
 
-        try {
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-                signal: ctrl.signal
-            });
+        for (let spotAttempt = 1; spotAttempt <= maxSpotRetries; spotAttempt++) {
+            const ctrl = new AbortController();
+            const timerId = setTimeout(() => ctrl.abort(new Error(`Gemini TTS timeout after ${ttsTimeoutMs / 1000}s`)), ttsTimeoutMs);
 
-            if (!res.ok) {
-                const errText = await res.text();
-                if (res.status === 429) {
-                    await cooldownKey(apiKeyObj.id, 300);
-                    const rateLimitErr = new Error(`Gemini TTS API error (429): ${errText}`);
-                    rateLimitErr.status = 429;
-                    throw rateLimitErr;
-                }
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                    signal: ctrl.signal
+                });
 
-                // 503 / 502 / 504 / 500: Server capacity spikes -> on-the-spot progressive backoff with jitter
-                if ([500, 502, 503, 504].includes(res.status)) {
-                    const is503 = res.status === 503;
-                    if (spotAttempt < maxSpotRetries) {
-                        const delaySec = spotAttempt * 3 + Math.floor(Math.random() * 2);
-                        console.warn(`⏳ [TTS Spot-Retry] Model ${res.status} (${is503 ? 'High Demand / Overloaded' : 'Server Glitch'}). Retrying on the spot ${spotAttempt}/${maxSpotRetries} in ${delaySec}s...`);
-                        await sleep(delaySec * 1000);
-                        continue;
+                if (!res.ok) {
+                    const errText = await res.text();
+                    if (res.status === 429) {
+                        await cooldownKey(apiKeyObj.id, 300);
+                        const rateLimitErr = new Error(`Gemini TTS (${ttsModel}) error (429): ${errText}`);
+                        rateLimitErr.status = 429;
+                        throw rateLimitErr;
                     }
+
+                    // 503 / 502 / 504 / 500: retry once on the spot, then fall through to next model in chain
+                    if ([500, 502, 503, 504].includes(res.status)) {
+                        if (spotAttempt < maxSpotRetries) {
+                            const delaySec = spotAttempt * 3 + Math.floor(Math.random() * 2);
+                            console.warn(`⏳ [TTS Spot-Retry] ${ttsModel} HTTP ${res.status}. Retrying ${spotAttempt}/${maxSpotRetries} in ${delaySec}s...`);
+                            await sleep(delaySec * 1000);
+                            continue;
+                        }
+                        lastErr = new Error(`Gemini TTS (${ttsModel}) error (${res.status}): ${errText}`);
+                        lastErr.status = res.status;
+                        if (mIdx < modelList.length - 1) {
+                            console.warn(`↪️ [TTS Model Fallback] ${ttsModel} overloaded — switching to ${modelList[mIdx + 1]}...`);
+                            break;
+                        }
+                        throw lastErr;
+                    }
+
+                    const httpErr = new Error(`Gemini TTS (${ttsModel}) error (${res.status}): ${errText}`);
+                    httpErr.status = res.status;
+                    throw httpErr;
                 }
 
-                const httpErr = new Error(`Gemini TTS API error (${res.status}): ${errText}`);
-                httpErr.status = res.status;
-                throw httpErr;
+                const json = await res.json();
+                const part = json.candidates?.[0]?.content?.parts?.[0];
+
+                if (!part?.inlineData?.data) {
+                    throw new Error(`Gemini TTS (${ttsModel}) returned no audio data: ${JSON.stringify(json)}`);
+                }
+
+                return {
+                    base64Audio: part.inlineData.data,
+                    mimeType: part.inlineData.mimeType || 'audio/pcm',
+                    voiceName: voiceName,
+                    ttsModel: ttsModel
+                };
+            } catch (networkOrHttpErr) {
+                const normalizedErr = (ctrl.signal.aborted && !networkOrHttpErr.status)
+                    ? new Error(`Gemini TTS (${ttsModel}) timeout after ${ttsTimeoutMs / 1000}s`)
+                    : networkOrHttpErr;
+                lastErr = normalizedErr;
+
+                if (normalizedErr.status === 429) throw normalizedErr;
+
+                if (spotAttempt < maxSpotRetries && !normalizedErr.status) {
+                    const delaySec = spotAttempt * 3;
+                    console.warn(`🌐 [TTS Spot-Retry] ${ttsModel} glitch (${normalizedErr.message}). Retrying ${spotAttempt}/${maxSpotRetries} in ${delaySec}s...`);
+                    await sleep(delaySec * 1000);
+                    continue;
+                }
+                if (mIdx < modelList.length - 1) {
+                    console.warn(`↪️ [TTS Model Fallback] ${ttsModel} failed — switching to ${modelList[mIdx + 1]}...`);
+                    break;
+                }
+                throw normalizedErr;
+            } finally {
+                clearTimeout(timerId);
             }
-
-            const json = await res.json();
-            const part = json.candidates?.[0]?.content?.parts?.[0];
-
-            if (!part?.inlineData?.data) {
-                throw new Error(`Gemini TTS returned no audio data: ${JSON.stringify(json)}`);
-            }
-
-            return {
-                base64Audio: part.inlineData.data,
-                mimeType: part.inlineData.mimeType || 'audio/pcm'
-            };
-        } catch (networkOrHttpErr) {
-            const normalizedErr = (ctrl.signal.aborted && !networkOrHttpErr.status)
-                ? new Error(`Gemini TTS timeout after ${ttsTimeoutMs / 1000}s`)
-                : networkOrHttpErr;
-
-            if (normalizedErr.status === 429) throw normalizedErr;
-
-            if (spotAttempt < maxSpotRetries && !normalizedErr.status) {
-                const delaySec = spotAttempt * 3;
-                console.warn(`🌐 [TTS Spot-Retry] Network/timeout glitch (${normalizedErr.message}). Retrying ${spotAttempt}/${maxSpotRetries} in ${delaySec}s...`);
-                await sleep(delaySec * 1000);
-                continue;
-            }
-            throw normalizedErr;
-        } finally {
-            clearTimeout(timerId);
         }
     }
+    throw lastErr || new Error('All TTS models failed.');
 }
 function getAudioDurationSeconds(filePath) {
     try {
@@ -302,12 +335,13 @@ async function processSynthesis(lesson) {
 
         let ttsResult = null;
         let lastTtsErr = null;
+        const selectedVoice = pickTtsVoiceForLesson(lesson);
         for (let attempt = 1; attempt <= 3; attempt++) {
             const keyObj = await getLeasedGeminiKey();
             console.log(`🔑 Leased API Key ID: #${keyObj.id} (Attempt ${attempt}/3)`);
             try {
-                console.log(`🔊 Calling Gemini 3.8 Flash TTS ("Aoede")...`);
-                ttsResult = await generateSpeechTTS(cleanText, keyObj);
+                console.log(`🔊 Calling Gemini 3.8 TTS (voice="${selectedVoice}"${isMicroTable ? ', fallback=lite' : ''})...`);
+                ttsResult = await generateSpeechTTS(cleanText, keyObj, selectedVoice);
                 break;
             } catch (err) {
                 lastTtsErr = err;
@@ -365,6 +399,8 @@ async function processSynthesis(lesson) {
                 char_count: cleanText.length,
                 actual_duration_sec: trueDuration,
                 chars_per_sec: charsPerSec,
+                voice_name: ttsResult.voiceName || selectedVoice,
+                tts_model: ttsResult.ttsModel || 'gemini-3.8-flash-tts',
                 mp3_bytes: mp3Buffer.length,
                 duration_anomaly: synthesisNotes.some(n => n.code === 'SPEECH_RATE_ANOMALY' || n.code === 'EMPTY_OR_CORRUPT_AUDIO'),
                 notes: synthesisNotes
