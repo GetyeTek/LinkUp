@@ -860,9 +860,31 @@
                         </h2>
                         <p class="text-[11px] text-gray-400">Plays animated 4:3 HTML scenes from <code>Video_Directed/</code> inside an isolated frame.</p>
                     </div>
-                    <button id="btn-dirprev-refresh" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
-                        ↻ Refresh
-                    </button>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button id="btn-dirprev-play" class="bg-gradient-to-r from-sky-600 to-emerald-500 hover:from-sky-500 hover:to-emerald-400 text-white text-xs font-black px-3 py-1.5 rounded-lg shadow transition">
+                            ▶ Play Synced
+                        </button>
+                        <button id="btn-dirprev-db-toggle" class="bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 text-xs font-bold px-2.5 py-1.5 rounded-lg transition" title="Supabase credentials for fetching audio_url & timeline">
+                            🔑 DB
+                        </button>
+                        <button id="btn-dirprev-refresh" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                            ↻ Refresh
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Collapsible Supabase Config for Player -->
+                <div id="player-supa-bar" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-gray-800 text-xs">
+                    <div>
+                        <label class="text-[10px] text-gray-400 uppercase font-bold">Supabase URL</label>
+                        <input id="input-player-supa-url" type="text" placeholder="https://xyz.supabase.co"
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs font-mono text-gray-200 outline-none focus:border-sky-500 mt-0.5" />
+                    </div>
+                    <div>
+                        <label class="text-[10px] text-gray-400 uppercase font-bold">Supabase Anon / Service Key</label>
+                        <input id="input-player-supa-key" type="password" placeholder="eyJhbGciOiJIUz..."
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs font-mono text-gray-200 outline-none focus:border-sky-500 mt-0.5" />
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -1052,6 +1074,99 @@
         </button>
     </div>
 
+    <!-- Fullscreen Synced Micro-Lesson Cinema Player -->
+    <div id="modal-lesson-player" class="hidden fixed inset-0 z-[90] bg-[#06090F] flex flex-col select-none">
+        <!-- Top Player Bar -->
+        <div class="px-3 sm:px-4 py-2.5 bg-[#0D1117]/95 border-b border-gray-800 flex items-center justify-between gap-2 shrink-0">
+            <div class="min-w-0">
+                <div id="player-title" class="text-xs sm:text-sm font-black text-white truncate">Micro-Lesson Player</div>
+                <div id="player-subtitle" class="text-[10px] text-sky-400 font-mono truncate">Ready</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <span id="player-layer-pill" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-gray-800 text-gray-300 border border-gray-700">Stage</span>
+                <button id="btn-player-close" class="bg-gray-800 hover:bg-rose-900/80 text-gray-200 hover:text-white border border-gray-700 px-2.5 py-1 rounded-lg text-xs font-bold transition">
+                    ✕ Close
+                </button>
+            </div>
+        </div>
+
+        <!-- Center 4:3 Synced Cinema Stage -->
+        <div class="flex-1 flex flex-col items-center justify-center p-2 sm:p-4 overflow-hidden relative bg-[#05070C]">
+            <div id="player-stage-box" class="relative w-full max-w-4xl aspect-[4/3] max-h-full bg-black rounded-xl overflow-hidden border border-gray-800 shadow-2xl">
+                <!-- Idle / Clear Stage Layer -->
+                <div id="player-empty-layer" class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#0F172A] to-[#06090F] transition-opacity duration-300">
+                    <div class="text-2xl mb-2">🎬</div>
+                    <div id="player-empty-title" class="text-sm sm:text-base font-black text-white">Preparing Lesson...</div>
+                    <div id="player-empty-sub" class="text-xs text-gray-400 font-mono mt-1">Loading assets</div>
+                </div>
+
+                <!-- Image + Camera Zoom/Pan Layer -->
+                <div id="player-img-layer" class="absolute inset-0 opacity-0 pointer-events-none transition-opacity duration-300 bg-black">
+                    <div id="player-camera" class="relative w-full h-full origin-top-left" style="transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform;">
+                        <img id="player-stage-img" class="w-full h-full object-contain block" alt="Lesson slide" />
+                        <div id="player-spotlight-box" class="hidden absolute rounded-md pointer-events-none" style="border: 2px solid #38bdf8; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.56), 0 0 18px rgba(56, 189, 248, 0.55); transition: all 0.45s cubic-bezier(0.22, 1, 0.36, 1);"></div>
+                    </div>
+                    <div id="player-node-badge" class="hidden absolute bottom-2 left-2 px-2.5 py-1 rounded-lg bg-black/75 border border-sky-500/40 text-[11px] font-bold text-sky-200 backdrop-blur-sm"></div>
+                </div>
+
+                <!-- Isolated HTML Scene Layer -->
+                <div id="player-html-layer" class="absolute inset-0 opacity-0 pointer-events-none transition-opacity duration-300 bg-black">
+                    <iframe id="player-html-iframe" sandbox="allow-same-origin" class="w-full h-full border-0 block bg-black" title="Synced HTML scene"></iframe>
+                </div>
+
+                <!-- External Photo / Editorial Fallback Layer -->
+                <div id="player-ext-layer" class="absolute inset-0 opacity-0 pointer-events-none transition-opacity duration-300 bg-[#0B1120] flex items-center justify-center p-4">
+                    <img id="player-ext-img" class="hidden w-full h-full object-contain rounded-lg" alt="External reference" />
+                    <div id="player-ext-fallback" class="w-full h-full rounded-xl border border-dashed border-amber-500/50 bg-gradient-to-br from-[#1A1610] via-[#111827] to-[#0B1120] flex flex-col items-center justify-center text-center p-5 space-y-2.5">
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-950/90 text-amber-300 border border-amber-600/60">
+                            📷 External Photo Placeholder (Pending Fetch)
+                        </span>
+                        <div id="player-ext-title" class="text-sm sm:text-lg font-black text-amber-100"></div>
+                        <p id="player-ext-desc" class="text-[11px] sm:text-xs text-gray-300 max-w-lg leading-relaxed"></p>
+                        <div id="player-ext-query" class="px-3 py-1 rounded-lg bg-black/60 border border-gray-700 text-[10px] font-mono text-sky-300 max-w-full truncate"></div>
+                    </div>
+                </div>
+
+                <!-- Preload / Buffering Overlay -->
+                <div id="player-loading-overlay" class="hidden absolute inset-0 z-30 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center gap-2 text-xs text-sky-300 font-mono">
+                    <div class="w-6 h-6 border-2 border-sky-400 border-t-transparent rounded-full animate-spin"></div>
+                    <span id="player-loading-text">Fetching audio &amp; preloading images...</span>
+                </div>
+            </div>
+
+            <!-- Live Karaoke Captions Bar -->
+            <div id="player-captions-bar" class="w-full max-w-4xl mt-2 px-3 py-1.5 rounded-xl bg-black/75 border border-gray-800/90 text-center text-xs sm:text-sm text-gray-300 min-h-[2.2rem] flex items-center justify-center flex-wrap gap-x-1.5 leading-snug">
+                <span class="text-gray-600 font-mono text-[11px]">Captions appear here during playback</span>
+            </div>
+        </div>
+
+        <!-- Bottom Player Transport Controls -->
+        <div class="px-3 sm:px-5 py-3 bg-[#0D1117]/95 border-t border-gray-800 space-y-2.5 shrink-0">
+            <!-- Timeline Scrubber with Cue Tick Markers -->
+            <div class="relative w-full h-5 flex items-center">
+                <div id="player-cue-ticks" class="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-2 pointer-events-none"></div>
+                <input id="player-seek-bar" type="range" min="0" max="100" step="0.05" value="0"
+                       class="relative z-10 w-full accent-sky-400 cursor-pointer h-1.5 bg-gray-700/80 rounded-lg" />
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-player-back10" class="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 px-2.5 py-1.5 rounded-lg font-mono font-bold">-10s</button>
+                    <button id="btn-player-playpause" class="bg-sky-500 hover:bg-sky-400 text-[#06090F] px-4 py-1.5 rounded-lg font-black text-xs min-w-[78px]">▶ Play</button>
+                    <button id="btn-player-fwd10" class="bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 px-2.5 py-1.5 rounded-lg font-mono font-bold">+10s</button>
+                    <span id="player-time-readout" class="font-mono text-[11px] text-gray-300 ml-1">00:00 / 00:00</span>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-player-speed" class="bg-gray-800 hover:bg-gray-700 text-sky-300 border border-gray-700 px-2.5 py-1.5 rounded-lg font-mono font-bold">1×</button>
+                    <button id="btn-player-cc" class="bg-sky-950 text-sky-300 border border-sky-600/70 px-2.5 py-1.5 rounded-lg font-bold">CC</button>
+                    <button id="btn-player-spot" class="bg-indigo-950 text-indigo-300 border border-indigo-600/70 px-2.5 py-1.5 rounded-lg font-bold">Spot</button>
+                </div>
+            </div>
+        </div>
+
+        <audio id="player-audio-el" preload="auto"></audio>
+    </div>
     <!-- Live Worker Stream & Image Preview Modal -->
     <div id="modal-worker-stream" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
         <div class="bg-[#161B22] border border-gray-700 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
@@ -1490,6 +1605,8 @@
             directorTurn2Prompt: DEFAULT_DIRECTOR_TURN2_PROMPT,
             directorOutputDir: '',
             directorCrossOffs: {},
+            playerSupaUrl: '',
+            playerSupaKey: '',
             directorQuotaState: {
                 dayKey: new Date().toISOString().slice(0, 10),
                 exhaustedProfiles: {},
@@ -1728,6 +1845,10 @@
             document.getElementById('input-director-turn1-prompt').value = state.directorTurn1Prompt || DEFAULT_DIRECTOR_TURN1_PROMPT;
             document.getElementById('input-director-turn2-prompt').value = state.directorTurn2Prompt || DEFAULT_DIRECTOR_TURN2_PROMPT;
             document.getElementById('input-director-output-dir').value = state.directorOutputDir || '';
+            const savedSupaUrl = state.playerSupaUrl || (function(){ try { return localStorage.getItem('miron_ingestor_supa_url') || ''; } catch(_) { return ''; } })();
+            const savedSupaKey = state.playerSupaKey || (function(){ try { return localStorage.getItem('miron_ingestor_supa_key') || ''; } catch(_) { return ''; } })();
+            if (document.getElementById('input-player-supa-url')) document.getElementById('input-player-supa-url').value = savedSupaUrl;
+            if (document.getElementById('input-player-supa-key')) document.getElementById('input-player-supa-key').value = savedSupaKey;
                 renderPipelineUI();
             }
         }
@@ -6924,6 +7045,590 @@
         document.getElementById('btn-dirprev-prev').onclick = function() { renderDirPrevSceneAt(dirPrevSceneIdx - 1); };
         document.getElementById('btn-dirprev-next').onclick = function() { renderDirPrevSceneAt(dirPrevSceneIdx + 1); };
         document.getElementById('btn-dirprev-replay').onclick = function() { renderDirPrevSceneAt(dirPrevSceneIdx); };
+        // =========================================================================
+        // 13. FULLSCREEN SYNCED MICRO-LESSON CINEMA PLAYER
+        // =========================================================================
+        const playerModalEl = document.getElementById('modal-lesson-player');
+        const playerAudioEl = document.getElementById('player-audio-el');
+        const playerSeekBar = document.getElementById('player-seek-bar');
+        const playerSpeeds = [1, 1.25, 1.5, 0.75];
+        let playerSpeedIdx = 0;
+        let playerCaptionsOn = true;
+        let playerSpotlightOn = true;
+        let playerIsSeeking = false;
+        let playerRafId = null;
+
+        let playerLessonData = null; // local directed JSON
+        let playerRemoteRow = null;  // { audio_url, duration_seconds, cue_timeline, word_timestamps }
+        let playerCueTimeline = [];
+        let playerWords = [];
+        let playerImagesByBase = new Map();
+        let playerBoundsByBase = new Map();
+        let playerHtmlById = new Map();
+        let playerExtById = new Map();
+        let playerRenderKey = '';
+        let playerCurrentCaptionWordIdx = -2;
+        const playerRemoteCache = new Map();
+
+        function formatPlayerTime(sec) {
+            const s = Math.max(0, Math.floor(Number(sec) || 0));
+            const m = Math.floor(s / 60);
+            const r = s % 60;
+            return (m < 10 ? '0' + m : '' + m) + ':' + (r < 10 ? '0' + r : '' + r);
+        }
+
+        function getPlayerSupaCreds() {
+            const urlEl = document.getElementById('input-player-supa-url');
+            const keyEl = document.getElementById('input-player-supa-key');
+            let url = (urlEl ? urlEl.value : '').trim().replace(/\/+$/, '');
+            let key = (keyEl ? keyEl.value : '').trim();
+            if (!url) { try { url = (localStorage.getItem('miron_ingestor_supa_url') || '').trim().replace(/\/+$/, ''); } catch(_) {} }
+            if (!key) { try { key = (localStorage.getItem('miron_ingestor_supa_key') || '').trim(); } catch(_) {} }
+            return { url, key };
+        }
+
+        document.getElementById('btn-dirprev-db-toggle').onclick = function() {
+            document.getElementById('player-supa-bar').classList.toggle('hidden');
+        };
+        document.getElementById('input-player-supa-url').onchange = function() {
+            state.playerSupaUrl = this.value.trim().replace(/\/+$/, '');
+            saveState();
+        };
+        document.getElementById('input-player-supa-key').onchange = function() {
+            state.playerSupaKey = this.value.trim();
+            saveState();
+        };
+
+        async function fetchMicroLessonRemote(courseCode, chNum, scNum) {
+            const cacheKey = courseCode + '__' + chNum + '__' + scNum;
+            const creds = getPlayerSupaCreds();
+            if (!creds.url || !creds.key) {
+                document.getElementById('player-supa-bar').classList.remove('hidden');
+                throw new Error('Enter Supabase URL & Key under 🔑 DB first.');
+            }
+            const endpoint = creds.url + '/rest/v1/micro_lessons?course_code=eq.' + encodeURIComponent(courseCode) +
+                '&chapter_number=eq.' + encodeURIComponent(String(chNum)) +
+                '&script_number=eq.' + encodeURIComponent(String(scNum)) +
+                '&select=id,audio_url,duration_seconds,cue_timeline,word_timestamps,status,error_message,section_title&limit=1';
+
+            const res = await fetch(endpoint, {
+                headers: {
+                    'Authorization': 'Bearer ' + creds.key,
+                    'apikey': creds.key
+                }
+            });
+            if (!res.ok) {
+                const txt = await res.text();
+                throw new Error('Supabase HTTP ' + res.status + ': ' + txt.slice(0, 140));
+            }
+            const rows = await res.json();
+            if (!Array.isArray(rows) || rows.length === 0) {
+                throw new Error('Lesson not found in micro_lessons yet. Upload it via visual-ingestor.html first!');
+            }
+            const row = rows[0];
+            if (row.status !== 'ready') {
+                throw new Error('Audio status is "' + row.status + '"' + (row.error_message ? (' — ' + row.error_message.slice(0, 100)) : ' (wait for GitHub Actions pipeline to finish!).'));
+            }
+            if (!row.audio_url) {
+                throw new Error('Lesson is marked ready but audio_url is empty.');
+            }
+            playerRemoteCache.set(cacheKey, row);
+            return row;
+        }
+
+        async function preloadAllImagesForPlayer(courseCode, boundsImages, onProgress) {
+            playerImagesByBase.clear();
+            const total = boundsImages.length;
+            if (total === 0) return;
+
+            const missing = [];
+            boundsImages.forEach(function(im) {
+                const base = cleanImgBase(im.filename || im.archive_file).toLowerCase();
+                const cacheKey = courseCode + '::' + cleanImgBase(im.filename || im.archive_file);
+                if (previewImageCache.has(cacheKey)) {
+                    playerImagesByBase.set(base, previewImageCache.get(cacheKey));
+                } else {
+                    missing.push(im);
+                }
+            });
+
+            let loaded = total - missing.length;
+            if (onProgress) onProgress(loaded, total);
+            if (missing.length === 0) return;
+
+            const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
+            const masterZip = outputDir + '/' + courseCode + '.zip';
+            const bundleDir = getBoundsBundlesRoot() + '/' + courseCode;
+            const tmpDir = outputDir + '/.tmp_play_' + Date.now();
+            const wanted = missing.map(function(im) {
+                return { base: cleanImgBase(im.filename || im.archive_file), arc: im.archive_file || '' };
+            });
+
+            try {
+                const pyCode = [
+                    'import os, json, base64, zipfile',
+                    'master_zip = ' + JSON.stringify(masterZip),
+                    'bundle_dir = ' + JSON.stringify(bundleDir),
+                    'tmp_dir = ' + JSON.stringify(tmpDir),
+                    'wanted = ' + JSON.stringify(wanted),
+                    'os.makedirs(tmp_dir, exist_ok=True)',
+                    'found = {}',
+                    'def scan_zip(zp):',
+                    '    if not os.path.exists(zp):',
+                    '        return',
+                    '    with zipfile.ZipFile(zp, "r") as z:',
+                    '        names = z.namelist()',
+                    '        by_base = {}',
+                    '        for n in names:',
+                    '            if n.lower().endswith(".json"):',
+                    '                continue',
+                    '            by_base[os.path.splitext(os.path.basename(n))[0]] = n',
+                    '        for idx, w in enumerate(wanted):',
+                    '            if w["base"] in found:',
+                    '                continue',
+                    '            hit = w["arc"] if (w["arc"] and w["arc"] in names) else by_base.get(w["base"])',
+                    '            if not hit:',
+                    '                continue',
+                    '            ext = os.path.splitext(hit)[1].lower()',
+                    '            mime = "image/jpeg" if ext in (".jpg", ".jpeg") else ("image/webp" if ext == ".webp" else "image/png")',
+                    '            out_p = os.path.join(tmp_dir, f"img_{idx}.b64")',
+                    '            with open(out_p, "w", encoding="utf-8") as bf:',
+                    '                bf.write("data:" + mime + ";base64," + base64.b64encode(z.read(hit)).decode("ascii"))',
+                    '            found[w["base"]] = out_p',
+                    'scan_zip(master_zip)',
+                    'if len(found) < len(wanted) and os.path.isdir(bundle_dir):',
+                    '    for fn in sorted(os.listdir(bundle_dir)):',
+                    '        if fn.lower().endswith(".zip"):',
+                    '            scan_zip(os.path.join(bundle_dir, fn))',
+                    'print("P_LOAD:" + json.dumps(found))'
+                ].join('\n');
+
+                const pyOut = await runPythonCapture(pyCode);
+                const line = String(pyOut || '').split(/\r?\n/).find(l => l.startsWith('P_LOAD:'));
+                if (line) {
+                    const map = JSON.parse(line.slice(7));
+                    const keys = Object.keys(map);
+                    for (let i = 0; i < keys.length; i++) {
+                        const base = keys[i];
+                        const dataUrl = await Omni.fs.read(map[base]);
+                        if (dataUrl) {
+                            playerImagesByBase.set(base.toLowerCase(), dataUrl);
+                            previewImageCache.set(courseCode + '::' + base, dataUrl);
+                        }
+                        loaded++;
+                        if (onProgress) onProgress(loaded, total);
+                    }
+                }
+            } finally {
+                try {
+                    await runPythonCapture('import shutil, os\np = ' + JSON.stringify(tmpDir) + '\nif os.path.isdir(p): shutil.rmtree(p, ignore_errors=True)');
+                } catch(_) {}
+            }
+        }
+
+        function setPlayerLayerOpacity(activeMode) {
+            const layers = {
+                empty: document.getElementById('player-empty-layer'),
+                image: document.getElementById('player-img-layer'),
+                html: document.getElementById('player-html-layer'),
+                ext: document.getElementById('player-ext-layer')
+            };
+            Object.keys(layers).forEach(function(k) {
+                if (!layers[k]) return;
+                if (k === activeMode) {
+                    layers[k].classList.remove('opacity-0', 'pointer-events-none');
+                    layers[k].classList.add('opacity-100');
+                } else {
+                    layers[k].classList.add('opacity-0', 'pointer-events-none');
+                    layers[k].classList.remove('opacity-100');
+                }
+            });
+        }
+
+        function applyPlayerCamera(box, nodeLabel) {
+            const camEl = document.getElementById('player-camera');
+            const spotEl = document.getElementById('player-spotlight-box');
+            const badgeEl = document.getElementById('player-node-badge');
+            if (!camEl || !spotEl || !badgeEl) return;
+
+            if (!box) {
+                camEl.style.transform = 'translate(0%, 0%) scale(1)';
+                spotEl.classList.add('hidden');
+                badgeEl.classList.add('hidden');
+                return;
+            }
+            const ymin = box[0], xmin = box[1], ymax = box[2], xmax = box[3];
+            const bw = Math.max(0.04, (xmax - xmin) / 1000);
+            const bh = Math.max(0.04, (ymax - ymin) / 1000);
+            const cx = (xmin + xmax) / 2000;
+            const cy = (ymin + ymax) / 2000;
+            const scale = Math.min(3.4, Math.max(1.12, Math.min(0.78 / bw, 0.78 / bh)));
+            let tx = 0.5 - cx * scale;
+            let ty = 0.5 - cy * scale;
+            tx = Math.min(0, Math.max(1 - scale, tx));
+            ty = Math.min(0, Math.max(1 - scale, ty));
+            camEl.style.transform = 'translate(' + (tx * 100).toFixed(3) + '%, ' + (ty * 100).toFixed(3) + '%) scale(' + scale.toFixed(3) + ')';
+
+            if (playerSpotlightOn) {
+                spotEl.style.top = (ymin / 10) + '%';
+                spotEl.style.left = (xmin / 10) + '%';
+                spotEl.style.width = ((xmax - xmin) / 10) + '%';
+                spotEl.style.height = ((ymax - ymin) / 10) + '%';
+                spotEl.classList.remove('hidden');
+            } else {
+                spotEl.classList.add('hidden');
+            }
+            if (nodeLabel) {
+                badgeEl.innerText = nodeLabel;
+                badgeEl.classList.remove('hidden');
+            } else {
+                badgeEl.classList.add('hidden');
+            }
+        }
+
+        function resolvePlayerStageAt(t) {
+            let mode = 'empty';
+            let activeImgBase = '';
+            let activeZoomNode = '';
+            let activeHtmlId = '';
+            let activeExtId = '';
+
+            for (let i = 0; i < playerCueTimeline.length; i++) {
+                const c = playerCueTimeline[i];
+                if ((Number(c.time) || 0) > t + 0.04) break;
+                const type = String(c.type || '').trim();
+                const target = String(c.target || '').trim();
+                if (type === 'show_image') {
+                    mode = 'image';
+                    activeImgBase = cleanImgBase(target).toLowerCase();
+                    activeZoomNode = '';
+                    activeHtmlId = '';
+                    activeExtId = '';
+                } else if (type === 'zoom' || type === 'focus' || type === 'spotlight') {
+                    if (activeImgBase) {
+                        mode = 'image';
+                        activeZoomNode = (target === 'overview' || target === 'reset') ? '' : target;
+                    }
+                } else if (type === 'overview' || type === 'zoom_reset') {
+                    if (activeImgBase) {
+                        mode = 'image';
+                        activeZoomNode = '';
+                    }
+                } else if (type === 'show_html') {
+                    mode = 'html';
+                    activeHtmlId = target;
+                    activeImgBase = '';
+                    activeZoomNode = '';
+                    activeExtId = '';
+                } else if (type === 'show_ext_image') {
+                    mode = 'ext';
+                    activeExtId = target;
+                    activeImgBase = '';
+                    activeZoomNode = '';
+                    activeHtmlId = '';
+                } else if (type === 'clear_stage' || type === 'clear_all' || type === 'reset_stage') {
+                    mode = 'empty';
+                    activeImgBase = '';
+                    activeZoomNode = '';
+                    activeHtmlId = '';
+                    activeExtId = '';
+                }
+            }
+            return { mode, activeImgBase, activeZoomNode, activeHtmlId, activeExtId };
+        }
+
+        function syncPlayerStageToTime(t) {
+            const st = resolvePlayerStageAt(t);
+            const key = st.mode + '|' + st.activeImgBase + '|' + st.activeZoomNode + '|' + st.activeHtmlId + '|' + st.activeExtId + '|' + (playerSpotlightOn ? '1' : '0');
+            if (key === playerRenderKey) return;
+            const prevParts = playerRenderKey.split('|');
+            const prevMode = prevParts[0];
+            const prevImg = prevParts[1];
+            const prevHtml = prevParts[3];
+            playerRenderKey = key;
+
+            const pill = document.getElementById('player-layer-pill');
+
+            if (st.mode === 'image') {
+                const imgEl = document.getElementById('player-stage-img');
+                const dataUrl = playerImagesByBase.get(st.activeImgBase);
+                if (prevMode !== 'image' || prevImg !== st.activeImgBase) {
+                    if (dataUrl) imgEl.src = dataUrl;
+                }
+                const imgRec = playerBoundsByBase.get(st.activeImgBase);
+                let zoomBox = null;
+                let zoomLabel = '';
+                if (st.activeZoomNode && imgRec && Array.isArray(imgRec.nodes)) {
+                    const hit = imgRec.nodes.find(n => String(n.id) === st.activeZoomNode);
+                    if (hit) { zoomBox = hit.box; zoomLabel = hit.label || hit.id; }
+                }
+                applyPlayerCamera(zoomBox, zoomLabel);
+                setPlayerLayerOpacity('image');
+                pill.innerText = zoomBox ? ('Zoom: ' + (zoomLabel || st.activeZoomNode)) : ('Image: ' + st.activeImgBase);
+                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-950 text-sky-300 border border-sky-700';
+            } else if (st.mode === 'html') {
+                if (prevMode !== 'html' || prevHtml !== st.activeHtmlId) {
+                    const sc = playerHtmlById.get(st.activeHtmlId);
+                    const iframe = document.getElementById('player-html-iframe');
+                    if (sc) {
+                        iframe.srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+                            '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;}' +
+                            (sc.css || '') + '</style></head><body>' + (sc.html || '') + '</body></html>';
+                    }
+                }
+                setPlayerLayerOpacity('html');
+                pill.innerText = 'HTML: ' + st.activeHtmlId;
+                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-700';
+            } else if (st.mode === 'ext') {
+                const ext = playerExtById.get(st.activeExtId);
+                const extImgEl = document.getElementById('player-ext-img');
+                const extFb = document.getElementById('player-ext-fallback');
+                if (ext && ext.image_url) {
+                    extImgEl.src = ext.image_url;
+                    extImgEl.classList.remove('hidden');
+                    extFb.classList.add('hidden');
+                } else {
+                    extImgEl.classList.add('hidden');
+                    extFb.classList.remove('hidden');
+                    document.getElementById('player-ext-title').innerText = (ext && ext.title) || st.activeExtId;
+                    document.getElementById('player-ext-desc').innerText = (ext && ext.description) || 'Real-world reference photo requested by the Director.';
+                    document.getElementById('player-ext-query').innerText = 'Search: ' + ((ext && ext.search_query) || st.activeExtId);
+                }
+                setPlayerLayerOpacity('ext');
+                pill.innerText = 'Photo: ' + st.activeExtId;
+                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-950 text-amber-300 border border-amber-700';
+            } else {
+                setPlayerLayerOpacity('empty');
+                pill.innerText = 'Stage';
+                pill.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-gray-800 text-gray-300 border border-gray-700';
+            }
+        }
+
+        function syncPlayerCaptions(t) {
+            const bar = document.getElementById('player-captions-bar');
+            if (!bar) return;
+            if (!playerCaptionsOn) {
+                bar.classList.add('hidden');
+                return;
+            }
+            bar.classList.remove('hidden');
+            if (!playerWords || playerWords.length === 0) return;
+
+            let activeIdx = -1;
+            for (let i = 0; i < playerWords.length; i++) {
+                const w = playerWords[i];
+                if (t >= w.start && t <= w.end + 0.15) { activeIdx = i; break; }
+                if (t > w.end) activeIdx = i;
+            }
+            if (activeIdx === playerCurrentCaptionWordIdx) return;
+            playerCurrentCaptionWordIdx = activeIdx;
+            if (activeIdx < 0) {
+                bar.innerHTML = '';
+                return;
+            }
+            const winStart = Math.max(0, activeIdx - 5);
+            const winEnd = Math.min(playerWords.length, activeIdx + 7);
+            const parts = [];
+            for (let k = winStart; k < winEnd; k++) {
+                const wt = escapeHtml(playerWords[k].word || '');
+                if (k === activeIdx) parts.push('<span class="text-sky-300 font-bold underline decoration-sky-400/70 underline-offset-4">' + wt + '</span>');
+                else parts.push('<span class="' + (k < activeIdx ? 'text-gray-400' : 'text-gray-200') + '">' + wt + '</span>');
+            }
+            bar.innerHTML = parts.join(' ');
+        }
+
+        function renderPlayerCueTicks(duration) {
+            const wrap = document.getElementById('player-cue-ticks');
+            if (!wrap) return;
+            wrap.innerHTML = '';
+            if (!duration || duration <= 0) return;
+            playerCueTimeline.forEach(function(c) {
+                const pct = Math.min(100, Math.max(0, ((Number(c.time) || 0) / duration) * 100));
+                const dot = document.createElement('span');
+                const col = c.type === 'show_html' ? 'bg-emerald-400'
+                    : (c.type === 'show_image' ? 'bg-sky-400'
+                    : (c.type === 'zoom' ? 'bg-amber-300'
+                    : (c.type === 'show_ext_image' ? 'bg-orange-400' : 'bg-gray-400')));
+                dot.className = 'absolute top-0 bottom-0 w-1 rounded-full opacity-85 ' + col;
+                dot.style.left = pct.toFixed(2) + '%';
+                wrap.appendChild(dot);
+            });
+        }
+
+        function startPlayerLoop() {
+            if (playerRafId) cancelAnimationFrame(playerRafId);
+            const tick = function() {
+                if (playerModalEl.classList.contains('hidden')) return;
+                const t = playerAudioEl.currentTime || 0;
+                const dur = playerAudioEl.duration || (playerRemoteRow && Number(playerRemoteRow.duration_seconds)) || 0;
+                if (!playerIsSeeking && dur > 0) {
+                    playerSeekBar.max = String(dur);
+                    playerSeekBar.value = String(t);
+                }
+                document.getElementById('player-time-readout').innerText = formatPlayerTime(t) + ' / ' + formatPlayerTime(dur);
+                syncPlayerStageToTime(t);
+                syncPlayerCaptions(t);
+                playerRafId = requestAnimationFrame(tick);
+            };
+            playerRafId = requestAnimationFrame(tick);
+        }
+
+        function closeLessonPlayer() {
+            if (playerRafId) { cancelAnimationFrame(playerRafId); playerRafId = null; }
+            playerAudioEl.pause();
+            playerModalEl.classList.add('hidden');
+            try { if (document.fullscreenElement) document.exitFullscreen(); } catch(_) {}
+        }
+
+        async function launchSyncedLessonPlayer() {
+            if (!dirPrevData) {
+                Omni.toast('Select a directed script first!');
+                return;
+            }
+            playerLessonData = dirPrevData;
+            playerRenderKey = '';
+            playerCurrentCaptionWordIdx = -2;
+
+            document.getElementById('player-title').innerText = playerLessonData.section_title || 'Micro-Lesson';
+            document.getElementById('player-subtitle').innerText =
+                playerLessonData.course_code + ' • Ch ' + playerLessonData.chapter_number + ' Sc ' + playerLessonData.script_number;
+            document.getElementById('player-empty-title').innerText = playerLessonData.section_title || 'Micro-Lesson';
+            document.getElementById('player-empty-sub').innerText =
+                playerLessonData.course_code + ' • Ch ' + playerLessonData.chapter_number + ' Sc ' + playerLessonData.script_number;
+
+            setPlayerLayerOpacity('empty');
+            playerModalEl.classList.remove('hidden');
+            const loadOverlay = document.getElementById('player-loading-overlay');
+            const loadTxt = document.getElementById('player-loading-text');
+            loadOverlay.classList.remove('hidden');
+
+            try { if (playerModalEl.requestFullscreen) playerModalEl.requestFullscreen().catch(function(){}); } catch(_) {}
+
+            try {
+                // Index local HTML, Bounds, and External Photo definitions
+                playerBoundsByBase.clear();
+                const bImgs = (playerLessonData.bounds_manifest && Array.isArray(playerLessonData.bounds_manifest.images))
+                    ? playerLessonData.bounds_manifest.images : [];
+                bImgs.forEach(function(im) {
+                    playerBoundsByBase.set(cleanImgBase(im.filename || im.archive_file).toLowerCase(), im);
+                });
+
+                playerHtmlById.clear();
+                (playerLessonData.html_assets || []).forEach(function(h) {
+                    if (h && h.id) playerHtmlById.set(String(h.id), h);
+                });
+
+                playerExtById.clear();
+                (playerLessonData.external_image_requests || []).forEach(function(e) {
+                    if (e && e.id) playerExtById.set(String(e.id), e);
+                });
+
+                loadTxt.innerText = 'Fetching audio & timeline from Supabase...';
+                playerRemoteRow = await fetchMicroLessonRemote(
+                    playerLessonData.course_code,
+                    playerLessonData.chapter_number,
+                    playerLessonData.script_number
+                );
+                playerCueTimeline = Array.isArray(playerRemoteRow.cue_timeline) ? playerRemoteRow.cue_timeline : [];
+                playerWords = Array.isArray(playerRemoteRow.word_timestamps) ? playerRemoteRow.word_timestamps : [];
+
+                loadTxt.innerText = 'Preloading ' + bImgs.length + ' image(s) from phone ZIP...';
+                await preloadAllImagesForPlayer(playerLessonData.course_code, bImgs, function(done, total) {
+                    loadTxt.innerText = 'Preloading images (' + done + '/' + total + ')...';
+                });
+
+                loadTxt.innerText = 'Buffering audio stream...';
+                playerAudioEl.src = playerRemoteRow.audio_url;
+                playerAudioEl.playbackRate = playerSpeeds[playerSpeedIdx];
+                playerAudioEl.load();
+
+                const durGuess = Number(playerRemoteRow.duration_seconds) || 0;
+                playerSeekBar.max = String(durGuess > 0 ? durGuess : 100);
+                playerSeekBar.value = '0';
+                renderPlayerCueTicks(durGuess);
+                syncPlayerStageToTime(0);
+                startPlayerLoop();
+
+                try {
+                    await playerAudioEl.play();
+                    document.getElementById('btn-player-playpause').innerText = '⏸ Pause';
+                } catch(_) {
+                    document.getElementById('btn-player-playpause').innerText = '▶ Play';
+                }
+            } catch (err) {
+                Omni.toast(err.message);
+                closeLessonPlayer();
+                log(null, '🎬 Player Error: ' + err.message, 'text-rose-400');
+            } finally {
+                loadOverlay.classList.add('hidden');
+            }
+        }
+
+        document.getElementById('btn-dirprev-play').onclick = launchSyncedLessonPlayer;
+        document.getElementById('btn-player-close').onclick = closeLessonPlayer;
+        document.getElementById('btn-player-playpause').onclick = function() {
+            if (playerAudioEl.paused) {
+                playerAudioEl.play().catch(function(){});
+                this.innerText = '⏸ Pause';
+            } else {
+                playerAudioEl.pause();
+                this.innerText = '▶ Play';
+            }
+        };
+        document.getElementById('btn-player-back10').onclick = function() {
+            playerAudioEl.currentTime = Math.max(0, (playerAudioEl.currentTime || 0) - 10);
+        };
+        document.getElementById('btn-player-fwd10').onclick = function() {
+            const dur = playerAudioEl.duration || 99999;
+            playerAudioEl.currentTime = Math.min(dur, (playerAudioEl.currentTime || 0) + 10);
+        };
+        document.getElementById('btn-player-speed').onclick = function() {
+            playerSpeedIdx = (playerSpeedIdx + 1) % playerSpeeds.length;
+            const rate = playerSpeeds[playerSpeedIdx];
+            playerAudioEl.playbackRate = rate;
+            this.innerText = rate + '×';
+        };
+        document.getElementById('btn-player-cc').onclick = function() {
+            playerCaptionsOn = !playerCaptionsOn;
+            this.className = playerCaptionsOn
+                ? 'bg-sky-950 text-sky-300 border border-sky-600/70 px-2.5 py-1.5 rounded-lg font-bold'
+                : 'bg-gray-800 text-gray-500 border border-gray-700 px-2.5 py-1.5 rounded-lg font-bold';
+            playerCurrentCaptionWordIdx = -2;
+            syncPlayerCaptions(playerAudioEl.currentTime || 0);
+        };
+        document.getElementById('btn-player-spot').onclick = function() {
+            playerSpotlightOn = !playerSpotlightOn;
+            this.className = playerSpotlightOn
+                ? 'bg-indigo-950 text-indigo-300 border border-indigo-600/70 px-2.5 py-1.5 rounded-lg font-bold'
+                : 'bg-gray-800 text-gray-500 border border-gray-700 px-2.5 py-1.5 rounded-lg font-bold';
+            syncPlayerStageToTime(playerAudioEl.currentTime || 0);
+        };
+        playerSeekBar.addEventListener('input', function() {
+            playerIsSeeking = true;
+            const t = parseFloat(this.value) || 0;
+            syncPlayerStageToTime(t);
+            syncPlayerCaptions(t);
+            document.getElementById('player-time-readout').innerText = formatPlayerTime(t) + ' / ' + formatPlayerTime(playerAudioEl.duration || 0);
+        });
+        playerSeekBar.addEventListener('change', function() {
+            playerAudioEl.currentTime = parseFloat(this.value) || 0;
+            playerIsSeeking = false;
+        });
+        playerAudioEl.addEventListener('loadedmetadata', function() {
+            if (this.duration && isFinite(this.duration)) {
+                playerSeekBar.max = String(this.duration);
+                renderPlayerCueTicks(this.duration);
+            }
+        });
+        playerAudioEl.addEventListener('ended', function() {
+            document.getElementById('btn-player-playpause').innerText = '▶ Replay';
+        });
+        playerAudioEl.addEventListener('play', function() {
+            document.getElementById('btn-player-playpause').innerText = '⏸ Pause';
+        });
+        playerAudioEl.addEventListener('pause', function() {
+            document.getElementById('btn-player-playpause').innerText = '▶ Play';
+        });
 btnMasterLaunch.onclick = function() {
             if (state.factoryMode === 'director') launchDirectorFactory();
             else if (state.factoryMode === 'bounds') launchBoundsFactory();
