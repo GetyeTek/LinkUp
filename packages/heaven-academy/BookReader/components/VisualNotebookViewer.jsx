@@ -354,7 +354,9 @@ const VisualNotebookViewer = ({
         </button>
 
         <div className="vn-nav-center">
-          <span className="vn-nav-badge">Ch {activeSheet.chapter_num}</span>
+          <span className="vn-nav-badge">
+            {activeSheet.page_type === 'glossary' ? 'Dictionary' : `Ch ${activeSheet.chapter_num}`}
+          </span>
           <span className="vn-nav-title">{activeSheet.topic_title}</span>
           <span className="vn-nav-bookpg">{bookPagesText}</span>
         </div>
