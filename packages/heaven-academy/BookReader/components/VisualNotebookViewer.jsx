@@ -7,7 +7,7 @@ import './VisualNotebookViewer.css';
 const notebookSheetsCache = new Map();
 
 // --- UNIVERSAL IN-FLIGHT THEME NORMALIZERS (AI CHAOS DEFENSE) ---
-const normalizeSheetCss = (rawCss) => {
+export const normalizeSheetCss = (rawCss) => {
   if (!rawCss) return '';
   return rawCss
     // 1. Sanitize font-family declarations so system-ui never hijacks Windows font-linking
@@ -32,7 +32,7 @@ const normalizeSheetCss = (rawCss) => {
     );
 };
 
-const normalizeSheetHtml = (rawHtml) => {
+export const normalizeSheetHtml = (rawHtml) => {
   if (!rawHtml) return '';
   try {
     const clean = DOMPurify.sanitize(rawHtml, {
@@ -521,7 +521,9 @@ const VisualNotebookViewer = ({
           }}
         >
         {sheets.map((sheet, sIdx) => {
-          const isLocked = !userProfile?.is_pro && sheet.chapter_number > 1;
+          const isLocked = typeof sheet.is_locked === 'boolean'
+            ? sheet.is_locked
+            : (!userProfile?.is_pro && sheet.chapter_number > 1);
 
           return (
           <article 
