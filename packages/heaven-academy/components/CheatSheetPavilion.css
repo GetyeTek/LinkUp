@@ -1,0 +1,317 @@
+/* --- LinkUp Cheat Sheet Pavilion --- */
+.csp-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1050;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-dark, #0b0e13);
+    color: var(--text-primary-dark, #f4f7fb);
+    font-family: 'Poppins', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    animation: cspIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes cspIn {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.csp-header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    background: var(--surface-dark, #11161e);
+    border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+}
+
+.csp-back-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary-dark, #fff);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.csp-header h2 {
+    margin: 0;
+    font-size: 1.12rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.csp-search-wrap {
+    flex-shrink: 0;
+    padding: 10px 14px 6px;
+    background: var(--bg-dark, #0b0e13);
+}
+
+.csp-search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--surface-dark, #141a23);
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+}
+
+.csp-search-box:focus-within {
+    border-color: var(--accent-teal, #42d7b8);
+}
+
+.csp-search-box i {
+    color: var(--text-secondary-dark, #94a3b8);
+    font-size: 0.85rem;
+}
+
+.csp-search-box input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--text-primary-dark, #fff);
+    font-family: inherit;
+    font-size: 0.86rem;
+}
+
+.csp-clear-btn {
+    border: 0;
+    background: none;
+    color: var(--text-secondary-dark, #94a3b8);
+    cursor: pointer;
+    padding: 4px;
+}
+
+.csp-scroll-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 14px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 860px;
+    width: 100%;
+    margin: 0 auto;
+    box-sizing: border-box;
+}
+
+.csp-section-tag {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent-teal, #42d7b8);
+    margin: 2px 2px 0;
+}
+
+.csp-course-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px;
+    border-radius: 18px;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+    background: var(--surface-dark, #141a23);
+    cursor: pointer;
+    transition: transform 0.18s ease, border-color 0.18s ease;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+}
+
+.csp-course-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(129, 140, 248, 0.55);
+}
+
+.csp-course-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(66, 215, 184, 0.22), rgba(129, 140, 248, 0.25));
+    border: 1px solid rgba(129, 140, 248, 0.35);
+    color: #a5b4fc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.csp-course-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.csp-course-code {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--accent-teal, #42d7b8);
+    letter-spacing: 0.05em;
+}
+
+.csp-course-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary-dark, #fff);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.csp-course-meta {
+    font-size: 0.76rem;
+    color: var(--text-secondary-dark, #94a3b8);
+    margin-top: 2px;
+}
+
+.csp-badge {
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #c7d2fe;
+    background: rgba(129, 140, 248, 0.16);
+    border: 1px solid rgba(129, 140, 248, 0.35);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.csp-badge.gold {
+    color: #f1c40f;
+    background: rgba(241, 196, 15, 0.14);
+    border-color: rgba(241, 196, 15, 0.35);
+}
+
+.csp-badge.teal {
+    color: var(--accent-teal, #42d7b8);
+    background: rgba(66, 215, 184, 0.14);
+    border-color: rgba(66, 215, 184, 0.32);
+}
+
+/* Chapter Card */
+.csp-chapter-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 15px;
+    border-radius: 16px;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.09));
+    background: var(--surface-dark, #141a23);
+    cursor: pointer;
+    transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.csp-chapter-card:hover {
+    border-color: var(--accent-teal, #42d7b8);
+    transform: translateY(-1px);
+}
+
+.csp-ch-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.csp-ch-num {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--accent-teal, #42d7b8);
+    text-transform: uppercase;
+}
+
+.csp-ch-title {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--text-primary-dark, #fff);
+    line-height: 1.3;
+}
+
+.csp-ch-summary {
+    font-size: 0.78rem;
+    color: var(--text-secondary-dark, #94a3b8);
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.csp-ch-foot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--text-secondary-dark, #94a3b8);
+    margin-top: 2px;
+}
+
+.csp-empty {
+    text-align: center;
+    padding: 3.5rem 1.5rem;
+    color: var(--text-secondary-dark, #94a3b8);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.csp-empty i {
+    font-size: 2.2rem;
+    color: #818cf8;
+    opacity: 0.7;
+}
+
+/* Light Theme */
+.csp-overlay.is-light {
+    background: #f3f5f8;
+    color: #0f172a;
+}
+
+.csp-overlay.is-light .csp-header,
+.csp-overlay.is-light .csp-search-wrap,
+.csp-overlay.is-light .csp-search-box,
+.csp-overlay.is-light .csp-course-card,
+.csp-overlay.is-light .csp-chapter-card {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.1);
+}
+
+.csp-overlay.is-light .csp-course-card,
+.csp-overlay.is-light .csp-chapter-card {
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+.csp-overlay.is-light .csp-course-title,
+.csp-overlay.is-light .csp-ch-title,
+.csp-overlay.is-light .csp-search-box input,
+.csp-overlay.is-light .csp-back-btn {
+    color: #0f172a;
+}
+
+.csp-overlay.is-light .csp-course-icon {
+    color: #4338ca;
+}
+
+.csp-overlay.is-light .csp-badge {
+    color: #4338ca;
+}
