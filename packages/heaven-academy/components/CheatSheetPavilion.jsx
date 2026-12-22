@@ -16,6 +16,7 @@ const CheatSheetPavilion = ({ onClose }) => {
     const [loadingChapters, setLoadingChapters] = useState(false);
 
     const [searchQuery, setSearchQuery] = useState('');
+    const [filterType, setFilterType] = useState('all'); // 'all' | 'glossary'
     const [searchResults, setSearchResults] = useState([]);
     const [searching, setSearching] = useState(false);
 
@@ -56,10 +57,13 @@ const CheatSheetPavilion = ({ onClose }) => {
         }
     };
 
-    // Debounced metadata search
+    const isDictionaryView = filterType === 'glossary' || Boolean(searchQuery.trim());
+
+    // Debounced metadata & Dictionary search
     useEffect(() => {
         const q = searchQuery.trim();
-        if (!q) {
+        const typeFilter = filterType === 'glossary' ? 'glossary' : null;
+        if (!q && !typeFilter) {
             setSearchResults([]);
             setSearching(false);
             return;
@@ -70,7 +74,8 @@ const CheatSheetPavilion = ({ onClose }) => {
                 const { data, error } = await supabase.rpc('search_cheat_sheets', {
                     p_query: q,
                     p_course_code: selectedCourse?.course_code || null,
-                    p_limit: 30
+                    p_limit: typeFilter ? 60 : 30,
+                    p_page_type: typeFilter
                 });
                 if (!error && Array.isArray(data)) {
                     setSearchResults(data);
@@ -82,13 +87,15 @@ const CheatSheetPavilion = ({ onClose }) => {
             } finally {
                 setSearching(false);
             }
-        }, 260);
+        }, q ? 260 : 40);
         return () => clearTimeout(timer);
-    }, [searchQuery, selectedCourse]);
+    }, [searchQuery, filterType, selectedCourse]);
 
     const handleBack = () => {
         if (searchQuery.trim()) {
             setSearchQuery('');
+        } else if (filterType === 'glossary') {
+            setFilterType('all');
         } else if (selectedCourse) {
             setSelectedCourse(null);
             setChapters([]);
@@ -110,7 +117,7 @@ const CheatSheetPavilion = ({ onClose }) => {
                 </h2>
             </header>
 
-            {/* Instant Search Bar */}
+            {/* Instant Search Bar + Dictionary Filter Pill */}
             <div className="csp-search-wrap">
                 <div className="csp-search-box">
                     <i className="fas fa-search"></i>
@@ -119,9 +126,11 @@ const CheatSheetPavilion = ({ onClose }) => {
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder={
-                            selectedCourse
-                                ? `Search ${selectedCourse.course_code.replace(/_/g, ' ')} sheets, topics, keywords...`
-                                : 'Search any topic, section or keyword...'
+                            filterType === 'glossary'
+                                ? 'Search key terms, vocabulary & expressions...'
+                                : selectedCourse
+                                    ? `Search ${selectedCourse.course_code.replace(/_/g, ' ')} sheets, topics, keywords...`
+                                    : 'Search any topic, section or keyword...'
                         }
                     />
                     {searchQuery && (
@@ -130,13 +139,33 @@ const CheatSheetPavilion = ({ onClose }) => {
                         </button>
                     )}
                 </div>
+                <div className="csp-filter-row">
+                    <button
+                        type="button"
+                        className={`csp-fpill ${filterType === 'all' ? 'active' : ''}`}
+                        onClick={() => setFilterType('all')}
+                    >
+                        {selectedCourse ? 'Chapters' : 'All Courses'}
+                    </button>
+                    <button
+                        type="button"
+                        className={`csp-fpill dict ${filterType === 'glossary' ? 'active' : ''}`}
+                        onClick={() => setFilterType(filterType === 'glossary' ? 'all' : 'glossary')}
+                    >
+                        <i className="fas fa-spell-check"></i> Dictionary
+                    </button>
+                </div>
             </div>
 
             <main className="csp-scroll-body">
-                {searchQuery.trim() ? (
+                {isDictionaryView ? (
                     <>
                         <span className="csp-section-tag">
-                            {searching ? 'Searching...' : `${searchResults.length} matching sheet${searchResults.length === 1 ? '' : 's'}`}
+                            {searching
+                                ? 'Searching...'
+                                : filterType === 'glossary'
+                                    ? `${searchResults.length} Dictionary ${searchResults.length === 1 ? 'entry' : 'entries'}`
+                                    : `${searchResults.length} matching sheet${searchResults.length === 1 ? '' : 's'}`}
                         </span>
                         {searching ? (
                             <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--accent-teal)' }}>
@@ -144,8 +173,12 @@ const CheatSheetPavilion = ({ onClose }) => {
                             </div>
                         ) : searchResults.length === 0 ? (
                             <div className="csp-empty">
-                                <i className="fas fa-search"></i>
-                                <p>No cheat sheets match "{searchQuery}".</p>
+                                <i className={filterType === 'glossary' ? 'fas fa-spell-check' : 'fas fa-search'}></i>
+                                <p>
+                                    {searchQuery.trim()
+                                        ? `No ${filterType === 'glossary' ? 'dictionary sheets' : 'cheat sheets'} match "${searchQuery}".`
+                                        : 'No dictionary sheets available yet for this selection.'}
+                                </p>
                             </div>
                         ) : (
                             searchResults.map((hit) => (
@@ -163,11 +196,16 @@ const CheatSheetPavilion = ({ onClose }) => {
                                         <span className="csp-ch-num">
                                             {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
                                         </span>
-                                        {hit.is_locked ? (
-                                            <span className="csp-badge gold"><i className="fas fa-lock"></i> Gold</span>
-                                        ) : (
-                                            <span className="csp-badge teal">Sheet {hit.page_number}</span>
-                                        )}
+                                        <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                                            {hit.page_type === 'glossary' && (
+                                                <span className="csp-badge gold">Dictionary</span>
+                                            )}
+                                            {hit.is_locked ? (
+                                                <span className="csp-badge gold"><i className="fas fa-lock"></i> Gold</span>
+                                            ) : (
+                                                <span className="csp-badge teal">Sheet {hit.page_number}</span>
+                                            )}
+                                        </div>
                                     </div>
                                     <div className="csp-ch-title">{hit.short_title || hit.section_title}</div>
                                     <div className="csp-ch-foot">
