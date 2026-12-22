@@ -569,3 +569,61 @@
 .csv-overlay.is-light .csv-lock-screen {
     background: radial-gradient(circle at center, rgba(241, 196, 15, 0.14), #f8faf9 68%);
 }
+.csv-dict-pill {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.15);
+    border: 1px solid rgba(251, 191, 36, 0.38);
+    padding: 1px 6px;
+    border-radius: 5px;
+    flex-shrink: 0;
+}
+
+.csv-overlay.is-light .csv-dict-pill {
+    color: #b45309;
+    background: rgba(180, 83, 9, 0.1);
+    border-color: rgba(180, 83, 9, 0.3);
+}
+
+.csv-drawer-pills {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 12px 2px;
+    flex-shrink: 0;
+}
+
+.csv-dpill {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.14));
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary-dark, #94a3b8);
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.68rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.csv-dpill.active {
+    background: var(--accent-teal, #42d7b8);
+    border-color: var(--accent-teal, #42d7b8);
+    color: #061310;
+}
+
+.csv-dpill.dict.active {
+    background: #fbbf24;
+    border-color: #fbbf24;
+    color: #161002;
+}
+
+.csv-overlay.is-light .csv-dpill:not(.active) {
+    background: rgba(15, 23, 42, 0.04);
+    color: #475569;
+    border-color: rgba(15, 23, 42, 0.12);
+}
