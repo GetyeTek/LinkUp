@@ -161,7 +161,7 @@ const CheatSheetPavilion = ({ onClose }) => {
                                 >
                                     <div className="csp-ch-top">
                                         <span className="csp-ch-num">
-                                            {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • §${hit.section_id}` : ''}
+                                            {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
                                         </span>
                                         {hit.is_locked ? (
                                             <span className="csp-badge gold"><i className="fas fa-lock"></i> Gold</span>
