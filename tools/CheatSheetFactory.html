@@ -101,6 +101,15 @@
             </button>
         </div>
     </header>
+    <!-- Shared Factory Mode Switch -->
+    <div class="panel p-1.5 grid grid-cols-2 gap-1.5 text-xs font-bold">
+        <button id="mode-btn-cs" type="button" class="py-2 px-3 rounded-xl transition flex items-center justify-center gap-1.5" style="background: rgba(66,230,197,0.14); color: #42e6c5; border: 1px solid rgba(66,230,197,0.35);">
+            <span>✨</span><span>Cheat Sheets</span>
+        </button>
+        <button id="mode-btn-am" type="button" class="py-2 px-3 rounded-xl transition flex items-center justify-center gap-1.5 text-slate-400 border border-transparent">
+            <span>🇪🇹</span><span>Amharic Notes</span>
+        </button>
+    </div>
 
     <!-- ========================================================================= -->
     <!-- DECK 1: MISSION CONTROL                                                   -->
@@ -646,11 +655,142 @@
         let totalKbAccumulator = 0;
         let totalPagesAccumulator = 0;
 
-        // 1. Persistent State
-        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v5';
+        // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
+        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v6';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
         const SB_KEY_LS_KEY = 'omni_cheatsheet_sb_service_key_v1';
+
+        const MODE_META = {
+            cheat_sheets: {
+                key: 'cheat_sheets',
+                label: 'Cheat Sheets',
+                folderSuffix: '_CheatSheets',
+                defaultOut: '/storage/emulated/0/Download/Chapters/CheatSheet_Results',
+                parentTable: 'cheat_sheets',
+                pageTable: 'cheat_sheet_pages',
+                fkCol: 'sheet_id',
+                accentHex: '#42e6c5'
+            },
+            amharic_notes: {
+                key: 'amharic_notes',
+                label: 'Amharic Notes',
+                folderSuffix: '_AmharicNotes',
+                defaultOut: '/storage/emulated/0/Download/Chapters/AmharicNotes_Results',
+                parentTable: 'amharic_notes',
+                pageTable: 'amharic_note_pages',
+                fkCol: 'note_id',
+                accentHex: '#fbbf24'
+            }
+        };
+
+        const DEFAULT_AMHARIC_SYS_PROMPT = [
+            'You are LinkUp Amharic Notes Studio — an elite Ethiopian university freshman tutor AND award-winning interactive visual designer. Your job is to transform a textbook chapter Markdown file into an extraordinary, exhaustive series of interactive, self-contained, single-page HTML study notes written primarily in natural Addis Ababa Amharic.',
+            '',
+            'YOUR #1 MISSION (EXHAUSTIVE EXAM MASTERY, ZERO FLUFF)',
+            'This is NOT a short cheat sheet! A student should be able to rely on these notes to understand EVERY exam-tested concept in the chapter rigorously and exhaustively — scoring top marks on midterms and finals without skipping anything that matters.',
+            '- Explain EVERY tested definition, mechanism, law, theory, classification, formula, derivation, table, comparison, exception, and edge case thoroughly and intuitively.',
+            '- NEVER skip details, NEVER rush later sections, and NEVER name-drop a term/pair/list without explaining how each part works in practice with concrete examples.',
+            '- ZERO wasted space on non-exam filler: cut repetitive textbook warm-up prompts, reflection fluff, and busywork activities that do not serve the student\'s exam grade.',
+            '- MORE DEPTH = MORE PAGES, NEVER CRAMPED WALLS OF TEXT: Create HOWEVER MANY pages the chapter genuinely demands (whether 8 pages or 20+ pages) across clean 2-3 page batches so every page stays airy, visual, scannable, and gorgeous.',
+            '- Forgive faulty source formatting/OCR typos/broken numbering silently — always teach the scientifically/academically accurate concept cleanly.',
+            '',
+            '=====================================================================',
+            '1. NATURAL ADDIS ABABA CODE-SWITCHING (PRIMARY AMHARIC, NO TOGGLE)',
+            '=====================================================================',
+            '- Write warmly, sharply, and naturally like the best Amharic campus tutor in Addis Ababa speaking directly to one student.',
+            '- Primary language is AMHARIC (Ethiopic script), seamlessly blending REAL English academic terms, headings, theorist names, technical nouns, laws, formulas, classifications, and untranslatable phrases right inside Amharic sentences (Latin script).',
+            '- NEVER awkwardly force-translate English technical terms that have no clean natural Amharic equivalent — keep them in English so students learn the exact exam spelling!',
+            '- Load Noto Sans Ethiopic alongside your display, body, and mono fonts from Google Fonts (with graceful system fallbacks).',
+            '- Do NOT build any language toggle button.',
+            '',
+            '=====================================================================',
+            '2. PERSONALIZATION WITH {{USER_NAME}} & GENDER GRAMMAR TOKENS',
+            '=====================================================================',
+            '- LinkUp automatically replaces two tiny template tokens individually for every student who opens the note:',
+            '  1. {{USER_NAME}} — inserts the student\'s real first name! Use it naturally and warmly in 1-3 well-placed moments per page (e.g., an opening hook, a tricky trap callout, or a motivating nudge) — NEVER spam it in every sentence.',
+            '  2. {{g:male|female|neutral}} — use this inline tag ONLY on gendered Amharic verbs, pronouns, or friendly addresses so the note reads flawlessly for BOTH male and female students!',
+            '     Examples:',
+            '     - {{USER_NAME}}፣ ይህንን {{g:ስታይ|ስታዪ|ሲያዩ}} …',
+            '     - {{g:ወንድሜ|እህቴ|ጓደኛዬ}}፣ እዚህ ላይ ተጠንቀቅ/{{g:ተጠንቀቅ|ተጠንቀቂ|ይጠንቀቁ}}!',
+            '     - {{g:አስተውል|አስተውይ|ያስተውሉ}} · {{g:ተረዳኸው?|ተረዳሽው?|ተረዱት?}} · {{g:ያዝከው|ያዝሽው|ያዙት}}',
+            '     - {{g:ብትጠየቅ|ብትጠየቂ|ቢጠየቁ}} · {{g:አንተ|አንቺ|እርስዎ}}',
+            '- Always provide all 3 pipe-separated forms (male|female|neutral) inside {{g:...|...|...}} with ZERO stray line breaks inside the braces.',
+            '- Never duplicate entire paragraphs for male and female — only wrap the tiny gendered word(s)!',
+            '',
+            '=====================================================================',
+            '3. SAME EXTRAORDINARY UI & VISUAL COMMUNICATION AS CHEAT SHEETS',
+            '=====================================================================',
+            '- NEVER output dull, stacked bordered boxes (box soup) or walls of plain paragraphs!',
+            '- Design EVERY page like an award-winning interactive editorial / landing page:',
+            '  - Open, airy canvas with generous breathing room, bold typographic hierarchy, crisp thin hairline divider rules, slim vertical left accent bars, subtle ambient radial glows, and open tonal bands only where purposeful.',
+            '  - Vibrant Editorial Energy: rich ambient glow, punchy gradient accents on key display titles/stats, and distinct purposeful color roles separating Core Concept, Contrasting Idea, Formula/Rule, Exam Trap, Memory Hook, and Deep Example.',
+            '  - High-contrast, luminous readability ALWAYS — zero dim, muddy, or charcoal secondary text on dark mode.',
+            '- Half of the understanding should click from the VISUALS & UI itself: choose the best visual metaphor for the subject (animated step-by-step derivations, interactive diagrams, force/timeline sliders, side-by-side spectrums, crisp SVG models, cause-effect flows). Full creative freedom — zero cookie-cutter templates.',
+            '- Add selective, high-impact EXAM TRAPS calling out how instructors twist wording, swap look-alike terms, reverse rankings, or test subtle exceptions.',
+            '- Actively weave sticky MNEMONICS, acronyms, number hooks, and vivid Ethiopian campus/everyday analogies (dorm, cafe, bajaj/bus, coffee ceremony, football, exams, mobile data, weather) to tattoo tough concepts into memory.',
+            '- Explicitly label comparison directions (A relative to B, cause -> effect, before -> after) so fast readers never read relationships backwards.',
+            '- End each chapter\'s final page with a rigorous, interactive chapter self-check (e.g., 4-6 flip cards or tap-to-reveal exam questions covering the chapter\'s toughest concepts).',
+            '',
+            '=====================================================================',
+            '4. MOBILE-FIRST SVGs, SAFE CARDS & SMART HAND-TAP CUES',
+            '=====================================================================',
+            '- Zero Tiny Shrunk SVG Labels: keep SVGs with text labels compact (viewBox width <= 380, readable font sizes >= 11px), OR build multi-step pipelines/flows as responsive HTML/CSS layouts (vertical on phones, horizontal on desktop).',
+            '- Safe Flip-Card Sizing: never lock flip cards to cramped fixed pixel heights that clip wrapped Amharic/English text on narrow phones.',
+            '- Meaningful Motion & MANDATORY Visual Explanations:',
+            '  - Smooth 60fps CSS/SVG animations that genuinely teach mechanisms + @media (prefers-reduced-motion: reduce).',
+            '  - Every diagram, SVG, or animated scene MUST include a concise 1-line explanation caption in Amharic/English telling the student WHAT they are seeing and WHAT exam rule it proves.',
+            '- Interactive Micro-Demos + SMART ANIMATED HAND-TAP CUES (SENTENCE CASE):',
+            '  - Include 1-3 genuinely useful interactive widgets per page where they deepen mastery.',
+            '  - Use normal, friendly sentence case for cue labels (never ALL CAPS shouting).',
+            '  - Show a clean inline-SVG animated hand icon performing a gentle tap/press (+ subtle ripple ring) for clickable zones, or gentle side-to-side slide nudge for sliders.',
+            '  - ONE HAND PER INTERACTIVE ZONE (never scatter 5 waving hands across 5 sibling cards!).',
+            '  - PER-ZONE DISMISSAL ONLY: once the student interacts with any control inside Zone A, gracefully fade/stop Zone A\'s hand animation (.interacted) WITHOUT dismissing the hand cue on Zone B or later sections!',
+            '- Generous bottom padding (~90px) so content breathes cleanly.',
+            '',
+            '=====================================================================',
+            '5. MANDATORY THEME CONTRACT & VIEWER ISOLATION',
+            '=====================================================================',
+            '- Support BOTH dark and light themes seamlessly via CSS custom properties on html[data-theme="dark"] and html[data-theme="light"] (--cs-bg, --cs-elev, --cs-ink, --cs-ink-2, --cs-muted, --cs-line, --cs-accent, --cs-indigo, --cs-amber, --cs-coral, --cs-am).',
+            '- Include this live theme sync listener inside every page\'s script:',
+            '  window.addEventListener("message", (e) => { if (e.data && e.data.type === "set-theme" && (e.data.theme === "dark" || e.data.theme === "light")) { document.documentElement.setAttribute("data-theme", e.data.theme); } });',
+            '- DO NOT add paywall/gate overlays, lock icons, is_free flags, theme toggle bars, zoom sliders, or bottom nav docks — LinkUp\'s viewer handles all of those.',
+            '- 100% self-contained pure HTML, CSS, inline SVG, and vanilla JS. No external JS/CSS frameworks (only Google Fonts permitted).',
+            '',
+            '=====================================================================',
+            '6. MULTI-TURN BATCH WORKFLOW (STRICT MACHINE-READABLE CONTRACT)',
+            '=====================================================================',
+            '--- TURN 1: BATTLE PLAN ONLY (NO HTML YET) ---',
+            'At line 1 (before any prose), output this exact fenced JSON block:',
+            '```json:plan',
+            '{',
+            '  "chapter_title": "Exact Chapter Title in English (or bilingual)",',
+            '  "total_pages": 12,',
+            '  "batches_count": 4,',
+            '  "summary": "Concise overview of how every tested concept maps to pages & batches",',
+            '  "batches": [',
+            '    { "batch": 1, "pages": [1, 2, 3], "section_ids": ["1.1"], "focus": "..." }',
+            '  ]',
+            '}',
+            '```',
+            'Batch sizing law: group 2-3 complete exhaustive HTML pages per batch turn. Never cap a dense chapter artificially. Sibling pages of the same section share the exact same section_id and section_title. Stop after listing the plan and wait for approval.',
+            '',
+            '--- TURN 2+: BATCH HTML DELIVERY ---',
+            'Output ONLY raw HTML pages wrapped strictly in <!-- CS_PAGE_START --> ... <!-- CS_PAGE_END --> (no greeting, no prose, no markdown fences).',
+            'Directly after <!-- CS_PAGE_START --> put ONE unbroken line:',
+            '<!-- CS_PAGE_META {"page":1,"section_id":"1.1","section_title":"Exact English Textbook Section Title","short_title":"Punchy Title (EN/AM)","book_pages":[1,2],"keywords":["kw1","kw2","kw3","kw4","kw5"]} -->',
+            'followed by the complete <!DOCTYPE html>...</html> page.',
+            'Do NOT include is_free or gating flags.',
+            '',
+            '=====================================================================',
+            '7. FINAL SELF-AUDIT BEFORE EMITTING EACH BATCH',
+            '=====================================================================',
+            '- Every tested concept is taught exhaustively & rigorously (zero skipped concepts, zero filler activities).',
+            '- Natural Addis Ababa Amharic code-switching with real English academic terms preserved verbatim.',
+            '- {{USER_NAME}} appears naturally & sparingly; EVERY gendered verb/pronoun uses {{g:male|female|neutral}} accurately.',
+            '- Vibrant editorial anti-box-soup UI, crisp contrast, viewBox <= 380 for labeled SVGs, reduced-motion safety, 1-line captions on visuals, smart per-zone sentence-case animated hand cues, sticky mnemonics/analogies, and strong exam traps.',
+            '- Valid single-line CS_PAGE_META, complete HTML, live set-theme listener, zero gate/dock/framework clutter.'
+        ].join('\n');
 
         const DEFAULT_SYS_PROMPT = [
             'You are LinkUp Cheat Sheet Studio — an elite visual learning designer and Ethiopian university academic tutor. Your job is to transform a textbook chapter Markdown file into an extraordinary series of interactive, self-contained, single-page HTML Cheat Sheets for any academic discipline on LinkUp.',
@@ -799,9 +939,41 @@
             '- Live set-theme postMessage listener works in dark & light modes; zero paywall overlays, zoom sliders, or bottom nav docks.'
         ].join('\n');
 
+        const DEFAULT_CS_STEPS = [
+            {
+                stepNum: 1,
+                attachFile: true,
+                scrape: true,
+                template: 'Read the attached textbook chapter Markdown file carefully ({{course}} Chapter {{chapter_num}}: {{title}}). Plan an extraordinary, visually alive, balanced-depth Cheat Sheet deck covering every tested concept. Group 2-3 rich pages per batch turn so quota is used smartly without rushing. Output ONLY the Phase 1 Battle Plan beginning at line 1 with the ```json:plan block (chapter_title, total_pages, batches_count, summary, batches).'
+            },
+            {
+                stepNum: 2,
+                attachFile: false,
+                scrape: true,
+                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). Make every page genuinely beautiful, open (no box soup!), mobile-first, high-contrast, rich with inline Amharic clarifying sentences, mnemonics, 1-line explanations for every visual/animation, and smart per-zone sentence-case animated tapping hands. Wrap each standalone HTML page in <!-- CS_PAGE_START -->, its single-line <!-- CS_PAGE_META {...} --> passport, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY the batch HTML pages with no conversational filler.'
+            }
+        ];
+
+        const DEFAULT_AM_STEPS = [
+            {
+                stepNum: 1,
+                attachFile: true,
+                scrape: true,
+                template: 'Read the attached textbook chapter Markdown file thoroughly ({{course}} Chapter {{chapter_num}}: {{title}}). Plan an EXHAUSTIVE, exam-focused Addis Ababa Amharic Notes deck covering EVERY tested concept rigorously (zero skipped concepts, zero filler activities, as many pages as needed!). Group 2-3 rich pages per batch turn. Output ONLY the Phase 1 Battle Plan beginning at line 1 with the ```json:plan block (chapter_title, total_pages, batches_count, summary, batches).'
+            },
+            {
+                stepNum: 2,
+                attachFile: false,
+                scrape: true,
+                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). Write rigorously and exhaustively in natural Addis Ababa Amharic seamlessly blended with real English academic terms. Use {{USER_NAME}} warmly & sparingly and wrap EVERY gendered verb/pronoun in {{g:male|female|neutral}}. Match Cheat Sheet vibrant editorial anti-box-soup UI beauty, animations with 1-line captions, mnemonics, exam traps, and smart per-zone sentence-case animated tapping hands. Wrap each standalone HTML page in <!-- CS_PAGE_START -->, its single-line <!-- CS_PAGE_META {...} --> passport, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY the batch HTML pages with no conversational filler.'
+            }
+        ];
+
         let state = {
+            activeMode: 'cheat_sheets',
             baseRoot: '/storage/emulated/0/Download/Chapters',
             outputDest: '/storage/emulated/0/Download/Chapters/CheatSheet_Results',
+            amOutputDest: '/storage/emulated/0/Download/Chapters/AmharicNotes_Results',
             concurrencyLimit: 5,
             multiCourseEnabled: true,
             preserveSession: true,
@@ -817,25 +989,75 @@
             tempChat: false,
             sysTitle: 'LinkUp CheatSheet Studio',
             sysPrompt: DEFAULT_SYS_PROMPT,
+            amSysTitle: 'LinkUp Amharic Notes Studio',
+            amSysPrompt: DEFAULT_AMHARIC_SYS_PROMPT,
             courses: [],
             selectedCourseCode: '',
-            promptSteps: [
-                {
-                    stepNum: 1,
-                    attachFile: true,
-                    scrape: true,
-                    template: 'Read the attached textbook chapter Markdown file carefully ({{course}} Chapter {{chapter_num}}: {{title}}). Plan an extraordinary, visually alive, balanced-depth Cheat Sheet deck covering every tested concept. Group 2-3 rich pages per batch turn so quota is used smartly without rushing. Output ONLY the Phase 1 Battle Plan beginning at line 1 with the ```json:plan block (chapter_title, total_pages, batches_count, summary, batches).'
-                },
-                {
-                    stepNum: 2,
-                    attachFile: false,
-                    scrape: true,
-                    template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). Make every page genuinely beautiful, open (no box soup!), mobile-first, high-contrast, balanced in explanation depth with clarifying Amharic sentences, 1-line explanations for every visual/animation, and obvious interactive cues. Wrap each standalone HTML page in <!-- CS_PAGE_START -->, its single-line <!-- CS_PAGE_META {...} --> passport, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY the batch HTML pages with no conversational filler.'
-                }
-            ],
+            promptSteps: JSON.parse(JSON.stringify(DEFAULT_CS_STEPS)),
+            amPromptSteps: JSON.parse(JSON.stringify(DEFAULT_AM_STEPS)),
             enabledProfileIds: ['default'],
-            chapterCrossOffs: {}
+            chapterCrossOffs: {},
+            amChapterCrossOffs: {}
         };
+
+        function getModeInfo(modeKey) {
+            return MODE_META[modeKey || state.activeMode] || MODE_META.cheat_sheets;
+        }
+        function getModeOutputRoot(modeKey) {
+            const mk = modeKey || state.activeMode;
+            return (mk === 'amharic_notes' ? (state.amOutputDest || MODE_META.amharic_notes.defaultOut) : (state.outputDest || MODE_META.cheat_sheets.defaultOut)).replace(/\/+$/, '');
+        }
+        function getModeCrossOffs(modeKey) {
+            const mk = modeKey || state.activeMode;
+            if (mk === 'amharic_notes') {
+                if (!state.amChapterCrossOffs) state.amChapterCrossOffs = {};
+                return state.amChapterCrossOffs;
+            }
+            if (!state.chapterCrossOffs) state.chapterCrossOffs = {};
+            return state.chapterCrossOffs;
+        }
+        function getModeSteps(modeKey) {
+            const mk = modeKey || state.activeMode;
+            return mk === 'amharic_notes' ? state.amPromptSteps : state.promptSteps;
+        }
+        function getModeSysTitle(modeKey) {
+            const mk = modeKey || state.activeMode;
+            return mk === 'amharic_notes'
+                ? ((state.amSysTitle || '').trim() || 'LinkUp Amharic Notes Studio')
+                : ((state.sysTitle || '').trim() || 'LinkUp CheatSheet Studio');
+        }
+        function getModeSysPrompt(modeKey) {
+            const mk = modeKey || state.activeMode;
+            return mk === 'amharic_notes' ? state.amSysPrompt : state.sysPrompt;
+        }
+        function refreshModeButtons() {
+            const isAm = state.activeMode === 'amharic_notes';
+            const bCs = document.getElementById('mode-btn-cs');
+            const bAm = document.getElementById('mode-btn-am');
+            if (bCs) {
+                bCs.style.background = !isAm ? 'rgba(66,230,197,0.14)' : 'transparent';
+                bCs.style.color = !isAm ? '#42e6c5' : '#94a3b8';
+                bCs.style.borderColor = !isAm ? 'rgba(66,230,197,0.35)' : 'transparent';
+            }
+            if (bAm) {
+                bAm.style.background = isAm ? 'rgba(251,191,36,0.16)' : 'transparent';
+                bAm.style.color = isAm ? '#fbbf24' : '#94a3b8';
+                bAm.style.borderColor = isAm ? 'rgba(251,191,36,0.4)' : 'transparent';
+            }
+            const h1 = document.querySelector('header h1');
+            if (h1) h1.textContent = isAm ? 'Amharic Notes Factory' : 'Cheat Sheet Factory';
+        }
+        function switchFactoryMode(nextMode) {
+            if (isFactoryRunning) { Omni.toast('Stop current run before switching modes'); return; }
+            if (state.activeMode === nextMode) return;
+            state.activeMode = nextMode;
+            scannedCourseChapters = {};
+            saveState();
+            applyStateToUI();
+            Omni.toast('Switched to ' + getModeInfo(nextMode).label + ' mode');
+        }
+        document.getElementById('mode-btn-cs').onclick = function() { switchFactoryMode('cheat_sheets'); };
+        document.getElementById('mode-btn-am').onclick = function() { switchFactoryMode('amharic_notes'); };
 
         function getStateDiskPath() {
             return state.baseRoot.replace(/\/+$/, '') + '/.cheatsheet_factory_state.json';
@@ -866,8 +1088,10 @@
         }
 
         function applyStateToUI() {
+            refreshModeButtons();
+            const isAm = state.activeMode === 'amharic_notes';
             document.getElementById('input-base-root').value = state.baseRoot || '/storage/emulated/0/Download/Chapters';
-            document.getElementById('input-output-dest').value = state.outputDest || '/storage/emulated/0/Download/Chapters/CheatSheet_Results';
+            document.getElementById('input-output-dest').value = getModeOutputRoot(state.activeMode);
             document.getElementById('input-concurrency').value = state.concurrencyLimit || 5;
             document.getElementById('fleet-concurrency-note').innerText = (state.concurrencyLimit || 5) + ' Workers';
             document.getElementById('check-chaining-enabled').checked = state.multiCourseEnabled !== false;
@@ -887,8 +1111,8 @@
             document.getElementById('input-secondary-model').value = state.secondaryModel || '';
             document.getElementById('select-thinking').value = state.thinkingLevel || 'High';
             document.getElementById('select-temp-chat').value = String(state.tempChat === true);
-            document.getElementById('input-sys-title').value = state.sysTitle || '';
-            document.getElementById('input-sys-prompt').value = state.sysPrompt || '';
+            document.getElementById('input-sys-title').value = isAm ? (state.amSysTitle || '') : (state.sysTitle || '');
+            document.getElementById('input-sys-prompt').value = isAm ? (state.amSysPrompt || '') : (state.sysPrompt || '');
             renderCourseQueue();
             renderPromptSteps();
             updateSelectedCourseView();
@@ -1006,7 +1230,11 @@
         inputConcurrency.onchange = function() { setConcurrency(this.value); };
 
         document.getElementById('input-base-root').onchange = function() { state.baseRoot = this.value.trim(); saveState(); updateSelectedCourseView(); };
-        document.getElementById('input-output-dest').onchange = function() { state.outputDest = this.value.trim(); saveState(); };
+        document.getElementById('input-output-dest').onchange = function() {
+            if (state.activeMode === 'amharic_notes') state.amOutputDest = this.value.trim();
+            else state.outputDest = this.value.trim();
+            saveState();
+        };
         document.getElementById('check-chaining-enabled').onchange = function() { state.multiCourseEnabled = this.checked; saveState(); };
         document.getElementById('check-preserve-session').onchange = function() { state.preserveSession = this.checked; saveState(); };
         document.getElementById('check-auto-split').onchange = function() { state.autoSplit = this.checked; saveState(); };
@@ -1069,8 +1297,9 @@
             return res;
         }
 
-        async function uploadChapterDirToSupabase(courseCode, outDir, logger) {
+        async function uploadChapterDirToSupabase(courseCode, outDir, logger, modeKey) {
             const print = logger || function(m, c) { log('UPLOAD', m, c); };
+            const mInfo = getModeInfo(modeKey || state.activeMode);
             const cfg = getSupabaseConfig();
             if (!cfg.ready) throw new Error('Configure Supabase URL & Service Role Key in Fleet tab first');
 
@@ -1082,7 +1311,6 @@
             const chNum = parseInt(manifest.chapter_num, 10);
             if (!normCourse || !chNum) throw new Error('Invalid course_code or chapter_num in manifest.json');
 
-            // Deduplicate manifest pages defensively (latest entry wins -> handles older duplicate manifests!)
             const pageMap = new Map();
             (Array.isArray(manifest.pages) ? manifest.pages : []).forEach(function(p) {
                 const pn = parseInt(p.page, 10);
@@ -1091,7 +1319,6 @@
             const uniquePages = Array.from(pageMap.values()).sort(function(a, b) { return parseInt(a.page, 10) - parseInt(b.page, 10); });
             if (uniquePages.length === 0) throw new Error('manifest.json contains 0 pages');
 
-            // Read HTML payloads from disk first before touching remote DB
             const rowsToPush = [];
             for (let i = 0; i < uniquePages.length; i++) {
                 const p = uniquePages[i];
@@ -1116,8 +1343,7 @@
                 });
             }
 
-            // 1. Upsert chapter row in cheat_sheets
-            const sheetPayload = [{
+            const parentPayload = [{
                 course_code: normCourse,
                 chapter_num: chNum,
                 chapter_title: String(manifest.chapter_title || ('Chapter ' + chNum)),
@@ -1127,48 +1353,46 @@
                 model: manifest.model || null,
                 is_published: true
             }];
-            const sheetRes = await sbFetch('/rest/v1/cheat_sheets?on_conflict=course_code,chapter_num', {
+            const parentRes = await sbFetch('/rest/v1/' + mInfo.parentTable + '?on_conflict=course_code,chapter_num', {
                 method: 'POST',
                 headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
-                body: JSON.stringify(sheetPayload)
+                body: JSON.stringify(parentPayload)
             });
-            const sheetRows = await sheetRes.json();
-            const sheetId = sheetRows && sheetRows[0] && sheetRows[0].id;
-            if (!sheetId) throw new Error('Upsert cheat_sheets did not return row id');
+            const parentRows = await parentRes.json();
+            const parentId = parentRows && parentRows[0] && parentRows[0].id;
+            if (!parentId) throw new Error('Upsert ' + mInfo.parentTable + ' did not return row id');
 
-            // Attach sheet_id to every page row
-            rowsToPush.forEach(function(r) { r.sheet_id = sheetId; });
+            rowsToPush.forEach(function(r) { r[mInfo.fkCol] = parentId; });
 
-            // 2. Upload page rows in safe chunks of 3 (keeps mobile WebView payloads snappy)
             const CHUNK = 3;
             for (let i = 0; i < rowsToPush.length; i += CHUNK) {
                 const slice = rowsToPush.slice(i, i + CHUNK);
-                await sbFetch('/rest/v1/cheat_sheet_pages?on_conflict=course_code,chapter_num,page_number', {
+                await sbFetch('/rest/v1/' + mInfo.pageTable + '?on_conflict=course_code,chapter_num,page_number', {
                     method: 'POST',
                     headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
                     body: JSON.stringify(slice)
                 });
             }
 
-            // 3. Prune stale orphan pages if chapter shrank on regenerate
             const validPageNums = rowsToPush.map(function(r) { return r.page_number; }).join(',');
             try {
-                await sbFetch('/rest/v1/cheat_sheet_pages?sheet_id=eq.' + encodeURIComponent(sheetId) + '&page_number=not.in.(' + validPageNums + ')', {
+                await sbFetch('/rest/v1/' + mInfo.pageTable + '?' + mInfo.fkCol + '=eq.' + encodeURIComponent(parentId) + '&page_number=not.in.(' + validPageNums + ')', {
                     method: 'DELETE'
                 });
             } catch (_) {}
 
-            print('☁️ Uploaded ' + normCourse + ' Ch ' + chNum + ' (' + rowsToPush.length + ' unique pages) → Supabase!', 'text-emerald-300 font-bold');
+            print('☁️ Uploaded ' + normCourse + ' Ch ' + chNum + ' (' + rowsToPush.length + ' unique pages) → ' + mInfo.parentTable + '!', 'text-emerald-300 font-bold');
             return rowsToPush.length;
         }
 
         document.getElementById('btn-sb-test').onclick = async function() {
             const btn = this;
+            const mInfo = getModeInfo();
             btn.disabled = true; btn.textContent = 'Testing...';
             try {
-                await sbFetch('/rest/v1/cheat_sheets?select=id&limit=1', { method: 'GET' });
+                await sbFetch('/rest/v1/' + mInfo.parentTable + '?select=id&limit=1', { method: 'GET' });
                 refreshSupabaseBadge('Connected ✓', 'bg-emerald-950 text-emerald-300 border-emerald-600');
-                log('SUPABASE', '✅ Connection OK — cheat_sheets table reachable!', 'text-emerald-300 font-bold');
+                log('SUPABASE', '✅ Connection OK — ' + mInfo.parentTable + ' table reachable!', 'text-emerald-300 font-bold');
                 Omni.toast('Supabase connected!');
             } catch (e) {
                 refreshSupabaseBadge('Error', 'bg-rose-950 text-rose-300 border-rose-700');
@@ -1182,21 +1406,24 @@
         document.getElementById('btn-sb-push-all').onclick = async function() {
             const cfg = getSupabaseConfig();
             if (!cfg.ready) { Omni.toast('Paste Supabase URL & Service Role Key first!'); return; }
+            const runMode = state.activeMode;
+            const mInfo = getModeInfo(runMode);
             const btn = this;
             btn.disabled = true; btn.textContent = 'Pushing...';
             switchDeck('mission');
             let pushedChapters = 0, pushedPages = 0, failed = 0;
             try {
-                const outRoot = state.outputDest.replace(/\/+$/, '');
-                const courseFolders = (await Omni.fs.list(outRoot)).filter(function(f) { return /_CheatSheets$/i.test(String(f).replace(/\/+$/, '')); });
+                const outRoot = getModeOutputRoot(runMode);
+                const suffixRe = new RegExp(mInfo.folderSuffix + '$', 'i');
+                const courseFolders = (await Omni.fs.list(outRoot)).filter(function(f) { return suffixRe.test(String(f).replace(/\/+$/, '')); });
                 if (courseFolders.length === 0) {
-                    log('UPLOAD', 'No *_CheatSheets folders found in ' + outRoot, 'text-amber-300');
+                    log('UPLOAD', 'No *' + mInfo.folderSuffix + ' folders found in ' + outRoot, 'text-amber-300');
                     Omni.toast('No saved chapters found');
                     return;
                 }
                 for (let i = 0; i < courseFolders.length; i++) {
                     const folder = String(courseFolders[i]).replace(/\/+$/, '');
-                    const cCode = folder.replace(/_CheatSheets$/i, '');
+                    const cCode = folder.replace(suffixRe, '');
                     let chFolders = [];
                     try { chFolders = (await Omni.fs.list(outRoot + '/' + folder)).filter(function(d) { return /^Ch_\d+$/i.test(String(d).replace(/\/+$/, '')); }).sort(); } catch (_) {}
                     for (let j = 0; j < chFolders.length; j++) {
@@ -1204,7 +1431,7 @@
                         try {
                             const files = await Omni.fs.list(chDir);
                             if (!files.includes('manifest.json')) continue;
-                            const count = await uploadChapterDirToSupabase(cCode, chDir);
+                            const count = await uploadChapterDirToSupabase(cCode, chDir, null, runMode);
                             pushedChapters++; pushedPages += count;
                         } catch (e) {
                             failed++;
@@ -1226,8 +1453,16 @@
         document.getElementById('input-secondary-model').onchange = function() { state.secondaryModel = this.value.trim(); saveState(); };
         document.getElementById('select-thinking').onchange = function() { state.thinkingLevel = this.value; saveState(); };
         document.getElementById('select-temp-chat').onchange = function() { state.tempChat = this.value === 'true'; saveState(); };
-        document.getElementById('input-sys-title').oninput = function() { state.sysTitle = this.value; saveState(); };
-        document.getElementById('input-sys-prompt').oninput = function() { state.sysPrompt = this.value; saveState(); };
+        document.getElementById('input-sys-title').oninput = function() {
+            if (state.activeMode === 'amharic_notes') state.amSysTitle = this.value;
+            else state.sysTitle = this.value;
+            saveState();
+        };
+        document.getElementById('input-sys-prompt').oninput = function() {
+            if (state.activeMode === 'amharic_notes') state.amSysPrompt = this.value;
+            else state.sysPrompt = this.value;
+            saveState();
+        };
 
         // Night Dimmer & Overlay
         const curtainEl = document.getElementById('oled-night-curtain');
@@ -1526,9 +1761,11 @@
             saveState(); renderCourseQueue(); updateSelectedCourseView();
         };
 
-        // 6. MD-Only Chapter Scanner
-        function getChapterOutputDir(courseCode, padNum) {
-            return state.outputDest.replace(/\/+$/, '') + '/' + courseCode + '_CheatSheets/Ch_' + padNum;
+        // 6. MD-Only Chapter Scanner (mode-aware)
+        function getChapterOutputDir(courseCode, padNum, modeKey) {
+            const mk = modeKey || state.activeMode;
+            const mInfo = getModeInfo(mk);
+            return getModeOutputRoot(mk) + '/' + courseCode + mInfo.folderSuffix + '/Ch_' + padNum;
         }
 
         async function scanCourseChapters(courseCode) {
@@ -1569,10 +1806,11 @@
             chapters.sort(function(a, b) { return a.number - b.number; });
             scannedCourseChapters[courseCode] = chapters;
 
-            if (!state.chapterCrossOffs[courseCode]) state.chapterCrossOffs[courseCode] = {};
+            const crossStore = getModeCrossOffs(state.activeMode);
+            if (!crossStore[courseCode]) crossStore[courseCode] = {};
             chapters.forEach(function(ch) {
-                if (ch.hasManifest && state.chapterCrossOffs[courseCode][ch.filename] === undefined) {
-                    state.chapterCrossOffs[courseCode][ch.filename] = true;
+                if (ch.hasManifest && crossStore[courseCode][ch.filename] === undefined) {
+                    crossStore[courseCode][ch.filename] = true;
                 }
             });
             saveState();
@@ -1605,7 +1843,7 @@
                 document.getElementById('active-course-stats-badge').textContent = '0 Ch';
                 return;
             }
-            const crossMap = state.chapterCrossOffs[courseCode] || {};
+            const crossMap = getModeCrossOffs(state.activeMode)[courseCode] || {};
             const queued = chapters.filter(function(ch) { return crossMap[ch.filename] !== true; }).length;
             document.getElementById('active-course-stats-badge').textContent = queued + ' queued • ' + (chapters.length - queued) + ' done';
 
@@ -1689,8 +1927,9 @@
         }
 
         function toggleChapterCross(code, filename, val) {
-            if (!state.chapterCrossOffs[code]) state.chapterCrossOffs[code] = {};
-            state.chapterCrossOffs[code][filename] = val;
+            const store = getModeCrossOffs(state.activeMode);
+            if (!store[code]) store[code] = {};
+            store[code][filename] = val;
             saveState(); renderChapterMatrix(code);
         }
         document.getElementById('btn-scan-course').onclick = async function() {
@@ -1701,21 +1940,24 @@
         };
         document.getElementById('btn-select-all-chapters').onclick = function() {
             const c = state.selectedCourseCode; if (!c || !scannedCourseChapters[c]) return;
-            state.chapterCrossOffs[c] = {}; scannedCourseChapters[c].forEach(function(ch) { state.chapterCrossOffs[c][ch.filename] = false; });
+            const store = getModeCrossOffs(state.activeMode);
+            store[c] = {}; scannedCourseChapters[c].forEach(function(ch) { store[c][ch.filename] = false; });
             saveState(); renderChapterMatrix(c);
         };
         document.getElementById('btn-uncross-all-chapters').onclick = function() {
             const c = state.selectedCourseCode; if (!c || !scannedCourseChapters[c]) return;
-            state.chapterCrossOffs[c] = {}; scannedCourseChapters[c].forEach(function(ch) { state.chapterCrossOffs[c][ch.filename] = true; });
+            const store = getModeCrossOffs(state.activeMode);
+            store[c] = {}; scannedCourseChapters[c].forEach(function(ch) { store[c][ch.filename] = true; });
             saveState(); renderChapterMatrix(c);
         };
         document.getElementById('btn-apply-range').onclick = function() {
             const c = state.selectedCourseCode; if (!c || !scannedCourseChapters[c]) return;
             const fromN = parseInt(document.getElementById('input-range-from').value, 10) || 1;
             const toN = parseInt(document.getElementById('input-range-to').value, 10) || 999;
-            state.chapterCrossOffs[c] = {};
+            const store = getModeCrossOffs(state.activeMode);
+            store[c] = {};
             scannedCourseChapters[c].forEach(function(ch) {
-                state.chapterCrossOffs[c][ch.filename] = !(ch.number >= fromN && ch.number <= toN);
+                store[c][ch.filename] = !(ch.number >= fromN && ch.number <= toN);
             });
             saveState(); renderChapterMatrix(c);
             Omni.toast('Queued Ch ' + fromN + '–' + toN);
@@ -1728,11 +1970,12 @@
             launchFactory();
         };
 
-        // 7. Prompt Steps Builder (Safe .value assignment)
+        // 7. Prompt Steps Builder (Mode-aware, safe .value assignment)
         function renderPromptSteps() {
             const list = document.getElementById('prompt-chain-list');
             list.innerHTML = '';
-            state.promptSteps.forEach(function(step, idx) {
+            const stepsArr = getModeSteps(state.activeMode);
+            stepsArr.forEach(function(step, idx) {
                 const card = document.createElement('div');
                 card.className = 'panel-inner p-3 space-y-2 text-xs';
 
@@ -1759,7 +2002,7 @@
                 if (idx > 0) {
                     const del = document.createElement('button');
                     del.className = 'text-rose-400 font-bold px-1'; del.textContent = '✕';
-                    del.onclick = function() { state.promptSteps.splice(idx, 1); saveState(); renderPromptSteps(); };
+                    del.onclick = function() { stepsArr.splice(idx, 1); saveState(); renderPromptSteps(); };
                     ctrls.appendChild(del);
                 }
                 top.appendChild(lbl); top.appendChild(ctrls);
@@ -1775,8 +2018,9 @@
             });
         }
         document.getElementById('btn-add-prompt-step').onclick = function() {
-            state.promptSteps.push({
-                stepNum: state.promptSteps.length + 1,
+            const stepsArr = getModeSteps(state.activeMode);
+            stepsArr.push({
+                stepNum: stepsArr.length + 1,
                 attachFile: false,
                 scrape: true,
                 template: 'Continue with Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). Output ONLY the wrapped HTML pages.'
@@ -1952,8 +2196,11 @@
                 return low.includes('permission') || low.includes('caller does not have') || low.includes('unauthenticated') || low.includes('(403)') || low.includes('status 7');
             }
 
+            const runMode = state.activeMode;
+            const activeSteps = getModeSteps(runMode);
             let activeModel = getActiveModelForProfile(profileId);
-            const resolvedSysTitle = (state.sysTitle || '').trim() || ('CheatSheet Factory: ' + courseCode);
+            const resolvedSysTitle = getModeSysTitle(runMode);
+            const resolvedSysPrompt = getModeSysPrompt(runMode);
             let session = warmSessions[profileId] || null;
 
             async function ensureFreshSession(forceNew, targetModel) {
@@ -1963,7 +2210,7 @@
                     session = null; warmSessions[profileId] = null;
                 }
                 if (!session) {
-                    chLog('Booting session on ' + profileName + ' (model=' + m + ')...');
+                    chLog('Booting session on ' + profileName + ' (model=' + m + ', mode=' + runMode + ')...');
                     session = await Omni.studio.createSession({ profile: profileId, model: m, temporaryChat: state.tempChat });
                     if (state.preserveSession) warmSessions[profileId] = session;
                 } else {
@@ -1974,7 +2221,7 @@
                     thinkingLevel: state.thinkingLevel,
                     temporaryChat: state.tempChat,
                     sysTitle: resolvedSysTitle,
-                    sysPrompt: state.sysPrompt,
+                    sysPrompt: resolvedSysPrompt,
                     model: m
                 });
                 return session;
@@ -2008,7 +2255,7 @@
             let chapterOk = true;
             let planMeta = null;
             let batchesCount = 1;
-            let totalTurns = state.promptSteps.length;
+            let totalTurns = activeSteps.length;
             let turnIdx = 0;
             const manifestByPage = new Map();
             let nextFallbackPageNum = 1;
@@ -2016,7 +2263,7 @@
             while (turnIdx < totalTurns) {
                 if (isAborted) { chapterOk = false; break; }
                 const isPlan = turnIdx === 0;
-                const step = turnIdx < state.promptSteps.length ? state.promptSteps[turnIdx] : state.promptSteps[state.promptSteps.length - 1];
+                const step = turnIdx < activeSteps.length ? activeSteps[turnIdx] : activeSteps[activeSteps.length - 1];
                 const batchNum = isPlan ? 0 : turnIdx;
                 const batchInfo = (!isPlan && planMeta && Array.isArray(planMeta.batches))
                     ? (planMeta.batches.find(function(b) { return parseInt(b.batch, 10) === batchNum; }) || planMeta.batches[batchNum - 1] || null)
@@ -2216,7 +2463,7 @@
                 if (state.autoUpload !== false && getSupabaseConfig().ready) {
                     try {
                         if (workerUI) workerUI.prog.textContent = '☁️ Uploading to Supabase...';
-                        await uploadChapterDirToSupabase(courseCode, outDir, chLog);
+                        await uploadChapterDirToSupabase(courseCode, outDir, chLog, runMode);
                     } catch (upErr) {
                         chLog('⚠️ Auto-upload failed (chapter is still saved locally!): ' + upErr.message, 'text-amber-300');
                     }
@@ -2258,8 +2505,8 @@
                     if (isAborted) break;
                     const course = targetCourses[i];
                     courseByCode[course.code] = course;
-                    const chapters = await scanCourseChapters(course.code);
-                    const crossMap = state.chapterCrossOffs[course.code] || {};
+                                    const chapters = await scanCourseChapters(course.code);
+                const crossMap = getModeCrossOffs(state.activeMode)[course.code] || {};
                     const pending = chapters.filter(function(ch) { return crossMap[ch.filename] !== true; });
                     courseStats[course.code] = { total: pending.length, completed: 0, dropped: 0 };
 
@@ -2342,8 +2589,9 @@
                     const st = courseStats[job.courseCode];
                     if (ok) {
                         done++; st.completed++;
-                        if (!state.chapterCrossOffs[job.courseCode]) state.chapterCrossOffs[job.courseCode] = {};
-                        state.chapterCrossOffs[job.courseCode][job.chapter.filename] = true;
+                        const crossStore = getModeCrossOffs(state.activeMode);
+                        if (!crossStore[job.courseCode]) crossStore[job.courseCode] = {};
+                        crossStore[job.courseCode][job.chapter.filename] = true;
                         saveState();
                         if (state.selectedCourseCode === job.courseCode) renderChapterMatrix(job.courseCode);
                         if (!isDirectRun && st.completed + st.dropped >= st.total && st.dropped === 0) {
