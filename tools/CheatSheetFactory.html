@@ -421,7 +421,47 @@
                 </label>
             </div>
         </div>
-    </section>
+            <div class="panel p-4 space-y-3 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-emerald-300 uppercase tracking-wider">☁️ Direct Supabase Uploader</h2>
+                    <p class="text-[11px] text-slate-400">Credentials stay strictly in localStorage on this device (never mirrored to disk JSON).</p>
+                </div>
+                <span id="sb-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-400 border border-white/10">Not Configured</span>
+            </div>
+
+            <div class="space-y-2">
+                <div>
+                    <label class="text-slate-400 font-semibold block mb-1">Supabase Project URL</label>
+                    <input id="input-sb-url" type="url" placeholder="https://your-project-ref.supabase.co" class="field w-full p-2.5 font-mono">
+                </div>
+                <div>
+                    <label class="text-slate-400 font-semibold block mb-1">Service Role Key <span class="text-[10px] text-amber-300">(secret • local only)</span></label>
+                    <div class="flex items-center gap-1.5">
+                        <input id="input-sb-key" type="password" placeholder="eyJhbGciOi... or sb_secret_..." class="field flex-1 p-2.5 font-mono">
+                        <button id="btn-sb-toggle-key" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 px-2.5 py-2.5 rounded-lg text-[11px] font-bold shrink-0">Show</button>
+                    </div>
+                </div>
+            </div>
+
+            <label class="panel-inner flex items-center justify-between px-3 py-2.5 cursor-pointer">
+                <div>
+                    <div class="font-bold text-slate-200">Auto-Upload Finished Chapters</div>
+                    <div class="text-[10px] text-slate-500">Shoots each chapter straight to cheat_sheets &amp; cheat_sheet_pages when manifest.json is written</div>
+                </div>
+                <input type="checkbox" id="check-auto-upload" class="accent-emerald-400" checked>
+            </label>
+
+            <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                <button id="btn-sb-test" type="button" class="bg-slate-800 hover:bg-slate-700 text-teal-300 border border-white/10 px-3 py-2 rounded-lg font-bold">
+                    Test Connection
+                </button>
+                <button id="btn-sb-push-all" type="button" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-3.5 py-2 rounded-lg font-black">
+                    ☁️ Push All Saved Chapters
+                </button>
+            </div>
+        </div>
+</section>
 
     <!-- Bottom Tab Navigation Bar -->
     <nav class="bottom-nav" aria-label="Factory Navigation">
@@ -609,6 +649,8 @@
         // 1. Persistent State
         const STORAGE_KEY = 'omni_cheatsheet_factory_state_v4';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
+        const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
+        const SB_KEY_LS_KEY = 'omni_cheatsheet_sb_service_key_v1';
 
         const DEFAULT_SYS_PROMPT = [
             'You are LinkUp Cheat Sheet Studio — an elite visual learning designer and Ethiopian university academic tutor. Your job is to transform a textbook chapter Markdown file into an extraordinary series of interactive, self-contained, single-page HTML Cheat Sheets for any academic discipline on LinkUp.',
@@ -759,6 +801,7 @@
             preserveSession: true,
             autoSplit: true,
             saveRawBatches: true,
+            autoUpload: true,
             minOutputKb: 12,
             keepScreenAwake: true,
             nightDimmer: false,
@@ -825,7 +868,13 @@
             document.getElementById('check-preserve-session').checked = state.preserveSession !== false;
             document.getElementById('check-auto-split').checked = state.autoSplit !== false;
             document.getElementById('check-save-raw-batches').checked = state.saveRawBatches !== false;
+            document.getElementById('check-auto-upload').checked = state.autoUpload !== false;
             document.getElementById('check-keep-awake').checked = state.keepScreenAwake !== false;
+            const sbUrlEl = document.getElementById('input-sb-url');
+            const sbKeyEl = document.getElementById('input-sb-key');
+            if (sbUrlEl) sbUrlEl.value = localStorage.getItem(SB_URL_LS_KEY) || '';
+            if (sbKeyEl) sbKeyEl.value = localStorage.getItem(SB_KEY_LS_KEY) || '';
+            refreshSupabaseBadge();
             document.getElementById('check-night-dimmer').checked = !!state.nightDimmer;
             document.getElementById('input-min-output-kb').value = state.minOutputKb !== undefined ? state.minOutputKb : 12;
             document.getElementById('input-model').value = state.model || 'Gemini 3.8 Flash';
@@ -956,7 +1005,217 @@
         document.getElementById('check-preserve-session').onchange = function() { state.preserveSession = this.checked; saveState(); };
         document.getElementById('check-auto-split').onchange = function() { state.autoSplit = this.checked; saveState(); };
         document.getElementById('check-save-raw-batches').onchange = function() { state.saveRawBatches = this.checked; saveState(); };
+        document.getElementById('check-auto-upload').onchange = function() { state.autoUpload = this.checked; saveState(); };
         document.getElementById('input-min-output-kb').onchange = function() { state.minOutputKb = Math.max(0, parseInt(this.value, 10) || 0); saveState(); };
+
+        // Direct Supabase Uploader (localStorage-only secrets)
+        function getSupabaseConfig() {
+            const url = (localStorage.getItem(SB_URL_LS_KEY) || '').trim().replace(/\/+$/, '');
+            const key = (localStorage.getItem(SB_KEY_LS_KEY) || '').trim();
+            return { url: url, key: key, ready: !!(url && key && /^https?:\/\//i.test(url)) };
+        }
+        function refreshSupabaseBadge(customText, classes) {
+            const b = document.getElementById('sb-status-badge');
+            if (!b) return;
+            if (customText) {
+                b.textContent = customText;
+                b.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold border ' + classes;
+                return;
+            }
+            const cfg = getSupabaseConfig();
+            if (cfg.ready) {
+                b.textContent = 'Ready';
+                b.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold border bg-emerald-950 text-emerald-300 border-emerald-700/70';
+            } else {
+                b.textContent = 'Not Configured';
+                b.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold border bg-slate-800 text-slate-400 border-white/10';
+            }
+        }
+        document.getElementById('input-sb-url').oninput = function() {
+            localStorage.setItem(SB_URL_LS_KEY, this.value.trim());
+            refreshSupabaseBadge();
+        };
+        document.getElementById('input-sb-key').oninput = function() {
+            localStorage.setItem(SB_KEY_LS_KEY, this.value.trim());
+            refreshSupabaseBadge();
+        };
+        document.getElementById('btn-sb-toggle-key').onclick = function() {
+            const inp = document.getElementById('input-sb-key');
+            const show = inp.type === 'password';
+            inp.type = show ? 'text' : 'password';
+            this.textContent = show ? 'Hide' : 'Show';
+        };
+
+        async function sbFetch(path, opts) {
+            const cfg = getSupabaseConfig();
+            if (!cfg.ready) throw new Error('Supabase URL or Service Role Key missing in Fleet tab');
+            const headers = Object.assign({
+                'apikey': cfg.key,
+                'Authorization': 'Bearer ' + cfg.key,
+                'Content-Type': 'application/json'
+            }, (opts && opts.headers) || {});
+            const res = await fetch(cfg.url + path, Object.assign({}, opts, { headers: headers }));
+            if (!res.ok) {
+                let errTxt = '';
+                try { errTxt = await res.text(); } catch (_) {}
+                throw new Error('HTTP ' + res.status + (errTxt ? (': ' + errTxt.slice(0, 220)) : ''));
+            }
+            return res;
+        }
+
+        async function uploadChapterDirToSupabase(courseCode, outDir, logger) {
+            const print = logger || function(m, c) { log('UPLOAD', m, c); };
+            const cfg = getSupabaseConfig();
+            if (!cfg.ready) throw new Error('Configure Supabase URL & Service Role Key in Fleet tab first');
+
+            const manifestRaw = await Omni.fs.read(outDir + '/manifest.json');
+            if (!manifestRaw) throw new Error('No manifest.json found in ' + outDir);
+            const manifest = JSON.parse(manifestRaw);
+
+            const normCourse = String(manifest.course_code || courseCode || '').trim().toUpperCase().replace(/\s+/g, '_');
+            const chNum = parseInt(manifest.chapter_num, 10);
+            if (!normCourse || !chNum) throw new Error('Invalid course_code or chapter_num in manifest.json');
+
+            // Deduplicate manifest pages defensively (latest entry wins -> handles older duplicate manifests!)
+            const pageMap = new Map();
+            (Array.isArray(manifest.pages) ? manifest.pages : []).forEach(function(p) {
+                const pn = parseInt(p.page, 10);
+                if (pn > 0) pageMap.set(pn, p);
+            });
+            const uniquePages = Array.from(pageMap.values()).sort(function(a, b) { return parseInt(a.page, 10) - parseInt(b.page, 10); });
+            if (uniquePages.length === 0) throw new Error('manifest.json contains 0 pages');
+
+            // Read HTML payloads from disk first before touching remote DB
+            const rowsToPush = [];
+            for (let i = 0; i < uniquePages.length; i++) {
+                const p = uniquePages[i];
+                const pn = parseInt(p.page, 10);
+                const fileName = p.file || ('page_' + pad2(pn) + '.html');
+                const html = await Omni.fs.read(outDir + '/' + fileName);
+                if (!html || html.trim().length < 100) {
+                    throw new Error('Missing or empty HTML file: ' + fileName);
+                }
+                rowsToPush.push({
+                    course_code: normCourse,
+                    chapter_num: chNum,
+                    page_number: pn,
+                    section_id: String(p.section_id || ''),
+                    section_title: String(p.section_title || ('Section ' + (p.section_id || pn))),
+                    short_title: String(p.short_title || p.section_title || ('Page ' + pn)),
+                    book_pages: Array.isArray(p.book_pages) ? p.book_pages.map(Number).filter(function(n) { return !isNaN(n); }) : [],
+                    keywords: Array.isArray(p.keywords) ? p.keywords.map(String) : [],
+                    html_content: html,
+                    byte_size: html.length,
+                    is_published: true
+                });
+            }
+
+            // 1. Upsert chapter row in cheat_sheets
+            const sheetPayload = [{
+                course_code: normCourse,
+                chapter_num: chNum,
+                chapter_title: String(manifest.chapter_title || ('Chapter ' + chNum)),
+                source_file: manifest.source_file || null,
+                total_pages: rowsToPush.length,
+                plan_summary: manifest.plan_summary || null,
+                model: manifest.model || null,
+                is_published: true
+            }];
+            const sheetRes = await sbFetch('/rest/v1/cheat_sheets?on_conflict=course_code,chapter_num', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(sheetPayload)
+            });
+            const sheetRows = await sheetRes.json();
+            const sheetId = sheetRows && sheetRows[0] && sheetRows[0].id;
+            if (!sheetId) throw new Error('Upsert cheat_sheets did not return row id');
+
+            // Attach sheet_id to every page row
+            rowsToPush.forEach(function(r) { r.sheet_id = sheetId; });
+
+            // 2. Upload page rows in safe chunks of 3 (keeps mobile WebView payloads snappy)
+            const CHUNK = 3;
+            for (let i = 0; i < rowsToPush.length; i += CHUNK) {
+                const slice = rowsToPush.slice(i, i + CHUNK);
+                await sbFetch('/rest/v1/cheat_sheet_pages?on_conflict=course_code,chapter_num,page_number', {
+                    method: 'POST',
+                    headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+                    body: JSON.stringify(slice)
+                });
+            }
+
+            // 3. Prune stale orphan pages if chapter shrank on regenerate
+            const validPageNums = rowsToPush.map(function(r) { return r.page_number; }).join(',');
+            try {
+                await sbFetch('/rest/v1/cheat_sheet_pages?sheet_id=eq.' + encodeURIComponent(sheetId) + '&page_number=not.in.(' + validPageNums + ')', {
+                    method: 'DELETE'
+                });
+            } catch (_) {}
+
+            print('☁️ Uploaded ' + normCourse + ' Ch ' + chNum + ' (' + rowsToPush.length + ' unique pages) → Supabase!', 'text-emerald-300 font-bold');
+            return rowsToPush.length;
+        }
+
+        document.getElementById('btn-sb-test').onclick = async function() {
+            const btn = this;
+            btn.disabled = true; btn.textContent = 'Testing...';
+            try {
+                await sbFetch('/rest/v1/cheat_sheets?select=id&limit=1', { method: 'GET' });
+                refreshSupabaseBadge('Connected ✓', 'bg-emerald-950 text-emerald-300 border-emerald-600');
+                log('SUPABASE', '✅ Connection OK — cheat_sheets table reachable!', 'text-emerald-300 font-bold');
+                Omni.toast('Supabase connected!');
+            } catch (e) {
+                refreshSupabaseBadge('Error', 'bg-rose-950 text-rose-300 border-rose-700');
+                log('SUPABASE', '❌ Connection failed: ' + e.message, 'text-rose-400');
+                Omni.toast('Connection failed — check logs');
+            } finally {
+                btn.disabled = false; btn.textContent = 'Test Connection';
+            }
+        };
+
+        document.getElementById('btn-sb-push-all').onclick = async function() {
+            const cfg = getSupabaseConfig();
+            if (!cfg.ready) { Omni.toast('Paste Supabase URL & Service Role Key first!'); return; }
+            const btn = this;
+            btn.disabled = true; btn.textContent = 'Pushing...';
+            switchDeck('mission');
+            let pushedChapters = 0, pushedPages = 0, failed = 0;
+            try {
+                const outRoot = state.outputDest.replace(/\/+$/, '');
+                const courseFolders = (await Omni.fs.list(outRoot)).filter(function(f) { return /_CheatSheets$/i.test(String(f).replace(/\/+$/, '')); });
+                if (courseFolders.length === 0) {
+                    log('UPLOAD', 'No *_CheatSheets folders found in ' + outRoot, 'text-amber-300');
+                    Omni.toast('No saved chapters found');
+                    return;
+                }
+                for (let i = 0; i < courseFolders.length; i++) {
+                    const folder = String(courseFolders[i]).replace(/\/+$/, '');
+                    const cCode = folder.replace(/_CheatSheets$/i, '');
+                    let chFolders = [];
+                    try { chFolders = (await Omni.fs.list(outRoot + '/' + folder)).filter(function(d) { return /^Ch_\d+$/i.test(String(d).replace(/\/+$/, '')); }).sort(); } catch (_) {}
+                    for (let j = 0; j < chFolders.length; j++) {
+                        const chDir = outRoot + '/' + folder + '/' + String(chFolders[j]).replace(/\/+$/, '');
+                        try {
+                            const files = await Omni.fs.list(chDir);
+                            if (!files.includes('manifest.json')) continue;
+                            const count = await uploadChapterDirToSupabase(cCode, chDir);
+                            pushedChapters++; pushedPages += count;
+                        } catch (e) {
+                            failed++;
+                            log('UPLOAD', '❌ Failed ' + cCode + ' ' + chFolders[j] + ': ' + e.message, 'text-rose-400');
+                        }
+                    }
+                }
+                refreshSupabaseBadge('Pushed ' + pushedChapters + ' Ch', 'bg-emerald-950 text-emerald-300 border-emerald-600');
+                log('UPLOAD', '🏁 Push complete: ' + pushedChapters + ' chapter(s), ' + pushedPages + ' page(s) uploaded' + (failed ? (', ' + failed + ' failed') : '') + '.', 'text-emerald-300 font-bold');
+                Omni.toast('Uploaded ' + pushedChapters + ' ch (' + pushedPages + ' pg)!');
+            } catch (e) {
+                log('UPLOAD', '💥 Push All error: ' + e.message, 'text-rose-400');
+                Omni.toast('Upload error — check logs');
+            } finally {
+                btn.disabled = false; btn.textContent = '☁️ Push All Saved Chapters';
+            }
+        };
         document.getElementById('input-model').onchange = function() { state.model = this.value.trim(); saveState(); };
         document.getElementById('input-secondary-model').onchange = function() { state.secondaryModel = this.value.trim(); saveState(); };
         document.getElementById('select-thinking').onchange = function() { state.thinkingLevel = this.value; saveState(); };
@@ -1391,6 +1650,28 @@
                 };
 
                 rightMeta.appendChild(statusSpan);
+                if (ch.hasManifest) {
+                    const btnPushCh = document.createElement('button');
+                    btnPushCh.type = 'button';
+                    btnPushCh.className = 'px-1.5 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-400 hover:text-slate-950 text-emerald-300 border border-emerald-400/35 text-[9.5px] font-bold transition';
+                    btnPushCh.textContent = '☁️ Push';
+                    btnPushCh.title = 'Upload this saved chapter to Supabase';
+                    btnPushCh.onclick = async function(e) {
+                        e.stopPropagation();
+                        btnPushCh.disabled = true; btnPushCh.textContent = '...';
+                        try {
+                            const cnt = await uploadChapterDirToSupabase(courseCode, ch.outDir);
+                            Omni.toast('Pushed Ch ' + ch.number + ' (' + cnt + ' pg)!');
+                            btnPushCh.textContent = '✓';
+                            setTimeout(function() { btnPushCh.textContent = '☁️ Push'; btnPushCh.disabled = false; }, 1500);
+                        } catch (err) {
+                            log('UPLOAD', '❌ ' + courseCode + ' Ch ' + ch.number + ': ' + err.message, 'text-rose-400');
+                            Omni.toast('Push failed — check Fleet/logs');
+                            btnPushCh.textContent = '☁️ Push'; btnPushCh.disabled = false;
+                        }
+                    };
+                    rightMeta.appendChild(btnPushCh);
+                }
                 rightMeta.appendChild(btnRunCh);
                 meta.appendChild(fileSpan);
                 meta.appendChild(rightMeta);
@@ -1925,6 +2206,15 @@
                 };
                 await Omni.fs.write(outDir + '/manifest.json', JSON.stringify(manifest, null, 2));
                 chLog('📦 Wrote manifest.json (' + manifestPages.length + ' unique pages indexed)', 'text-emerald-300 font-bold');
+
+                if (state.autoUpload !== false && getSupabaseConfig().ready) {
+                    try {
+                        if (workerUI) workerUI.prog.textContent = '☁️ Uploading to Supabase...';
+                        await uploadChapterDirToSupabase(courseCode, outDir, chLog);
+                    } catch (upErr) {
+                        chLog('⚠️ Auto-upload failed (chapter is still saved locally!): ' + upErr.message, 'text-amber-300');
+                    }
+                }
             }
 
             try {
