@@ -1,0 +1,1988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Cheat Sheet Synthesis Factory</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg: #080b10;
+            --surface: #0f141c;
+            --surface-2: #161d27;
+            --border: rgba(255, 255, 255, 0.08);
+            --border-strong: rgba(255, 255, 255, 0.14);
+            --teal: #42e6c5;
+            --teal-soft: rgba(66, 230, 197, 0.12);
+        }
+        * { box-sizing: border-box; }
+        body {
+            background-color: var(--bg);
+            color: #eef2f7;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+            padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+        }
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+        }
+        .panel-inner {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+        }
+        .field {
+            background: var(--bg);
+            border: 1px solid var(--border-strong);
+            color: #f1f5f9;
+            border-radius: 10px;
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+        .field:focus { border-color: var(--teal); }
+        .bottom-nav {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 40;
+            background: rgba(11, 15, 22, 0.92);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border-top: 1px solid var(--border-strong);
+            padding: 6px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+        }
+        .deck-tab-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            padding: 6px 4px;
+            border-radius: 12px;
+            font-size: 10px;
+            font-weight: 700;
+            color: #8b99ad;
+            transition: all 0.15s ease;
+            border: 1px solid transparent;
+        }
+        .deck-tab-btn .tab-icon { font-size: 16px; line-height: 1.1; }
+        .deck-tab-btn.is-active {
+            color: var(--teal);
+            background: var(--teal-soft);
+            border-color: rgba(66, 230, 197, 0.28);
+        }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: #263040; border-radius: 4px; }
+    </style>
+</head>
+<body class="max-w-5xl mx-auto px-3 sm:px-5 pt-3 space-y-4">
+
+    <!-- Compact Top Status Bar -->
+    <header class="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0"
+                 style="background: var(--teal-soft); border: 1px solid rgba(66,230,197,0.3);">
+                ✨
+            </div>
+            <div class="min-w-0">
+                <h1 class="text-base sm:text-lg font-black tracking-tight text-white truncate">Cheat Sheet Factory</h1>
+                <p class="text-[11px] text-slate-400 truncate">Batched HTML Pages • Auto-Split • manifest.json • MD-Only</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+            <span id="factory-badge" class="px-2.5 py-1 text-[11px] font-bold rounded-full bg-slate-800/80 text-slate-300 border border-white/10">
+                Idle
+            </span>
+            <button id="btn-emergency-abort" class="hidden bg-rose-600 hover:bg-rose-500 text-white px-3 py-1 text-[11px] font-bold rounded-full shadow transition">
+                🛑 Stop
+            </button>
+        </div>
+    </header>
+
+    <!-- ========================================================================= -->
+    <!-- DECK 1: MISSION CONTROL                                                   -->
+    <!-- ========================================================================= -->
+    <section id="deck-mission" class="deck-pane space-y-3.5">
+        <div class="panel p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                        <span>⚡</span> Batch Generation Engine
+                    </h2>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Turn 1 plans batches → Turns 2+ generate pages → Auto-splits &amp; writes manifest.json</p>
+                </div>
+                <div class="flex items-center gap-1.5 font-mono text-[11px] font-bold">
+                    <span id="stat-pages-saved" class="px-2 py-1 rounded-lg bg-teal-950/70 text-teal-300 border border-teal-800/60">0 Pages</span>
+                    <span id="stat-kb-saved" class="px-2 py-1 rounded-lg bg-emerald-950/70 text-emerald-300 border border-emerald-800/60">0.0 KB</span>
+                    <span id="stat-active-workers" class="px-2 py-1 rounded-lg bg-sky-950/70 text-sky-300 border border-sky-800/60">0 Active</span>
+                </div>
+            </div>
+
+            <!-- Dual Progress Readout -->
+            <div class="panel-inner p-3 space-y-2">
+                <div class="flex justify-between items-center text-xs gap-2">
+                    <span id="label-course-prog" class="text-slate-300 truncate">Queue: Ready</span>
+                    <span id="label-chapter-prog" class="text-teal-300 font-bold font-mono shrink-0">0 of 0 Ch</span>
+                </div>
+                <div class="w-full bg-slate-800/90 h-2 rounded-full overflow-hidden">
+                    <div id="bar-chapter-prog" class="h-full w-0 transition-all duration-300"
+                         style="background: linear-gradient(90deg, #42e6c5, #818cf8);"></div>
+                </div>
+            </div>
+
+            <!-- Primary Launch Button -->
+            <button id="btn-master-launch"
+                    class="w-full text-slate-950 font-black text-sm py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2 active:scale-[0.99]"
+                    style="background: linear-gradient(95deg, #42e6c5, #5eead4 55%, #94a3ff);">
+                <span>🚀</span> Launch Cheat Sheet Factory
+            </button>
+
+            <!-- Power & Dimmer Controls -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <label class="panel-inner flex items-center justify-between px-3 py-2.5 cursor-pointer">
+                    <div>
+                        <div class="font-bold text-slate-200 flex items-center gap-1.5"><span>☀️</span> Keep Screen Awake</div>
+                        <div class="text-[10px] text-slate-500">Prevents timer freeze while running</div>
+                    </div>
+                    <input type="checkbox" id="check-keep-awake" class="accent-teal-400" checked>
+                </label>
+
+                <div class="panel-inner flex items-center justify-between px-3 py-2.5 gap-2">
+                    <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                        <input type="checkbox" id="check-night-dimmer" class="accent-indigo-400">
+                        <div class="min-w-0">
+                            <div class="font-bold text-indigo-300 flex items-center gap-1.5"><span>🌙</span> OLED Night Dimmer</div>
+                            <div class="text-[10px] text-slate-500 truncate">1% brightness + black shield</div>
+                        </div>
+                    </label>
+                    <button id="btn-night-dimmer-now" class="bg-indigo-950/80 hover:bg-indigo-900 text-indigo-200 border border-indigo-700/60 px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0">
+                        Dim
+                    </button>
+                </div>
+            </div>
+
+            <div id="overlay-perm-banner" class="hidden flex items-center justify-between bg-amber-950/50 border border-amber-700/60 px-3 py-2 rounded-xl text-xs gap-2">
+                <span class="text-amber-200">⚠️ Allow "Display over other apps" for background stability &amp; Night Dimmer.</span>
+                <button id="btn-grant-overlay" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1 rounded-lg font-bold text-[11px] shrink-0">
+                    Grant
+                </button>
+            </div>
+        </div>
+
+        <!-- Worker Fleet Grid -->
+        <div class="space-y-2">
+            <div class="flex items-center justify-between text-[11px] px-0.5">
+                <span class="font-bold text-teal-300 uppercase tracking-wider">Parallel Fleet • Tap to Stream Live</span>
+                <span id="fleet-concurrency-note" class="text-slate-400 font-mono">5 Workers</span>
+            </div>
+            <div id="worker-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
+                <div class="panel p-4 text-xs text-slate-500 text-center col-span-full">
+                    Workers appear here once launched
+                </div>
+            </div>
+        </div>
+
+        <!-- Audit Terminal -->
+        <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between text-[11px] gap-2 px-0.5">
+                <span class="font-bold text-slate-400 uppercase tracking-wider">📋 Audit Terminal</span>
+                <div class="flex items-center gap-2">
+                    <button id="btn-copy-all-logs" class="bg-slate-800 hover:bg-slate-700 text-teal-300 border border-white/10 px-2.5 py-1 rounded-lg text-[11px] font-semibold">
+                        Copy Logs
+                    </button>
+                    <label class="flex items-center gap-1 cursor-pointer text-slate-400">
+                        <input type="checkbox" id="check-auto-scroll-terminal" class="accent-teal-400" checked>
+                        <span>Auto</span>
+                    </label>
+                    <button id="btn-clear-terminal" class="text-slate-500 hover:text-slate-300">Clear</button>
+                </div>
+            </div>
+            <pre id="terminal" class="w-full h-56 bg-black/90 border border-white/10 rounded-xl p-3 text-[11px] font-mono text-emerald-400 overflow-y-auto whitespace-pre-wrap leading-relaxed select-text">System ready. Tap Courses to auto-scan *_#### folders or click Launch.</pre>
+        </div>
+    </section>
+
+    <!-- ========================================================================= -->
+    <!-- DECK 2: COURSES & CHAPTERS                                                -->
+    <!-- ========================================================================= -->
+    <section id="deck-pipeline" class="deck-pane hidden space-y-3.5">
+        <div class="panel p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-teal-300 uppercase tracking-wider">Course Queue</h2>
+                    <p class="text-[11px] text-slate-400">Auto-discovers folders ending in <span class="font-mono text-teal-300">_####</span> (e.g. PSYC_1011, BIOL_1012).</p>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button id="btn-auto-discover" class="bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                        🔍 Auto-Discover Courses
+                    </button>
+                    <label class="panel-inner flex items-center gap-1.5 cursor-pointer px-2.5 py-1.5 text-[11px]">
+                        <input type="checkbox" id="check-chaining-enabled" class="accent-teal-400" checked>
+                        <span class="font-semibold text-slate-200">Auto-Advance</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <input id="input-new-course" type="text" placeholder="Add manually (e.g. PSYC_1011, INCL_1012)"
+                       class="field flex-1 p-2.5 text-xs font-mono">
+                <button id="btn-add-course" class="bg-slate-800 hover:bg-slate-700 border border-white/15 text-teal-300 text-xs font-bold px-3.5 py-2.5 rounded-lg transition shrink-0">
+                    + Add
+                </button>
+            </div>
+
+            <div id="course-queue-container" class="space-y-2 max-h-72 overflow-y-auto pr-0.5"></div>
+        </div>
+
+        <div class="panel p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 id="active-course-heading" class="text-sm font-bold text-white">Select a Course</h2>
+                        <span id="active-course-stats-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-950 text-teal-300 border border-teal-800/70">0 Ch</span>
+                    </div>
+                    <p id="active-course-path-label" class="text-[11px] text-slate-400 font-mono truncate mt-0.5">/storage/emulated/0/Download/Chapters</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button id="btn-run-this-course" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-bold px-3 py-1.5 rounded-lg">
+                        ⚡ Run Only This
+                    </button>
+                    <button id="btn-scan-course" class="bg-slate-800 hover:bg-slate-700 text-teal-300 border border-white/10 text-[11px] font-bold px-2.5 py-1.5 rounded-lg">
+                        🔄 Rescan
+                    </button>
+                    <button id="btn-select-all-chapters" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg">
+                        Enable All
+                    </button>
+                    <button id="btn-uncross-all-chapters" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg">
+                        Skip All
+                    </button>
+                </div>
+            </div>
+
+            <div class="panel-inner flex flex-wrap items-center justify-between gap-2 p-2.5 text-xs">
+                <span class="text-slate-400 font-semibold">🎯 Range Filter</span>
+                <div class="flex items-center gap-1.5">
+                    <span class="text-slate-500">From</span>
+                    <input id="input-range-from" type="number" min="1" value="1" class="field w-14 p-1 text-center font-bold text-teal-300">
+                    <span class="text-slate-500">To</span>
+                    <input id="input-range-to" type="number" min="1" value="12" class="field w-14 p-1 text-center font-bold text-teal-300">
+                    <button id="btn-apply-range" class="bg-slate-800 hover:bg-slate-700 text-teal-300 border border-white/10 px-2.5 py-1 rounded-lg font-bold">
+                        Apply
+                    </button>
+                </div>
+            </div>
+
+            <div id="chapter-matrix-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-96 overflow-y-auto">
+                <span class="text-xs text-slate-500">Pick or auto-discover a course above</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- ========================================================================= -->
+    <!-- DECK 3: PROMPTS & MODEL                                                   -->
+    <!-- ========================================================================= -->
+    <section id="deck-prompts" class="deck-pane hidden space-y-3.5">
+        <div class="panel p-4 space-y-3">
+            <h2 class="text-sm font-bold text-teal-300 uppercase tracking-wider">Model &amp; Gatekeeper Settings</h2>
+
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+                <div class="col-span-2 sm:col-span-1">
+                    <label class="text-slate-400 block mb-1">Primary Model</label>
+                    <input id="input-model" type="text" class="field w-full p-2 font-bold">
+                </div>
+                <div class="col-span-2 sm:col-span-1">
+                    <label class="text-slate-400 block mb-1">Fallback Model</label>
+                    <input id="input-secondary-model" type="text" placeholder="Optional" class="field w-full p-2 text-cyan-300 font-bold">
+                </div>
+                <div>
+                    <label class="text-slate-400 block mb-1">Thinking</label>
+                    <select id="select-thinking" class="field w-full p-2 font-bold text-emerald-300">
+                        <option value="High">High</option>
+                        <option value="Default">Default</option>
+                        <option value="Low">Low</option>
+                        <option value="Minimal">Minimal</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-slate-400 block mb-1">Temp Chat</label>
+                    <select id="select-temp-chat" class="field w-full p-2">
+                        <option value="false">Persistent</option>
+                        <option value="true">Incognito</option>
+                    </select>
+                </div>
+                <div class="col-span-2 sm:col-span-1">
+                    <label class="text-slate-400 block mb-1">Min Batch KB</label>
+                    <div class="flex items-center gap-1">
+                        <input id="input-min-output-kb" type="number" min="0" class="field w-full p-2 font-mono font-bold">
+                        <span class="text-slate-500 font-mono">KB</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel-inner flex items-center justify-between px-3 py-2 text-xs">
+                <label class="flex items-center gap-2 cursor-pointer text-slate-200">
+                    <input type="checkbox" id="check-preserve-session" class="accent-teal-400" checked>
+                    <span class="font-semibold text-teal-300">Preserve Warm Sessions</span>
+                </label>
+                <span class="text-[10px] text-slate-500">Reuses WebViews via newChat()</span>
+            </div>
+
+            <div class="space-y-2 text-xs">
+                <div>
+                    <label class="text-slate-400 flex items-center justify-between mb-1">
+                        <span>System Preset Title</span>
+                        <span class="text-[10px] text-teal-300">Selects saved AI Studio preset or upserts below</span>
+                    </label>
+                    <input id="input-sys-title" type="text" placeholder="e.g. LinkUp CheatSheet Studio" class="field w-full p-2 font-semibold text-teal-200">
+                </div>
+                <div>
+                    <label class="text-slate-400 block mb-1">System Instruction Text <span class="text-[10px] text-slate-500">(optional if preset already saved in AI Studio)</span></label>
+                    <textarea id="input-sys-prompt" rows="6" placeholder="Paste the Cheat Sheet System Instruction here, or leave blank to use your saved Preset Title." class="field w-full p-2.5 text-[11px] font-mono leading-relaxed"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-teal-300 uppercase tracking-wider">Multi-Turn Batch Prompt Chain</h2>
+                    <p class="text-[11px] text-slate-400 font-mono">Vars: {{course}}, {{chapter_num}}, {{title}}, {{batch_num}}, {{total_batches}}, {{batch_pages}}, {{batch_focus}}</p>
+                </div>
+                <button id="btn-add-prompt-step" class="bg-slate-800 hover:bg-slate-700 border border-white/10 text-teal-300 text-[11px] font-bold px-3 py-1.5 rounded-lg">
+                    + Add Turn
+                </button>
+            </div>
+            <div id="prompt-chain-list" class="space-y-2.5"></div>
+        </div>
+    </section>
+
+    <!-- ========================================================================= -->
+    <!-- DECK 4: FLEET & STORAGE                                                   -->
+    <!-- ========================================================================= -->
+    <section id="deck-hardware" class="deck-pane hidden space-y-3.5">
+        <div class="panel p-4 space-y-3">
+            <h2 class="text-sm font-bold text-teal-300 uppercase tracking-wider">Fleet Concurrency</h2>
+            <div class="panel-inner flex flex-wrap items-center justify-between gap-3 p-3">
+                <div>
+                    <div class="text-xs font-bold text-white">Simultaneous Parallel Workers</div>
+                    <div class="text-[11px] text-slate-400">Default 5. Drop to 2–3 for cooler battery temps.</div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="btn-concurrency-minus" class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-teal-300 font-bold border border-white/10">-</button>
+                    <input id="input-concurrency" type="number" min="1" value="5" class="field w-14 p-2 text-center text-sm font-black text-teal-300">
+                    <button id="btn-concurrency-plus" class="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-teal-300 font-bold border border-white/10">+</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-teal-300 uppercase tracking-wider">Profile Rotation Pool</h2>
+                    <p class="text-[11px] text-slate-400">Round-robin balancer with live Quota &amp; Verify quarantine</p>
+                </div>
+                <button id="btn-refresh-profiles" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 px-2.5 py-1 rounded-lg text-[11px] font-bold">
+                    Refresh
+                </button>
+            </div>
+            <div id="profiles-container" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <span class="text-xs text-slate-500">Loading profiles...</span>
+            </div>
+        </div>
+
+        <div class="panel p-4 space-y-3 text-xs">
+            <h2 class="text-sm font-bold text-teal-300 uppercase tracking-wider">Storage Paths &amp; Output</h2>
+            <div>
+                <label class="text-slate-400 font-semibold block mb-1">1. Chapters Root Directory</label>
+                <input id="input-base-root" type="text" class="field w-full p-2.5 font-mono">
+                <span class="text-[10px] text-slate-500">Scans only *_#### subfolders &amp; attaches each chapter's .md file only.</span>
+            </div>
+            <div>
+                <label class="text-slate-400 font-semibold block mb-1">2. Cheat Sheet Output Root</label>
+                <input id="input-output-dest" type="text" class="field w-full p-2.5 font-mono font-bold text-emerald-300">
+                <span class="text-[10px] text-slate-500">Writes ${COURSE}_CheatSheets/Ch_XX/page_01.html, page_02.html, ... + manifest.json</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <label class="panel-inner flex items-center justify-between px-3 py-2.5 cursor-pointer">
+                    <div>
+                        <div class="font-bold text-slate-200">Auto-Split Batches</div>
+                        <div class="text-[10px] text-slate-500">Saves individual page_XX.html + manifest.json</div>
+                    </div>
+                    <input type="checkbox" id="check-auto-split" class="accent-teal-400" checked>
+                </label>
+                <label class="panel-inner flex items-center justify-between px-3 py-2.5 cursor-pointer">
+                    <div>
+                        <div class="font-bold text-slate-200">Save Raw Batch Backups</div>
+                        <div class="text-[10px] text-slate-500">Stores raw turns inside Ch_XX/_raw/</div>
+                    </div>
+                    <input type="checkbox" id="check-save-raw-batches" class="accent-teal-400" checked>
+                </label>
+            </div>
+        </div>
+    </section>
+
+    <!-- Bottom Tab Navigation Bar -->
+    <nav class="bottom-nav" aria-label="Factory Navigation">
+        <div class="max-w-lg mx-auto grid grid-cols-4 gap-1.5">
+            <button id="tab-btn-mission" class="deck-tab-btn is-active" type="button">
+                <span class="tab-icon">🚀</span><span>Mission</span>
+            </button>
+            <button id="tab-btn-pipeline" class="deck-tab-btn" type="button">
+                <span class="tab-icon">📚</span><span>Courses</span>
+            </button>
+            <button id="tab-btn-prompts" class="deck-tab-btn" type="button">
+                <span class="tab-icon">🧠</span><span>Prompts</span>
+            </button>
+            <button id="tab-btn-hardware" class="deck-tab-btn" type="button">
+                <span class="tab-icon">⚙️</span><span>Fleet</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- OLED Night Curtain Fallback -->
+    <div id="oled-night-curtain" class="hidden fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center p-6 text-center select-none">
+        <div class="text-xs font-bold tracking-widest text-slate-700 uppercase">🌙 Night Shift OLED Curtain</div>
+        <div id="curtain-status-text" class="text-sm text-slate-600 font-mono mt-2 mb-6">Factory running...</div>
+        <button id="btn-wake-curtain" class="px-4 py-2 rounded-xl bg-slate-950 border border-slate-800 text-teal-500/80 text-xs font-bold">
+            ☀️ Wake Screen (or Double-Tap)
+        </button>
+    </div>
+
+    <!-- Live Stream Modal -->
+    <div id="modal-worker-stream" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
+        <div class="panel w-full max-w-4xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-3.5 border-b border-white/10 flex items-center justify-between bg-black/40 gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full bg-teal-400 animate-pulse shrink-0"></span>
+                    <div class="min-w-0">
+                        <h3 id="modal-worker-title" class="text-sm font-bold text-white truncate">Worker Stream</h3>
+                        <p id="modal-worker-sub" class="text-[11px] text-teal-300 truncate">Idle</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="btn-modal-copy" class="bg-slate-800 hover:bg-slate-700 border border-white/10 text-teal-300 text-xs font-bold px-3 py-1.5 rounded-lg">
+                        Copy
+                    </button>
+                    <button id="btn-modal-close" class="text-slate-400 hover:text-white px-2 text-lg">✕</button>
+                </div>
+            </div>
+            <div class="px-3.5 py-2 bg-black/30 border-b border-white/10 flex flex-wrap items-center justify-between text-[11px] text-slate-400 gap-2">
+                <div class="flex items-center gap-3 font-mono">
+                    <span><strong id="modal-char-count" class="text-emerald-300">0</strong> chars</span>
+                    <span><strong id="modal-kb-size" class="text-teal-300">0.0 KB</strong></span>
+                    <span id="modal-state-label" class="text-amber-300">Idle</span>
+                </div>
+                <label class="flex items-center gap-1.5 cursor-pointer text-slate-300">
+                    <input type="checkbox" id="modal-autoscroll" class="accent-teal-400" checked>
+                    <span>Auto-scroll</span>
+                </label>
+            </div>
+            <div class="p-3.5 overflow-y-auto space-y-3 flex-1 font-mono text-xs">
+                <div id="modal-thoughts-box" class="hidden panel-inner p-3 space-y-1">
+                    <div class="flex justify-between text-[10px] text-amber-300 font-bold">
+                        <span>🧠 Reasoning</span>
+                        <span id="modal-thoughts-count" class="text-slate-500">0</span>
+                    </div>
+                    <pre id="modal-thoughts-content" class="text-slate-400 whitespace-pre-wrap max-h-32 overflow-y-auto text-[11px]"></pre>
+                </div>
+                <pre id="modal-stream-content" class="w-full min-h-[280px] bg-black/75 border border-white/10 rounded-xl p-3 text-slate-200 overflow-y-auto whitespace-pre-wrap leading-relaxed select-text"></pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 0. Synchronous Omni Client SDK
+        (function() {
+            if (window.Omni) return;
+            const callbacks = new Map();
+            window.__omniRpcResolve = function(id, data) {
+                const cb = callbacks.get(id);
+                if (cb) { callbacks.delete(id); cb.resolve(data); }
+            };
+            window.__omniRpcReject = function(id, errorMsg) {
+                const cb = callbacks.get(id);
+                if (cb) { callbacks.delete(id); cb.reject(new Error(errorMsg)); }
+            };
+            window.__omniRpcProgress = function(id, data) {
+                const cb = callbacks.get(id);
+                if (cb && typeof cb.onProgress === 'function') cb.onProgress(data);
+            };
+            function rpcCall(method, args, onProgress) {
+                return new Promise(function(resolve, reject) {
+                    if (!window.__OmniStudioLabBridge) {
+                        return reject(new Error('OmniStudioLabBridge is not attached to this tab'));
+                    }
+                    const id = 'call_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+                    callbacks.set(id, { resolve: resolve, reject: reject, onProgress: onProgress });
+                    try {
+                        window.__OmniStudioLabBridge[method](id, ...(args || []));
+                    } catch (e) {
+                        callbacks.delete(id);
+                        reject(e);
+                    }
+                });
+            }
+            window.Omni = {
+                profiles: { list: function() { return rpcCall('profilesList', []); } },
+                studio: {
+                    createSession: function(opts) {
+                        opts = opts || {};
+                        const profile = opts.profile || opts.profileId || 'default';
+                        const model = opts.model || '';
+                        const bootPromise = (opts.temporaryChat !== undefined && window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.studioCreateSessionWithOpts)
+                            ? rpcCall('studioCreateSessionWithOpts', [JSON.stringify(opts)])
+                            : rpcCall('studioCreateSession', [profile, model]);
+                        return bootPromise.then(function(res) {
+                            const sId = res.sessionId;
+                            return {
+                                id: sId,
+                                profile: profile,
+                                configure: function(configOpts) { return rpcCall('studioConfigureSession', [sId, JSON.stringify(configOpts || {})]); },
+                                send: function(turnOpts, onProgress) { return rpcCall('studioSendSessionTurn', [sId, JSON.stringify(turnOpts || {})], onProgress); },
+                                newChat: function() { return rpcCall('studioNewChatSession', [sId]); },
+                                close: function() { return rpcCall('studioCloseSession', [sId]); }
+                            };
+                        });
+                    },
+                    abort: function() { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.studioAbort(); }
+                },
+                python: { run: function(code, onProgress) { return rpcCall('pythonRun', [code], onProgress); } },
+                ide: {
+                    pullFiles: function(project, files) { return rpcCall('idePullFiles', [project, JSON.stringify(files || [])]); },
+                    commitCxp: function(xml) { return rpcCall('ideCommitCxp', [xml]); }
+                },
+                fs: {
+                    read: function(path) { return rpcCall('fsRead', [path]); },
+                    write: function(path, content) { return rpcCall('fsWrite', [path, content]); },
+                    list: function(path) { return rpcCall('fsList', [path]); }
+                },
+                wakeLock: {
+                    acquire: function(tag) { return rpcCall('wakeLockAcquire', [tag || 'CheatSheetFactory']); },
+                    release: function() { return rpcCall('wakeLockRelease', []); }
+                },
+                screen: {
+                    keepAwake: function(enabled) { return rpcCall('screenKeepAwake', [!!enabled]); },
+                    setNightDimmer: function(enabled, statusText) { return rpcCall('nightDimmerSet', [!!enabled, String(statusText || '')]); },
+                    updateNightDimmer: function(statusText) {
+                        if (window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.nightDimmerUpdate) {
+                            window.__OmniStudioLabBridge.nightDimmerUpdate(String(statusText || ''));
+                        }
+                    }
+                },
+                overlay: {
+                    canDraw: function() { return !!(window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.canDrawOverlays && window.__OmniStudioLabBridge.canDrawOverlays()); },
+                    request: function() { if (window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.requestOverlayPermission) window.__OmniStudioLabBridge.requestOverlayPermission(); }
+                },
+                toast: function(msg) { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.toast(String(msg)); },
+                vibrate: function(ms) { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.vibrate(Number(ms) || 50); },
+                copy: function(text) { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.copyToClipboard(String(text)); },
+                getClipboard: function() { return (window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.getClipboardText) ? window.__OmniStudioLabBridge.getClipboardText() : ''; }
+            };
+        })();
+
+        // Helpers
+        function escHtml(str) {
+            return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+        function isCourseFolder(name) {
+            if (!name || typeof name !== 'string') return false;
+            const clean = name.replace(/\/+$/, '').trim();
+            if (!clean || clean.includes('.')) return false;
+            return /^[A-Za-z]{2,8}_\d{4}$/.test(clean);
+        }
+        function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+        const terminalEl = document.getElementById('terminal');
+        const badgeEl = document.getElementById('factory-badge');
+        const btnEmergencyAbort = document.getElementById('btn-emergency-abort');
+        const btnMasterLaunch = document.getElementById('btn-master-launch');
+
+        let isAborted = false;
+        let isFactoryRunning = false;
+        let profileRotationIdx = 0;
+        let scannedCourseChapters = {};
+        let totalKbAccumulator = 0;
+        let totalPagesAccumulator = 0;
+
+        // 1. Persistent State
+        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v1';
+        const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
+
+        const DEFAULT_SYS_PROMPT = [
+            'You are LinkUp Cheat Sheet Studio — an elite academic visual designer and Ethiopian university tutor generating extraordinary, interactive, self-contained HTML cheat sheet pages.',
+            'Your output must NOT look like stacked bordered boxes or a boring dashboard. Design open, luminous, landing-page-grade visual explanations (generous whitespace, crisp typography, thin divider rules, ambient gradients, zero muddy charcoal text on dark mode).',
+            'Use balanced teaching depth: NOT cryptic 2-word shorthand (students must understand the entire concept without reopening the textbook) and NOT bloated essay paragraphs. Use English primarily, and weave in natural short Amharic clarifying sentences wherever a tricky concept benefits from that instant aha moment. No language toggle.',
+            'Make visuals mobile-first (never shrink wide horizontal SVGs onto phones). Use animations that genuinely teach the concept, include a clear 1-line explanation beside every animation/diagram, and put an unmistakable visible cue ("Tap to flip", "Drag slider", "Tap to reveal") on every interactive widget.',
+            'Support both dark and light mode using CSS custom properties (--cs-bg, --cs-ink, --cs-ink-2, --cs-muted, --cs-line, --cs-accent, --cs-indigo, --cs-amber, --cs-coral, --cs-am) on html[data-theme="dark"] and html[data-theme="light"], plus a window message listener for { type: "set-theme", theme }.',
+            'Do NOT add any paywall/gate overlays, is_free flags, or bottom page navigation docks — the LinkUp viewer handles navigation and backend gating.',
+            'TURN 1 (PLAN ONLY): Start immediately with a fenced ```json:plan block containing chapter_title, total_pages, batches_count, summary, and batches ([{ "batch": 1, "pages": [1,2,3], "section_ids": ["..."], "focus": "..." }]). Group 2-3 complete pages per batch turn so every page stays deeply rich without burning quota. Stop and wait for approval.',
+            'TURN 2+ (BATCH DELIVERY): Output ONLY raw HTML pages wrapped strictly in <!-- CS_PAGE_START --> ... <!-- CS_PAGE_END -->. Directly after <!-- CS_PAGE_START --> put ONE unbroken line: <!-- CS_PAGE_META {"page":1,"section_id":"2.1","section_title":"Exact English Textbook Section Title","short_title":"Short Title","book_pages":[22,23],"keywords":["k1","k2","k3","k4","k5"]} --> followed by the complete <!DOCTYPE html>...</html> page. Share the exact same section_id and section_title across sibling pages when one large section spans multiple sheets.'
+        ].join('\n\n');
+
+        let state = {
+            baseRoot: '/storage/emulated/0/Download/Chapters',
+            outputDest: '/storage/emulated/0/Download/Chapters/CheatSheet_Results',
+            concurrencyLimit: 5,
+            multiCourseEnabled: true,
+            preserveSession: true,
+            autoSplit: true,
+            saveRawBatches: true,
+            minOutputKb: 12,
+            keepScreenAwake: true,
+            nightDimmer: false,
+            model: 'Gemini 3.8 Flash',
+            secondaryModel: '',
+            thinkingLevel: 'High',
+            tempChat: false,
+            sysTitle: 'LinkUp CheatSheet Studio',
+            sysPrompt: DEFAULT_SYS_PROMPT,
+            courses: [],
+            selectedCourseCode: '',
+            promptSteps: [
+                {
+                    stepNum: 1,
+                    attachFile: true,
+                    scrape: true,
+                    template: 'Read the attached textbook chapter Markdown file carefully ({{course}} Chapter {{chapter_num}}: {{title}}). Plan an extraordinary, visually alive, balanced-depth Cheat Sheet deck covering every tested concept. Group 2-3 rich pages per batch turn so quota is used smartly without rushing. Output ONLY the Phase 1 Battle Plan beginning at line 1 with the ```json:plan block (chapter_title, total_pages, batches_count, summary, batches).'
+                },
+                {
+                    stepNum: 2,
+                    attachFile: false,
+                    scrape: true,
+                    template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). Make every page genuinely beautiful, open (no box soup!), mobile-first, high-contrast, balanced in explanation depth with clarifying Amharic sentences, 1-line explanations for every visual/animation, and obvious interactive cues. Wrap each standalone HTML page in <!-- CS_PAGE_START -->, its single-line <!-- CS_PAGE_META {...} --> passport, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY the batch HTML pages with no conversational filler.'
+                }
+            ],
+            enabledProfileIds: ['default'],
+            chapterCrossOffs: {}
+        };
+
+        function getStateDiskPath() {
+            return state.baseRoot.replace(/\/+$/, '') + '/.cheatsheet_factory_state.json';
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                if (window.Omni && Omni.fs) {
+                    Omni.fs.write(getStateDiskPath(), JSON.stringify(state, null, 2)).catch(function() {});
+                }
+            } catch (_) {}
+        }
+
+        async function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    Object.assign(state, JSON.parse(raw));
+                } else if (window.Omni && Omni.fs) {
+                    const diskRaw = await Omni.fs.read(getStateDiskPath());
+                    if (diskRaw) Object.assign(state, JSON.parse(diskRaw));
+                }
+            } catch (_) {}
+            if (!Array.isArray(state.courses)) state.courses = [];
+            if (!state.chapterCrossOffs) state.chapterCrossOffs = {};
+            applyStateToUI();
+        }
+
+        function applyStateToUI() {
+            document.getElementById('input-base-root').value = state.baseRoot || '/storage/emulated/0/Download/Chapters';
+            document.getElementById('input-output-dest').value = state.outputDest || '/storage/emulated/0/Download/Chapters/CheatSheet_Results';
+            document.getElementById('input-concurrency').value = state.concurrencyLimit || 5;
+            document.getElementById('fleet-concurrency-note').innerText = (state.concurrencyLimit || 5) + ' Workers';
+            document.getElementById('check-chaining-enabled').checked = state.multiCourseEnabled !== false;
+            document.getElementById('check-preserve-session').checked = state.preserveSession !== false;
+            document.getElementById('check-auto-split').checked = state.autoSplit !== false;
+            document.getElementById('check-save-raw-batches').checked = state.saveRawBatches !== false;
+            document.getElementById('check-keep-awake').checked = state.keepScreenAwake !== false;
+            document.getElementById('check-night-dimmer').checked = !!state.nightDimmer;
+            document.getElementById('input-min-output-kb').value = state.minOutputKb !== undefined ? state.minOutputKb : 12;
+            document.getElementById('input-model').value = state.model || 'Gemini 3.8 Flash';
+            document.getElementById('input-secondary-model').value = state.secondaryModel || '';
+            document.getElementById('select-thinking').value = state.thinkingLevel || 'High';
+            document.getElementById('select-temp-chat').value = String(state.tempChat === true);
+            document.getElementById('input-sys-title').value = state.sysTitle || '';
+            document.getElementById('input-sys-prompt').value = state.sysPrompt || '';
+            renderCourseQueue();
+            renderPromptSteps();
+            updateSelectedCourseView();
+        }
+
+        // Persistent Audit Logging
+        let persistentLogLines = [];
+        let diskLogFlushTimeout = null;
+        let pendingDiskLogs = [];
+
+        function flushDiskLogs() {
+            if (pendingDiskLogs.length === 0 || !window.Omni || !Omni.fs) return;
+            const toWrite = pendingDiskLogs.join('\n') + '\n';
+            pendingDiskLogs = [];
+            const diskPath = state.baseRoot.replace(/\/+$/, '') + '/cheatsheet_audit.log';
+            Omni.fs.read(diskPath).then(function(existing) {
+                return Omni.fs.write(diskPath, (existing ? existing + '\n' : '') + toWrite);
+            }).catch(function() {
+                Omni.fs.write(diskPath, toWrite).catch(function() {});
+            });
+        }
+
+        function restoreTerminalLogs() {
+            try {
+                const raw = localStorage.getItem(LOGS_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        persistentLogLines = parsed;
+                        terminalEl.innerHTML = '<div class="text-slate-500 font-bold border-b border-white/10 pb-1 mb-1.5">--- [RESTORED ' + parsed.length + ' LINES] ---</div>';
+                        parsed.forEach(function(item) {
+                            terminalEl.innerHTML += item.html || ('<div class="text-slate-400">' + escHtml(item.plain) + '</div>');
+                        });
+                        terminalEl.scrollTop = terminalEl.scrollHeight;
+                    }
+                }
+            } catch (_) {}
+        }
+
+        function log(worker, msg, color) {
+            color = color || 'text-emerald-400';
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString();
+            const dateStr = now.toISOString().slice(0, 10);
+            const prefix = worker ? '[' + worker + '] ' : '';
+            const safeMsg = escHtml(msg);
+            const htmlLine = '<div class="' + color + '">[' + timeStr + '] ' + escHtml(prefix) + safeMsg + '</div>';
+            terminalEl.innerHTML += htmlLine;
+
+            const plainLine = '[' + dateStr + ' ' + timeStr + '] ' + prefix + String(msg);
+            persistentLogLines.push({ html: htmlLine, plain: plainLine });
+            if (persistentLogLines.length > 400) persistentLogLines.shift();
+            try { localStorage.setItem(LOGS_STORAGE_KEY, JSON.stringify(persistentLogLines.slice(-250))); } catch (_) {}
+
+            pendingDiskLogs.push(plainLine);
+            if (diskLogFlushTimeout) clearTimeout(diskLogFlushTimeout);
+            diskLogFlushTimeout = setTimeout(flushDiskLogs, 2500);
+
+            if (document.getElementById('check-auto-scroll-terminal')?.checked !== false) {
+                terminalEl.scrollTop = terminalEl.scrollHeight;
+            }
+        }
+
+        function setFactoryStatus(text, classes) {
+            badgeEl.className = 'px-2.5 py-1 text-[11px] font-bold rounded-full border ' + (classes || 'bg-slate-800/80 text-slate-300 border-white/10');
+            badgeEl.textContent = text;
+        }
+
+        document.getElementById('btn-clear-terminal').onclick = function() {
+            terminalEl.innerHTML = '<div class="text-slate-500">Terminal cleared.</div>';
+            persistentLogLines = [];
+            try { localStorage.removeItem(LOGS_STORAGE_KEY); } catch (_) {}
+        };
+        document.getElementById('btn-copy-all-logs').onclick = function() {
+            if (persistentLogLines.length === 0) { Omni.toast('No logs yet'); return; }
+            Omni.copy(persistentLogLines.map(function(l) { return l.plain; }).join('\n'));
+            Omni.toast('Copied ' + persistentLogLines.length + ' log lines!');
+        };
+
+        // 2. Bottom Navigation Tabs
+        const tabBtns = {
+            mission: document.getElementById('tab-btn-mission'),
+            pipeline: document.getElementById('tab-btn-pipeline'),
+            prompts: document.getElementById('tab-btn-prompts'),
+            hardware: document.getElementById('tab-btn-hardware')
+        };
+        const deckPanes = {
+            mission: document.getElementById('deck-mission'),
+            pipeline: document.getElementById('deck-pipeline'),
+            prompts: document.getElementById('deck-prompts'),
+            hardware: document.getElementById('deck-hardware')
+        };
+        function switchDeck(name) {
+            Object.keys(deckPanes).forEach(function(k) {
+                deckPanes[k].classList.toggle('hidden', k !== name);
+                tabBtns[k].classList.toggle('is-active', k === name);
+            });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        Object.keys(tabBtns).forEach(function(k) {
+            tabBtns[k].onclick = function() { switchDeck(k); };
+        });
+
+        // 3. Controls & Auto-Save
+        const inputConcurrency = document.getElementById('input-concurrency');
+        function setConcurrency(v) {
+            const next = Math.max(1, parseInt(v, 10) || 5);
+            inputConcurrency.value = next;
+            state.concurrencyLimit = next;
+            document.getElementById('fleet-concurrency-note').textContent = next + ' Workers';
+            saveState();
+        }
+        document.getElementById('btn-concurrency-minus').onclick = function() { setConcurrency((parseInt(inputConcurrency.value, 10) || 5) - 1); };
+        document.getElementById('btn-concurrency-plus').onclick = function() { setConcurrency((parseInt(inputConcurrency.value, 10) || 5) + 1); };
+        inputConcurrency.onchange = function() { setConcurrency(this.value); };
+
+        document.getElementById('input-base-root').onchange = function() { state.baseRoot = this.value.trim(); saveState(); updateSelectedCourseView(); };
+        document.getElementById('input-output-dest').onchange = function() { state.outputDest = this.value.trim(); saveState(); };
+        document.getElementById('check-chaining-enabled').onchange = function() { state.multiCourseEnabled = this.checked; saveState(); };
+        document.getElementById('check-preserve-session').onchange = function() { state.preserveSession = this.checked; saveState(); };
+        document.getElementById('check-auto-split').onchange = function() { state.autoSplit = this.checked; saveState(); };
+        document.getElementById('check-save-raw-batches').onchange = function() { state.saveRawBatches = this.checked; saveState(); };
+        document.getElementById('input-min-output-kb').onchange = function() { state.minOutputKb = Math.max(0, parseInt(this.value, 10) || 0); saveState(); };
+        document.getElementById('input-model').onchange = function() { state.model = this.value.trim(); saveState(); };
+        document.getElementById('input-secondary-model').onchange = function() { state.secondaryModel = this.value.trim(); saveState(); };
+        document.getElementById('select-thinking').onchange = function() { state.thinkingLevel = this.value; saveState(); };
+        document.getElementById('select-temp-chat').onchange = function() { state.tempChat = this.value === 'true'; saveState(); };
+        document.getElementById('input-sys-title').oninput = function() { state.sysTitle = this.value; saveState(); };
+        document.getElementById('input-sys-prompt').oninput = function() { state.sysPrompt = this.value; saveState(); };
+
+        // Night Dimmer & Overlay
+        const curtainEl = document.getElementById('oled-night-curtain');
+        const curtainStatusEl = document.getElementById('curtain-status-text');
+        let lastCurtainTap = 0;
+
+        async function activateNightDimmer(msg) {
+            if (curtainStatusEl && msg) curtainStatusEl.textContent = msg;
+            try {
+                if (window.Omni && Omni.screen) {
+                    const res = await Omni.screen.setNightDimmer(true, msg || 'Cheat Sheet Factory running...');
+                    if (!res || !res.overlayMode) curtainEl.classList.remove('hidden');
+                    return;
+                }
+            } catch (_) {}
+            curtainEl.classList.remove('hidden');
+        }
+        async function deactivateNightDimmer() {
+            curtainEl.classList.add('hidden');
+            try { if (window.Omni && Omni.screen) await Omni.screen.setNightDimmer(false, ''); } catch (_) {}
+        }
+        function refreshOverlayBanner() {
+            const banner = document.getElementById('overlay-perm-banner');
+            if (!banner) return;
+            const ok = window.Omni && Omni.overlay && Omni.overlay.canDraw();
+            banner.classList.toggle('hidden', !!ok);
+        }
+        document.getElementById('btn-grant-overlay').onclick = function() { if (window.Omni && Omni.overlay) Omni.overlay.request(); };
+        document.getElementById('check-keep-awake').onchange = async function() {
+            state.keepScreenAwake = this.checked; saveState();
+            if (isFactoryRunning && window.Omni && Omni.screen) {
+                try { await Omni.screen.keepAwake(state.keepScreenAwake); } catch (_) {}
+            }
+        };
+        document.getElementById('check-night-dimmer').onchange = async function() {
+            state.nightDimmer = this.checked; saveState();
+            if (isFactoryRunning) {
+                if (state.nightDimmer) await activateNightDimmer('Night Shift active...');
+                else await deactivateNightDimmer();
+            }
+        };
+        document.getElementById('btn-night-dimmer-now').onclick = function() {
+            activateNightDimmer(document.getElementById('label-chapter-prog').textContent || 'Cheat Sheet Factory');
+        };
+        document.getElementById('btn-wake-curtain').onclick = deactivateNightDimmer;
+        curtainEl.onclick = function() {
+            const now = Date.now();
+            if (now - lastCurtainTap <= 650) deactivateNightDimmer();
+            else lastCurtainTap = now;
+        };
+        document.addEventListener('visibilitychange', refreshOverlayBanner);
+        window.addEventListener('focus', refreshOverlayBanner);
+
+        // 4. Profile Fleet Management & Quarantine
+        let deviceProfiles = [{ id: 'default', name: 'Default' }];
+        let profileHealthMap = {};
+        const sessionQuarantinedProfiles = new Set();
+        const profileModelQuotaState = {};
+
+        function getActiveModelForProfile(profileId) {
+            const m = profileModelQuotaState[profileId];
+            const sec = (state.secondaryModel || '').trim();
+            if (m && m.primaryDead && sec && !m.secondaryDead) return sec;
+            return (state.model || 'Gemini 3.8 Flash').trim();
+        }
+        function markProfileModelQuotaExhausted(profileId, modelUsed) {
+            if (!profileModelQuotaState[profileId]) profileModelQuotaState[profileId] = { primaryDead: false, secondaryDead: false };
+            const sec = (state.secondaryModel || '').trim();
+            if (sec && modelUsed === sec) profileModelQuotaState[profileId].secondaryDead = true;
+            else profileModelQuotaState[profileId].primaryDead = true;
+            const canFallback = !!sec && profileModelQuotaState[profileId].primaryDead && !profileModelQuotaState[profileId].secondaryDead;
+            if (!canFallback) { quarantineProfile(profileId, 'QUOTA', 'Quota exhausted'); return false; }
+            return true;
+        }
+        async function refreshProfileHealth() {
+            try {
+                if (window.Omni && Omni.profiles && Omni.profiles.list) {
+                    const list = await Omni.profiles.list();
+                    if (Array.isArray(list) && list.length > 0) {
+                        const nextMap = {};
+                        deviceProfiles = list.map(function(p) {
+                            nextMap[p.id] = p;
+                            return { id: p.id, name: p.name || p.id };
+                        });
+                        profileHealthMap = nextMap;
+                        renderProfileCards();
+                        return true;
+                    }
+                }
+            } catch (_) {}
+            return false;
+        }
+        function isProfileHealthy(profileId) {
+            if (sessionQuarantinedProfiles.has(profileId)) return false;
+            const m = profileModelQuotaState[profileId];
+            const sec = (state.secondaryModel || '').trim();
+            if (m && m.primaryDead && (!sec || m.secondaryDead)) return false;
+            const h = profileHealthMap[profileId];
+            if (!h) return true;
+            return !h.needsVerification && !h.isQuotaExhausted;
+        }
+        function quarantineProfile(profileId, reasonType, detailMsg) {
+            sessionQuarantinedProfiles.add(profileId);
+            if (!profileHealthMap[profileId]) profileHealthMap[profileId] = { id: profileId };
+            if (reasonType === 'VERIFY') {
+                profileHealthMap[profileId].needsVerification = true;
+                profileHealthMap[profileId].verificationReason = detailMsg || 'Verification required';
+            } else {
+                profileHealthMap[profileId].isQuotaExhausted = true;
+            }
+            renderProfileCards();
+        }
+        function renderProfileCards() {
+            const container = document.getElementById('profiles-container');
+            container.innerHTML = '';
+            deviceProfiles.forEach(function(p) {
+                const h = profileHealthMap[p.id] || {};
+                const locked = !!h.needsVerification;
+                const quota = !!h.isQuotaExhausted || sessionQuarantinedProfiles.has(p.id);
+                const count = h.promptsSentToday || 0;
+
+                const label = document.createElement('label');
+                label.className = 'panel-inner flex items-center justify-between gap-2 p-2.5 cursor-pointer text-xs ' +
+                    (locked ? 'border-amber-600/70 opacity-75' : quota ? 'border-rose-700/70 opacity-75' : 'hover:border-teal-500/40');
+
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-2 min-w-0';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'profile-worker-checkbox accent-teal-400';
+                cb.value = p.id;
+                cb.checked = !state.enabledProfileIds || state.enabledProfileIds.includes(p.id);
+                cb.onchange = function() {
+                    state.enabledProfileIds = Array.from(document.querySelectorAll('.profile-worker-checkbox:checked')).map(function(c) { return c.value; });
+                    saveState();
+                };
+                const nm = document.createElement('span');
+                nm.className = 'font-semibold text-slate-200 truncate';
+                nm.textContent = p.name;
+                left.appendChild(cb); left.appendChild(nm);
+
+                const b = document.createElement('span');
+                b.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ' +
+                    (locked ? 'bg-amber-950 text-amber-300' : quota ? 'bg-rose-950 text-rose-300' : 'bg-emerald-950 text-emerald-300');
+                b.textContent = locked ? 'Verify' : quota ? 'Quota' : (count + 'p');
+                label.appendChild(left); label.appendChild(b);
+                container.appendChild(label);
+            });
+        }
+        document.getElementById('btn-refresh-profiles').onclick = function() { refreshProfileHealth().then(function() { Omni.toast('Profiles refreshed'); }); };
+        function getEnabledProfiles() {
+            const checked = Array.from(document.querySelectorAll('.profile-worker-checkbox:checked')).map(function(cb) {
+                return deviceProfiles.find(function(p) { return p.id === cb.value; }) || { id: cb.value, name: cb.value };
+            });
+            return checked.length > 0 ? checked : deviceProfiles;
+        }
+        function getHealthyEnabledProfiles() { return getEnabledProfiles().filter(function(p) { return isProfileHealthy(p.id); }); }
+        function acquireNextFreeHealthyProfile(leasedSet, preferredId) {
+            const healthy = getHealthyEnabledProfiles();
+            if (healthy.length === 0) return null;
+            if (preferredId && !leasedSet.has(preferredId)) {
+                const pref = healthy.find(function(p) { return p.id === preferredId; });
+                if (pref) { leasedSet.add(pref.id); return pref; }
+            }
+            for (let offset = 0; offset < healthy.length; offset++) {
+                const cand = healthy[(profileRotationIdx + offset) % healthy.length];
+                if (!leasedSet.has(cand.id)) {
+                    profileRotationIdx = (profileRotationIdx + offset + 1) % healthy.length;
+                    leasedSet.add(cand.id);
+                    return cand;
+                }
+            }
+            return null;
+        }
+
+        // 5. Course Auto-Discovery (*_#### ONLY) & Queue Manager
+        async function autoDiscoverCourses(silent) {
+            if (!window.Omni || !Omni.fs) return 0;
+            const root = state.baseRoot.replace(/\/+$/, '');
+            let entries = [];
+            try { entries = await Omni.fs.list(root); } catch (e) {
+                if (!silent) log(null, 'Failed listing ' + root + ': ' + e.message, 'text-rose-400');
+                return 0;
+            }
+            const found = entries
+                .map(function(e) { return String(e).replace(/\/+$/, '').trim(); })
+                .filter(isCourseFolder)
+                .sort();
+
+            let added = 0;
+            found.forEach(function(code) {
+                if (!state.courses.some(function(c) { return c.code.toUpperCase() === code.toUpperCase(); })) {
+                    state.courses.push({ code: code, enabled: true, completed: false });
+                    added++;
+                }
+            });
+            if (!state.selectedCourseCode && state.courses.length > 0) {
+                state.selectedCourseCode = state.courses[0].code;
+            }
+            saveState();
+            renderCourseQueue();
+            updateSelectedCourseView();
+            log(null, '🔍 Auto-discovered ' + found.length + ' *_#### course folder(s) (' + added + ' newly added).', 'text-teal-300');
+            if (!silent) Omni.toast('Found ' + found.length + ' courses (' + added + ' new)');
+            return found.length;
+        }
+
+        document.getElementById('btn-auto-discover').onclick = function() { autoDiscoverCourses(false); };
+
+        function renderCourseQueue() {
+            const container = document.getElementById('course-queue-container');
+            container.innerHTML = '';
+            if (!state.courses || state.courses.length === 0) {
+                container.innerHTML = '<div class="panel-inner p-4 text-center text-xs text-slate-500">No courses queued yet. Tap <strong>Auto-Discover Courses</strong> above.</div>';
+                return;
+            }
+            state.courses.forEach(function(course, idx) {
+                const isSel = course.code === state.selectedCourseCode;
+                const row = document.createElement('div');
+                row.className = 'flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border text-xs transition ' +
+                    (isSel ? 'bg-teal-950/35 border-teal-400/60' : 'bg-black/35 border-white/10 hover:border-white/20');
+
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-2.5 cursor-pointer min-w-0';
+                left.onclick = function() {
+                    state.selectedCourseCode = course.code;
+                    saveState();
+                    renderCourseQueue();
+                    updateSelectedCourseView();
+                };
+                const num = document.createElement('span');
+                num.className = 'w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ' +
+                    (course.completed ? 'bg-emerald-950 text-emerald-300 border border-emerald-700' : 'bg-slate-800 text-slate-300');
+                num.textContent = course.completed ? '✓' : (idx + 1);
+                const code = document.createElement('span');
+                code.className = 'font-mono font-bold truncate ' + (course.enabled ? 'text-white' : 'text-slate-500 line-through');
+                code.textContent = course.code;
+                left.appendChild(num); left.appendChild(code);
+
+                const right = document.createElement('div');
+                right.className = 'flex items-center gap-1.5';
+
+                const toggle = document.createElement('input');
+                toggle.type = 'checkbox';
+                toggle.className = 'accent-teal-400 cursor-pointer';
+                toggle.checked = course.enabled !== false;
+                toggle.onclick = function(e) { e.stopPropagation(); };
+                toggle.onchange = function() { course.enabled = this.checked; saveState(); renderCourseQueue(); };
+
+                const btnUp = document.createElement('button');
+                btnUp.className = 'w-6 h-6 rounded bg-slate-800 text-teal-300 text-[10px] font-bold disabled:opacity-30';
+                btnUp.textContent = '▲'; btnUp.disabled = idx === 0;
+                btnUp.onclick = function(e) {
+                    e.stopPropagation();
+                    if (idx > 0) {
+                        const t = state.courses[idx - 1]; state.courses[idx - 1] = state.courses[idx]; state.courses[idx] = t;
+                        saveState(); renderCourseQueue();
+                    }
+                };
+                const btnDn = document.createElement('button');
+                btnDn.className = 'w-6 h-6 rounded bg-slate-800 text-teal-300 text-[10px] font-bold disabled:opacity-30';
+                btnDn.textContent = '▼'; btnDn.disabled = idx === state.courses.length - 1;
+                btnDn.onclick = function(e) {
+                    e.stopPropagation();
+                    if (idx < state.courses.length - 1) {
+                        const t = state.courses[idx + 1]; state.courses[idx + 1] = state.courses[idx]; state.courses[idx] = t;
+                        saveState(); renderCourseQueue();
+                    }
+                };
+                const btnDel = document.createElement('button');
+                btnDel.className = 'text-rose-400 hover:text-rose-300 px-1.5 font-bold';
+                btnDel.textContent = '✕';
+                btnDel.onclick = function(e) {
+                    e.stopPropagation();
+                    state.courses.splice(idx, 1);
+                    if (state.selectedCourseCode === course.code) state.selectedCourseCode = state.courses[0] ? state.courses[0].code : '';
+                    saveState(); renderCourseQueue(); updateSelectedCourseView();
+                };
+                right.appendChild(toggle); right.appendChild(btnUp); right.appendChild(btnDn); right.appendChild(btnDel);
+                row.appendChild(left); row.appendChild(right);
+                container.appendChild(row);
+            });
+        }
+
+        document.getElementById('btn-add-course').onclick = function() {
+            const raw = document.getElementById('input-new-course').value.trim();
+            if (!raw) return;
+            raw.split(/[\s,]+/).filter(Boolean).forEach(function(c) {
+                const clean = c.trim().toUpperCase();
+                if (!state.courses.some(function(i) { return i.code.toUpperCase() === clean; })) {
+                    state.courses.push({ code: clean, enabled: true, completed: false });
+                }
+            });
+            document.getElementById('input-new-course').value = '';
+            if (!state.selectedCourseCode && state.courses.length > 0) state.selectedCourseCode = state.courses[0].code;
+            saveState(); renderCourseQueue(); updateSelectedCourseView();
+        };
+
+        // 6. MD-Only Chapter Scanner
+        function getChapterOutputDir(courseCode, padNum) {
+            return state.outputDest.replace(/\/+$/, '') + '/' + courseCode + '_CheatSheets/Ch_' + padNum;
+        }
+
+        async function scanCourseChapters(courseCode) {
+            if (!courseCode || !window.Omni || !Omni.fs) return [];
+            const root = state.baseRoot.replace(/\/+$/, '');
+            const courseDir = root + '/' + courseCode;
+            let rawFiles = [];
+            try { rawFiles = await Omni.fs.list(courseDir); } catch (_) {}
+
+            const chapters = [];
+            for (let i = 0; i < rawFiles.length; i++) {
+                const filename = rawFiles[i];
+                const m = filename.match(/^(\d+)_(.+)\.(md|txt)$/i);
+                if (!m) continue;
+                const chNum = parseInt(m[1], 10);
+                const pNum = pad2(chNum);
+                const outDir = getChapterOutputDir(courseCode, pNum);
+
+                let existingPages = 0;
+                let hasManifest = false;
+                try {
+                    const outFiles = await Omni.fs.list(outDir);
+                    existingPages = outFiles.filter(function(f) { return /^page_\d+\.html$/i.test(f); }).length;
+                    hasManifest = outFiles.includes('manifest.json');
+                } catch (_) {}
+
+                chapters.push({
+                    number: chNum,
+                    padNum: pNum,
+                    title: m[2].replace(/_/g, ' ').replace(/\s+/g, ' ').trim(),
+                    filename: filename,
+                    mdPath: courseDir + '/' + filename,
+                    outDir: outDir,
+                    existingPages: existingPages,
+                    hasManifest: hasManifest
+                });
+            }
+            chapters.sort(function(a, b) { return a.number - b.number; });
+            scannedCourseChapters[courseCode] = chapters;
+
+            if (!state.chapterCrossOffs[courseCode]) state.chapterCrossOffs[courseCode] = {};
+            chapters.forEach(function(ch) {
+                if (ch.hasManifest && state.chapterCrossOffs[courseCode][ch.filename] === undefined) {
+                    state.chapterCrossOffs[courseCode][ch.filename] = true;
+                }
+            });
+            saveState();
+            return chapters;
+        }
+
+        function updateSelectedCourseView() {
+            const code = state.selectedCourseCode || (state.courses[0] ? state.courses[0].code : '');
+            const heading = document.getElementById('active-course-heading');
+            const pathLbl = document.getElementById('active-course-path-label');
+            const root = state.baseRoot.replace(/\/+$/, '');
+            if (!code) {
+                heading.textContent = 'Select a Course';
+                pathLbl.textContent = root;
+                document.getElementById('chapter-matrix-container').innerHTML = '<span class="text-xs text-slate-500">Auto-discover or add a course above</span>';
+                return;
+            }
+            heading.textContent = code + ' Chapters';
+            pathLbl.textContent = root + '/' + code + ' (.md only)';
+            renderChapterMatrix(code);
+        }
+
+        async function renderChapterMatrix(courseCode) {
+            const container = document.getElementById('chapter-matrix-container');
+            container.innerHTML = '<span class="text-xs text-slate-500">Scanning .md files...</span>';
+            const chapters = scannedCourseChapters[courseCode] || await scanCourseChapters(courseCode);
+            container.innerHTML = '';
+            if (chapters.length === 0) {
+                container.innerHTML = '<span class="text-xs text-slate-500">No chapter .md files found in ' + escHtml(courseCode) + '.</span>';
+                document.getElementById('active-course-stats-badge').textContent = '0 Ch';
+                return;
+            }
+            const crossMap = state.chapterCrossOffs[courseCode] || {};
+            const queued = chapters.filter(function(ch) { return crossMap[ch.filename] !== true; }).length;
+            document.getElementById('active-course-stats-badge').textContent = queued + ' queued • ' + (chapters.length - queued) + ' done';
+
+            chapters.forEach(function(ch) {
+                const isDone = crossMap[ch.filename] === true;
+                const card = document.createElement('div');
+                card.className = 'p-2.5 rounded-xl border text-xs cursor-pointer transition space-y-1.5 ' +
+                    (isDone ? 'bg-black/30 border-white/5 opacity-55' : 'bg-black/50 border-teal-500/30 hover:border-teal-400');
+
+                const top = document.createElement('div');
+                top.className = 'flex items-center justify-between gap-2';
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-2 min-w-0';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox'; cb.className = 'accent-emerald-400 shrink-0'; cb.checked = isDone;
+                cb.onclick = function(e) { e.stopPropagation(); };
+                cb.onchange = function() { toggleChapterCross(courseCode, ch.filename, this.checked); };
+                const t = document.createElement('span');
+                t.className = 'font-semibold truncate ' + (isDone ? 'line-through text-slate-500' : 'text-slate-100');
+                t.textContent = 'Ch ' + ch.number + ': ' + ch.title;
+                left.appendChild(cb); left.appendChild(t);
+
+                const badge = document.createElement('span');
+                badge.className = 'text-[9px] font-mono font-bold px-1.5 py-0.5 rounded shrink-0 ' +
+                    (isDone ? 'bg-emerald-950 text-emerald-300' : 'bg-teal-950 text-teal-300');
+                badge.textContent = isDone ? 'DONE' : 'MD';
+                top.appendChild(left); top.appendChild(badge);
+
+                const meta = document.createElement('div');
+                meta.className = 'text-[10px] font-mono text-slate-400 flex items-center justify-between';
+                meta.innerHTML = '<span class="truncate">📄 ' + escHtml(ch.filename) + '</span>' +
+                    '<span class="shrink-0 ml-1">' + (ch.hasManifest ? (ch.existingPages + ' pg ✓') : 'pending') + '</span>';
+
+                card.appendChild(top); card.appendChild(meta);
+                card.onclick = function() { toggleChapterCross(courseCode, ch.filename, !isDone); };
+                container.appendChild(card);
+            });
+        }
+
+        function toggleChapterCross(code, filename, val) {
+            if (!state.chapterCrossOffs[code]) state.chapterCrossOffs[code] = {};
+            state.chapterCrossOffs[code][filename] = val;
+            saveState(); renderChapterMatrix(code);
+        }
+        document.getElementById('btn-scan-course').onclick = async function() {
+            if (!state.selectedCourseCode) return;
+            await scanCourseChapters(state.selectedCourseCode);
+            renderChapterMatrix(state.selectedCourseCode);
+            Omni.toast('Rescanned ' + state.selectedCourseCode);
+        };
+        document.getElementById('btn-select-all-chapters').onclick = function() {
+            const c = state.selectedCourseCode; if (!c || !scannedCourseChapters[c]) return;
+            state.chapterCrossOffs[c] = {}; scannedCourseChapters[c].forEach(function(ch) { state.chapterCrossOffs[c][ch.filename] = false; });
+            saveState(); renderChapterMatrix(c);
+        };
+        document.getElementById('btn-uncross-all-chapters').onclick = function() {
+            const c = state.selectedCourseCode; if (!c || !scannedCourseChapters[c]) return;
+            state.chapterCrossOffs[c] = {}; scannedCourseChapters[c].forEach(function(ch) { state.chapterCrossOffs[c][ch.filename] = true; });
+            saveState(); renderChapterMatrix(c);
+        };
+        document.getElementById('btn-apply-range').onclick = function() {
+            const c = state.selectedCourseCode; if (!c || !scannedCourseChapters[c]) return;
+            const fromN = parseInt(document.getElementById('input-range-from').value, 10) || 1;
+            const toN = parseInt(document.getElementById('input-range-to').value, 10) || 999;
+            state.chapterCrossOffs[c] = {};
+            scannedCourseChapters[c].forEach(function(ch) {
+                state.chapterCrossOffs[c][ch.filename] = !(ch.number >= fromN && ch.number <= toN);
+            });
+            saveState(); renderChapterMatrix(c);
+            Omni.toast('Queued Ch ' + fromN + '–' + toN);
+        };
+        document.getElementById('btn-run-this-course').onclick = function() {
+            if (!state.selectedCourseCode) { Omni.toast('Select a course first'); return; }
+            state.multiCourseEnabled = false;
+            document.getElementById('check-chaining-enabled').checked = false;
+            saveState();
+            launchFactory();
+        };
+
+        // 7. Prompt Steps Builder (Safe .value assignment)
+        function renderPromptSteps() {
+            const list = document.getElementById('prompt-chain-list');
+            list.innerHTML = '';
+            state.promptSteps.forEach(function(step, idx) {
+                const card = document.createElement('div');
+                card.className = 'panel-inner p-3 space-y-2 text-xs';
+
+                const top = document.createElement('div');
+                top.className = 'flex flex-wrap items-center justify-between gap-2';
+                const lbl = document.createElement('span');
+                lbl.className = 'font-bold text-teal-300';
+                lbl.textContent = idx === 0 ? 'Turn 1 • Battle Plan' : ('Turn ' + (idx + 1) + ' • Batch Delivery');
+
+                const ctrls = document.createElement('div');
+                ctrls.className = 'flex items-center gap-3 text-slate-300';
+
+                const lAtt = document.createElement('label'); lAtt.className = 'flex items-center gap-1 cursor-pointer';
+                const cAtt = document.createElement('input'); cAtt.type = 'checkbox'; cAtt.className = 'accent-teal-400'; cAtt.checked = !!step.attachFile;
+                cAtt.onchange = function() { step.attachFile = this.checked; saveState(); };
+                lAtt.appendChild(cAtt); lAtt.appendChild(document.createTextNode('Attach .md'));
+
+                const lScr = document.createElement('label'); lScr.className = 'flex items-center gap-1 cursor-pointer';
+                const cScr = document.createElement('input'); cScr.type = 'checkbox'; cScr.className = 'accent-teal-400'; cScr.checked = step.scrape !== false;
+                cScr.onchange = function() { step.scrape = this.checked; saveState(); };
+                lScr.appendChild(cScr); lScr.appendChild(document.createTextNode('Save & Split'));
+
+                ctrls.appendChild(lAtt); ctrls.appendChild(lScr);
+                if (idx > 0) {
+                    const del = document.createElement('button');
+                    del.className = 'text-rose-400 font-bold px-1'; del.textContent = '✕';
+                    del.onclick = function() { state.promptSteps.splice(idx, 1); saveState(); renderPromptSteps(); };
+                    ctrls.appendChild(del);
+                }
+                top.appendChild(lbl); top.appendChild(ctrls);
+
+                const ta = document.createElement('textarea');
+                ta.rows = 4;
+                ta.className = 'field w-full p-2.5 text-xs leading-relaxed';
+                ta.value = step.template || '';
+                ta.oninput = function() { step.template = this.value; saveState(); };
+
+                card.appendChild(top); card.appendChild(ta);
+                list.appendChild(card);
+            });
+        }
+        document.getElementById('btn-add-prompt-step').onclick = function() {
+            state.promptSteps.push({
+                stepNum: state.promptSteps.length + 1,
+                attachFile: false,
+                scrape: true,
+                template: 'Continue with Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). Output ONLY the wrapped HTML pages.'
+            });
+            saveState(); renderPromptSteps();
+        };
+
+        // 8. Live Stream Modal
+        const workerStreams = {};
+        let activeModalWorkerId = null;
+        const modalEl = document.getElementById('modal-worker-stream');
+        function updateModalContent(slotIdx) {
+            const s = workerStreams[slotIdx]; if (!s) return;
+            document.getElementById('modal-worker-title').textContent = s.workerName;
+            document.getElementById('modal-worker-sub').textContent = s.courseCode + ' • ' + s.chapterTitle + ' • ' + s.turnLabel;
+            document.getElementById('modal-char-count').textContent = s.charCount.toLocaleString();
+            document.getElementById('modal-kb-size').textContent = s.kbSize + ' KB';
+            document.getElementById('modal-state-label').textContent = s.state;
+            const tb = document.getElementById('modal-thoughts-box');
+            if (s.thoughts && s.thoughts.trim()) {
+                tb.classList.remove('hidden');
+                document.getElementById('modal-thoughts-content').textContent = s.thoughts;
+                document.getElementById('modal-thoughts-count').textContent = s.thoughts.length.toLocaleString() + ' chars';
+            } else tb.classList.add('hidden');
+            const sc = document.getElementById('modal-stream-content');
+            sc.textContent = s.output || '(Waiting for tokens...)';
+            if (document.getElementById('modal-autoscroll').checked) sc.scrollTop = sc.scrollHeight;
+        }
+        document.getElementById('btn-modal-close').onclick = function() { modalEl.classList.add('hidden'); activeModalWorkerId = null; };
+        document.getElementById('btn-modal-copy').onclick = function() {
+            if (activeModalWorkerId !== null && workerStreams[activeModalWorkerId]) {
+                const txt = workerStreams[activeModalWorkerId].output || '';
+                if (txt) { Omni.copy(txt); Omni.toast('Copied ' + (txt.length / 1024).toFixed(1) + ' KB'); }
+            }
+        };
+
+        // 9. Exact-Byte Continuation & Batch HTML Splitter
+        function stitchContinuation(baseText, nextChunk) {
+            if (!baseText) return { text: nextChunk || '', overlapRemoved: 0 };
+            if (!nextChunk) return { text: baseText, overlapRemoved: 0 };
+            let cleanNext = String(nextChunk);
+            const fenceMatches = baseText.match(/```/g);
+            if (fenceMatches && fenceMatches.length % 2 === 1) {
+                cleanNext = cleanNext.replace(/^\s*```[a-zA-Z0-9_-]*\r?\n/, '');
+            }
+            let overlapLen = 0;
+            const maxCheck = Math.min(500, baseText.length, cleanNext.length);
+            for (let L = maxCheck; L >= 10; L--) {
+                const tail = baseText.slice(-L);
+                if (tail.trim().length >= 8 && cleanNext.startsWith(tail)) { overlapLen = L; break; }
+            }
+            return { text: baseText + cleanNext.slice(overlapLen), overlapRemoved: overlapLen };
+        }
+
+        function buildContinuationPrompt(accumulated) {
+            const tail = accumulated.slice(-360);
+            return '[SYSTEM CONTINUATION DIRECTIVE]\n' +
+                'Your previous response stopped at MAX_TOKENS. Your reply will be concatenated character-for-character onto the end.\n' +
+                '1. Resume at the EXACT next character after the tail below.\n' +
+                '2. Zero greeting, zero apology, zero repeated text.\n' +
+                '3. Do NOT re-open an already open code fence.\n' +
+                'Exact last char: ' + JSON.stringify(accumulated.slice(-1)) + '\n' +
+                '<<<EXACT_TAIL_START>>>\n' + tail + '\n<<<EXACT_TAIL_END>>>\n' +
+                'Output ONLY the raw continuation:';
+        }
+
+        function extractPlanMetadata(rawText) {
+            if (!rawText) return null;
+            const tryParse = function(str) {
+                try {
+                    const obj = JSON.parse(str.trim().replace(/,\s*([}\]])/g, '$1'));
+                    if (obj && (obj.batches_count || obj.parts_count)) return obj;
+                } catch (_) {}
+                return null;
+            };
+            const m = rawText.match(/```json:plan\s*([\s\S]*?)\s*```/i);
+            if (m) { const p = tryParse(m[1]); if (p) return p; }
+            const blocks = rawText.match(/```(?:json)?\s*([\s\S]*?)\s*```/gi) || [];
+            for (let i = 0; i < blocks.length; i++) {
+                const inner = blocks[i].replace(/```(?:json)?/i, '').replace(/```$/, '');
+                const p = tryParse(inner); if (p) return p;
+            }
+            const rawObj = rawText.match(/\{[\s\S]*?"(?:batches_count|parts_count)"\s*:\s*\d+[\s\S]*?\}/);
+            return rawObj ? tryParse(rawObj[0]) : null;
+        }
+
+        function stripOuterFence(txt) {
+            let s = String(txt || '').trim();
+            if (s.startsWith('```')) {
+                s = s.replace(/^```[a-zA-Z0-9_-]*\s*\n?/, '').replace(/\n?```\s*$/, '').trim();
+            }
+            return s;
+        }
+
+        function parseMetaComment(block) {
+            const m = block.match(/<!--\s*CS_PAGE_META\s+(\{[\s\S]*?\})\s*-->/i);
+            if (!m) return null;
+            try {
+                return JSON.parse(m[1].trim().replace(/,\s*([}\]])/g, '$1'));
+            } catch (_) { return null; }
+        }
+
+        function splitBatchIntoPages(rawBatch, fallbackStartPage) {
+            const pages = [];
+            const startEndRegex = /<!--\s*CS_PAGE_START\s*-->([\s\S]*?)<!--\s*CS_PAGE_END\s*-->/gi;
+            let match;
+            while ((match = startEndRegex.exec(rawBatch)) !== null) {
+                const inner = match[1].trim();
+                const meta = parseMetaComment(inner) || {};
+                const withoutMeta = stripOuterFence(inner.replace(/<!--\s*CS_PAGE_META\s+\{[\s\S]*?\}\s*-->/i, '').trim());
+                if (withoutMeta.length < 150) continue;
+                const docStart = withoutMeta.search(/<!DOCTYPE\s+html|<html[\s>]/i);
+                const htmlBody = docStart >= 0 ? withoutMeta.slice(docStart) : withoutMeta;
+                const pageNum = parseInt(meta.page, 10) || (fallbackStartPage + pages.length);
+                const cleanMeta = {
+                    page: pageNum,
+                    section_id: String(meta.section_id || ''),
+                    section_title: String(meta.section_title || ('Section ' + (meta.section_id || pageNum))),
+                    short_title: String(meta.short_title || meta.section_title || ('Page ' + pageNum)),
+                    book_pages: Array.isArray(meta.book_pages) ? meta.book_pages : [],
+                    keywords: Array.isArray(meta.keywords) ? meta.keywords : []
+                };
+                const finalHtml = '<!-- CS_PAGE_META ' + JSON.stringify(cleanMeta) + ' -->\n' + htmlBody;
+                pages.push({ meta: cleanMeta, html: finalHtml });
+            }
+
+            // Fallback: split directly on CS_PAGE_META tags if START/END markers were omitted
+            if (pages.length === 0) {
+                const chunks = rawBatch.split(/(?=<!--\s*CS_PAGE_META\s+\{)/i);
+                chunks.forEach(function(chunk) {
+                    if (!/CS_PAGE_META/i.test(chunk)) return;
+                    const meta = parseMetaComment(chunk);
+                    if (!meta) return;
+                    const rest = stripOuterFence(chunk.replace(/<!--\s*CS_PAGE_META\s+\{[\s\S]*?\}\s*-->/i, '').replace(/<!--\s*CS_PAGE_END\s*-->/gi, '').trim());
+                    if (rest.length < 150) return;
+                    const docStart = rest.search(/<!DOCTYPE\s+html|<html[\s>]/i);
+                    const htmlBody = docStart >= 0 ? rest.slice(docStart) : rest;
+                    const pageNum = parseInt(meta.page, 10) || (fallbackStartPage + pages.length);
+                    const cleanMeta = {
+                        page: pageNum,
+                        section_id: String(meta.section_id || ''),
+                        section_title: String(meta.section_title || ('Section ' + (meta.section_id || pageNum))),
+                        short_title: String(meta.short_title || meta.section_title || ('Page ' + pageNum)),
+                        book_pages: Array.isArray(meta.book_pages) ? meta.book_pages : [],
+                        keywords: Array.isArray(meta.keywords) ? meta.keywords : []
+                    };
+                    pages.push({ meta: cleanMeta, html: '<!-- CS_PAGE_META ' + JSON.stringify(cleanMeta) + ' -->\n' + htmlBody });
+                });
+            }
+            return pages;
+        }
+
+        // 10. Single Chapter Execution
+        async function executeChapter(courseCode, chapter, workerProfile, slotIdx, workerUI, warmSessions) {
+            const profileId = workerProfile.id;
+            const profileName = workerProfile.name;
+            const outDir = chapter.outDir;
+            const rawDir = outDir + '/_raw';
+            const chapterLogs = [];
+
+            function chLog(msg, color) {
+                chapterLogs.push('[' + new Date().toLocaleTimeString() + '] [' + profileName + '] ' + msg);
+                log(profileName, msg, color);
+            }
+            function detectLockType(errMsg) {
+                const low = String(errMsg || '').toLowerCase();
+                if (low.includes('verify-account') || low.includes('must be verified') || low.includes('unusual activity') || low.includes('verification required')) return 'VERIFY';
+                if (low.includes('quota exhausted') || low.includes('resource exhausted') || low.includes('resource_exhausted') || low.includes('rate limit') || low.includes('429')) return 'QUOTA';
+                return null;
+            }
+            function isPermissionError(errMsg) {
+                const low = String(errMsg || '').toLowerCase();
+                return low.includes('permission') || low.includes('caller does not have') || low.includes('unauthenticated') || low.includes('(403)') || low.includes('status 7');
+            }
+
+            let activeModel = getActiveModelForProfile(profileId);
+            const resolvedSysTitle = (state.sysTitle || '').trim() || ('CheatSheet Factory: ' + courseCode);
+            let session = warmSessions[profileId] || null;
+
+            async function ensureFreshSession(forceNew, targetModel) {
+                const m = targetModel || activeModel;
+                if (forceNew && session) {
+                    try { await session.close(); } catch (_) {}
+                    session = null; warmSessions[profileId] = null;
+                }
+                if (!session) {
+                    chLog('Booting session on ' + profileName + ' (model=' + m + ')...');
+                    session = await Omni.studio.createSession({ profile: profileId, model: m, temporaryChat: state.tempChat });
+                    if (state.preserveSession) warmSessions[profileId] = session;
+                } else {
+                    chLog('Reusing warm session via newChat()...');
+                    if (session.newChat) await session.newChat();
+                }
+                await session.configure({
+                    thinkingLevel: state.thinkingLevel,
+                    temporaryChat: state.tempChat,
+                    sysTitle: resolvedSysTitle,
+                    sysPrompt: state.sysPrompt,
+                    model: m
+                });
+                return session;
+            }
+
+            chLog('=== START ' + courseCode + ' Ch ' + chapter.number + ': ' + chapter.title + ' ===', 'text-teal-300 font-bold');
+            chLog('Source MD: ' + chapter.mdPath);
+            if (workerUI) {
+                workerUI.task.textContent = courseCode + ' Ch ' + chapter.number;
+                workerUI.badge.textContent = profileName;
+                workerUI.prog.textContent = 'Booting session...';
+            }
+
+            try {
+                session = await ensureFreshSession(false, activeModel);
+            } catch (initErr) {
+                chLog('Session init error: ' + initErr.message, 'text-rose-400');
+                const lock = detectLockType(initErr.message);
+                if (lock === 'QUOTA' && markProfileModelQuotaExhausted(profileId, activeModel)) {
+                    activeModel = getActiveModelForProfile(profileId);
+                    try { session = await ensureFreshSession(true, activeModel); } catch (e2) {
+                        markProfileModelQuotaExhausted(profileId, activeModel);
+                        return false;
+                    }
+                } else {
+                    if (lock) quarantineProfile(profileId, lock, initErr.message);
+                    return false;
+                }
+            }
+
+            let chapterOk = true;
+            let planMeta = null;
+            let batchesCount = 1;
+            let totalTurns = state.promptSteps.length;
+            let turnIdx = 0;
+            const manifestPages = [];
+            let nextFallbackPageNum = 1;
+
+            while (turnIdx < totalTurns) {
+                if (isAborted) { chapterOk = false; break; }
+                const isPlan = turnIdx === 0;
+                const step = turnIdx < state.promptSteps.length ? state.promptSteps[turnIdx] : state.promptSteps[state.promptSteps.length - 1];
+                const batchNum = isPlan ? 0 : turnIdx;
+                const batchInfo = (!isPlan && planMeta && Array.isArray(planMeta.batches))
+                    ? (planMeta.batches.find(function(b) { return parseInt(b.batch, 10) === batchNum; }) || planMeta.batches[batchNum - 1] || null)
+                    : null;
+                const batchPagesStr = batchInfo && Array.isArray(batchInfo.pages) ? batchInfo.pages.join(', ') : ('batch ' + batchNum);
+                const batchFocusStr = batchInfo && batchInfo.focus ? batchInfo.focus : 'Scheduled sections from Turn 1 plan';
+
+                const label = isPlan
+                    ? (courseCode + ' Ch ' + chapter.number + ' Plan')
+                    : (courseCode + ' Ch ' + chapter.number + ' Batch ' + batchNum + '/' + batchesCount);
+
+                const prompt = (step.template || '')
+                    .replace(/\{\{course\}\}/gi, courseCode)
+                    .replace(/\{\{chapter_num\}\}/gi, chapter.number)
+                    .replace(/\{\{title\}\}/gi, chapter.title)
+                    .replace(/\{\{batch_num\}\}/gi, batchNum)
+                    .replace(/\{\{total_batches\}\}/gi, batchesCount)
+                    .replace(/\{\{batch_pages\}\}/gi, batchPagesStr)
+                    .replace(/\{\{batch_focus\}\}/gi, batchFocusStr)
+                    .replace(/\{\{part_num\}\}/gi, batchNum)
+                    .replace(/\{\{total_parts\}\}/gi, batchesCount);
+
+                const attachments = step.attachFile ? [chapter.mdPath] : [];
+                if (workerUI) workerUI.prog.textContent = isPlan ? 'Turn 1: Planning...' : ('Batch ' + batchNum + '/' + batchesCount + '...');
+                chLog('Dispatching ' + label + ' (attach=' + attachments.length + ')');
+
+                let turnOk = false;
+                let retries = 0;
+
+                while (!turnOk && retries <= 1 && !isAborted) {
+                    try {
+                        function publishStream(thoughts, output, suffix) {
+                            const chars = (output || '').length;
+                            const kb = (chars / 1024).toFixed(1);
+                            workerStreams[slotIdx] = {
+                                workerName: profileName + ' (Slot ' + (slotIdx + 1) + ')',
+                                courseCode: courseCode,
+                                chapterTitle: 'Ch ' + chapter.number + ': ' + chapter.title,
+                                turnLabel: label + (suffix || ''),
+                                thoughts: thoughts || '',
+                                output: output || '',
+                                charCount: chars,
+                                kbSize: kb,
+                                state: chars > 0 ? ('Streaming ' + kb + ' KB') : (thoughts ? 'Thinking...' : 'Waiting...')
+                            };
+                            if (workerUI) workerUI.prog.textContent = chars > 0 ? ('⚡ ' + kb + ' KB') : (thoughts ? '🧠 Thinking...' : 'Waiting...');
+                            if (activeModalWorkerId === slotIdx) updateModalContent(slotIdx);
+                        }
+
+                        let res = await session.send({ prompt: prompt, attachments: attachments, label: label }, function(prog) {
+                            if (prog) publishStream(prog.thoughts, prog.output, '');
+                        });
+                        if (!res || !res.output || !res.output.trim()) throw new Error('Empty AI Studio response');
+
+                        let accOut = res.output;
+                        let accThoughts = res.thoughts || '';
+                        let cont = 0;
+                        while ((res.truncated || res.finishReason === 2) && cont < 3 && !isAborted) {
+                            cont++;
+                            chLog('MAX_TOKENS on ' + label + ' — continuation ' + cont + '/3...', 'text-amber-300');
+                            const contRes = await session.send({ prompt: buildContinuationPrompt(accOut), attachments: [], label: label + ' Cont ' + cont }, function(prog) {
+                                if (prog) publishStream(accThoughts + (prog.thoughts ? '\n' + prog.thoughts : ''), stitchContinuation(accOut, prog.output || '').text, ' • C' + cont);
+                            });
+                            if (!contRes || !contRes.output || !contRes.output.trim()) break;
+                            const st = stitchContinuation(accOut, contRes.output);
+                            accOut = st.text;
+                            if (contRes.thoughts) accThoughts += '\n' + contRes.thoughts;
+                            res = contRes;
+                            publishStream(accThoughts, accOut, ' • C' + cont);
+                        }
+
+                        const minKb = isPlan ? 1 : (parseInt(state.minOutputKb, 10) || 0);
+                        const gotKb = accOut.length / 1024;
+                        if (minKb > 0 && gotKb < minKb) {
+                            throw new Error('Undersized output: ' + gotKb.toFixed(1) + ' KB < ' + minKb + ' KB');
+                        }
+
+                        if (isPlan) {
+                            planMeta = extractPlanMetadata(accOut);
+                            const bc = planMeta ? parseInt(planMeta.batches_count || planMeta.parts_count, 10) : 0;
+                            if (!bc || bc < 1) throw new Error('Missing valid ```json:plan with batches_count');
+                            batchesCount = bc;
+                            totalTurns = 1 + batchesCount;
+                            if (state.saveRawBatches) {
+                                await Omni.fs.write(rawDir + '/Ch_' + chapter.padNum + '_Plan.md', accOut);
+                            }
+                            chLog('Plan QC OK: ' + batchesCount + ' batch(es), ~' + (planMeta.total_pages || '?') + ' pages.', 'text-cyan-300 font-bold');
+                        } else if (step.scrape !== false) {
+                            if (state.saveRawBatches) {
+                                await Omni.fs.write(rawDir + '/batch_' + pad2(batchNum) + '.md', accOut);
+                            }
+                            if (state.autoSplit) {
+                                const extracted = splitBatchIntoPages(accOut, nextFallbackPageNum);
+                                if (extracted.length === 0) {
+                                    throw new Error('QC Failed: 0 valid CS_PAGE blocks found in batch ' + batchNum);
+                                }
+                                for (let pIdx = 0; pIdx < extracted.length; pIdx++) {
+                                    const item = extracted[pIdx];
+                                    const fileName = 'page_' + pad2(item.meta.page) + '.html';
+                                    await Omni.fs.write(outDir + '/' + fileName, item.html);
+                                    const kb = item.html.length / 1024;
+                                    totalKbAccumulator += kb;
+                                    totalPagesAccumulator += 1;
+                                    nextFallbackPageNum = Math.max(nextFallbackPageNum, item.meta.page + 1);
+                                    manifestPages.push({
+                                        page: item.meta.page,
+                                        file: fileName,
+                                        section_id: item.meta.section_id,
+                                        section_title: item.meta.section_title,
+                                        short_title: item.meta.short_title,
+                                        book_pages: item.meta.book_pages,
+                                        keywords: item.meta.keywords,
+                                        bytes: item.html.length
+                                    });
+                                    chLog('💾 Saved ' + fileName + ' [' + (item.meta.section_id || '?') + '] (' + kb.toFixed(1) + ' KB)', 'text-teal-300');
+                                }
+                                document.getElementById('stat-pages-saved').textContent = totalPagesAccumulator + ' Pages';
+                                document.getElementById('stat-kb-saved').textContent = totalKbAccumulator.toFixed(1) + ' KB';
+                            } else {
+                                const kb = accOut.length / 1024;
+                                totalKbAccumulator += kb;
+                                document.getElementById('stat-kb-saved').textContent = totalKbAccumulator.toFixed(1) + ' KB';
+                                await Omni.fs.write(outDir + '/batch_' + pad2(batchNum) + '.html', accOut);
+                            }
+                        }
+
+                        turnOk = true;
+                    } catch (err) {
+                        const lock = detectLockType(err.message);
+                        if (lock === 'QUOTA') {
+                            if (markProfileModelQuotaExhausted(profileId, activeModel)) {
+                                activeModel = getActiveModelForProfile(profileId);
+                                chLog('Quota hit — switching to fallback ' + activeModel, 'text-amber-300 font-bold');
+                                try { await ensureFreshSession(true, activeModel); continue; } catch (_) {
+                                    markProfileModelQuotaExhausted(profileId, activeModel);
+                                    retries = 99; break;
+                                }
+                            } else {
+                                retries = 99; break;
+                            }
+                        }
+                        if (lock === 'VERIFY') {
+                            quarantineProfile(profileId, 'VERIFY', err.message);
+                            retries = 99; break;
+                        }
+                        if (isPermissionError(err.message)) {
+                            if (session) { try { await session.close(); } catch (_) {} session = null; warmSessions[profileId] = null; }
+                            if (turnIdx === 0 && retries < 1 && !isAborted) {
+                                retries++;
+                                try { await ensureFreshSession(true, activeModel); continue; } catch (_) { retries = 99; break; }
+                            }
+                            retries = 99; break;
+                        }
+                        retries++;
+                        chLog('⚠️ Retry ' + retries + ': ' + err.message, 'text-amber-300');
+                        await new Promise(function(r) { setTimeout(r, 1800); });
+                    }
+                }
+
+                if (!turnOk) {
+                    chapterOk = false;
+                    chLog('🛑 Aborting chapter on ' + label, 'text-rose-400 font-bold');
+                    break;
+                }
+                turnIdx++;
+            }
+
+            if (chapterOk && state.autoSplit && manifestPages.length > 0) {
+                manifestPages.sort(function(a, b) { return a.page - b.page; });
+                const manifest = {
+                    course_code: courseCode,
+                    chapter_num: chapter.number,
+                    chapter_title: (planMeta && planMeta.chapter_title) ? planMeta.chapter_title : chapter.title,
+                    source_file: chapter.filename,
+                    total_pages: manifestPages.length,
+                    generated_at: new Date().toISOString(),
+                    model: activeModel,
+                    plan_summary: (planMeta && planMeta.summary) ? planMeta.summary : '',
+                    pages: manifestPages
+                };
+                await Omni.fs.write(outDir + '/manifest.json', JSON.stringify(manifest, null, 2));
+                chLog('📦 Wrote manifest.json (' + manifestPages.length + ' pages indexed)', 'text-emerald-300 font-bold');
+            }
+
+            try {
+                const logName = 'Ch_' + chapter.padNum + (chapterOk ? '_Audit.log' : '_FAILURE.log');
+                await Omni.fs.write(rawDir + '/' + logName, chapterLogs.join('\n'));
+            } catch (_) {}
+
+            await new Promise(function(r) { setTimeout(r, 2500); });
+            if ((!state.preserveSession || !isProfileHealthy(profileId)) && session) {
+                try { await session.close(); } catch (_) {}
+                warmSessions[profileId] = null;
+            }
+            return chapterOk;
+        }
+
+        // 11. Global Parallel Queue Runner
+        async function runGlobalQueue(targetCourses, warmSessions) {
+            const globalQueue = [];
+            const courseStats = {};
+            const courseByCode = {};
+
+            for (let i = 0; i < targetCourses.length; i++) {
+                if (isAborted) break;
+                const course = targetCourses[i];
+                courseByCode[course.code] = course;
+                const chapters = await scanCourseChapters(course.code);
+                const crossMap = state.chapterCrossOffs[course.code] || {};
+                const pending = chapters.filter(function(ch) { return crossMap[ch.filename] !== true; });
+                courseStats[course.code] = { total: pending.length, completed: 0, dropped: 0 };
+
+                if (pending.length === 0) {
+                    if (chapters.length > 0 && !course.completed) {
+                        course.completed = true; saveState(); renderCourseQueue();
+                    }
+                    log(null, '✅ [' + course.code + '] All chapters already complete.', 'text-emerald-400');
+                } else {
+                    log(null, '📚 [' + course.code + '] Queued ' + pending.length + ' chapter(s).', 'text-teal-300');
+                    pending.forEach(function(ch) { globalQueue.push({ courseCode: course.code, chapter: ch }); });
+                }
+            }
+
+            const total = globalQueue.length;
+            let done = 0;
+            let coursesDone = targetCourses.filter(function(c) { return c.completed; }).length;
+            document.getElementById('label-course-prog').textContent = 'Courses: ' + coursesDone + '/' + targetCourses.length;
+            document.getElementById('label-chapter-prog').textContent = '0 of ' + total + ' Ch';
+            document.getElementById('bar-chapter-prog').style.width = '0%';
+            if (total === 0) { log(null, '✅ Everything queued is already generated!', 'text-emerald-300 font-bold'); return; }
+
+            const slots = Math.min(Math.max(1, state.concurrencyLimit || 5), total);
+            const grid = document.getElementById('worker-cards-grid');
+            grid.innerHTML = '';
+            const slotUIs = [];
+
+            for (let s = 0; s < slots; s++) {
+                const card = document.createElement('div');
+                card.className = 'panel p-3 space-y-1 cursor-pointer hover:border-teal-400/60 transition';
+                card.innerHTML = '<div class="flex items-center justify-between text-[11px]">' +
+                    '<span class="font-bold text-white flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-teal-400 animate-pulse"></span>Slot ' + (s + 1) + '</span>' +
+                    '<span class="slot-badge text-[10px] text-slate-400 truncate max-w-[90px]">Idle</span></div>' +
+                    '<div class="slot-task text-[11px] text-teal-300 font-semibold truncate">Waiting...</div>' +
+                    '<div class="slot-prog text-[10px] text-slate-400 font-mono truncate">Tap to stream</div>';
+                (function(idx) {
+                    card.onclick = function() { activeModalWorkerId = idx; updateModalContent(idx); modalEl.classList.remove('hidden'); };
+                })(s);
+                grid.appendChild(card);
+                slotUIs.push({
+                    badge: card.querySelector('.slot-badge'),
+                    task: card.querySelector('.slot-task'),
+                    prog: card.querySelector('.slot-prog')
+                });
+                workerStreams[s] = { workerName: 'Slot ' + (s + 1), courseCode: '—', chapterTitle: 'Idle', turnLabel: '', thoughts: '', output: '', charCount: 0, kbSize: '0.0', state: 'Idle' };
+            }
+            document.getElementById('stat-active-workers').textContent = slots + ' Active';
+
+            const leased = new Set();
+            async function workerLoop(slotIdx) {
+                let prefId = null;
+                while (globalQueue.length > 0 && !isAborted) {
+                    await refreshProfileHealth();
+                    if (prefId && !isProfileHealthy(prefId)) {
+                        if (warmSessions[prefId]) { try { await warmSessions[prefId].close(); } catch (_) {} warmSessions[prefId] = null; }
+                        prefId = null;
+                    }
+                    const prof = acquireNextFreeHealthyProfile(leased, prefId);
+                    if (!prof) {
+                        if (getHealthyEnabledProfiles().length === 0) {
+                            log(null, '🛑 All profiles hit quota or verification lock.', 'text-rose-400 font-bold');
+                            break;
+                        }
+                        await new Promise(function(r) { setTimeout(r, 900); });
+                        continue;
+                    }
+                    prefId = prof.id;
+                    const job = globalQueue.shift();
+                    if (!job) { leased.delete(prof.id); break; }
+
+                    let ok = false;
+                    try {
+                        ok = await executeChapter(job.courseCode, job.chapter, prof, slotIdx, slotUIs[slotIdx], warmSessions);
+                    } finally {
+                        leased.delete(prof.id);
+                    }
+                    if (!isProfileHealthy(prof.id)) prefId = null;
+
+                    const st = courseStats[job.courseCode];
+                    if (ok) {
+                        done++; st.completed++;
+                        if (!state.chapterCrossOffs[job.courseCode]) state.chapterCrossOffs[job.courseCode] = {};
+                        state.chapterCrossOffs[job.courseCode][job.chapter.filename] = true;
+                        saveState();
+                        if (state.selectedCourseCode === job.courseCode) renderChapterMatrix(job.courseCode);
+                        if (st.completed + st.dropped >= st.total && st.dropped === 0) {
+                            const cObj = courseByCode[job.courseCode];
+                            if (cObj && !cObj.completed) {
+                                cObj.completed = true; coursesDone++; saveState(); renderCourseQueue();
+                                log(null, '🎉 Completed course ' + job.courseCode + '!', 'text-emerald-300 font-bold');
+                            }
+                        }
+                        const pct = Math.round((done / total) * 100);
+                        document.getElementById('label-course-prog').textContent = job.courseCode + ' • ' + coursesDone + '/' + targetCourses.length + ' Courses';
+                        document.getElementById('label-chapter-prog').textContent = done + ' of ' + total + ' Ch (' + pct + '%)';
+                        document.getElementById('bar-chapter-prog').style.width = pct + '%';
+                        const dimTxt = job.courseCode + ' • ' + done + '/' + total + ' Ch (' + pct + '%) • ' + totalPagesAccumulator + ' pg';
+                        if (curtainStatusEl) curtainStatusEl.textContent = dimTxt;
+                        try { if (window.Omni && Omni.screen) Omni.screen.updateNightDimmer(dimTxt); } catch (_) {}
+                    } else if (!isAborted) {
+                        if (!isProfileHealthy(prof.id)) {
+                            globalQueue.unshift(job);
+                        } else {
+                            job.chapter.failures = (job.chapter.failures || 0) + 1;
+                            if (job.chapter.failures <= 2) globalQueue.push(job);
+                            else { st.dropped++; log(prof.name, '🛑 Dropped ' + job.courseCode + ' Ch ' + job.chapter.number + ' after 2 failures.', 'text-rose-400'); }
+                        }
+                    }
+                }
+                if (slotUIs[slotIdx]) {
+                    slotUIs[slotIdx].badge.textContent = 'Done';
+                    slotUIs[slotIdx].task.textContent = 'Finished';
+                    slotUIs[slotIdx].prog.textContent = 'Idle';
+                }
+            }
+
+            const runners = [];
+            for (let i = 0; i < slots; i++) runners.push(workerLoop(i));
+            await Promise.all(runners);
+        }
+
+        async function launchFactory() {
+            if (isFactoryRunning) return;
+            if (state.courses.length === 0) await autoDiscoverCourses(true);
+
+            const enabled = state.courses.filter(function(c) { return c.enabled !== false && !c.completed; });
+            const targets = state.multiCourseEnabled
+                ? (enabled.length > 0 ? enabled : state.courses.filter(function(c) { return c.enabled !== false; }))
+                : state.courses.filter(function(c) { return c.code === state.selectedCourseCode; });
+
+            if (targets.length === 0) { Omni.toast('No active courses found!'); return; }
+
+            isFactoryRunning = true; isAborted = false;
+            sessionQuarantinedProfiles.clear();
+            for (const k in profileModelQuotaState) delete profileModelQuotaState[k];
+            await refreshProfileHealth();
+            switchDeck('mission');
+
+            btnMasterLaunch.classList.add('hidden');
+            btnEmergencyAbort.classList.remove('hidden');
+            setFactoryStatus('Running', 'bg-teal-950 text-teal-300 border-teal-700');
+
+            try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.acquire('CheatSheetFactory'); } catch (_) {}
+            if (state.keepScreenAwake !== false) { try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(true); } catch (_) {} }
+            if (state.nightDimmer) await activateNightDimmer('Cheat Sheet Factory running...');
+
+            const warmSessions = {};
+            try {
+                await runGlobalQueue(targets, warmSessions);
+                if (isAborted) setFactoryStatus('Aborted', 'bg-rose-950 text-rose-300 border-rose-700');
+                else {
+                    setFactoryStatus('Complete', 'bg-emerald-950 text-emerald-300 border-emerald-700');
+                    log(null, '🏆 Cheat Sheet batch run finished! ' + totalPagesAccumulator + ' pages saved.', 'text-emerald-300 font-bold');
+                    Omni.toast('Done! ' + totalPagesAccumulator + ' pages saved');
+                    Omni.vibrate(250);
+                }
+            } catch (e) {
+                log(null, '💥 Pipeline error: ' + e.message, 'text-rose-400');
+            } finally {
+                for (const s of Object.values(warmSessions)) { if (s) { try { await s.close(); } catch (_) {} } }
+                await deactivateNightDimmer();
+                try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(false); } catch (_) {}
+                try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.release(); } catch (_) {}
+                isFactoryRunning = false;
+                btnMasterLaunch.classList.remove('hidden');
+                btnEmergencyAbort.classList.add('hidden');
+                document.getElementById('stat-active-workers').textContent = '0 Active';
+            }
+        }
+
+        btnMasterLaunch.onclick = launchFactory;
+        btnEmergencyAbort.onclick = function() {
+            isAborted = true;
+            try { Omni.studio.abort(); } catch (_) {}
+            try { if (window.Omni && Omni.wakeLock) Omni.wakeLock.release(); } catch (_) {}
+            setFactoryStatus('Stopping...', 'bg-rose-950 text-rose-300 border-rose-700');
+            log(null, '🛑 Stop signal sent.', 'text-rose-400');
+        };
+
+        async function init() {
+            let tries = 0;
+            while (!window.__OmniStudioLabBridge && tries < 30) {
+                await new Promise(function(r) { setTimeout(r, 40); });
+                tries++;
+            }
+            await loadState();
+            restoreTerminalLogs();
+            await refreshProfileHealth();
+            renderProfileCards();
+            refreshOverlayBanner();
+            if (state.courses.length === 0 && window.__OmniStudioLabBridge) {
+                await autoDiscoverCourses(true);
+            }
+        }
+        init();
+    </script>
+</body>
+</html>
