@@ -63,7 +63,7 @@ export const getAvailableCourseTags = () => {
         const list = JSON.parse(raw);
         if (!Array.isArray(list)) return [];
         return list
-            .filter(b => !b.isExamTrigger && !b.isFlashcardTrigger)
+            .filter(b => !b.isExamTrigger && !b.isFlashcardTrigger && !b.isCheatSheetTrigger)
             .map(b => ({
                 code: b.course_code || '',
                 name: b.friendly_name || (b.title || '').replace(/^General\s+/i, ''),
