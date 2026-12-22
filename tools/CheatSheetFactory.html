@@ -656,8 +656,8 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
-        const PROMPT_SCHEMA_VERSION = 9;
-        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v9';
+        const PROMPT_SCHEMA_VERSION = 10;
+        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v10';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
         const SB_KEY_LS_KEY = 'omni_cheatsheet_sb_service_key_v1';
@@ -783,9 +783,11 @@
             'PRE-SECTION DICTIONARY / KEY VOCABULARY PAGES (page_type: "glossary"):',
             '- Before diving into a major section that introduces heavy, unfamiliar academic words, weird vocabulary, idiomatic expressions, or technical sayings, include a sleek Pre-Section Dictionary sheet ("page_type":"glossary") right BEFORE that section\'s first teaching page.',
             '- Include ONLY genuinely unfamiliar/tricky words, phrases, expressions, and sayings that will make the upcoming section click immediately — NEVER pad with basic everyday words (like "map" or "earth"), and NEVER waste a full page on 2-3 tiny terms (combine adjacent small subsections into one tight section/unit Dictionary sheet instead).',
-            '- Design each Dictionary sheet like a modern editorial back-of-the-book lexicon (no box soup!): crisp bold English term/phrase + optional root/pronunciation hint + razor-short plain meaning + natural Amharic "aha!" gloss + 1 tiny usage example, with a clean live filter/search input on the page when helpful.',
+            '- Keep Dictionary sheets ULTRA-CLEAN & UNCLUTTERED: DO NOT include noisy IPA phonetic pronunciation strings (like /ˈspeɪ.ʃəl/) or filler metadata! Show strictly: bold Term/Phrase + razor-short plain meaning + natural Amharic "aha!" gloss + 1 micro context example (with a root tip only when it genuinely unlocks multiple exam words).',
+            '- DISTINCT VISUAL IDENTITY AT A GLANCE: Do NOT style Dictionary sheets like regular teaching pages! Give every "page_type":"glossary" page its own unmistakable editorial Lexicon / Back-of-Book Dictionary look — e.g. warm amber/gold lexicon accents, dictionary index spine/eyebrow, clean ruled two-column lexicon entries (or sleek A-Z/category index feel), and subtle live search/filter bar — while still avoiding box soup and honoring dark/light theme tokens.',
             '- Regular teaching pages MUST set "page_type":"sheet"; Dictionary pages MUST set "page_type":"glossary" (sharing that section\'s section_id and section_title).',
             '',
+            'ZERO PRODUCTION META-TALK: NEVER mention "Batch 1", "Batch 2", "Batch 3", "Batch 4", or "Turn" inside any student-facing HTML! When bridging to the next sheet at the bottom, reference only the next page/topic naturally (or just move straight on cleanly).',
             'Batch sizing law: group 2-3 complete exhaustive HTML pages per batch turn. Never cap a dense chapter artificially. Sibling pages of the same section share the exact same section_id and section_title. Stop after listing the plan and wait for approval.',
             '',
             '--- TURN 2+: BATCH HTML DELIVERY ---',
@@ -802,6 +804,7 @@
             '- Natural Addis Ababa Amharic code-switching with real English academic terms preserved verbatim.',
             '- {{USER_NAME}} appears naturally & sparingly; EVERY gendered verb/pronoun uses {{g:male|female|neutral}} accurately.',
             '- Vibrant editorial anti-box-soup UI, crisp contrast, viewBox <= 380 for labeled SVGs, reduced-motion safety, 1-line captions on visuals, smart per-zone sentence-case animated hand cues, sticky mnemonics/analogies, and strong exam traps.',
+            '- Zero mentions of "Batch 1/2/3/4" or "Turn" inside student-facing HTML; glossary pages look visually distinct as clean, uncluttered dictionaries (zero IPA phonetic clutter).',
             '- Valid single-line CS_PAGE_META, complete HTML, live set-theme listener, zero gate/dock/framework clutter.'
         ].join('\n');
 
@@ -916,9 +919,11 @@
             'PRE-SECTION DICTIONARY / KEY VOCABULARY PAGES (page_type: "glossary"):',
             '- Before starting a major section that introduces unfamiliar academic terms, heavy vocabulary, idiomatic expressions, or technical sayings, place a crisp Pre-Section Dictionary sheet ("page_type":"glossary") right BEFORE that section\'s first visual sheet.',
             '- Include ONLY genuinely unfamiliar/tricky words, phrases, and expressions that make the upcoming section click immediately — NEVER pad with obvious basic words, and NEVER burn a whole page on 2-3 tiny terms (group tiny adjacent subsections into one tight Dictionary sheet when needed).',
-            '- Style each Dictionary sheet like a sleek editorial back-of-the-book lexicon (no box soup!): bold English term + short plain definition + quick Amharic "aha!" gloss + 1 crisp context phrase, plus an optional live quick-filter bar when helpful.',
+            '- Keep Dictionary sheets ULTRA-CLEAN & UNCLUTTERED: DO NOT include noisy IPA phonetic pronunciation strings (like /ˈspeɪ.ʃəl/) or extra clutter! Show strictly: bold Term/Phrase + short plain definition + quick Amharic "aha!" gloss + 1 crisp context example.',
+            '- DISTINCT VISUAL IDENTITY AT A GLANCE: Give every "page_type":"glossary" page its own unmistakable editorial Lexicon / Back-of-Book Dictionary visual feel (e.g. warm amber/gold lexicon accents, dictionary index header, ruled two-column lexicon list, sleek search/filter bar) so students recognize it immediately as a Dictionary page rather than a normal teaching sheet — still zero box soup and fully dark/light adaptive.',
             '- Regular visual sheets set "page_type":"sheet"; Dictionary sheets set "page_type":"glossary" (sharing that section\'s section_id and section_title).',
             '',
+            'ZERO PRODUCTION META-TALK: NEVER mention "Batch 1", "Batch 2", "Batch 3", "Turn", or internal batch splits anywhere inside student-facing HTML — just bridge cleanly to the next page/topic or end naturally.',
             'Batch sizing law:',
             '- Group 2-3 complete HTML pages per batch turn (never cram 5+ rich interactive pages into one turn, and avoid burning extra turns on 1 page unless that single page is extraordinarily intricate).',
             '- Use AS MANY total pages and batches as needed so every concept breathes comfortably — never cap a dense chapter artificially.',
@@ -958,6 +963,7 @@
             '- Clear direction labels on comparisons/rankings; clip-free flip-card sizing; @media (prefers-reduced-motion: reduce) included.',
             '- Tricky lists, sequences, formulas, and look-alike terms include genuinely sticky mnemonics, memory hooks, or familiar everyday analogies.',
             '- Every animation/visual has a 1-line explanation caption; each interactive zone has a sentence-case action label (no ALL CAPS) + ONE animated tapping/sliding hand icon that fades ONLY for that zone after the user interacts with it.',
+            '- Zero mentions of "Batch 1/2/3/4" or "Turn" inside student-facing HTML; glossary pages look visually distinct as clean, uncluttered dictionaries (zero IPA phonetic clutter).',
             '- Live set-theme postMessage listener works in dark & light modes; zero paywall overlays, zoom sliders, or bottom nav docks.'
         ].join('\n');
 
