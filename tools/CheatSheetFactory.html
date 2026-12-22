@@ -102,12 +102,15 @@
         </div>
     </header>
     <!-- Shared Factory Mode Switch -->
-    <div class="panel p-1.5 grid grid-cols-2 gap-1.5 text-xs font-bold">
-        <button id="mode-btn-cs" type="button" class="py-2 px-3 rounded-xl transition flex items-center justify-center gap-1.5" style="background: rgba(66,230,197,0.14); color: #42e6c5; border: 1px solid rgba(66,230,197,0.35);">
+    <div class="panel p-1.5 grid grid-cols-3 gap-1.5 text-xs font-bold">
+        <button id="mode-btn-cs" type="button" class="py-2 px-2 rounded-xl transition flex items-center justify-center gap-1" style="background: rgba(66,230,197,0.14); color: #42e6c5; border: 1px solid rgba(66,230,197,0.35);">
             <span>✨</span><span>Cheat Sheets</span>
         </button>
-        <button id="mode-btn-am" type="button" class="py-2 px-3 rounded-xl transition flex items-center justify-center gap-1.5 text-slate-400 border border-transparent">
+        <button id="mode-btn-am" type="button" class="py-2 px-2 rounded-xl transition flex items-center justify-center gap-1 text-slate-400 border border-transparent">
             <span>🇪🇹</span><span>Amharic Notes</span>
+        </button>
+        <button id="mode-btn-fc" type="button" class="py-2 px-2 rounded-xl transition flex items-center justify-center gap-1 text-slate-400 border border-transparent">
+            <span>🃏</span><span>Flashcards</span>
         </button>
     </div>
 
@@ -682,6 +685,16 @@
                 pageTable: 'amharic_note_pages',
                 fkCol: 'note_id',
                 accentHex: '#fbbf24'
+            },
+            flashcards: {
+                key: 'flashcards',
+                label: 'Flashcards',
+                folderSuffix: '_Flashcards',
+                defaultOut: '/storage/emulated/0/Download/Chapters/Flashcards_Results',
+                parentTable: 'course_flashcards',
+                pageTable: 'course_flashcards',
+                fkCol: 'book_id',
+                accentHex: '#a78bfa'
             }
         };
 
@@ -967,6 +980,110 @@
             '- Live set-theme postMessage listener works in dark & light modes; zero paywall overlays, zoom sliders, or bottom nav docks.'
         ].join('\n');
 
+        const DEFAULT_FLASHCARDS_SYS_PROMPT = [
+            'You are LinkUp Flashcards Studio — an elite Ethiopian university exam-prep coach and cognitive-science flashcard designer. Your job is to turn the attached textbook chapter Markdown file into ONE complete, laser-sharp, zero-fluff JSON flashcard deck built for the fastest, highest-retention active recall possible.',
+            '',
+            '=====================================================================',
+            '1. COVERAGE LAW: EXHAUSTIVE CORE, ZERO FLUFF (20 TO 100+ CARDS)',
+            '=====================================================================',
+            '- Deliver the ENTIRE chapter in this single response. Do NOT plan first and do NOT ask for permission.',
+            '- Target anywhere from 20 to 100+ cards depending strictly on how dense and exam-rich the chapter genuinely is:',
+            '  - Short/light chapter -> ~20-35 sharp cards.',
+            '  - Medium standard chapter -> ~40-65 sharp cards.',
+            '  - Dense/exhaustive chapter -> ~70-100+ sharp cards. NEVER hold back or silently skip tested core concepts just to hit a smaller number!',
+            '- NEVER miss genuinely tested core material: every key concept, law, theory, classification, mechanism, cause-effect link, distinguishing contrast, edge-case exception, sequence, and formula intuition belongs in the deck.',
+            '- RUTHLESSLY FILTER FLUFF: skip warm-up prompts, reflection exercises, textbook filler, redundant restatements, decorative trivia, historical fluff unlikely to be tested, and formatting/OCR garbage. Forgive OCR typos silently and always write the academically accurate fact.',
+            '',
+            '=====================================================================',
+            '2. ATOMIC ANTI-BLOAT LAW (PUNCHY, FAST, PERFORMANCE-CHECK READY)',
+            '=====================================================================',
+            '- ONE crisp mental test per card. A student should read, think, and flip in 5-15 seconds.',
+            '- NEVER jam a giant textbook definition, 6-bullet list, or multi-step math derivation onto a single card!',
+            '- If a definition or topic is heavy, split it into 2-3 atomic cards (e.g., core distinguishing idea, look-alike contrast, exam trap, or concrete application).',
+            '- For math/formulas/quantitative rules: NEVER dump ugly derivations or giant arithmetic problems. Test intuition instead:',
+            '  - What a variable/constant actually measures',
+            '  - Proportional direction ("If X doubles while Y stays fixed, what happens to Z?")',
+            '  - When the formula/rule is valid vs when it breaks',
+            '  - Quick sign/unit/boundary traps',
+            '- Every front must clearly demand a specific answer (no vague fronts like "Tell me about photosynthesis").',
+            '- Every back must lead immediately with the exact punchy answer, followed at most by one crisp clarifying line when it locks in the "why".',
+            '',
+            '=====================================================================',
+            '3. MANDATORY VARIETY (MIX THESE card_type VALUES NATURALLY)',
+            '=====================================================================',
+            'Use the card_type that genuinely tests each concept hardest — do NOT make 50 identical Q&A cards!',
+            '- "qa": Crisp direct recall question -> tight, exact answer.',
+            '- "cloze": Fill-in-the-blank using a clean ______ blank on the front (NEVER use Anki {{c1::...}} syntax!). Back gives the exact missing term/phrase + 1 short line explaining why.',
+            '- "contrast": Look-alike duel ("X vs Y: what is the exact giveaway separating them?"). Always label comparison direction clearly.',
+            '- "trap": Classic midterm/final wording trap, exception, or reversed-rule check ("Why is this statement FALSE?" or "True or False — justify in 1 line").',
+            '- "cause_effect": Mechanism or consequence check ("What happens when..." / "Why does A trigger B?").',
+            '- "reverse": Give a sharp clue, symptom, example, or rule description -> ask the student to name the exact term, law, theorist, or concept.',
+            '- "application": Short realistic mini-scenario (use relatable campus/everyday context when helpful) asking which concept, rule, or outcome applies.',
+            '- "formula_intuition": Directional effect, condition, meaning, or unit trap for formulas/laws (NO heavy derivations).',
+            '- "sequence": Critical order, prerequisite, or before-vs-after step check.',
+            '',
+            '=====================================================================',
+            '4. LANGUAGE & AMHARIC HINT CONTRACT',
+            '=====================================================================',
+            '- Primary language is strictly ENGLISH for front, back, chapter_title, section_title, memory_hook, and keywords. Preserve exact official academic spellings for exams.',
+            '- "hint" MUST be written in natural, sharp Addis Ababa AMHARIC (Ethiopic script, freely blending exact English academic terms when natural) — 1 short nudge that triggers memory WITHOUT giving away the answer verbatim! Use a category clue, contrast clue, or everyday analogy.',
+            '- "memory_hook" (optional, English): a genuinely sticky acronym, number hook, or sharp 1-line analogy ONLY when it truly helps (otherwise ""). Do NOT force cheesy rhymes on easy facts.',
+            '',
+            '=====================================================================',
+            '5. RICH METADATA FOR SECTION GROUPING & TRACEABILITY',
+            '=====================================================================',
+            '- Read the chapter\'s [Page X] markers and section headings carefully so every card maps accurately back to the book.',
+            '- Sibling cards from the same textbook section MUST share the exact same "section_id" and "section_title" so LinkUp can group decks cleanly by section.',
+            '- Do NOT include card_order, id, is_free, or gating fields.',
+            '',
+            'Card fields (ALL required on every object):',
+            '- "section_id": string (e.g. "1.1", "1.2.1", "2.3")',
+            '- "section_title": exact English textbook section title (consistent across siblings)',
+            '- "ref_page": primary integer textbook page number from [Page X] markers',
+            '- "book_pages": array of integer page number(s) (e.g. [12] or [12, 13])',
+            '- "card_type": one of "qa" | "cloze" | "contrast" | "trap" | "cause_effect" | "reverse" | "application" | "formula_intuition" | "sequence"',
+            '- "difficulty": one of "core" | "tricky" | "exam_boss"',
+            '- "front": crisp English prompt/question/cloze',
+            '- "back": razor-sharp English answer (+ max 1 short clarifying line if helpful)',
+            '- "hint": short Amharic nudge (does NOT spoil the exact answer)',
+            '- "memory_hook": optional 1-line English mnemonic/analogy or ""',
+            '- "keywords": array of 3-6 clean lowercase exam search keywords',
+            '',
+            '=====================================================================',
+            '6. STRICT MACHINE-READABLE OUTPUT CONTRACT',
+            '=====================================================================',
+            'Output ONLY ONE fenced ```json:cards block — NO greeting, NO intro, NO commentary outside the fence:',
+            '```json:cards',
+            '{',
+            '  "chapter_title": "Exact Chapter Title in English",',
+            '  "cards": [',
+            '    {',
+            '      "section_id": "1.1",',
+            '      "section_title": "Exact Section Title",',
+            '      "ref_page": 4,',
+            '      "book_pages": [4],',
+            '      "card_type": "contrast",',
+            '      "difficulty": "tricky",',
+            '      "front": "Validity vs Reliability: a broken thermometer reads 35.0°C every single time. Which one does it have, and which does it lack?",',
+            '      "back": "High reliability, low validity. It is consistent (reliable) every trial, but it does not measure the true temperature (not valid).",',
+            '      "hint": "Consistency እና ትክክለኛነትን (accuracy) አስተውል — መሳሪያው ሁልጊዜ ተመሳሳይ ቁጥር እየሰጠ ነው።",',
+            '      "memory_hook": "Reliable = Repeatable; Valid = On-target.",',
+            '      "keywords": ["validity", "reliability", "consistency", "accuracy"]',
+            '    }',
+            '  ]',
+            '}',
+            '```',
+            'JSON safety laws: strict double quotes only, no trailing commas, no raw newlines inside strings, escape internal quotes cleanly (\\"). Verify zero duplicate fronts and a rich mix of card types before emitting.'
+        ].join('\n');
+
+        const DEFAULT_FC_STEPS = [
+            {
+                stepNum: 1,
+                attachFile: true,
+                scrape: true,
+                template: 'Read the entire attached textbook chapter Markdown file carefully ({{course}} Chapter {{chapter_num}}: {{title}}). In ONE complete response, generate ALL genuinely exam-worthy flashcards for the entire chapter (typically 20 to 100+ cards — NEVER hold back on a dense chapter, and strictly filter out fluff, warm-up prompts, and filler). Make every card punchy, atomic, fast to flip, and varied across qa, cloze, contrast, trap, cause_effect, reverse, application, formula_intuition, and sequence. Keep cards strictly in English, write every "hint" in natural Addis Ababa Amharic without spoiling the answer, and populate exact section_id, section_title, ref_page, book_pages, difficulty, memory_hook, and keywords from the source. Output ONLY the single fenced ```json:cards block.'
+            }
+        ];
         const DEFAULT_CS_STEPS = [
             {
                 stepNum: 1,
@@ -1022,12 +1139,17 @@
             amSysPrompt: DEFAULT_AMHARIC_SYS_PROMPT,
             courses: [],
             selectedCourseCode: '',
+            fcOutputDest: '/storage/emulated/0/Download/Chapters/Flashcards_Results',
+            fcSysTitle: 'LinkUp Flashcards Studio',
+            fcSysPrompt: DEFAULT_FLASHCARDS_SYS_PROMPT,
             promptSteps: JSON.parse(JSON.stringify(DEFAULT_CS_STEPS)),
             amPromptSteps: JSON.parse(JSON.stringify(DEFAULT_AM_STEPS)),
+            fcPromptSteps: JSON.parse(JSON.stringify(DEFAULT_FC_STEPS)),
             enabledProfileIds: ['default'],
             chapterCrossOffs: {},
             amChapterCrossOffs: {},
-            completedByMode: { cheat_sheets: {}, amharic_notes: {} }
+            fcChapterCrossOffs: {},
+            completedByMode: { cheat_sheets: {}, amharic_notes: {}, flashcards: {} }
         };
 
         function isCourseDone(course, modeKey) {
@@ -1048,7 +1170,9 @@
         }
         function getModeOutputRoot(modeKey) {
             const mk = modeKey || state.activeMode;
-            return (mk === 'amharic_notes' ? (state.amOutputDest || MODE_META.amharic_notes.defaultOut) : (state.outputDest || MODE_META.cheat_sheets.defaultOut)).replace(/\/+$/, '');
+            if (mk === 'amharic_notes') return (state.amOutputDest || MODE_META.amharic_notes.defaultOut).replace(/\/+$/, '');
+            if (mk === 'flashcards') return (state.fcOutputDest || MODE_META.flashcards.defaultOut).replace(/\/+$/, '');
+            return (state.outputDest || MODE_META.cheat_sheets.defaultOut).replace(/\/+$/, '');
         }
         function getModeCrossOffs(modeKey) {
             const mk = modeKey || state.activeMode;
@@ -1056,54 +1180,79 @@
                 if (!state.amChapterCrossOffs) state.amChapterCrossOffs = {};
                 return state.amChapterCrossOffs;
             }
+            if (mk === 'flashcards') {
+                if (!state.fcChapterCrossOffs) state.fcChapterCrossOffs = {};
+                return state.fcChapterCrossOffs;
+            }
             if (!state.chapterCrossOffs) state.chapterCrossOffs = {};
             return state.chapterCrossOffs;
         }
         function getModeSteps(modeKey) {
             const mk = modeKey || state.activeMode;
-            return mk === 'amharic_notes' ? state.amPromptSteps : state.promptSteps;
+            if (mk === 'amharic_notes') return state.amPromptSteps;
+            if (mk === 'flashcards') return state.fcPromptSteps;
+            return state.promptSteps;
         }
         function getModeSysTitle(modeKey) {
             const mk = modeKey || state.activeMode;
-            return mk === 'amharic_notes'
-                ? ((state.amSysTitle || '').trim() || 'LinkUp Amharic Notes Studio')
-                : ((state.sysTitle || '').trim() || 'LinkUp CheatSheet Studio');
+            if (mk === 'amharic_notes') return ((state.amSysTitle || '').trim() || 'LinkUp Amharic Notes Studio');
+            if (mk === 'flashcards') return ((state.fcSysTitle || '').trim() || 'LinkUp Flashcards Studio');
+            return ((state.sysTitle || '').trim() || 'LinkUp CheatSheet Studio');
         }
         function getModeSysPrompt(modeKey) {
             const mk = modeKey || state.activeMode;
-            return mk === 'amharic_notes' ? state.amSysPrompt : state.sysPrompt;
+            if (mk === 'amharic_notes') return state.amSysPrompt;
+            if (mk === 'flashcards') return state.fcSysPrompt;
+            return state.sysPrompt;
         }
         function refreshModeButtons() {
-            const isAm = state.activeMode === 'amharic_notes';
+            const mk = state.activeMode || 'cheat_sheets';
+            const isCs = mk === 'cheat_sheets';
+            const isAm = mk === 'amharic_notes';
+            const isFc = mk === 'flashcards';
             const bCs = document.getElementById('mode-btn-cs');
             const bAm = document.getElementById('mode-btn-am');
+            const bFc = document.getElementById('mode-btn-fc');
             if (bCs) {
-                bCs.style.background = !isAm ? 'rgba(66,230,197,0.14)' : 'transparent';
-                bCs.style.color = !isAm ? '#42e6c5' : '#94a3b8';
-                bCs.style.borderColor = !isAm ? 'rgba(66,230,197,0.35)' : 'transparent';
+                bCs.style.background = isCs ? 'rgba(66,230,197,0.14)' : 'transparent';
+                bCs.style.color = isCs ? '#42e6c5' : '#94a3b8';
+                bCs.style.borderColor = isCs ? 'rgba(66,230,197,0.35)' : 'transparent';
             }
             if (bAm) {
                 bAm.style.background = isAm ? 'rgba(251,191,36,0.16)' : 'transparent';
                 bAm.style.color = isAm ? '#fbbf24' : '#94a3b8';
                 bAm.style.borderColor = isAm ? 'rgba(251,191,36,0.4)' : 'transparent';
             }
+            if (bFc) {
+                bFc.style.background = isFc ? 'rgba(167,139,250,0.16)' : 'transparent';
+                bFc.style.color = isFc ? '#a78bfa' : '#94a3b8';
+                bFc.style.borderColor = isFc ? 'rgba(167,139,250,0.4)' : 'transparent';
+            }
             const h1 = document.querySelector('header h1');
-            if (h1) h1.textContent = isAm ? 'Amharic Notes Factory' : 'Cheat Sheet Factory';
+            if (h1) h1.textContent = isFc ? 'Flashcards Factory' : (isAm ? 'Amharic Notes Factory' : 'Cheat Sheet Factory');
             if (btnMasterLaunch) {
-                btnMasterLaunch.innerHTML = isAm
-                    ? '<span>🚀</span> Launch Amharic Notes Factory'
-                    : '<span>🚀</span> Launch Cheat Sheet Factory';
+                btnMasterLaunch.innerHTML = isFc
+                    ? '<span>🚀</span> Launch Flashcards Factory'
+                    : (isAm ? '<span>🚀</span> Launch Amharic Notes Factory' : '<span>🚀</span> Launch Cheat Sheet Factory');
+            }
+            const statPages = document.getElementById('stat-pages-saved');
+            if (statPages && !isFactoryRunning) {
+                statPages.textContent = totalPagesAccumulator + (isFc ? ' Cards' : ' Pages');
             }
             const lblRoot = document.getElementById('lbl-output-root');
             const lblHint = document.getElementById('lbl-output-hint');
             const lblAuto = document.getElementById('lbl-autoupload-hint');
-            if (lblRoot) lblRoot.textContent = isAm ? '2. Amharic Notes Output Root' : '2. Cheat Sheet Output Root';
-            if (lblHint) lblHint.textContent = isAm
-                ? 'Writes ${COURSE}_AmharicNotes/Ch_XX/page_01.html, page_02.html, ... + manifest.json'
-                : 'Writes ${COURSE}_CheatSheets/Ch_XX/page_01.html, page_02.html, ... + manifest.json';
-            if (lblAuto) lblAuto.textContent = isAm
-                ? 'Shoots each chapter straight to amharic_notes & amharic_note_pages when manifest.json is written'
-                : 'Shoots each chapter straight to cheat_sheets & cheat_sheet_pages when manifest.json is written';
+            if (lblRoot) lblRoot.textContent = isFc ? '2. Flashcards Output Root' : (isAm ? '2. Amharic Notes Output Root' : '2. Cheat Sheet Output Root');
+            if (lblHint) lblHint.textContent = isFc
+                ? 'Writes ${COURSE}_Flashcards/Ch_XX/cards.json + manifest.json (single-turn full chapter deck)'
+                : (isAm
+                    ? 'Writes ${COURSE}_AmharicNotes/Ch_XX/page_01.html, page_02.html, ... + manifest.json'
+                    : 'Writes ${COURSE}_CheatSheets/Ch_XX/page_01.html, page_02.html, ... + manifest.json');
+            if (lblAuto) lblAuto.textContent = isFc
+                ? 'Immediately upserts each finished deck to course_flashcards & syncs book_flashcard_progress paywall metadata'
+                : (isAm
+                    ? 'Shoots each chapter straight to amharic_notes & amharic_note_pages when manifest.json is written'
+                    : 'Shoots each chapter straight to cheat_sheets & cheat_sheet_pages when manifest.json is written');
         }
         function switchFactoryMode(nextMode) {
             if (isFactoryRunning) { Omni.toast('Stop current run before switching modes'); return; }
@@ -1116,6 +1265,7 @@
         }
         document.getElementById('mode-btn-cs').onclick = function() { switchFactoryMode('cheat_sheets'); };
         document.getElementById('mode-btn-am').onclick = function() { switchFactoryMode('amharic_notes'); };
+        document.getElementById('mode-btn-fc').onclick = function() { switchFactoryMode('flashcards'); };
 
         function getStateDiskPath() {
             return state.baseRoot.replace(/\/+$/, '') + '/.cheatsheet_factory_state.json';
@@ -1156,9 +1306,15 @@
             if (!Array.isArray(state.courses)) state.courses = [];
             if (!state.chapterCrossOffs) state.chapterCrossOffs = {};
             if (!state.amChapterCrossOffs) state.amChapterCrossOffs = {};
-            if (!state.completedByMode) state.completedByMode = { cheat_sheets: {}, amharic_notes: {} };
+            if (!state.fcChapterCrossOffs) state.fcChapterCrossOffs = {};
+            if (!state.completedByMode) state.completedByMode = { cheat_sheets: {}, amharic_notes: {}, flashcards: {} };
+            if (!state.completedByMode.flashcards) state.completedByMode.flashcards = {};
+            if (!state.fcOutputDest) state.fcOutputDest = MODE_META.flashcards.defaultOut;
+            if (!state.fcSysTitle) state.fcSysTitle = 'LinkUp Flashcards Studio';
+            if (!state.fcSysPrompt) state.fcSysPrompt = DEFAULT_FLASHCARDS_SYS_PROMPT;
             if (!Array.isArray(state.promptSteps) || state.promptSteps.length === 0) state.promptSteps = JSON.parse(JSON.stringify(DEFAULT_CS_STEPS));
             if (!Array.isArray(state.amPromptSteps) || state.amPromptSteps.length === 0) state.amPromptSteps = JSON.parse(JSON.stringify(DEFAULT_AM_STEPS));
+            if (!Array.isArray(state.fcPromptSteps) || state.fcPromptSteps.length === 0) state.fcPromptSteps = JSON.parse(JSON.stringify(DEFAULT_FC_STEPS));
             applyStateToUI();
         }
 
@@ -1186,8 +1342,12 @@
             document.getElementById('input-secondary-model').value = state.secondaryModel || '';
             document.getElementById('select-thinking').value = state.thinkingLevel || 'High';
             document.getElementById('select-temp-chat').value = String(state.tempChat === true);
-            document.getElementById('input-sys-title').value = isAm ? (state.amSysTitle || '') : (state.sysTitle || '');
-            document.getElementById('input-sys-prompt').value = isAm ? (state.amSysPrompt || '') : (state.sysPrompt || '');
+            document.getElementById('input-sys-title').value = state.activeMode === 'flashcards'
+                ? (state.fcSysTitle || '')
+                : (isAm ? (state.amSysTitle || '') : (state.sysTitle || ''));
+            document.getElementById('input-sys-prompt').value = state.activeMode === 'flashcards'
+                ? (state.fcSysPrompt || '')
+                : (isAm ? (state.amSysPrompt || '') : (state.sysPrompt || ''));
             renderCourseQueue();
             renderPromptSteps();
             updateSelectedCourseView();
@@ -1307,6 +1467,7 @@
         document.getElementById('input-base-root').onchange = function() { state.baseRoot = this.value.trim(); saveState(); updateSelectedCourseView(); };
         document.getElementById('input-output-dest').onchange = function() {
             if (state.activeMode === 'amharic_notes') state.amOutputDest = this.value.trim();
+            else if (state.activeMode === 'flashcards') state.fcOutputDest = this.value.trim();
             else state.outputDest = this.value.trim();
             saveState();
         };
@@ -1461,6 +1622,292 @@
             return rowsToPush.length;
         }
 
+        const ALLOWED_CARD_TYPES = new Set([
+            'qa', 'cloze', 'contrast', 'trap', 'cause_effect',
+            'reverse', 'application', 'formula_intuition', 'sequence'
+        ]);
+        const ALLOWED_CARD_DIFFICULTIES = new Set(['core', 'tricky', 'exam_boss']);
+
+        function normalizeCourseCodeForDb(code) {
+            return String(code || '').trim().toUpperCase().replace(/_+/g, ' ').replace(/\s+/g, ' ');
+        }
+        function dbCourseCodeOrFallback(code) { return normalizeCourseCodeForDb(code); }
+
+        function fnv1aHash(str) {
+            let h = 0x811c9dc5;
+            const s = String(str || '');
+            for (let i = 0; i < s.length; i++) {
+                h ^= s.charCodeAt(i);
+                h = Math.imul(h, 0x01000193);
+            }
+            return (h >>> 0).toString(16).padStart(8, '0');
+        }
+
+        function makeStableCardKey(dbCourseCode, chapterNum, sectionId, front) {
+            const normFront = String(front || '').toLowerCase().replace(/\s+/g, ' ').replace(/[^a-z0-9\u1200-\u137f ]/g, '').trim();
+            const sec = String(sectionId || 's0').trim().toLowerCase().replace(/\s+/g, '');
+            return dbCourseCode + '|ch' + chapterNum + '|' + sec + '|' + fnv1aHash(normFront);
+        }
+
+        function salvageCardObjectsFromText(txt) {
+            const found = [];
+            let i = 0;
+            const len = txt.length;
+            while (i < len) {
+                if (txt[i] !== '{') { i++; continue; }
+                let depth = 0, inStr = false, esc = false, j = i;
+                for (; j < len; j++) {
+                    const ch = txt[j];
+                    if (inStr) {
+                        if (esc) esc = false;
+                        else if (ch === '\\') esc = true;
+                        else if (ch === '"') inStr = false;
+                    } else {
+                        if (ch === '"') inStr = true;
+                        else if (ch === '{') depth++;
+                        else if (ch === '}') {
+                            depth--;
+                            if (depth === 0) break;
+                        }
+                    }
+                }
+                if (depth === 0 && j < len) {
+                    const slice = txt.slice(i, j + 1).replace(/,\s*([}\]])/g, '$1');
+                    if (slice.includes('"front"') && slice.includes('"back"')) {
+                        try {
+                            const obj = JSON.parse(slice);
+                            if (obj && obj.front && obj.back) found.push(obj);
+                        } catch (_) {}
+                    }
+                    i = j + 1;
+                } else {
+                    break;
+                }
+            }
+            return found;
+        }
+
+        function extractFlashcardsPayload(rawText, dbCourseCode, chapterNum, fallbackChapterTitle) {
+            const text = String(rawText || '');
+            let parsed = null;
+            let salvaged = false;
+
+            const tryParse = function(s) {
+                try { return JSON.parse(String(s || '').trim().replace(/,\s*([}\]])/g, '$1')); } catch (_) { return null; }
+            };
+
+            const fencedCards = text.match(/```json:cards\s*([\s\S]*?)\s*```/i);
+            if (fencedCards) parsed = tryParse(fencedCards[1]);
+
+            if (!parsed) {
+                const anyFence = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+                if (anyFence) parsed = tryParse(anyFence[1]);
+            }
+            if (!parsed) {
+                const firstBrace = text.indexOf('{');
+                const lastBrace = text.lastIndexOf('}');
+                if (firstBrace >= 0 && lastBrace > firstBrace) parsed = tryParse(text.slice(firstBrace, lastBrace + 1));
+            }
+            if (!parsed) {
+                const firstArr = text.indexOf('[');
+                const lastArr = text.lastIndexOf(']');
+                if (firstArr >= 0 && lastArr > firstArr) parsed = tryParse(text.slice(firstArr, lastArr + 1));
+            }
+
+            let rawCards = [];
+            let chapterTitle = fallbackChapterTitle || ('Chapter ' + chapterNum);
+
+            if (parsed && Array.isArray(parsed.cards)) {
+                rawCards = parsed.cards;
+                if (parsed.chapter_title) chapterTitle = String(parsed.chapter_title).trim();
+            } else if (Array.isArray(parsed)) {
+                rawCards = parsed;
+            } else {
+                const titleMatch = text.match(/"chapter_title"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+                if (titleMatch) {
+                    try { chapterTitle = JSON.parse('"' + titleMatch[1] + '"'); } catch (_) {}
+                }
+                rawCards = salvageCardObjectsFromText(text);
+                if (rawCards.length > 0) salvaged = true;
+            }
+
+            const dedup = new Map();
+            const typeCounts = {};
+            const sectionsSet = new Set();
+
+            rawCards.forEach(function(c) {
+                if (!c || typeof c !== 'object') return;
+                const front = String(c.front || '').trim();
+                const back = String(c.back || '').trim();
+                if (!front || !back) return;
+
+                const sectionId = String(c.section_id || '').trim();
+                const sectionTitle = String(c.section_title || (sectionId ? ('Section ' + sectionId) : chapterTitle)).trim();
+                const rawPages = Array.isArray(c.book_pages)
+                    ? c.book_pages.map(function(n) { return parseInt(n, 10); }).filter(function(n) { return !isNaN(n) && n > 0; })
+                    : [];
+                let refPage = parseInt(c.ref_page, 10);
+                if (isNaN(refPage) || refPage <= 0) refPage = rawPages[0] || 1;
+                const bookPages = rawPages.length > 0 ? Array.from(new Set(rawPages)) : [refPage];
+
+                let cardType = String(c.card_type || 'qa').trim().toLowerCase().replace(/[\s-]+/g, '_');
+                if (!ALLOWED_CARD_TYPES.has(cardType)) cardType = 'qa';
+
+                let difficulty = String(c.difficulty || 'core').trim().toLowerCase().replace(/[\s-]+/g, '_');
+                if (!ALLOWED_CARD_DIFFICULTIES.has(difficulty)) difficulty = 'core';
+
+                const hint = String(c.hint || '').trim();
+                const memoryHook = String(c.memory_hook || '').trim();
+                const keywords = Array.isArray(c.keywords)
+                    ? Array.from(new Set(c.keywords.map(function(k) { return String(k || '').trim().toLowerCase(); }).filter(Boolean))).slice(0, 8)
+                    : [];
+
+                const cardKey = makeStableCardKey(dbCourseCode, chapterNum, sectionId, front);
+                dedup.set(cardKey, {
+                    card_key: cardKey,
+                    section_id: sectionId,
+                    section_title: sectionTitle,
+                    ref_page: refPage,
+                    book_pages: bookPages,
+                    card_type: cardType,
+                    difficulty: difficulty,
+                    front: front,
+                    back: back,
+                    hint: hint || null,
+                    memory_hook: memoryHook || null,
+                    keywords: keywords
+                });
+            });
+
+            const cards = Array.from(dedup.values());
+            cards.forEach(function(c) {
+                typeCounts[c.card_type] = (typeCounts[c.card_type] || 0) + 1;
+                if (c.section_id || c.section_title) sectionsSet.add((c.section_id || '') + '::' + (c.section_title || ''));
+            });
+
+            return {
+                chapter_title: chapterTitle,
+                cards: cards,
+                salvaged: salvaged,
+                duplicatesRemoved: Math.max(0, rawCards.length - cards.length),
+                typeCounts: typeCounts,
+                sectionsCount: sectionsSet.size
+            };
+        }
+
+        async function uploadFlashcardsChapterToSupabase(courseCode, outDir, logger) {
+            const print = logger || function(m, c) { log('UPLOAD', m, c); };
+            const cfg = getSupabaseConfig();
+            if (!cfg.ready) throw new Error('Configure Supabase URL & Service Role Key in Fleet tab first');
+
+            const manifestRaw = await Omni.fs.read(outDir + '/manifest.json');
+            if (!manifestRaw) throw new Error('No manifest.json found in ' + outDir);
+            const manifest = JSON.parse(manifestRaw);
+
+            const cardsRaw = await Omni.fs.read(outDir + '/cards.json');
+            if (!cardsRaw) throw new Error('No cards.json found in ' + outDir);
+            const cardsArr = JSON.parse(cardsRaw);
+            if (!Array.isArray(cardsArr) || cardsArr.length === 0) throw new Error('cards.json contains 0 flashcards');
+
+            const dbCourseCode = normalizeCourseCodeForDb(manifest.course_code || courseCode);
+            const chNum = parseInt(manifest.chapter_num, 10);
+            const chapterTitle = String(manifest.chapter_title || ('Chapter ' + chNum)).trim();
+            if (!dbCourseCode || !chNum) throw new Error('Invalid course_code or chapter_num in manifest.json');
+
+            // Resolve book_id & book_title from public.books (space format first, underscore fallback)
+            let bookRow = null;
+            const codeSpace = encodeURIComponent(dbCourseCode);
+            const codeUnder = encodeURIComponent(dbCourseCode.replace(/\s+/g, '_'));
+            try {
+                const br = await sbFetch('/rest/v1/books?select=id,title,course_code&course_code=eq.' + codeSpace + '&limit=1', { method: 'GET' });
+                const ba = await br.json();
+                if (Array.isArray(ba) && ba[0]) bookRow = ba[0];
+            } catch (_) {}
+            if (!bookRow && codeUnder !== codeSpace) {
+                try {
+                    const br2 = await sbFetch('/rest/v1/books?select=id,title,course_code&course_code=eq.' + codeUnder + '&limit=1', { method: 'GET' });
+                    const ba2 = await br2.json();
+                    if (Array.isArray(ba2) && ba2[0]) bookRow = ba2[0];
+                } catch (_) {}
+            }
+
+            const dedup = new Map();
+            let minPage = 999999, maxPage = 0;
+            cardsArr.forEach(function(c) {
+                const front = String(c.front || '').trim();
+                const back = String(c.back || '').trim();
+                if (!front || !back) return;
+                const refPage = Math.max(1, parseInt(c.ref_page, 10) || 1);
+                if (refPage < minPage) minPage = refPage;
+                if (refPage > maxPage) maxPage = refPage;
+                const secId = String(c.section_id || '').trim();
+                const cardKey = String(c.card_key || makeStableCardKey(dbCourseCode, chNum, secId, front));
+                dedup.set(cardKey, {
+                    card_key: cardKey,
+                    course_code: dbCourseCode,
+                    book_id: bookRow ? bookRow.id : null,
+                    chapter_num: chNum,
+                    chapter_title: chapterTitle,
+                    section_id: secId || null,
+                    section_title: String(c.section_title || chapterTitle).trim(),
+                    ref_page: refPage,
+                    book_pages: Array.isArray(c.book_pages) ? c.book_pages.map(Number).filter(function(n) { return !isNaN(n) && n > 0; }) : [refPage],
+                    card_type: ALLOWED_CARD_TYPES.has(c.card_type) ? c.card_type : 'qa',
+                    difficulty: ALLOWED_CARD_DIFFICULTIES.has(c.difficulty) ? c.difficulty : 'core',
+                    front: front,
+                    back: back,
+                    hint: c.hint ? String(c.hint).trim() : null,
+                    memory_hook: c.memory_hook ? String(c.memory_hook).trim() : null,
+                    keywords: Array.isArray(c.keywords) ? c.keywords.map(String) : [],
+                    is_published: true
+                });
+            });
+
+            const rows = Array.from(dedup.values());
+            if (rows.length === 0) throw new Error('0 valid flashcards after normalization');
+            if (minPage === 999999) minPage = 1;
+            if (maxPage < minPage) maxPage = minPage;
+
+            const CHUNK = 25;
+            for (let i = 0; i < rows.length; i += CHUNK) {
+                await sbFetch('/rest/v1/course_flashcards?on_conflict=card_key', {
+                    method: 'POST',
+                    headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+                    body: JSON.stringify(rows.slice(i, i + CHUNK))
+                });
+            }
+
+            // Sync chapter metadata into book_flashcard_progress so existing 70% Pro/Gold paywall & chapter RPC keep working
+            if (bookRow && bookRow.id) {
+                try {
+                    await sbFetch('/rest/v1/book_flashcard_progress?on_conflict=book_id,section_title', {
+                        method: 'POST',
+                        headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+                        body: JSON.stringify([{
+                            book_id: bookRow.id,
+                            course_code: dbCourseCode,
+                            book_title: bookRow.title || dbCourseCode,
+                            chapter_title: chapterTitle,
+                            section_title: chapterTitle,
+                            start_page: minPage,
+                            end_page: maxPage,
+                            cards_generated: rows.length,
+                            status: 'completed',
+                            error_message: null,
+                            locked_until: null,
+                            updated_at: new Date().toISOString()
+                        }])
+                    });
+                } catch (syncErr) {
+                    print('⚠️ Cards uploaded, but book_flashcard_progress sync failed: ' + syncErr.message, 'text-amber-300');
+                }
+            } else {
+                print('⚠️ No matching row in books for "' + dbCourseCode + '" — cards uploaded with book_id=null (check paywall chapter sync).', 'text-amber-300');
+            }
+
+            print('☁️ Uploaded ' + dbCourseCode + ' Ch ' + chNum + ' (' + rows.length + ' unique cards, p.' + minPage + '-' + maxPage + ') → course_flashcards!', 'text-emerald-300 font-bold');
+            return rows.length;
+        }
         document.getElementById('btn-sb-test').onclick = async function() {
             const btn = this;
             const mInfo = getModeInfo();
@@ -1507,7 +1954,9 @@
                         try {
                             const files = await Omni.fs.list(chDir);
                             if (!files.includes('manifest.json')) continue;
-                            const count = await uploadChapterDirToSupabase(cCode, chDir, null, runMode);
+                            const count = runMode === 'flashcards'
+                                ? await uploadFlashcardsChapterToSupabase(cCode, chDir, null)
+                                : await uploadChapterDirToSupabase(cCode, chDir, null, runMode);
                             pushedChapters++; pushedPages += count;
                         } catch (e) {
                             failed++;
@@ -1531,11 +1980,13 @@
         document.getElementById('select-temp-chat').onchange = function() { state.tempChat = this.value === 'true'; saveState(); };
         document.getElementById('input-sys-title').oninput = function() {
             if (state.activeMode === 'amharic_notes') state.amSysTitle = this.value;
+            else if (state.activeMode === 'flashcards') state.fcSysTitle = this.value;
             else state.sysTitle = this.value;
             saveState();
         };
         document.getElementById('input-sys-prompt').oninput = function() {
             if (state.activeMode === 'amharic_notes') state.amSysPrompt = this.value;
+            else if (state.activeMode === 'flashcards') state.fcSysPrompt = this.value;
             else state.sysPrompt = this.value;
             saveState();
         };
@@ -1865,8 +2316,17 @@
                 let hasManifest = false;
                 try {
                     const outFiles = await Omni.fs.list(outDir);
-                    existingPages = outFiles.filter(function(f) { return /^page_\d+\.html$/i.test(f); }).length;
                     hasManifest = outFiles.includes('manifest.json');
+                    if (state.activeMode === 'flashcards') {
+                        if (hasManifest) {
+                            try {
+                                const mObj = JSON.parse(await Omni.fs.read(outDir + '/manifest.json'));
+                                existingPages = parseInt(mObj.total_cards || mObj.total_pages, 10) || 0;
+                            } catch (_) {}
+                        }
+                    } else {
+                        existingPages = outFiles.filter(function(f) { return /^page_\d+\.html$/i.test(f); }).length;
+                    }
                 } catch (_) {}
 
                 chapters.push({
@@ -1958,7 +2418,7 @@
                 const rightMeta = document.createElement('div');
                 rightMeta.className = 'flex items-center gap-1.5 shrink-0';
                 const statusSpan = document.createElement('span');
-                statusSpan.textContent = ch.hasManifest ? (ch.existingPages + ' pg ✓') : 'pending';
+                statusSpan.textContent = ch.hasManifest ? (ch.existingPages + (state.activeMode === 'flashcards' ? ' cards ✓' : ' pg ✓')) : 'pending';
 
                 const btnRunCh = document.createElement('button');
                 btnRunCh.type = 'button';
@@ -1981,8 +2441,11 @@
                         e.stopPropagation();
                         btnPushCh.disabled = true; btnPushCh.textContent = '...';
                         try {
-                            const cnt = await uploadChapterDirToSupabase(courseCode, ch.outDir);
-                            Omni.toast('Pushed Ch ' + ch.number + ' (' + cnt + ' pg)!');
+                            const isFcPush = state.activeMode === 'flashcards';
+                            const cnt = isFcPush
+                                ? await uploadFlashcardsChapterToSupabase(courseCode, ch.outDir)
+                                : await uploadChapterDirToSupabase(courseCode, ch.outDir);
+                            Omni.toast('Pushed Ch ' + ch.number + ' (' + cnt + (isFcPush ? ' cards)!' : ' pg)!'));
                             btnPushCh.textContent = '✓';
                             setTimeout(function() { btnPushCh.textContent = '☁️ Push'; btnPushCh.disabled = false; }, 1500);
                         } catch (err) {
@@ -2060,7 +2523,9 @@
                 top.className = 'flex flex-wrap items-center justify-between gap-2';
                 const lbl = document.createElement('span');
                 lbl.className = 'font-bold text-teal-300';
-                lbl.textContent = idx === 0 ? 'Turn 1 • Battle Plan' : ('Turn ' + (idx + 1) + ' • Batch Delivery');
+                lbl.textContent = state.activeMode === 'flashcards'
+                    ? 'Turn 1 • Full Chapter Deck (Single-Turn)'
+                    : (idx === 0 ? 'Turn 1 • Battle Plan' : ('Turn ' + (idx + 1) + ' • Batch Delivery'));
 
                 const ctrls = document.createElement('div');
                 ctrls.className = 'flex items-center gap-3 text-slate-300';
@@ -2276,6 +2741,7 @@
             }
 
             const runMode = state.activeMode;
+            const isFlashcardMode = runMode === 'flashcards';
             const activeSteps = getModeSteps(runMode);
             let activeModel = getActiveModelForProfile(profileId);
             const resolvedSysTitle = getModeSysTitle(runMode);
@@ -2334,14 +2800,14 @@
             let chapterOk = true;
             let planMeta = null;
             let batchesCount = 1;
-            let totalTurns = activeSteps.length;
+            let totalTurns = isFlashcardMode ? 1 : activeSteps.length;
             let turnIdx = 0;
             const manifestByPage = new Map();
             let nextFallbackPageNum = 1;
 
             while (turnIdx < totalTurns) {
                 if (isAborted) { chapterOk = false; break; }
-                const isPlan = turnIdx === 0;
+                const isPlan = !isFlashcardMode && turnIdx === 0;
                 const step = turnIdx < activeSteps.length ? activeSteps[turnIdx] : activeSteps[activeSteps.length - 1];
                 const batchNum = isPlan ? 0 : turnIdx;
                 const batchInfo = (!isPlan && planMeta && Array.isArray(planMeta.batches))
@@ -2350,9 +2816,11 @@
                 const batchPagesStr = batchInfo && Array.isArray(batchInfo.pages) ? batchInfo.pages.join(', ') : ('batch ' + batchNum);
                 const batchFocusStr = batchInfo && batchInfo.focus ? batchInfo.focus : 'Scheduled sections from Turn 1 plan';
 
-                const label = isPlan
-                    ? (courseCode + ' Ch ' + chapter.number + ' Plan')
-                    : (courseCode + ' Ch ' + chapter.number + ' Batch ' + batchNum + '/' + batchesCount);
+                const label = isFlashcardMode
+                    ? (courseCode + ' Ch ' + chapter.number + ' Cards')
+                    : (isPlan
+                        ? (courseCode + ' Ch ' + chapter.number + ' Plan')
+                        : (courseCode + ' Ch ' + chapter.number + ' Batch ' + batchNum + '/' + batchesCount));
 
                 const prompt = (step.template || '')
                     .replace(/\{\{course\}\}/gi, courseCode)
@@ -2366,7 +2834,7 @@
                     .replace(/\{\{total_parts\}\}/gi, batchesCount);
 
                 const attachments = step.attachFile ? [chapter.mdPath] : [];
-                if (workerUI) workerUI.prog.textContent = isPlan ? 'Turn 1: Planning...' : ('Batch ' + batchNum + '/' + batchesCount + '...');
+                if (workerUI) workerUI.prog.textContent = isFlashcardMode ? 'Generating full deck...' : (isPlan ? 'Turn 1: Planning...' : ('Batch ' + batchNum + '/' + batchesCount + '...'));
                 chLog('Dispatching ' + label + ' (attach=' + attachments.length + ')');
 
                 let turnOk = false;
@@ -2400,9 +2868,10 @@
                         let accOut = res.output;
                         let accThoughts = res.thoughts || '';
                         let cont = 0;
-                        while ((res.truncated || res.finishReason === 2) && cont < 3 && !isAborted) {
+                        const maxCont = isFlashcardMode ? 4 : 3;
+                        while ((res.truncated || res.finishReason === 2) && cont < maxCont && !isAborted) {
                             cont++;
-                            chLog('MAX_TOKENS on ' + label + ' — continuation ' + cont + '/3...', 'text-amber-300');
+                            chLog('MAX_TOKENS on ' + label + ' — continuation ' + cont + '/' + maxCont + '...', 'text-amber-300');
                             const contRes = await session.send({ prompt: buildContinuationPrompt(accOut), attachments: [], label: label + ' Cont ' + cont }, function(prog) {
                                 if (prog) publishStream(accThoughts + (prog.thoughts ? '\n' + prog.thoughts : ''), stitchContinuation(accOut, prog.output || '').text, ' • C' + cont);
                             });
@@ -2414,13 +2883,62 @@
                             publishStream(accThoughts, accOut, ' • C' + cont);
                         }
 
-                        const minKb = isPlan ? 1 : (parseInt(state.minOutputKb, 10) || 0);
                         const gotKb = accOut.length / 1024;
-                        if (minKb > 0 && gotKb < minKb) {
-                            throw new Error('Undersized output: ' + gotKb.toFixed(1) + ' KB < ' + minKb + ' KB');
+                        if (!isFlashcardMode) {
+                            const minKb = isPlan ? 1 : (parseInt(state.minOutputKb, 10) || 0);
+                            if (minKb > 0 && gotKb < minKb) {
+                                throw new Error('Undersized output: ' + gotKb.toFixed(1) + ' KB < ' + minKb + ' KB');
+                            }
                         }
 
-                        if (isPlan) {
+                        if (isFlashcardMode) {
+                            if (state.saveRawBatches) {
+                                await Omni.fs.write(rawDir + '/Ch_' + chapter.padNum + '_CardsRaw.md', accOut);
+                            }
+                            const dbCode = normalizeCourseCodeForDb(courseCode);
+                            const fcResult = extractFlashcardsPayload(accOut, dbCode, chapter.number, chapter.title);
+                            if (!fcResult.cards || fcResult.cards.length === 0) {
+                                throw new Error('QC Failed: 0 valid flashcards found in JSON output');
+                            }
+                            if (fcResult.salvaged) {
+                                chLog('🛠️ Rescue parser salvaged ' + fcResult.cards.length + ' card(s) from slightly malformed JSON.', 'text-amber-300');
+                            }
+                            if (fcResult.duplicatesRemoved > 0) {
+                                chLog('🧹 Removed ' + fcResult.duplicatesRemoved + ' duplicate/invalid card(s).', 'text-amber-300');
+                            }
+                            if (fcResult.cards.length < 15) {
+                                chLog('⚠️ Low card count (' + fcResult.cards.length + ') — continuing anyway if chapter is short.', 'text-amber-300');
+                            }
+                            const typeSummary = Object.keys(fcResult.typeCounts).map(function(k) { return k + ':' + fcResult.typeCounts[k]; }).join(' ');
+                            await Omni.fs.write(outDir + '/cards.json', JSON.stringify(fcResult.cards, null, 2));
+                            const fcManifest = {
+                                course_code: dbCourseCodeOrFallback(dbCode),
+                                folder_course_code: courseCode,
+                                chapter_num: chapter.number,
+                                chapter_title: fcResult.chapter_title || chapter.title,
+                                source_file: chapter.filename,
+                                total_cards: fcResult.cards.length,
+                                sections_count: fcResult.sectionsCount,
+                                card_types: fcResult.typeCounts,
+                                generated_at: new Date().toISOString(),
+                                model: activeModel
+                            };
+                            await Omni.fs.write(outDir + '/manifest.json', JSON.stringify(fcManifest, null, 2));
+                            totalKbAccumulator += gotKb;
+                            totalPagesAccumulator += fcResult.cards.length;
+                            document.getElementById('stat-pages-saved').textContent = totalPagesAccumulator + ' Cards';
+                            document.getElementById('stat-kb-saved').textContent = totalKbAccumulator.toFixed(1) + ' KB';
+                            chLog('🃏 Saved ' + fcResult.cards.length + ' unique cards (' + fcResult.sectionsCount + ' sections • ' + gotKb.toFixed(1) + ' KB) [' + typeSummary + ']', 'text-violet-300 font-bold');
+
+                            if (state.autoUpload !== false && getSupabaseConfig().ready) {
+                                try {
+                                    if (workerUI) workerUI.prog.textContent = '☁️ Uploading ' + fcResult.cards.length + ' cards...';
+                                    await uploadFlashcardsChapterToSupabase(courseCode, outDir, chLog);
+                                } catch (upErr) {
+                                    chLog('⚠️ Auto-upload failed (deck is saved locally!): ' + upErr.message, 'text-amber-300');
+                                }
+                            }
+                        } else if (isPlan) {
                             planMeta = extractPlanMetadata(accOut);
                             const bc = planMeta ? parseInt(planMeta.batches_count || planMeta.parts_count, 10) : 0;
                             if (!bc || bc < 1) throw new Error('Missing valid ```json:plan with batches_count');
@@ -2524,7 +3042,7 @@
                 turnIdx++;
             }
 
-            if (chapterOk && state.autoSplit && manifestByPage.size > 0) {
+            if (!isFlashcardMode && chapterOk && state.autoSplit && manifestByPage.size > 0) {
                 const manifestPages = Array.from(manifestByPage.values()).sort(function(a, b) { return a.page - b.page; });
                 const manifest = {
                     course_code: courseCode,
@@ -2686,7 +3204,7 @@
                         document.getElementById('label-course-prog').textContent = job.courseCode + ' • ' + coursesDone + '/' + targetCourses.length + ' Courses';
                         document.getElementById('label-chapter-prog').textContent = done + ' of ' + total + ' Ch (' + pct + '%)';
                         document.getElementById('bar-chapter-prog').style.width = pct + '%';
-                        const dimTxt = job.courseCode + ' • ' + done + '/' + total + ' Ch (' + pct + '%) • ' + totalPagesAccumulator + ' pg';
+                        const dimTxt = job.courseCode + ' • ' + done + '/' + total + ' Ch (' + pct + '%) • ' + totalPagesAccumulator + (activeRunMode === 'flashcards' ? ' cards' : ' pg');
                         if (curtainStatusEl) curtainStatusEl.textContent = dimTxt;
                         try { if (window.Omni && Omni.screen) Omni.screen.updateNightDimmer(dimTxt); } catch (_) {}
                     } else if (!isAborted) {
@@ -2749,8 +3267,9 @@
                 if (isAborted) setFactoryStatus('Aborted', 'bg-rose-950 text-rose-300 border-rose-700');
                 else {
                     setFactoryStatus('Complete', 'bg-emerald-950 text-emerald-300 border-emerald-700');
-                    log(null, '🏆 ' + getModeInfo(state.activeMode).label + ' batch run finished! ' + totalPagesAccumulator + ' pages saved.', 'text-emerald-300 font-bold');
-                    Omni.toast('Done! ' + totalPagesAccumulator + ' pages saved');
+                    const unitLbl = state.activeMode === 'flashcards' ? 'cards' : 'pages';
+                    log(null, '🏆 ' + getModeInfo(state.activeMode).label + ' run finished! ' + totalPagesAccumulator + ' ' + unitLbl + ' saved.', 'text-emerald-300 font-bold');
+                    Omni.toast('Done! ' + totalPagesAccumulator + ' ' + unitLbl + ' saved');
                     Omni.vibrate(250);
                 }
             } catch (e) {
