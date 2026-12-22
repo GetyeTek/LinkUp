@@ -68,6 +68,7 @@ const CheatSheetViewer = ({
 
     const [isScaleOpen, setIsScaleOpen] = useState(false);
     const [isOutlineOpen, setIsOutlineOpen] = useState(false);
+    const [outlineFilter, setOutlineFilter] = useState('all'); // 'all' | 'glossary'
     const [scalePct, setScalePct] = useState(() => {
         try {
             const saved = Number(localStorage.getItem(SCALE_LS_KEY));
@@ -186,10 +187,18 @@ const CheatSheetViewer = ({
     const totalPages = pagesList.length || outline?.total_pages || 1;
     const progressPct = currentIndex >= 0 ? ((currentIndex + 1) / totalPages) * 100 : 0;
 
-    // Group outline pages cleanly by section_id + section_title
+    const glossaryCount = useMemo(
+        () => pagesList.filter((p) => p.page_type === 'glossary').length,
+        [pagesList]
+    );
+
+    // Group outline pages cleanly by section_id + section_title (respecting All / Dictionary filter)
     const groupedSections = useMemo(() => {
+        const filtered = outlineFilter === 'glossary'
+            ? pagesList.filter((p) => p.page_type === 'glossary')
+            : pagesList;
         const groups = [];
-        pagesList.forEach((p) => {
+        filtered.forEach((p) => {
             const key = `${p.section_id || ''}__${p.section_title || ''}`;
             const last = groups[groups.length - 1];
             if (last && last.key === key) {
@@ -204,7 +213,7 @@ const CheatSheetViewer = ({
             }
         });
         return groups;
-    }, [pagesList]);
+    }, [pagesList, outlineFilter]);
 
     const goPrev = useCallback(() => {
         if (currentIndex > 0) setActivePageNum(pagesList[currentIndex - 1].page_number);
@@ -245,6 +254,9 @@ const CheatSheetViewer = ({
 
                 <div className="csv-head-meta">
                     <div className="csv-head-top">
+                        {activeMeta?.page_type === 'glossary' && (
+                            <span className="csv-dict-pill">Dictionary</span>
+                        )}
                         {activeMeta?.section_id && (
                             <span className="csv-sec-pill">{activeMeta.section_id}</span>
                         )}
@@ -431,6 +443,24 @@ const CheatSheetViewer = ({
                                 <i className="fas fa-xmark"></i>
                             </button>
                         </div>
+                        {glossaryCount > 0 && (
+                            <div className="csv-drawer-pills">
+                                <button
+                                    type="button"
+                                    className={`csv-dpill ${outlineFilter === 'all' ? 'active' : ''}`}
+                                    onClick={() => setOutlineFilter('all')}
+                                >
+                                    All ({pagesList.length})
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`csv-dpill dict ${outlineFilter === 'glossary' ? 'active' : ''}`}
+                                    onClick={() => setOutlineFilter('glossary')}
+                                >
+                                    <i className="fas fa-spell-check"></i> Dictionary ({glossaryCount})
+                                </button>
+                            </div>
+                        )}
                         <div className="csv-drawer-body">
                             {groupedSections.map((group) => (
                                 <div className="csv-sec-group" key={group.key}>
@@ -456,6 +486,7 @@ const CheatSheetViewer = ({
                                                     <span className="csv-oi-title">{p.short_title}</span>
                                                 </div>
                                                 <div className="csv-oi-right">
+                                                    {p.page_type === 'glossary' && <span className="csv-dict-pill">Dict</span>}
                                                     {bp && <span>{bp}</span>}
                                                     {p.is_locked && <i className="fas fa-lock" style={{ color: '#f1c40f' }}></i>}
                                                 </div>
