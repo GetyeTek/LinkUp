@@ -29,7 +29,7 @@ const CheatSheetPavilion = ({ onClose }) => {
             if (error) throw error;
             setCourses(Array.isArray(data) ? data : []);
         } catch (err) {
-            setCoursesError(err.message || 'Failed to load cheat sheet courses.');
+            setCoursesError('Unable to load cheat sheets right now. Please check your connection and try again.');
         } finally {
             setLoadingCourses(false);
         }
@@ -192,7 +192,7 @@ const CheatSheetPavilion = ({ onClose }) => {
                         ) : chapters.length === 0 ? (
                             <div className="csp-empty">
                                 <i className="fas fa-layer-group"></i>
-                                <p>No chapters published for this course yet.</p>
+                                <p>No chapters available for this course yet. Check back soon!</p>
                             </div>
                         ) : (
                             chapters.map((ch) => (
@@ -243,7 +243,7 @@ const CheatSheetPavilion = ({ onClose }) => {
                         ) : courses.length === 0 ? (
                             <div className="csp-empty">
                                 <i className="fas fa-layer-group"></i>
-                                <p>No cheat sheets published yet. Push a chapter from Cheat Sheet Factory and it will appear right here!</p>
+                                <p>No cheat sheets available yet. New visual study sheets will appear here as courses are added.</p>
                             </div>
                         ) : (
                             courses.map((course) => {
