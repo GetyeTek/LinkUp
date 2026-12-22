@@ -1,0 +1,302 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { supabase, getCachedBookCover, usePlatform } from '@linkup-platform/sdk-core';
+import CheatSheetViewer from './CheatSheetViewer.jsx';
+import './AmharicNotesPavilion.css';
+
+const AM_NOTE_RPCS = {
+    outline: 'get_amharic_note_chapter_outline',
+    page: 'get_amharic_note_page'
+};
+
+const AmharicNotesPavilion = ({ onClose }) => {
+    const { theme, t } = usePlatform();
+    const isLight = theme === 'light';
+
+    const [courses, setCourses] = useState([]);
+    const [loadingCourses, setLoadingCourses] = useState(true);
+    const [coursesError, setCoursesError] = useState('');
+
+    const [selectedCourse, setSelectedCourse] = useState(null);
+    const [chapters, setChapters] = useState([]);
+    const [loadingChapters, setLoadingChapters] = useState(false);
+
+    const [searchQuery, setSearchQuery] = useState('');
+    const [searchResults, setSearchResults] = useState([]);
+    const [searching, setSearching] = useState(false);
+
+    const [activeViewer, setActiveViewer] = useState(null); // { courseCode, chapterNum, chapterTitle, pageNumber }
+
+    const fetchCourses = useCallback(async () => {
+        setLoadingCourses(true);
+        setCoursesError('');
+        try {
+            const { data, error } = await supabase.rpc('get_amharic_note_courses');
+            if (error) throw error;
+            setCourses(Array.isArray(data) ? data : []);
+        } catch (err) {
+            setCoursesError('Unable to load Amharic notes right now. Please check your connection and try again.');
+        } finally {
+            setLoadingCourses(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchCourses();
+    }, [fetchCourses]);
+
+    const openCourse = async (course) => {
+        setSelectedCourse(course);
+        setLoadingChapters(true);
+        try {
+            const { data, error } = await supabase.rpc('get_amharic_note_chapters', {
+                p_course_code: course.course_code
+            });
+            if (error) throw error;
+            setChapters(Array.isArray(data) ? data : []);
+        } catch (err) {
+            setChapters([]);
+        } finally {
+            setLoadingChapters(false);
+        }
+    };
+
+    useEffect(() => {
+        const q = searchQuery.trim();
+        if (!q) {
+            setSearchResults([]);
+            setSearching(false);
+            return;
+        }
+        setSearching(true);
+        const timer = setTimeout(async () => {
+            try {
+                const { data, error } = await supabase.rpc('search_amharic_notes', {
+                    p_query: q,
+                    p_course_code: selectedCourse?.course_code || null,
+                    p_limit: 30
+                });
+                setSearchResults(!error && Array.isArray(data) ? data : []);
+            } catch (e) {
+                setSearchResults([]);
+            } finally {
+                setSearching(false);
+            }
+        }, 260);
+        return () => clearTimeout(timer);
+    }, [searchQuery, selectedCourse]);
+
+    const handleBack = () => {
+        if (searchQuery.trim()) {
+            setSearchQuery('');
+        } else if (selectedCourse) {
+            setSelectedCourse(null);
+            setChapters([]);
+        } else {
+            onClose?.();
+        }
+    };
+
+    return (
+        <div className={`anp-overlay ${isLight ? 'is-light' : ''}`} onTouchStart={(e) => e.stopPropagation()}>
+            <header className="anp-header">
+                <button className="anp-icon-btn" onClick={handleBack}>
+                    <i className="fas fa-chevron-left"></i>
+                </button>
+                <div className="anp-header-meta">
+                    <h2>
+                        {selectedCourse
+                            ? (selectedCourse.title || selectedCourse.course_code.replace(/_/g, ' '))
+                            : t('amharic_notes', 'Amharic Notes')}
+                    </h2>
+                </div>
+            </header>
+
+            <div className="anp-search-wrap">
+                <div className="anp-search-box">
+                    <i className="fas fa-search"></i>
+                    <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={
+                            selectedCourse
+                                ? `Search ${selectedCourse.course_code.replace(/_/g, ' ')} Amharic notes...`
+                                : 'Search any topic, section or keyword...'
+                        }
+                    />
+                    {searchQuery && (
+                        <button
+                            onClick={() => setSearchQuery('')}
+                            style={{ border: 0, background: 'none', color: 'var(--text-secondary-dark)', cursor: 'pointer' }}
+                        >
+                            <i className="fas fa-times"></i>
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            <main className="anp-scroll-body">
+                {searchQuery.trim() ? (
+                    <>
+                        <span className="anp-section-tag">
+                            {searching ? 'Searching...' : `${searchResults.length} matching note${searchResults.length === 1 ? '' : 's'}`}
+                        </span>
+                        {searching ? (
+                            <div style={{ textAlign: 'center', padding: '2.5rem', color: '#fbbf24' }}>
+                                <i className="fas fa-circle-notch fa-spin fa-lg"></i>
+                            </div>
+                        ) : searchResults.length === 0 ? (
+                            <div className="anp-empty">
+                                <i className="fas fa-search"></i>
+                                <p>No Amharic notes match "{searchQuery}".</p>
+                            </div>
+                        ) : (
+                            searchResults.map((hit) => (
+                                <div
+                                    key={hit.id}
+                                    className="anp-chapter-card"
+                                    onClick={() => setActiveViewer({
+                                        courseCode: hit.course_code,
+                                        chapterNum: hit.chapter_num,
+                                        chapterTitle: hit.chapter_title,
+                                        pageNumber: hit.page_number
+                                    })}
+                                >
+                                    <div className="anp-ch-top">
+                                        <span className="anp-ch-num">
+                                            {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • §${hit.section_id}` : ''}
+                                        </span>
+                                        <span className="anp-badge">
+                                            {hit.is_locked ? <><i className="fas fa-lock"></i> Gold</> : `Page ${hit.page_number}`}
+                                        </span>
+                                    </div>
+                                    <div className="anp-ch-title">{hit.short_title || hit.section_title}</div>
+                                    <div className="anp-ch-foot">
+                                        <span>{hit.section_title}</span>
+                                        {Array.isArray(hit.book_pages) && hit.book_pages.length > 0 && (
+                                            <span>Book p.{hit.book_pages.join(', ')}</span>
+                                        )}
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </>
+                ) : selectedCourse ? (
+                    <>
+                        <span className="anp-section-tag">
+                            {selectedCourse.course_code.replace(/_/g, ' ')} • Chapters (አማርኛ)
+                        </span>
+                        {loadingChapters ? (
+                            <div style={{ textAlign: 'center', padding: '3rem', color: '#fbbf24' }}>
+                                <i className="fas fa-circle-notch fa-spin fa-2x"></i>
+                            </div>
+                        ) : chapters.length === 0 ? (
+                            <div className="anp-empty">
+                                <i className="fas fa-book-open"></i>
+                                <p>No chapters available for this course yet. Check back soon!</p>
+                            </div>
+                        ) : (
+                            chapters.map((ch) => (
+                                <div
+                                    key={ch.id}
+                                    className="anp-chapter-card"
+                                    onClick={() => setActiveViewer({
+                                        courseCode: ch.course_code,
+                                        chapterNum: ch.chapter_num,
+                                        chapterTitle: ch.chapter_title,
+                                        pageNumber: 1
+                                    })}
+                                >
+                                    <div className="anp-ch-top">
+                                        <span className="anp-ch-num">Chapter {ch.chapter_num}</span>
+                                        <span className="anp-badge">
+                                            {ch.locked_pages > 0
+                                                ? `${ch.free_pages > 0 ? `${ch.free_pages} Free • ` : ''}${ch.locked_pages} Gold`
+                                                : `${ch.total_pages} Pages`}
+                                        </span>
+                                    </div>
+                                    <div className="anp-ch-title">{ch.chapter_title}</div>
+                                    {ch.plan_summary && (
+                                        <div className="anp-course-meta" style={{ lineHeight: 1.45, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                                            {ch.plan_summary}
+                                        </div>
+                                    )}
+                                    <div className="anp-ch-foot">
+                                        <span>{ch.total_pages} study pages</span>
+                                        {ch.section_count > 0 && <span>{ch.section_count} sections</span>}
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </>
+                ) : (
+                    <>
+                        <span className="anp-section-tag">🇪🇹 የአማርኛ ማስታወሻዎች</span>
+                        {loadingCourses ? (
+                            <div style={{ textAlign: 'center', padding: '3rem', color: '#fbbf24' }}>
+                                <i className="fas fa-circle-notch fa-spin fa-2x"></i>
+                            </div>
+                        ) : coursesError ? (
+                            <div className="anp-empty">
+                                <i className="fas fa-triangle-exclamation" style={{ color: '#fb7185' }}></i>
+                                <p>{coursesError}</p>
+                            </div>
+                        ) : courses.length === 0 ? (
+                            <div className="anp-empty">
+                                <i className="fas fa-book-open"></i>
+                                <p>No Amharic notes available yet. New detailed notes will appear here soon!</p>
+                            </div>
+                        ) : (
+                            courses.map((course) => {
+                                const codeWithSpace = course.course_code.replace(/_/g, ' ');
+                                const cover = course.cover_url || getCachedBookCover(codeWithSpace) || getCachedBookCover(course.course_code) || getCachedBookCover(course.book_title || course.title);
+                                return (
+                                    <div
+                                        key={course.course_code}
+                                        className="anp-course-card"
+                                        onClick={() => openCourse(course)}
+                                        style={cover ? {
+                                            backgroundImage: `${isLight
+                                                ? 'linear-gradient(135deg, rgba(255,255,255,0.88) 0%, rgba(244,246,249,0.95) 100%)'
+                                                : 'linear-gradient(135deg, rgba(12,16,24,0.72) 0%, rgba(10,12,18,0.88) 100%)'}, url("${cover}")`,
+                                            backgroundSize: 'cover',
+                                            backgroundPosition: 'center'
+                                        } : {}}
+                                    >
+                                        <div className="anp-course-icon">
+                                            <i className="fas fa-book-open"></i>
+                                        </div>
+                                        <div className="anp-course-info">
+                                            <div className="anp-course-code">{codeWithSpace}</div>
+                                            <div className="anp-course-title">{course.title}</div>
+                                            <div className="anp-course-meta">
+                                                {course.chapter_count} chapter{course.chapter_count === 1 ? '' : 's'}
+                                            </div>
+                                        </div>
+                                        <div className="anp-badge">{course.total_pages} Pages</div>
+                                    </div>
+                                );
+                            })
+                        )}
+                    </>
+                )}
+            </main>
+
+            {activeViewer && (
+                <CheatSheetViewer
+                    courseCode={activeViewer.courseCode}
+                    chapterNum={activeViewer.chapterNum}
+                    chapterTitle={activeViewer.chapterTitle}
+                    initialPageNumber={activeViewer.pageNumber}
+                    rpcs={AM_NOTE_RPCS}
+                    cacheNamespace="am"
+                    modeLabel="Amharic Notes"
+                    personalize={true}
+                    onClose={() => setActiveViewer(null)}
+                />
+            )}
+        </div>
+    );
+};
+
+export default AmharicNotesPavilion;
