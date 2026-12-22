@@ -9,15 +9,42 @@ const SCALE_PRESETS = [72, 80, 90, 100, 115];
 // Session memory cache so back/forth page flips feel instant
 const pageHtmlCache = new Map();
 
+const escapeHtmlText = (str) => String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const personalizeNoteHtml = (rawHtml, userProfile) => {
+    if (!rawHtml) return '';
+    const rawFirst = String(userProfile?.full_name || '').trim().split(/\s+/)[0];
+    const safeName = rawFirst ? escapeHtmlText(rawFirst) : 'ጓደኛዬ';
+    const sex = String(userProfile?.sex || '').trim().toLowerCase();
+    const pickIdx = (sex === 'male' || sex === 'm') ? 0 : (sex === 'female' || sex === 'f') ? 1 : 2;
+    return rawHtml
+        .replace(/\{\{\s*USER_NAME\s*\}\}/gi, safeName)
+        .replace(/\{\{\s*g\s*:\s*([^}]+?)\s*\}\}/gi, (_, inner) => {
+            const parts = inner.split('|').map((s) => s.trim());
+            return parts[pickIdx] || parts[2] || parts[0] || '';
+        });
+};
+
 const CheatSheetViewer = ({
     courseCode,
     chapterNum,
     chapterTitle,
     initialPageNumber = 1,
-    onClose
+    onClose,
+    rpcs = null,
+    cacheNamespace = 'cs',
+    modeLabel = 'Cheat Sheets',
+    personalize = false
 }) => {
-    const { theme, t } = usePlatform();
+    const { theme, user: userProfile, t } = usePlatform();
     const isLight = theme === 'light';
+    const outlineRpc = rpcs?.outline || 'get_cheat_sheet_chapter_outline';
+    const pageRpc = rpcs?.page || 'get_cheat_sheet_page';
 
     const [outline, setOutline] = useState(null);
     const [outlineLoading, setOutlineLoading] = useState(true);
@@ -77,7 +104,7 @@ const CheatSheetViewer = ({
         setOutlineLoading(true);
         setOutlineError('');
         try {
-            const { data, error } = await supabase.rpc('get_cheat_sheet_chapter_outline', {
+            const { data, error } = await supabase.rpc(outlineRpc, {
                 p_course_code: courseCode,
                 p_chapter_num: chapterNum
             });
@@ -95,7 +122,7 @@ const CheatSheetViewer = ({
         } finally {
             setOutlineLoading(false);
         }
-    }, [courseCode, chapterNum, initialPageNumber]);
+    }, [courseCode, chapterNum, initialPageNumber, outlineRpc]);
 
     useEffect(() => {
         loadOutline();
@@ -103,7 +130,7 @@ const CheatSheetViewer = ({
 
     // 2. Load active page HTML on demand (server enforces Gold gating)
     const loadPage = useCallback(async (pageNum) => {
-        const cacheKey = `${courseCode}_${chapterNum}_${pageNum}`;
+        const cacheKey = `${cacheNamespace}_${courseCode}_${chapterNum}_${pageNum}`;
         if (pageHtmlCache.has(cacheKey)) {
             setPageData(pageHtmlCache.get(cacheKey));
             setPageError('');
@@ -113,7 +140,7 @@ const CheatSheetViewer = ({
         setPageLoading(true);
         setPageError('');
         try {
-            const { data, error } = await supabase.rpc('get_cheat_sheet_page', {
+            const { data, error } = await supabase.rpc(pageRpc, {
                 p_course_code: courseCode,
                 p_chapter_num: chapterNum,
                 p_page_number: pageNum
@@ -129,7 +156,7 @@ const CheatSheetViewer = ({
         } finally {
             setPageLoading(false);
         }
-    }, [courseCode, chapterNum]);
+    }, [cacheNamespace, courseCode, chapterNum, pageRpc]);
 
     useEffect(() => {
         if (!outlineLoading && outline) {
@@ -316,17 +343,21 @@ const CheatSheetViewer = ({
                             className="csv-unlock-btn"
                             onClick={() => window.dispatchEvent(new CustomEvent('open-premium-modal'))}
                         >
-                            <i className="fas fa-crown"></i> Unlock All Cheat Sheets
+                            <i className="fas fa-crown"></i> Unlock All {modeLabel}
                         </button>
                     </div>
                 ) : (
                     <iframe
                         ref={iframeRef}
-                        key={`${courseCode}_${chapterNum}_${activePageNum}`}
+                        key={`${cacheNamespace}_${courseCode}_${chapterNum}_${activePageNum}`}
                         className="csv-iframe"
                         title={activeMeta?.short_title || `Sheet ${activePageNum}`}
                         sandbox="allow-scripts allow-same-origin"
-                        srcDoc={pageData?.html_content || ''}
+                        srcDoc={
+                            personalize
+                                ? personalizeNoteHtml(pageData?.html_content || '', userProfile)
+                                : (pageData?.html_content || '')
+                        }
                         onLoad={() => {
                             syncIframeAppearance();
                             setTimeout(syncIframeAppearance, 160);
