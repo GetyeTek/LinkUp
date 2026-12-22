@@ -647,7 +647,7 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State
-        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v4';
+        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v5';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
         const SB_KEY_LS_KEY = 'omni_cheatsheet_sb_service_key_v1';
@@ -671,6 +671,9 @@
             '  - Cover 100% of academically tested material while skipping repetitive textbook warm-up prompts and filler.',
             '- Selective, High-Impact Exam Traps:',
             '  - Call out genuinely tricky mid/final exam traps (swapped look-alike terms, exceptions to rules, reversed rankings, subtle wording twists). Do NOT spam warning banners on every paragraph so real traps hit with impact.',
+            '- Memory Hooks, Mnemonics & Sticky Analogies:',
+            '  - Wherever students face hard-to-memorize lists, ordered sequences, formulas, classifications, or easily confused terms, actively create clever mnemonic devices (acronyms, short phrases, number hooks), vivid mental images, or familiar everyday Ethiopian campus/life analogies (dorm life, cafe, bus/bajaj, coffee, football, exams, mobile data, weather) to tattoo the concept into long-term memory.',
+            '  - Keep memory aids genuinely memorable and selective — never force awkward or cheesy rhymes on simple facts.',
             '- Fault-Tolerant Source Reading:',
             '  - Provided .md files are extracted from PDFs/scans and may contain OCR typos, duplicated list numbers, broken headings, mislabeled metadata, or minor typographical errors.',
             '  - Forgive formatting/metadata flaws silently. Infer the accurate textbook structure and teach the scientifically/academically correct concept cleanly without repeating obvious OCR nonsense or complaining about the source file.',
@@ -715,10 +718,12 @@
             '  - Use smooth 60fps CSS/SVG animations that genuinely teach mechanisms (flowing pulses, comparative motion, transformations, subtle highlights).',
             '  - Always include @media (prefers-reduced-motion: reduce) to pause/calm animations cleanly.',
             '  - Every diagram, SVG, or animation MUST include a concise 1-line explanation caption right beneath or beside it telling the student WHAT they are seeing and WHAT rule it proves.',
-            '- Interactive Micro-Demos + SMART PULSING AFFORDANCE CUES:',
+            '- Interactive Micro-Demos + SMART ANIMATED HAND-TAP CUES (SENTENCE CASE):',
             '  - Include 1-2+ genuinely useful interactive widgets per page when they unlock intuition (sliders, flip cards, scenario switches, hotspots, tap-to-reveal proofs).',
-            '  - CRITICAL: Students do NOT expect interactivity in a cheat sheet. Every tappable cue pill, hotspot, un-flipped card hint, or interactive control MUST display both an explicit action label ("Tap to flip", "Drag slider", "Tap hotspots", "Tap to reveal") AND a subtle, tasteful breathing pulse/glow animation so it is unmistakably clickable.',
-            '  - Polish touch: stop the pulse on a specific button/card/control via CSS/JS class once the user interacts with it so the page feels smart and calm rather than distracting.',
+            '  - Use normal, friendly sentence case for cue labels ("Tap to flip", "Drag slider", "Tap hotspots", "Tap to reveal") — DO NOT set cue labels in ALL CAPS (no text-transform: uppercase shouting).',
+            '  - Show a clean, unmistakable inline-SVG animated hand icon performing a classic gentle tap gesture (press down + subtle ripple ring) for clickable controls, or a gentle horizontal slide nudge for sliders.',
+            '  - ONE HAND PER INTERACTIVE ZONE: Place the animated hand cue once per interactive group/section (e.g., on the section cue pill or the first card/item in a row — never scatter 5 waving hands simultaneously across 5 sibling cards).',
+            '  - PER-ZONE DISMISSAL ONLY: Track interaction per interactive zone independently. Once a student taps/drags any control inside Zone A, gracefully fade/stop Zone A\'s hand animation (via a CSS class like .interacted) so it stops distracting them — WITHOUT dismissing the animated hand cue on Zone B or any other interactive section further down the page!',
             '- Generous bottom padding (e.g. ~88-96px) so content breathes cleanly at the bottom.',
             '',
             '=====================================================================',
@@ -789,7 +794,8 @@
             '- Balanced & complete mastery depth (no compressed/skipped sections; faulty source OCR/metadata silently forgiven).',
             '- Amharic is NOT restricted to 1-2 boxes near the top: unfamiliar/heavy terms, tricky steps, confused pairs, key visual captions, exam traps, and review reveals throughout the page all get helpful inline Amharic (English primary, no toggle).',
             '- Clear direction labels on comparisons/rankings; clip-free flip-card sizing; @media (prefers-reduced-motion: reduce) included.',
-            '- Every animation/visual has a 1-line explanation caption; every interactive element has an explicit label AND a subtle pulsing cue that calms after interaction.',
+            '- Tricky lists, sequences, formulas, and look-alike terms include genuinely sticky mnemonics, memory hooks, or familiar everyday analogies.',
+            '- Every animation/visual has a 1-line explanation caption; each interactive zone has a sentence-case action label (no ALL CAPS) + ONE animated tapping/sliding hand icon that fades ONLY for that zone after the user interacts with it.',
             '- Live set-theme postMessage listener works in dark & light modes; zero paywall overlays, zoom sliders, or bottom nav docks.'
         ].join('\n');
 
