@@ -83,7 +83,7 @@ const CheatSheetViewer = ({
             });
             if (error) throw error;
             if (!data || !Array.isArray(data.pages) || data.pages.length === 0) {
-                throw new Error('No pages found for this chapter yet.');
+                throw new Error('No sheets are available for this chapter yet.');
             }
             setOutline(data);
             const hasInitial = data.pages.some(p => p.page_number === initialPageNumber);
@@ -91,7 +91,7 @@ const CheatSheetViewer = ({
                 setActivePageNum(data.pages[0].page_number);
             }
         } catch (err) {
-            setOutlineError(err.message || 'Could not load chapter outline.');
+            setOutlineError('Unable to load this chapter right now. Please check your connection and try again.');
         } finally {
             setOutlineLoading(false);
         }
@@ -119,13 +119,13 @@ const CheatSheetViewer = ({
                 p_page_number: pageNum
             });
             if (error) throw error;
-            if (!data) throw new Error('Page unavailable.');
+            if (!data) throw new Error('This sheet is temporarily unavailable.');
             if (!data.is_locked && data.html_content) {
                 pageHtmlCache.set(cacheKey, data);
             }
             setPageData(data);
         } catch (err) {
-            setPageError(err.message || 'Failed to load cheat sheet page.');
+            setPageError('Unable to load this sheet. Please check your connection and try again.');
         } finally {
             setPageLoading(false);
         }
