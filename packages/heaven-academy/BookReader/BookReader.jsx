@@ -115,12 +115,12 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
     const [aiExploreEnabled, setAiExploreEnabled] = useState(book?.ai_explore_enabled ?? false);
     const [bookPrefix, setBookPrefix] = useState(() => book?.prefix || resolveBookPrefix(book?.course_code, book?.title));
 
-    // Course Variant Modes: 'text' (standard PDF/JSON) | 'visual_en' | 'visual_am'
+    // Course Variant Modes: 'text' (standard PDF/JSON) | 'visual_am'
     const [visualLangs, setVisualLangs] = useState([]);
     const [visualSheets, setVisualSheets] = useState([]);
     const [activeVisualSheetIndex, setActiveVisualSheetIndex] = useState(0);
     const [targetVisualSheetIndex, setTargetVisualSheetIndex] = useState(null);
-    const [visualScale, setVisualScale] = useState(1.0);
+    const [visualScale, setVisualScale] = useState(0.8);
     
     // TOC & Scrubber States
     const [tocData, setTocData] = useState([]);
@@ -204,7 +204,7 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
     };
     const handleZoomReset = () => {
         if (viewMode !== 'text') {
-            const nextScale = Math.abs(visualScale - 1.0) < 0.05 ? 1.25 : 1.0;
+            const nextScale = Math.abs(visualScale - 0.8) < 0.05 ? 1.0 : 0.8;
             applyScale(nextScale);
             return;
         }
@@ -302,10 +302,10 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
         return () => clearTimeout(timer);
     }, [currentDisplayPage, tocData, book?.id, book?.course_code, pages.length]);
 
-    // Probe available visual notebook languages for current course (cached per session)
+    // Probe available Amharic notes for current course from dedicated amharic_notes table
     useEffect(() => {
         if (!book?.course_code) return;
-        const cacheKey = `linkup_visual_langs_${book.course_code}`;
+        const cacheKey = `linkup_am_notes_avail_${book.course_code}`;
         try {
             const cached = sessionStorage.getItem(cacheKey);
             if (cached) {
@@ -315,16 +315,12 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
         } catch (e) {}
 
         supabase
-            .from('course_visual_notebooks')
-            .select('language')
-            .eq('course_code', book.course_code)
-            .eq('is_published', true)
-            .limit(10)
+            .rpc('get_amharic_note_chapters', { p_course_code: book.course_code })
             .then(({ data, error }) => {
-                if (!error && data) {
-                    const unique = [...new Set(data.map(d => d.language).filter(Boolean))];
-                    setVisualLangs(unique);
-                    try { sessionStorage.setItem(cacheKey, JSON.stringify(unique)); } catch (e) {}
+                if (!error && Array.isArray(data)) {
+                    const langs = data.length > 0 ? ['am'] : [];
+                    setVisualLangs(langs);
+                    try { sessionStorage.setItem(cacheKey, JSON.stringify(langs)); } catch (e) {}
                 }
             })
             .catch(() => {});
