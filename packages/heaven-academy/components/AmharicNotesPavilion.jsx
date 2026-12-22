@@ -164,7 +164,7 @@ const AmharicNotesPavilion = ({ onClose }) => {
                                 >
                                     <div className="anp-ch-top">
                                         <span className="anp-ch-num">
-                                            {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • §${hit.section_id}` : ''}
+                                            {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
                                         </span>
                                         <span className="anp-badge">
                                             {hit.is_locked ? <><i className="fas fa-lock"></i> Gold</> : `Page ${hit.page_number}`}
