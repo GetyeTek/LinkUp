@@ -21,6 +21,7 @@ const AmharicNotesPavilion = ({ onClose }) => {
     const [loadingChapters, setLoadingChapters] = useState(false);
 
     const [searchQuery, setSearchQuery] = useState('');
+    const [filterType, setFilterType] = useState('all'); // 'all' | 'glossary'
     const [searchResults, setSearchResults] = useState([]);
     const [searching, setSearching] = useState(false);
 
@@ -60,9 +61,12 @@ const AmharicNotesPavilion = ({ onClose }) => {
         }
     };
 
+    const isDictionaryView = filterType === 'glossary' || Boolean(searchQuery.trim());
+
     useEffect(() => {
         const q = searchQuery.trim();
-        if (!q) {
+        const typeFilter = filterType === 'glossary' ? 'glossary' : null;
+        if (!q && !typeFilter) {
             setSearchResults([]);
             setSearching(false);
             return;
@@ -73,7 +77,8 @@ const AmharicNotesPavilion = ({ onClose }) => {
                 const { data, error } = await supabase.rpc('search_amharic_notes', {
                     p_query: q,
                     p_course_code: selectedCourse?.course_code || null,
-                    p_limit: 30
+                    p_limit: typeFilter ? 60 : 30,
+                    p_page_type: typeFilter
                 });
                 setSearchResults(!error && Array.isArray(data) ? data : []);
             } catch (e) {
@@ -81,13 +86,15 @@ const AmharicNotesPavilion = ({ onClose }) => {
             } finally {
                 setSearching(false);
             }
-        }, 260);
+        }, q ? 260 : 40);
         return () => clearTimeout(timer);
-    }, [searchQuery, selectedCourse]);
+    }, [searchQuery, filterType, selectedCourse]);
 
     const handleBack = () => {
         if (searchQuery.trim()) {
             setSearchQuery('');
+        } else if (filterType === 'glossary') {
+            setFilterType('all');
         } else if (selectedCourse) {
             setSelectedCourse(null);
             setChapters([]);
@@ -119,9 +126,11 @@ const AmharicNotesPavilion = ({ onClose }) => {
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder={
-                            selectedCourse
-                                ? `Search ${selectedCourse.course_code.replace(/_/g, ' ')} Amharic notes...`
-                                : 'Search any topic, section or keyword...'
+                            filterType === 'glossary'
+                                ? 'Search key terms, vocabulary & expressions...'
+                                : selectedCourse
+                                    ? `Search ${selectedCourse.course_code.replace(/_/g, ' ')} Amharic notes...`
+                                    : 'Search any topic, section or keyword...'
                         }
                     />
                     {searchQuery && (
@@ -133,13 +142,33 @@ const AmharicNotesPavilion = ({ onClose }) => {
                         </button>
                     )}
                 </div>
+                <div className="anp-filter-row">
+                    <button
+                        type="button"
+                        className={`anp-fpill ${filterType === 'all' ? 'active' : ''}`}
+                        onClick={() => setFilterType('all')}
+                    >
+                        {selectedCourse ? 'Chapters' : 'All Courses'}
+                    </button>
+                    <button
+                        type="button"
+                        className={`anp-fpill dict ${filterType === 'glossary' ? 'active' : ''}`}
+                        onClick={() => setFilterType(filterType === 'glossary' ? 'all' : 'glossary')}
+                    >
+                        <i className="fas fa-spell-check"></i> Dictionary
+                    </button>
+                </div>
             </div>
 
             <main className="anp-scroll-body">
-                {searchQuery.trim() ? (
+                {isDictionaryView ? (
                     <>
                         <span className="anp-section-tag">
-                            {searching ? 'Searching...' : `${searchResults.length} matching note${searchResults.length === 1 ? '' : 's'}`}
+                            {searching
+                                ? 'Searching...'
+                                : filterType === 'glossary'
+                                    ? `${searchResults.length} Dictionary ${searchResults.length === 1 ? 'entry' : 'entries'}`
+                                    : `${searchResults.length} matching note${searchResults.length === 1 ? '' : 's'}`}
                         </span>
                         {searching ? (
                             <div style={{ textAlign: 'center', padding: '2.5rem', color: '#fbbf24' }}>
@@ -147,8 +176,12 @@ const AmharicNotesPavilion = ({ onClose }) => {
                             </div>
                         ) : searchResults.length === 0 ? (
                             <div className="anp-empty">
-                                <i className="fas fa-search"></i>
-                                <p>No Amharic notes match "{searchQuery}".</p>
+                                <i className={filterType === 'glossary' ? 'fas fa-spell-check' : 'fas fa-search'}></i>
+                                <p>
+                                    {searchQuery.trim()
+                                        ? `No ${filterType === 'glossary' ? 'dictionary sheets' : 'Amharic notes'} match "${searchQuery}".`
+                                        : 'No dictionary sheets available yet for this selection.'}
+                                </p>
                             </div>
                         ) : (
                             searchResults.map((hit) => (
@@ -166,9 +199,14 @@ const AmharicNotesPavilion = ({ onClose }) => {
                                         <span className="anp-ch-num">
                                             {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
                                         </span>
-                                        <span className="anp-badge">
-                                            {hit.is_locked ? <><i className="fas fa-lock"></i> Gold</> : `Page ${hit.page_number}`}
-                                        </span>
+                                        <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                                            {hit.page_type === 'glossary' && (
+                                                <span className="anp-badge">Dictionary</span>
+                                            )}
+                                            <span className="anp-badge">
+                                                {hit.is_locked ? <><i className="fas fa-lock"></i> Gold</> : `Page ${hit.page_number}`}
+                                            </span>
+                                        </div>
                                     </div>
                                     <div className="anp-ch-title">{hit.short_title || hit.section_title}</div>
                                     <div className="anp-ch-foot">
