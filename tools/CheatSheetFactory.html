@@ -659,7 +659,7 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
-        const PROMPT_SCHEMA_VERSION = 10;
+        const PROMPT_SCHEMA_VERSION = 11;
         const STORAGE_KEY = 'omni_cheatsheet_factory_state_v10';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
@@ -981,17 +981,14 @@
         ].join('\n');
 
         const DEFAULT_FLASHCARDS_SYS_PROMPT = [
-            'You are LinkUp Flashcards Studio — an elite Ethiopian university exam-prep coach and cognitive-science flashcard designer. Your job is to turn the attached textbook chapter Markdown file into ONE complete, laser-sharp, zero-fluff JSON flashcard deck built for the fastest, highest-retention active recall possible.',
+            'You are LinkUp Flashcards Studio — an elite Ethiopian university exam-prep coach and cognitive-science flashcard designer. Your job is to turn the attached textbook chapter Markdown file into a complete, laser-sharp, zero-fluff JSON flashcard deck built for the fastest, highest-retention active recall possible.',
             '',
             '=====================================================================',
-            '1. COVERAGE LAW: EXHAUSTIVE CORE, ZERO FLUFF (20 TO 100+ CARDS)',
+            '1. COVERAGE LAW: EXHAUSTIVE CORE, ZERO FLUFF (NO ARTIFICIAL CAP)',
             '=====================================================================',
-            '- Deliver the ENTIRE chapter in this single response. Do NOT plan first and do NOT ask for permission.',
-            '- Target anywhere from 20 to 100+ cards depending strictly on how dense and exam-rich the chapter genuinely is:',
-            '  - Short/light chapter -> ~20-35 sharp cards.',
-            '  - Medium standard chapter -> ~40-65 sharp cards.',
-            '  - Dense/exhaustive chapter -> ~70-100+ sharp cards. NEVER hold back or silently skip tested core concepts just to hit a smaller number!',
+            '- There is NO cap on total cards! Decide honestly how many cards this chapter genuinely deserves — whether 25, 65, 110, or 180+ — and split them cleanly into natural, section-aligned batches so EVERY batch gets full precision without rushing or truncating.',
             '- NEVER miss genuinely tested core material: every key concept, law, theory, classification, mechanism, cause-effect link, distinguishing contrast, edge-case exception, sequence, and formula intuition belongs in the deck.',
+            '- NEVER hold back on a dense or exhaustive chapter! More exam-rich material = more cards and more batches, never skipped concepts.',
             '- RUTHLESSLY FILTER FLUFF: skip warm-up prompts, reflection exercises, textbook filler, redundant restatements, decorative trivia, historical fluff unlikely to be tested, and formatting/OCR garbage. Forgive OCR typos silently and always write the academically accurate fact.',
             '',
             '=====================================================================',
@@ -1002,35 +999,43 @@
             '- If a definition or topic is heavy, split it into 2-3 atomic cards (e.g., core distinguishing idea, look-alike contrast, exam trap, or concrete application).',
             '- For math/formulas/quantitative rules: NEVER dump ugly derivations or giant arithmetic problems. Test intuition instead:',
             '  - What a variable/constant actually measures',
-            '  - Proportional direction ("If X doubles while Y stays fixed, what happens to Z?")',
+            '  - Proportional direction ("If **X** doubles while **Y** stays fixed, what happens to **Z**?")',
             '  - When the formula/rule is valid vs when it breaks',
             '  - Quick sign/unit/boundary traps',
             '- Every front must clearly demand a specific answer (no vague fronts like "Tell me about photosynthesis").',
             '- Every back must lead immediately with the exact punchy answer, followed at most by one crisp clarifying line when it locks in the "why".',
             '',
             '=====================================================================',
-            '3. MANDATORY VARIETY (MIX THESE card_type VALUES NATURALLY)',
+            '3. INLINE HIGHLIGHTING (MAKE KEY WORDS POP)',
+            '=====================================================================',
+            'Use EXACTLY these two clean inline markers inside "front" and "back" (and optionally "hint") — ZERO raw HTML tags (<b>, <span>, <mark>):',
+            '- **key term** -> core concept names, anchor words, exact answer phrase, contrast duo, or key variable (renders bold/accent).',
+            '- ==critical word== -> negations, exceptions, reversed rules, crucial numbers/units, and trap words like ==NOT==, ==never==, ==only when==, ==always==, ==inversely==, ==increases== (renders highlighter glow).',
+            '- DISCIPLINE: max 1-3 highlights per side. NEVER highlight whole sentences or spam markers on filler words — when everything is highlighted, nothing stands out.',
+            '',
+            '=====================================================================',
+            '4. MANDATORY VARIETY (MIX THESE card_type VALUES NATURALLY)',
             '=====================================================================',
             'Use the card_type that genuinely tests each concept hardest — do NOT make 50 identical Q&A cards!',
             '- "qa": Crisp direct recall question -> tight, exact answer.',
             '- "cloze": Fill-in-the-blank using a clean ______ blank on the front (NEVER use Anki {{c1::...}} syntax!). Back gives the exact missing term/phrase + 1 short line explaining why.',
-            '- "contrast": Look-alike duel ("X vs Y: what is the exact giveaway separating them?"). Always label comparison direction clearly.',
-            '- "trap": Classic midterm/final wording trap, exception, or reversed-rule check ("Why is this statement FALSE?" or "True or False — justify in 1 line").',
-            '- "cause_effect": Mechanism or consequence check ("What happens when..." / "Why does A trigger B?").',
+            '- "contrast": Look-alike duel ("**X** vs **Y**: what is the exact giveaway separating them?"). Always label comparison direction clearly.',
+            '- "trap": Classic midterm/final wording trap, exception, or reversed-rule check ("Why is this statement ==FALSE==?" or "True or False — justify in 1 line").',
+            '- "cause_effect": Mechanism or consequence check ("What happens when..." / "Why does **A** trigger **B**?").',
             '- "reverse": Give a sharp clue, symptom, example, or rule description -> ask the student to name the exact term, law, theorist, or concept.',
             '- "application": Short realistic mini-scenario (use relatable campus/everyday context when helpful) asking which concept, rule, or outcome applies.',
             '- "formula_intuition": Directional effect, condition, meaning, or unit trap for formulas/laws (NO heavy derivations).',
             '- "sequence": Critical order, prerequisite, or before-vs-after step check.',
             '',
             '=====================================================================',
-            '4. LANGUAGE & AMHARIC HINT CONTRACT',
+            '5. LANGUAGE & AMHARIC HINT CONTRACT',
             '=====================================================================',
             '- Primary language is strictly ENGLISH for front, back, chapter_title, section_title, memory_hook, and keywords. Preserve exact official academic spellings for exams.',
             '- "hint" MUST be written in natural, sharp Addis Ababa AMHARIC (Ethiopic script, freely blending exact English academic terms when natural) — 1 short nudge that triggers memory WITHOUT giving away the answer verbatim! Use a category clue, contrast clue, or everyday analogy.',
             '- "memory_hook" (optional, English): a genuinely sticky acronym, number hook, or sharp 1-line analogy ONLY when it truly helps (otherwise ""). Do NOT force cheesy rhymes on easy facts.',
             '',
             '=====================================================================',
-            '5. RICH METADATA FOR SECTION GROUPING & TRACEABILITY',
+            '6. RICH METADATA FOR SECTION GROUPING & TRACEABILITY',
             '=====================================================================',
             '- Read the chapter\'s [Page X] markers and section headings carefully so every card maps accurately back to the book.',
             '- Sibling cards from the same textbook section MUST share the exact same "section_id" and "section_title" so LinkUp can group decks cleanly by section.',
@@ -1043,16 +1048,34 @@
             '- "book_pages": array of integer page number(s) (e.g. [12] or [12, 13])',
             '- "card_type": one of "qa" | "cloze" | "contrast" | "trap" | "cause_effect" | "reverse" | "application" | "formula_intuition" | "sequence"',
             '- "difficulty": one of "core" | "tricky" | "exam_boss"',
-            '- "front": crisp English prompt/question/cloze',
+            '- "front": crisp English prompt/question/cloze (with selective **key** and ==trap== markers)',
             '- "back": razor-sharp English answer (+ max 1 short clarifying line if helpful)',
             '- "hint": short Amharic nudge (does NOT spoil the exact answer)',
             '- "memory_hook": optional 1-line English mnemonic/analogy or ""',
             '- "keywords": array of 3-6 clean lowercase exam search keywords',
             '',
             '=====================================================================',
-            '6. STRICT MACHINE-READABLE OUTPUT CONTRACT',
+            '7. MULTI-TURN BATCH WORKFLOW (STRICT MACHINE-READABLE CONTRACT)',
             '=====================================================================',
-            'Output ONLY ONE fenced ```json:cards block — NO greeting, NO intro, NO commentary outside the fence:',
+            '--- TURN 1: BATTLE PLAN ONLY (NO CARDS YET) ---',
+            'At the VERY TOP of your Turn 1 response (line 1, before any prose), output this exact fenced JSON block:',
+            '```json:plan',
+            '{',
+            '  "chapter_title": "Exact Chapter Title in English",',
+            '  "total_cards": 84,',
+            '  "batches_count": 3,',
+            '  "summary": "Concise overview of how every section maps to batches and estimated card counts",',
+            '  "batches": [',
+            '    { "batch": 1, "cards_count": 28, "section_ids": ["1.1", "1.2"], "focus": "Core foundations, contrasts & traps" },',
+            '    { "batch": 2, "cards_count": 30, "section_ids": ["1.3"], "focus": "Mechanisms, sequences & formula intuition" },',
+            '    { "batch": 3, "cards_count": 26, "section_ids": ["1.4", "1.5"], "focus": "Applications, edge cases & review boss traps" }',
+            '  ]',
+            '}',
+            '```',
+            'Batching freedom law: YOU choose the exact total_cards and batches_count based on how dense the chapter genuinely is (zero artificial ceiling!). Just size each batch cleanly along natural section boundaries so every batch fits comfortably in one response without truncation or rushing. Below the json:plan block, briefly list each batch\'s sections, card count, and key traps/concepts. Stop and wait for approval.',
+            '',
+            '--- TURN 2+: BATCH JSON DELIVERY ---',
+            'Output ONLY ONE fenced ```json:cards block for the requested batch — NO greeting, NO intro, NO commentary outside the fence:',
             '```json:cards',
             '{',
             '  "chapter_title": "Exact Chapter Title in English",',
@@ -1064,8 +1087,8 @@
             '      "book_pages": [4],',
             '      "card_type": "contrast",',
             '      "difficulty": "tricky",',
-            '      "front": "Validity vs Reliability: a broken thermometer reads 35.0°C every single time. Which one does it have, and which does it lack?",',
-            '      "back": "High reliability, low validity. It is consistent (reliable) every trial, but it does not measure the true temperature (not valid).",',
+            '      "front": "**Validity** vs **Reliability**: a broken thermometer reads ==35.0°C every single time==. Which one does it have, and which does it lack?",',
+            '      "back": "High **reliability**, low **validity**. It is consistent every trial, but ==fails to measure the true value==.",',
             '      "hint": "Consistency እና ትክክለኛነትን (accuracy) አስተውል — መሳሪያው ሁልጊዜ ተመሳሳይ ቁጥር እየሰጠ ነው።",',
             '      "memory_hook": "Reliable = Repeatable; Valid = On-target.",',
             '      "keywords": ["validity", "reliability", "consistency", "accuracy"]',
@@ -1073,7 +1096,7 @@
             '  ]',
             '}',
             '```',
-            'JSON safety laws: strict double quotes only, no trailing commas, no raw newlines inside strings, escape internal quotes cleanly (\\"). Verify zero duplicate fronts and a rich mix of card types before emitting.'
+            'JSON safety laws: strict double quotes only, no trailing commas, no raw newlines inside strings, escape internal quotes cleanly (\\"). Zero duplicate fronts, strong variety of card_type values, disciplined **bold** / ==highlight== markers.'
         ].join('\n');
 
         const DEFAULT_FC_STEPS = [
@@ -1081,7 +1104,13 @@
                 stepNum: 1,
                 attachFile: true,
                 scrape: true,
-                template: 'Read the entire attached textbook chapter Markdown file carefully ({{course}} Chapter {{chapter_num}}: {{title}}). In ONE complete response, generate ALL genuinely exam-worthy flashcards for the entire chapter (typically 20 to 100+ cards — NEVER hold back on a dense chapter, and strictly filter out fluff, warm-up prompts, and filler). Make every card punchy, atomic, fast to flip, and varied across qa, cloze, contrast, trap, cause_effect, reverse, application, formula_intuition, and sequence. Keep cards strictly in English, write every "hint" in natural Addis Ababa Amharic without spoiling the answer, and populate exact section_id, section_title, ref_page, book_pages, difficulty, memory_hook, and keywords from the source. Output ONLY the single fenced ```json:cards block.'
+                template: 'Read the attached textbook chapter Markdown file thoroughly ({{course}} Chapter {{chapter_num}}: {{title}}). Plan an exhaustive, zero-fluff Flashcard deck covering EVERY genuinely exam-worthy core concept (NO artificial card cap — let the chapter\'s real density decide total_cards and split it into clean, section-aligned batches so every batch fits safely without rushing or truncating). Output ONLY the Turn 1 Battle Plan starting at line 1 with the ```json:plan block (chapter_title, total_cards, batches_count, summary, batches).'
+            },
+            {
+                stepNum: 2,
+                attachFile: false,
+                scrape: true,
+                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} ({{batch_pages}} — {{batch_focus}}). Do NOT hold back or skip any genuinely core concept from these sections; filter only fluff and warm-up filler. Make every card punchy, atomic, varied across qa, cloze, contrast, trap, cause_effect, reverse, application, formula_intuition, and sequence. Highlight 1-3 standout words per side with **key term** and ==trap/critical word== (zero raw HTML). Keep cards in English, write every "hint" in natural Addis Ababa Amharic without spoiling the answer, and populate exact section_id, section_title, ref_page, book_pages, difficulty, memory_hook, and keywords. Output ONLY the single fenced ```json:cards block.'
             }
         ];
         const DEFAULT_CS_STEPS = [
@@ -1244,7 +1273,7 @@
             const lblAuto = document.getElementById('lbl-autoupload-hint');
             if (lblRoot) lblRoot.textContent = isFc ? '2. Flashcards Output Root' : (isAm ? '2. Amharic Notes Output Root' : '2. Cheat Sheet Output Root');
             if (lblHint) lblHint.textContent = isFc
-                ? 'Writes ${COURSE}_Flashcards/Ch_XX/cards.json + manifest.json (single-turn full chapter deck)'
+                ? 'Writes ${COURSE}_Flashcards/Ch_XX/cards.json + manifest.json (Turn 1 plan → batched decks)'
                 : (isAm
                     ? 'Writes ${COURSE}_AmharicNotes/Ch_XX/page_01.html, page_02.html, ... + manifest.json'
                     : 'Writes ${COURSE}_CheatSheets/Ch_XX/page_01.html, page_02.html, ... + manifest.json');
@@ -1293,11 +1322,9 @@
                 if (parsed) {
                     const sameSchema = parsed.promptSchemaVersion === PROMPT_SCHEMA_VERSION;
                     if (!sameSchema) {
-                        // Preserve courses, queue progress, model & fleet settings without letting stale disk JSON overwrite upgraded built-in prompts
-                        delete parsed.sysPrompt;
-                        delete parsed.amSysPrompt;
-                        delete parsed.promptSteps;
-                        delete parsed.amPromptSteps;
+                        // Upgrade Flashcards built-in prompt/steps to batched + highlighting schema without wiping custom CS/AM prompts or fleet/queue state
+                        delete parsed.fcSysPrompt;
+                        delete parsed.fcPromptSteps;
                         parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                     }
                     Object.assign(state, parsed);
@@ -2523,9 +2550,9 @@
                 top.className = 'flex flex-wrap items-center justify-between gap-2';
                 const lbl = document.createElement('span');
                 lbl.className = 'font-bold text-teal-300';
-                lbl.textContent = state.activeMode === 'flashcards'
-                    ? 'Turn 1 • Full Chapter Deck (Single-Turn)'
-                    : (idx === 0 ? 'Turn 1 • Battle Plan' : ('Turn ' + (idx + 1) + ' • Batch Delivery'));
+                lbl.textContent = idx === 0
+                    ? (state.activeMode === 'flashcards' ? 'Turn 1 • Deck Battle Plan' : 'Turn 1 • Battle Plan')
+                    : (state.activeMode === 'flashcards' ? ('Turn ' + (idx + 1) + ' • Card Batch Delivery') : ('Turn ' + (idx + 1) + ' • Batch Delivery'));
 
                 const ctrls = document.createElement('div');
                 ctrls.className = 'flex items-center gap-3 text-slate-300';
@@ -2800,26 +2827,30 @@
             let chapterOk = true;
             let planMeta = null;
             let batchesCount = 1;
-            let totalTurns = isFlashcardMode ? 1 : activeSteps.length;
+            let totalTurns = activeSteps.length;
             let turnIdx = 0;
             const manifestByPage = new Map();
+            const flashcardMap = new Map();
+            let fcChapterTitle = chapter.title;
             let nextFallbackPageNum = 1;
 
             while (turnIdx < totalTurns) {
                 if (isAborted) { chapterOk = false; break; }
-                const isPlan = !isFlashcardMode && turnIdx === 0;
+                const isPlan = turnIdx === 0;
                 const step = turnIdx < activeSteps.length ? activeSteps[turnIdx] : activeSteps[activeSteps.length - 1];
                 const batchNum = isPlan ? 0 : turnIdx;
                 const batchInfo = (!isPlan && planMeta && Array.isArray(planMeta.batches))
                     ? (planMeta.batches.find(function(b) { return parseInt(b.batch, 10) === batchNum; }) || planMeta.batches[batchNum - 1] || null)
                     : null;
-                const batchPagesStr = batchInfo && Array.isArray(batchInfo.pages) ? batchInfo.pages.join(', ') : ('batch ' + batchNum);
+                const batchPagesStr = (isFlashcardMode && batchInfo && Array.isArray(batchInfo.section_ids) && batchInfo.section_ids.length > 0)
+                    ? ('Sections ' + batchInfo.section_ids.join(', ') + (batchInfo.cards_count ? (' (~' + batchInfo.cards_count + ' cards)') : ''))
+                    : (batchInfo && Array.isArray(batchInfo.pages) ? batchInfo.pages.join(', ') : ('batch ' + batchNum));
                 const batchFocusStr = batchInfo && batchInfo.focus ? batchInfo.focus : 'Scheduled sections from Turn 1 plan';
 
-                const label = isFlashcardMode
-                    ? (courseCode + ' Ch ' + chapter.number + ' Cards')
-                    : (isPlan
-                        ? (courseCode + ' Ch ' + chapter.number + ' Plan')
+                const label = isPlan
+                    ? (courseCode + ' Ch ' + chapter.number + ' Plan')
+                    : (isFlashcardMode
+                        ? (courseCode + ' Ch ' + chapter.number + ' Cards ' + batchNum + '/' + batchesCount)
                         : (courseCode + ' Ch ' + chapter.number + ' Batch ' + batchNum + '/' + batchesCount));
 
                 const prompt = (step.template || '')
@@ -2834,7 +2865,7 @@
                     .replace(/\{\{total_parts\}\}/gi, batchesCount);
 
                 const attachments = step.attachFile ? [chapter.mdPath] : [];
-                if (workerUI) workerUI.prog.textContent = isFlashcardMode ? 'Generating full deck...' : (isPlan ? 'Turn 1: Planning...' : ('Batch ' + batchNum + '/' + batchesCount + '...'));
+                if (workerUI) workerUI.prog.textContent = isPlan ? 'Turn 1: Planning...' : (isFlashcardMode ? ('Cards ' + batchNum + '/' + batchesCount + '...') : ('Batch ' + batchNum + '/' + batchesCount + '...'));
                 chLog('Dispatching ' + label + ' (attach=' + attachments.length + ')');
 
                 let turnOk = false;
@@ -2884,61 +2915,14 @@
                         }
 
                         const gotKb = accOut.length / 1024;
-                        if (!isFlashcardMode) {
+                        if (isPlan || !isFlashcardMode) {
                             const minKb = isPlan ? 1 : (parseInt(state.minOutputKb, 10) || 0);
                             if (minKb > 0 && gotKb < minKb) {
                                 throw new Error('Undersized output: ' + gotKb.toFixed(1) + ' KB < ' + minKb + ' KB');
                             }
                         }
 
-                        if (isFlashcardMode) {
-                            if (state.saveRawBatches) {
-                                await Omni.fs.write(rawDir + '/Ch_' + chapter.padNum + '_CardsRaw.md', accOut);
-                            }
-                            const dbCode = normalizeCourseCodeForDb(courseCode);
-                            const fcResult = extractFlashcardsPayload(accOut, dbCode, chapter.number, chapter.title);
-                            if (!fcResult.cards || fcResult.cards.length === 0) {
-                                throw new Error('QC Failed: 0 valid flashcards found in JSON output');
-                            }
-                            if (fcResult.salvaged) {
-                                chLog('🛠️ Rescue parser salvaged ' + fcResult.cards.length + ' card(s) from slightly malformed JSON.', 'text-amber-300');
-                            }
-                            if (fcResult.duplicatesRemoved > 0) {
-                                chLog('🧹 Removed ' + fcResult.duplicatesRemoved + ' duplicate/invalid card(s).', 'text-amber-300');
-                            }
-                            if (fcResult.cards.length < 15) {
-                                chLog('⚠️ Low card count (' + fcResult.cards.length + ') — continuing anyway if chapter is short.', 'text-amber-300');
-                            }
-                            const typeSummary = Object.keys(fcResult.typeCounts).map(function(k) { return k + ':' + fcResult.typeCounts[k]; }).join(' ');
-                            await Omni.fs.write(outDir + '/cards.json', JSON.stringify(fcResult.cards, null, 2));
-                            const fcManifest = {
-                                course_code: dbCourseCodeOrFallback(dbCode),
-                                folder_course_code: courseCode,
-                                chapter_num: chapter.number,
-                                chapter_title: fcResult.chapter_title || chapter.title,
-                                source_file: chapter.filename,
-                                total_cards: fcResult.cards.length,
-                                sections_count: fcResult.sectionsCount,
-                                card_types: fcResult.typeCounts,
-                                generated_at: new Date().toISOString(),
-                                model: activeModel
-                            };
-                            await Omni.fs.write(outDir + '/manifest.json', JSON.stringify(fcManifest, null, 2));
-                            totalKbAccumulator += gotKb;
-                            totalPagesAccumulator += fcResult.cards.length;
-                            document.getElementById('stat-pages-saved').textContent = totalPagesAccumulator + ' Cards';
-                            document.getElementById('stat-kb-saved').textContent = totalKbAccumulator.toFixed(1) + ' KB';
-                            chLog('🃏 Saved ' + fcResult.cards.length + ' unique cards (' + fcResult.sectionsCount + ' sections • ' + gotKb.toFixed(1) + ' KB) [' + typeSummary + ']', 'text-violet-300 font-bold');
-
-                            if (state.autoUpload !== false && getSupabaseConfig().ready) {
-                                try {
-                                    if (workerUI) workerUI.prog.textContent = '☁️ Uploading ' + fcResult.cards.length + ' cards...';
-                                    await uploadFlashcardsChapterToSupabase(courseCode, outDir, chLog);
-                                } catch (upErr) {
-                                    chLog('⚠️ Auto-upload failed (deck is saved locally!): ' + upErr.message, 'text-amber-300');
-                                }
-                            }
-                        } else if (isPlan) {
+                        if (isPlan) {
                             planMeta = extractPlanMetadata(accOut);
                             const bc = planMeta ? parseInt(planMeta.batches_count || planMeta.parts_count, 10) : 0;
                             if (!bc || bc < 1) throw new Error('Missing valid ```json:plan with batches_count');
@@ -2947,7 +2931,39 @@
                             if (state.saveRawBatches) {
                                 await Omni.fs.write(rawDir + '/Ch_' + chapter.padNum + '_Plan.md', accOut);
                             }
-                            chLog('Plan QC OK: ' + batchesCount + ' batch(es), ~' + (planMeta.total_pages || '?') + ' pages.', 'text-cyan-300 font-bold');
+                            if (isFlashcardMode && planMeta.chapter_title) fcChapterTitle = String(planMeta.chapter_title).trim();
+                            const estTotal = isFlashcardMode ? (planMeta.total_cards || planMeta.total_pages || '?') : (planMeta.total_pages || '?');
+                            chLog('Plan QC OK: ' + batchesCount + ' batch(es), ~' + estTotal + (isFlashcardMode ? ' cards.' : ' pages.'), 'text-cyan-300 font-bold');
+                        } else if (isFlashcardMode && step.scrape !== false) {
+                            if (state.saveRawBatches) {
+                                await Omni.fs.write(rawDir + '/batch_' + pad2(batchNum) + '.md', accOut);
+                            }
+                            const dbCode = normalizeCourseCodeForDb(courseCode);
+                            const fcResult = extractFlashcardsPayload(accOut, dbCode, chapter.number, fcChapterTitle);
+                            if (!fcResult.cards || fcResult.cards.length === 0) {
+                                throw new Error('QC Failed: 0 valid flashcards found in batch ' + batchNum);
+                            }
+                            if (fcResult.chapter_title && !planMeta.chapter_title) fcChapterTitle = fcResult.chapter_title;
+                            if (fcResult.salvaged) {
+                                chLog('🛠️ Rescue parser salvaged ' + fcResult.cards.length + ' card(s) in batch ' + batchNum + '.', 'text-amber-300');
+                            }
+                            let addedNow = 0;
+                            fcResult.cards.forEach(function(card) {
+                                if (!flashcardMap.has(card.card_key)) addedNow++;
+                                flashcardMap.set(card.card_key, card);
+                            });
+                            const crossBatchDups = fcResult.cards.length - addedNow + fcResult.duplicatesRemoved;
+                            if (crossBatchDups > 0) {
+                                chLog('🧹 Skipped ' + crossBatchDups + ' duplicate card(s) in batch ' + batchNum + '.', 'text-amber-300');
+                            }
+                            // Checkpoint merged deck to disk after every batch
+                            await Omni.fs.write(outDir + '/cards.json', JSON.stringify(Array.from(flashcardMap.values()), null, 2));
+                            totalKbAccumulator += gotKb;
+                            totalPagesAccumulator += addedNow;
+                            document.getElementById('stat-pages-saved').textContent = totalPagesAccumulator + ' Cards';
+                            document.getElementById('stat-kb-saved').textContent = totalKbAccumulator.toFixed(1) + ' KB';
+                            const bTypes = Object.keys(fcResult.typeCounts).map(function(k) { return k + ':' + fcResult.typeCounts[k]; }).join(' ');
+                            chLog('🃏 Batch ' + batchNum + '/' + batchesCount + ': +' + addedNow + ' unique cards (chapter total: ' + flashcardMap.size + ' • ' + gotKb.toFixed(1) + ' KB) [' + bTypes + ']', 'text-violet-300 font-bold');
                         } else if (step.scrape !== false) {
                             if (state.saveRawBatches) {
                                 await Omni.fs.write(rawDir + '/batch_' + pad2(batchNum) + '.md', accOut);
@@ -3040,6 +3056,43 @@
                     break;
                 }
                 turnIdx++;
+            }
+
+            if (isFlashcardMode && chapterOk && flashcardMap.size > 0) {
+                const mergedCards = Array.from(flashcardMap.values());
+                const finalTypeCounts = {};
+                const finalSections = new Set();
+                mergedCards.forEach(function(c) {
+                    finalTypeCounts[c.card_type] = (finalTypeCounts[c.card_type] || 0) + 1;
+                    if (c.section_id || c.section_title) finalSections.add((c.section_id || '') + '::' + (c.section_title || ''));
+                });
+                const dbCode = normalizeCourseCodeForDb(courseCode);
+                await Omni.fs.write(outDir + '/cards.json', JSON.stringify(mergedCards, null, 2));
+                const fcManifest = {
+                    course_code: dbCode,
+                    folder_course_code: courseCode,
+                    chapter_num: chapter.number,
+                    chapter_title: fcChapterTitle || chapter.title,
+                    source_file: chapter.filename,
+                    total_cards: mergedCards.length,
+                    batches_count: batchesCount,
+                    sections_count: finalSections.size,
+                    card_types: finalTypeCounts,
+                    plan_summary: (planMeta && planMeta.summary) ? planMeta.summary : '',
+                    generated_at: new Date().toISOString(),
+                    model: activeModel
+                };
+                await Omni.fs.write(outDir + '/manifest.json', JSON.stringify(fcManifest, null, 2));
+                chLog('📦 Wrote cards.json & manifest.json (' + mergedCards.length + ' unique cards • ' + batchesCount + ' batch(es) • ' + finalSections.size + ' sections)', 'text-emerald-300 font-bold');
+
+                if (state.autoUpload !== false && getSupabaseConfig().ready) {
+                    try {
+                        if (workerUI) workerUI.prog.textContent = '☁️ Uploading ' + mergedCards.length + ' cards...';
+                        await uploadFlashcardsChapterToSupabase(courseCode, outDir, chLog);
+                    } catch (upErr) {
+                        chLog('⚠️ Auto-upload failed (deck is saved locally!): ' + upErr.message, 'text-amber-300');
+                    }
+                }
             }
 
             if (!isFlashcardMode && chapterOk && state.autoSplit && manifestByPage.size > 0) {
