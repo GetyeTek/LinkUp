@@ -7,6 +7,7 @@ import ExamPavilion from './ExamPavilion.jsx';
 import ExamSession from './ExamSession.jsx';
 import FlashcardPavilion from './components/FlashcardPavilion.jsx';
 import CheatSheetPavilion from './components/CheatSheetPavilion.jsx';
+import AmharicNotesPavilion from './components/AmharicNotesPavilion.jsx';
 import MathVisualizer from './components/MathVisualizer/MathVisualizer.jsx';
 import { supabase, usePlatform, getCachedBookCover, MironVoiceIcon } from '@linkup-platform/sdk-core';
 import './Study.css';
@@ -30,6 +31,7 @@ const Study = () => {
     const [targetPage, setTargetPage] = useState(undefined);
     const [isFlashcardsOpen, setIsFlashcardsOpen] = useState(false);
     const [isCheatSheetsOpen, setIsCheatSheetsOpen] = useState(false);
+    const [isAmharicNotesOpen, setIsAmharicNotesOpen] = useState(false);
     const [isMathVisualizerOpen, setIsMathVisualizerOpen] = useState(false);
     const [lastRead, setLastRead] = useState(null);
     const searchInputRef = useRef(null);
@@ -76,7 +78,13 @@ const Study = () => {
                 isCheatSheetTrigger: true,
                 cover_url: null
             };
-            setBooks([examBook, flashcardBook, cheatSheetBook, ...rawBooks]);
+            const amharicNotesBook = {
+                id: "amnotes-trigger-001",
+                title: t('amharic_notes', 'Amharic Notes'),
+                isAmharicNotesTrigger: true,
+                cover_url: null
+            };
+            setBooks([examBook, flashcardBook, cheatSheetBook, amharicNotesBook, ...rawBooks]);
         };
 
         let hasFreshBooks = false;
@@ -202,12 +210,13 @@ const Study = () => {
                         <div className="vignette-bg pt-4">
                             <div className="preview-shelf-inner">
                                 <BookShelf 
-                                    items={books.slice(0, 6)} 
+                                    items={books.slice(0, 8)} 
                                     previewMode={true} 
                                     onBookClick={setActiveBook} 
                                     onExamTrigger={() => setIsExamPavilionOpen(true)} 
                                     onFlashcardTrigger={() => setIsFlashcardsOpen(true)}
                                     onCheatSheetTrigger={() => setIsCheatSheetsOpen(true)}
+                                    onAmharicNotesTrigger={() => setIsAmharicNotesOpen(true)}
                                 />
                             </div>
                         </div>
@@ -384,6 +393,10 @@ const Study = () => {
                                     setActiveCategory('CheatSheets');
                                     setIsCheatSheetsOpen(true);
                                 }}>{t('cheat_sheets', 'Cheat Sheets')}</div>
+                                <div className={`chip ${activeCategory === 'AmharicNotes' ? 'active' : ''}`} onClick={() => {
+                                    setActiveCategory('AmharicNotes');
+                                    setIsAmharicNotesOpen(true);
+                                }}>{t('amharic_notes', 'Amharic Notes')}</div>
                             </div>
                         </div>
                     </header>
@@ -395,7 +408,7 @@ const Study = () => {
                                     
                                     if (shelfLevel === 'main') {
                                         if (activeCategory === 'Textbooks') {
-                                            currentList = currentList.filter(b => !b.isExamTrigger && !b.isFlashcardTrigger && !b.isCheatSheetTrigger);
+                                            currentList = currentList.filter(b => !b.isExamTrigger && !b.isFlashcardTrigger && !b.isCheatSheetTrigger && !b.isAmharicNotesTrigger);
                                         }
                                     }
 
@@ -429,6 +442,7 @@ const Study = () => {
                                             onExamTrigger={() => setIsExamPavilionOpen(true)}
                                             onFlashcardTrigger={() => setIsFlashcardsOpen(true)}
                                             onCheatSheetTrigger={() => setIsCheatSheetsOpen(true)}
+                                            onAmharicNotesTrigger={() => setIsAmharicNotesOpen(true)}
                                         />
                                     );
                                 })()}
@@ -466,6 +480,9 @@ const Study = () => {
             )}
             {isCheatSheetsOpen && (
                 <CheatSheetPavilion onClose={() => setIsCheatSheetsOpen(false)} />
+            )}
+            {isAmharicNotesOpen && (
+                <AmharicNotesPavilion onClose={() => setIsAmharicNotesOpen(false)} />
             )}
             {isMathVisualizerOpen && (
                 <MathVisualizer onClose={() => setIsMathVisualizerOpen(false)} />
