@@ -12,18 +12,18 @@ export const getBookColor = (title) => {
     return `linear-gradient(135deg, hsl(${Math.abs(hash) % 360}, 50%, 30%), hsl(${(Math.abs(hash) + 40) % 360}, 60%, 15%))`;
 };
 
-const BookCard = ({ item, isUniversity, isExamTrigger, isFlashcardTrigger, isCheatSheetTrigger, previewMode, onClick }) => {
+const BookCard = ({ item, isUniversity, isExamTrigger, isFlashcardTrigger, isCheatSheetTrigger, isAmharicNotesTrigger, previewMode, onClick }) => {
     const { t } = usePlatform();
     const hasCover = Boolean(item.cover_url);
     const shouldShowCover = hasCover && !isUniversity;
 
     return (
         <div 
-            className={`book-immersive ${isExamTrigger ? 'is-stack' : ''} ${isFlashcardTrigger ? 'is-flashcard-stack' : ''} ${isCheatSheetTrigger ? 'is-cheatsheet-stack' : ''} ${isUniversity ? 'is-heritage' : ''} ${previewMode ? 'preview-mode' : ''}`}
+            className={`book-immersive ${isExamTrigger ? 'is-stack' : ''} ${isFlashcardTrigger ? 'is-flashcard-stack' : ''} ${isCheatSheetTrigger ? 'is-cheatsheet-stack' : ''} ${isAmharicNotesTrigger ? 'is-amnotes-stack' : ''} ${isUniversity ? 'is-heritage' : ''} ${previewMode ? 'preview-mode' : ''}`}
             style={{ 
                 backgroundImage: shouldShowCover 
                     ? `url("${item.cover_url}")` 
-                    : (isUniversity || isExamTrigger || isFlashcardTrigger || isCheatSheetTrigger ? 'none' : getBookColor(item.title || item.name || '')),
+                    : (isUniversity || isExamTrigger || isFlashcardTrigger || isCheatSheetTrigger || isAmharicNotesTrigger ? 'none' : getBookColor(item.title || item.name || '')),
             }}
             onClick={onClick}
         >
@@ -47,6 +47,14 @@ const BookCard = ({ item, isUniversity, isExamTrigger, isFlashcardTrigger, isChe
                         <div className="emblem"><i className="fas fa-layer-group"></i></div>
                         <div className="stack-title">{t('cheat_sheets_short', 'SHEETS')}</div>
                         <div className="stack-sub">Visual</div>
+                    </div>
+                ) : null
+            ) : isAmharicNotesTrigger ? (
+                !hasCover ? (
+                    <div className="amnotes-stack-content">
+                        <div className="emblem"><i className="fas fa-book-open"></i></div>
+                        <div className="stack-title">{t('amharic_notes_short', 'NOTES')}</div>
+                        <div className="stack-sub">አማርኛ</div>
                     </div>
                 ) : null
             ) : isUniversity ? (
