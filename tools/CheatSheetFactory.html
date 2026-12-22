@@ -656,8 +656,8 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
-        const PROMPT_SCHEMA_VERSION = 7;
-        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v7';
+        const PROMPT_SCHEMA_VERSION = 8;
+        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v8';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
         const SB_KEY_LS_KEY = 'omni_cheatsheet_sb_service_key_v1';
@@ -747,6 +747,7 @@
             '  - Every diagram, SVG, or animated scene MUST include a concise 1-line explanation caption in Amharic/English telling the student WHAT they are seeing and WHAT exam rule it proves.',
             '- Interactive Micro-Demos + SMART ANIMATED HAND-TAP CUES (SENTENCE CASE):',
             '  - Include 1-3 genuinely useful interactive widgets per page where they deepen mastery.',
+            '  - Keep interactivity high, just avoid hiding core comparisons (e.g. A vs B vs C) inside tap-one-at-a-time tabs where students cannot see all sides together. Show compared concepts openly side-by-side/stacked for effortless skimming — and channel your creativity into live simulators, sliders, diagram hotspots, visual spotlights, animated models, and self-check quizzes!',
             '  - Use normal, friendly sentence case for cue labels (never ALL CAPS shouting).',
             '  - Show a clean inline-SVG animated hand icon performing a gentle tap/press (+ subtle ripple ring) for clickable zones, or gentle side-to-side slide nudge for sliders.',
             '  - ONE HAND PER INTERACTIVE ZONE (never scatter 5 waving hands across 5 sibling cards!).',
@@ -866,6 +867,7 @@
             '  - Every diagram, SVG, or animation MUST include a concise 1-line explanation caption right beneath or beside it telling the student WHAT they are seeing and WHAT rule it proves.',
             '- Interactive Micro-Demos + SMART ANIMATED HAND-TAP CUES (SENTENCE CASE):',
             '  - Include 1-2+ genuinely useful interactive widgets per page when they unlock intuition (sliders, flip cards, scenario switches, hotspots, tap-to-reveal proofs).',
+            '  - Keep interactivity bold and playful — just avoid hiding core comparisons (e.g. A vs B vs C) inside tap-one-at-a-time tabs where students cannot read them side-by-side. Let students see compared items together at a glance, and channel interactivity into live sliders, simulators, diagram hotspots, visual spotlights, and self-check quizzes!',
             '  - Use normal, friendly sentence case for cue labels ("Tap to flip", "Drag slider", "Tap hotspots", "Tap to reveal") — DO NOT set cue labels in ALL CAPS (no text-transform: uppercase shouting).',
             '  - Show a clean, unmistakable inline-SVG animated hand icon performing a classic gentle tap gesture (press down + subtle ripple ring) for clickable controls, or a gentle horizontal slide nudge for sliders.',
             '  - ONE HAND PER INTERACTIVE ZONE: Place the animated hand cue once per interactive group/section (e.g., on the section cue pill or the first card/item in a row — never scatter 5 waving hands simultaneously across 5 sibling cards).',
