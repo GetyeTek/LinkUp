@@ -3,11 +3,12 @@ import { usePlatform } from '@linkup-platform/sdk-core';
 import './BookShelf.css';
 import BookCard from './BookCard.jsx';
 
-const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigger, onFlashcardTrigger, onUniversityClick }) => {
+const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigger, onFlashcardTrigger, onCheatSheetTrigger, onUniversityClick }) => {
     const { t } = usePlatform();
     const handleAction = (item) => {
         if (item.isExamTrigger && onExamTrigger) onExamTrigger();
         else if (item.isFlashcardTrigger && onFlashcardTrigger) onFlashcardTrigger();
+        else if (item.isCheatSheetTrigger && onCheatSheetTrigger) onCheatSheetTrigger();
         else if (isUniversity && onUniversityClick) onUniversityClick(item);
         else if (!isUniversity && onBookClick) onBookClick(item);
     };
@@ -17,15 +18,16 @@ const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigge
             <div className="bookshelf-perspective preview-shelf">
                 <div className="book-container">
                     {items.length === 0 ? (
-                        <div style={{color:'rgba(255,255,255,0.5)', gridColumn:'span 3', textAlign:'center', paddingTop:'2rem'}}>{t('common_loading', 'Loading...')}</div>
+                        <div style={{color:'rgba(255,255,255,0.5)', gridColumn:'span 4', textAlign:'center', paddingTop:'2rem'}}>{t('common_loading', 'Loading...')}</div>
                     ) : (
                         items.map((item, i) => (
-                            <div className={`book-group ${i >= 3 ? 'desktop-only-book' : ''}`} key={i}>
+                            <div className={`book-group ${i >= 4 ? 'desktop-only-book' : ''}`} key={i}>
                                 <BookCard 
                                     item={item} 
                                     isUniversity={false} 
                                     isExamTrigger={item.isExamTrigger} 
                                     isFlashcardTrigger={item.isFlashcardTrigger}
+                                    isCheatSheetTrigger={item.isCheatSheetTrigger}
                                     previewMode={true}
                                     onClick={() => handleAction(item)}
                                 />
@@ -70,6 +72,7 @@ const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigge
                                     isUniversity={isUniversity} 
                                     isExamTrigger={item.isExamTrigger}
                                     isFlashcardTrigger={item.isFlashcardTrigger}
+                                    isCheatSheetTrigger={item.isCheatSheetTrigger}
                                     onClick={() => handleAction(item)}
                                 />
                             </div>
