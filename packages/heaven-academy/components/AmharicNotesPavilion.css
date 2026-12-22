@@ -358,3 +358,36 @@
 .anp-overlay.is-light .anp-badge {
     color: #b45309;
 }
+.anp-filter-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 8px;
+}
+
+.anp-fpill {
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
+    background: var(--surface-dark, #141a23);
+    color: var(--text-secondary-dark, #94a3b8);
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.anp-fpill.active {
+    background: #fbbf24;
+    border-color: #fbbf24;
+    color: #161002;
+}
+
+.anp-overlay.is-light .anp-fpill:not(.active) {
+    background: #ffffff;
+    color: #475569;
+    border-color: rgba(15, 23, 42, 0.12);
+}
