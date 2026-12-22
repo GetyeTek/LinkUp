@@ -9,6 +9,17 @@ const SCALE_PRESETS = [72, 80, 90, 100, 115];
 // Session memory cache so back/forth page flips feel instant
 const pageHtmlCache = new Map();
 
+const formatSectionHeading = (sectionId, sectionTitle) => {
+    const id = String(sectionId || '').trim();
+    let title = String(sectionTitle || '').trim();
+    if (id && title) {
+        const escId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        title = title.replace(new RegExp(`^${escId}[.:\\s-]*`, 'i'), '').trim();
+    }
+    if (id && title) return `${id} • ${title}`;
+    return title || (id ? `Section ${id}` : '');
+};
+
 const escapeHtmlText = (str) => String(str || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -235,7 +246,7 @@ const CheatSheetViewer = ({
                 <div className="csv-head-meta">
                     <div className="csv-head-top">
                         {activeMeta?.section_id && (
-                            <span className="csv-sec-pill">§{activeMeta.section_id}</span>
+                            <span className="csv-sec-pill">{activeMeta.section_id}</span>
                         )}
                         <span className="csv-title">
                             {activeMeta?.short_title || outline?.chapter_title || chapterTitle || `Chapter ${chapterNum}`}
@@ -424,7 +435,7 @@ const CheatSheetViewer = ({
                             {groupedSections.map((group) => (
                                 <div className="csv-sec-group" key={group.key}>
                                     <div className="csv-sec-group-title">
-                                        {group.section_id ? `§${group.section_id} • ` : ''}{group.section_title}
+                                        {formatSectionHeading(group.section_id, group.section_title)}
                                     </div>
                                     {group.pages.map((p) => {
                                         const bp = Array.isArray(p.book_pages) && p.book_pages.length
