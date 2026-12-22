@@ -1,0 +1,360 @@
+/* --- LinkUp Amharic Notes Pavilion --- */
+.anp-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1060;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-dark, #0b0e13);
+    color: var(--text-primary-dark, #f4f7fb);
+    font-family: 'Noto Sans Ethiopic', 'Poppins', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    animation: anpIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes anpIn {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.anp-header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    background: var(--surface-dark, #11161e);
+    border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+}
+
+.anp-icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary-dark, #fff);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.anp-header-meta {
+    flex: 1;
+    min-width: 0;
+}
+
+.anp-header h2 {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.anp-header-sub {
+    font-size: 0.7rem;
+    color: #fbbf24;
+    font-family: 'Roboto Mono', monospace;
+}
+
+.anp-scale-btn {
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary-dark, #fff);
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.anp-scale-btn.active {
+    border-color: #fbbf24;
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.14);
+}
+
+.anp-scale-tray {
+    flex-shrink: 0;
+    background: var(--surface-dark, #0f151e);
+    border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.anp-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--text-secondary-dark, #94a3b8);
+}
+
+.anp-range {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    height: 6px;
+    border-radius: 99px;
+    background: rgba(148, 163, 184, 0.25);
+    outline: none;
+}
+
+.anp-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fbbf24;
+    border: 3px solid var(--bg-dark, #0b0e13);
+    cursor: pointer;
+}
+
+.anp-search-wrap {
+    flex-shrink: 0;
+    padding: 10px 14px 6px;
+}
+
+.anp-search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--surface-dark, #141a23);
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+}
+
+.anp-search-box:focus-within {
+    border-color: #fbbf24;
+}
+
+.anp-search-box i {
+    color: var(--text-secondary-dark, #94a3b8);
+    font-size: 0.85rem;
+}
+
+.anp-search-box input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--text-primary-dark, #fff);
+    font-family: inherit;
+    font-size: 0.86rem;
+}
+
+.anp-scroll-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px 14px 52px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 860px;
+    width: 100%;
+    margin: 0 auto;
+    box-sizing: border-box;
+}
+
+.anp-section-tag {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #fbbf24;
+    margin: 2px 2px 0;
+}
+
+.anp-course-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px;
+    border-radius: 18px;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+    background: var(--surface-dark, #141a23);
+    cursor: pointer;
+    transition: transform 0.18s ease, border-color 0.18s ease;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+}
+
+.anp-course-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(251, 191, 36, 0.5);
+}
+
+.anp-course-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(16, 185, 129, 0.22));
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    color: #fde68a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.anp-course-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.anp-course-code {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #fbbf24;
+    letter-spacing: 0.05em;
+}
+
+.anp-course-title {
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--text-primary-dark, #fff);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.anp-course-meta {
+    font-size: 0.76rem;
+    color: var(--text-secondary-dark, #94a3b8);
+    margin-top: 2px;
+}
+
+.anp-badge {
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #fde68a;
+    background: rgba(251, 191, 36, 0.14);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.anp-chapter-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 15px;
+    border-radius: 16px;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.09));
+    background: var(--surface-dark, #141a23);
+    cursor: pointer;
+    transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.anp-chapter-card:hover {
+    border-color: #fbbf24;
+    transform: translateY(-1px);
+}
+
+.anp-ch-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.anp-ch-num {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #fbbf24;
+    text-transform: uppercase;
+}
+
+.anp-ch-title {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--text-primary-dark, #fff);
+    line-height: 1.35;
+}
+
+.anp-ch-foot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--text-secondary-dark, #94a3b8);
+}
+
+.anp-empty {
+    text-align: center;
+    padding: 3.5rem 1.5rem;
+    color: var(--text-secondary-dark, #94a3b8);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.anp-empty i {
+    font-size: 2.2rem;
+    color: #fbbf24;
+    opacity: 0.75;
+}
+
+/* Reader wrapper reuses VisualNotebookViewer styles cleanly */
+.anp-reader-body {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+}
+
+.anp-reader-body .v-notebook-root {
+    top: 0;
+    bottom: 0;
+}
+
+/* Light Mode */
+.anp-overlay.is-light {
+    background: #f5f5f2;
+    color: #0f172a;
+}
+
+.anp-overlay.is-light .anp-header,
+.anp-overlay.is-light .anp-search-box,
+.anp-overlay.is-light .anp-course-card,
+.anp-overlay.is-light .anp-chapter-card,
+.anp-overlay.is-light .anp-scale-tray {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.1);
+}
+
+.anp-overlay.is-light .anp-course-title,
+.anp-overlay.is-light .anp-ch-title,
+.anp-overlay.is-light .anp-search-box input,
+.anp-overlay.is-light .anp-icon-btn,
+.anp-overlay.is-light .anp-scale-btn {
+    color: #0f172a;
+}
+
+.anp-overlay.is-light .anp-course-icon,
+.anp-overlay.is-light .anp-badge {
+    color: #b45309;
+}
