@@ -409,9 +409,9 @@
                 <span class="text-[10px] text-slate-500">Scans only *_#### subfolders &amp; attaches each chapter's .md file only.</span>
             </div>
             <div>
-                <label class="text-slate-400 font-semibold block mb-1">2. Cheat Sheet Output Root</label>
+                <label id="lbl-output-root" class="text-slate-400 font-semibold block mb-1">2. Cheat Sheet Output Root</label>
                 <input id="input-output-dest" type="text" class="field w-full p-2.5 font-mono font-bold text-emerald-300">
-                <span class="text-[10px] text-slate-500">Writes ${COURSE}_CheatSheets/Ch_XX/page_01.html, page_02.html, ... + manifest.json</span>
+                <span id="lbl-output-hint" class="text-[10px] text-slate-500">Writes ${COURSE}_CheatSheets/Ch_XX/page_01.html, page_02.html, ... + manifest.json</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                 <label class="panel-inner flex items-center justify-between px-3 py-2.5 cursor-pointer">
@@ -456,7 +456,7 @@
             <label class="panel-inner flex items-center justify-between px-3 py-2.5 cursor-pointer">
                 <div>
                     <div class="font-bold text-slate-200">Auto-Upload Finished Chapters</div>
-                    <div class="text-[10px] text-slate-500">Shoots each chapter straight to cheat_sheets &amp; cheat_sheet_pages when manifest.json is written</div>
+                    <div id="lbl-autoupload-hint" class="text-[10px] text-slate-500">Shoots each chapter straight to cheat_sheets &amp; cheat_sheet_pages when manifest.json is written</div>
                 </div>
                 <input type="checkbox" id="check-auto-upload" class="accent-emerald-400" checked>
             </label>
@@ -656,7 +656,8 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
-        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v6';
+        const PROMPT_SCHEMA_VERSION = 7;
+        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v7';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
         const SB_KEY_LS_KEY = 'omni_cheatsheet_sb_service_key_v1';
@@ -715,7 +716,11 @@
             '     - {{g:ወንድሜ|እህቴ|ጓደኛዬ}}፣ እዚህ ላይ ተጠንቀቅ/{{g:ተጠንቀቅ|ተጠንቀቂ|ይጠንቀቁ}}!',
             '     - {{g:አስተውል|አስተውይ|ያስተውሉ}} · {{g:ተረዳኸው?|ተረዳሽው?|ተረዱት?}} · {{g:ያዝከው|ያዝሽው|ያዙት}}',
             '     - {{g:ብትጠየቅ|ብትጠየቂ|ቢጠየቁ}} · {{g:አንተ|አንቺ|እርስዎ}}',
-            '- Always provide all 3 pipe-separated forms (male|female|neutral) inside {{g:...|...|...}} with ZERO stray line breaks inside the braces.',
+            '- Always provide all 3 genuinely distinct forms (male|female|neutral) inside {{g:...|...|...}} with ZERO stray line breaks inside the braces.',
+            '- STRICT SYNTAX RULES:',
+            '  - NEVER write the word again before or after the tag (FORBIDDEN: "አለህ/{{g:አለህ|አለሽ|አለዎት}}" or "እንዳትሸወድ/{{g:...}}" — that prints the word TWICE!). Write ONLY "{{g:አለህ|አለሽ|አለዎት}}".',
+            '  - NEVER use raw slashes like "ካየህ/ካየሽ" instead of {{g:ካየህ|ካየሽ|ካዩ}}.',
+            '  - Only wrap words that actually change with gender — do NOT wrap shared/plural verbs like {{g:እንመልከት|እንመልከት|እንመልከት}}.',
             '- Never duplicate entire paragraphs for male and female — only wrap the tiny gendered word(s)!',
             '',
             '=====================================================================',
@@ -752,6 +757,7 @@
             '5. MANDATORY THEME CONTRACT & VIEWER ISOLATION',
             '=====================================================================',
             '- Support BOTH dark and light themes seamlessly via CSS custom properties on html[data-theme="dark"] and html[data-theme="light"] (--cs-bg, --cs-elev, --cs-ink, --cs-ink-2, --cs-muted, --cs-line, --cs-accent, --cs-indigo, --cs-amber, --cs-coral, --cs-am).',
+            '- SVG LIGHT-MODE CONTRAST LAW: Inside inline <svg> diagrams, NEVER hardcode bright white/pastel text fills (#f1f5f9, #e2e8f0, #ccfbf1, #fde68a) or dark hole fills (#080d18) — they disappear on Light Mode\'s cream background! Always use theme variables (fill="var(--cs-ink)", fill="var(--cs-ink-2)", fill="var(--cs-bg)") or CSS classes that adapt in both themes.',
             '- Include this live theme sync listener inside every page\'s script:',
             '  window.addEventListener("message", (e) => { if (e.data && e.data.type === "set-theme" && (e.data.theme === "dark" || e.data.theme === "light")) { document.documentElement.setAttribute("data-theme", e.data.theme); } });',
             '- DO NOT add paywall/gate overlays, lock icons, is_free flags, theme toggle bars, zoom sliders, or bottom nav docks — LinkUp\'s viewer handles all of those.',
@@ -873,6 +879,7 @@
             '  - Core tokens: --cs-bg, --cs-elev, --cs-ink, --cs-ink-2, --cs-muted, --cs-line, --cs-accent, --cs-indigo, --cs-amber, --cs-coral, --cs-am.',
             '  - Dark mode ink guide: --cs-ink: #f8fafc, --cs-ink-2: #d6e0ec, --cs-muted: #9eb0c4.',
             '  - Light mode ink guide: --cs-ink: #0b1220, --cs-ink-2: #243247, --cs-muted: #4b5c73.',
+            '- SVG LIGHT-MODE CONTRAST LAW: Inside inline <svg> diagrams, NEVER hardcode bright white/pastel text fills (#f1f5f9, #e2e8f0, #ccfbf1, #fde68a) or dark background fills (#080d18) — they become invisible on Light Mode! Always use theme variables (fill="var(--cs-ink)", fill="var(--cs-ink-2)", fill="var(--cs-bg)") or adaptive CSS classes.',
             '- Include this live theme sync listener inside every page\'s script so LinkUp\'s viewer can flip themes instantly:',
             '  window.addEventListener("message", (e) => { if (e.data && e.data.type === "set-theme" && (e.data.theme === "dark" || e.data.theme === "light")) { document.documentElement.setAttribute("data-theme", e.data.theme); } });',
             '- DO NOT add any paywall/gate overlay, lock icon, is_free metadata, theme toggle bar, zoom/scale slider, or bottom page navigation dock inside any page HTML. LinkUp\'s host viewer and backend handle navigation, scaling, theme flipping, and gating automatically.',
@@ -970,6 +977,7 @@
         ];
 
         let state = {
+            promptSchemaVersion: PROMPT_SCHEMA_VERSION,
             activeMode: 'cheat_sheets',
             baseRoot: '/storage/emulated/0/Download/Chapters',
             outputDest: '/storage/emulated/0/Download/Chapters/CheatSheet_Results',
@@ -997,8 +1005,22 @@
             amPromptSteps: JSON.parse(JSON.stringify(DEFAULT_AM_STEPS)),
             enabledProfileIds: ['default'],
             chapterCrossOffs: {},
-            amChapterCrossOffs: {}
+            amChapterCrossOffs: {},
+            completedByMode: { cheat_sheets: {}, amharic_notes: {} }
         };
+
+        function isCourseDone(course, modeKey) {
+            if (!course) return false;
+            const mk = modeKey || state.activeMode;
+            if (!state.completedByMode) state.completedByMode = { cheat_sheets: {}, amharic_notes: {} };
+            return !!(state.completedByMode[mk] && state.completedByMode[mk][course.code]);
+        }
+        function setCourseDone(courseCode, doneVal, modeKey) {
+            const mk = modeKey || state.activeMode;
+            if (!state.completedByMode) state.completedByMode = { cheat_sheets: {}, amharic_notes: {} };
+            if (!state.completedByMode[mk]) state.completedByMode[mk] = {};
+            state.completedByMode[mk][courseCode] = !!doneVal;
+        }
 
         function getModeInfo(modeKey) {
             return MODE_META[modeKey || state.activeMode] || MODE_META.cheat_sheets;
@@ -1046,6 +1068,21 @@
             }
             const h1 = document.querySelector('header h1');
             if (h1) h1.textContent = isAm ? 'Amharic Notes Factory' : 'Cheat Sheet Factory';
+            if (btnMasterLaunch) {
+                btnMasterLaunch.innerHTML = isAm
+                    ? '<span>🚀</span> Launch Amharic Notes Factory'
+                    : '<span>🚀</span> Launch Cheat Sheet Factory';
+            }
+            const lblRoot = document.getElementById('lbl-output-root');
+            const lblHint = document.getElementById('lbl-output-hint');
+            const lblAuto = document.getElementById('lbl-autoupload-hint');
+            if (lblRoot) lblRoot.textContent = isAm ? '2. Amharic Notes Output Root' : '2. Cheat Sheet Output Root';
+            if (lblHint) lblHint.textContent = isAm
+                ? 'Writes ${COURSE}_AmharicNotes/Ch_XX/page_01.html, page_02.html, ... + manifest.json'
+                : 'Writes ${COURSE}_CheatSheets/Ch_XX/page_01.html, page_02.html, ... + manifest.json';
+            if (lblAuto) lblAuto.textContent = isAm
+                ? 'Shoots each chapter straight to amharic_notes & amharic_note_pages when manifest.json is written'
+                : 'Shoots each chapter straight to cheat_sheets & cheat_sheet_pages when manifest.json is written';
         }
         function switchFactoryMode(nextMode) {
             if (isFactoryRunning) { Omni.toast('Stop current run before switching modes'); return; }
@@ -1074,16 +1111,33 @@
 
         async function loadState() {
             try {
+                let parsed = null;
                 const raw = localStorage.getItem(STORAGE_KEY);
                 if (raw) {
-                    Object.assign(state, JSON.parse(raw));
+                    parsed = JSON.parse(raw);
                 } else if (window.Omni && Omni.fs) {
                     const diskRaw = await Omni.fs.read(getStateDiskPath());
-                    if (diskRaw) Object.assign(state, JSON.parse(diskRaw));
+                    if (diskRaw) parsed = JSON.parse(diskRaw);
+                }
+                if (parsed) {
+                    const sameSchema = parsed.promptSchemaVersion === PROMPT_SCHEMA_VERSION;
+                    if (!sameSchema) {
+                        // Preserve courses, queue progress, model & fleet settings without letting stale disk JSON overwrite upgraded built-in prompts
+                        delete parsed.sysPrompt;
+                        delete parsed.amSysPrompt;
+                        delete parsed.promptSteps;
+                        delete parsed.amPromptSteps;
+                        parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
+                    }
+                    Object.assign(state, parsed);
                 }
             } catch (_) {}
             if (!Array.isArray(state.courses)) state.courses = [];
             if (!state.chapterCrossOffs) state.chapterCrossOffs = {};
+            if (!state.amChapterCrossOffs) state.amChapterCrossOffs = {};
+            if (!state.completedByMode) state.completedByMode = { cheat_sheets: {}, amharic_notes: {} };
+            if (!Array.isArray(state.promptSteps) || state.promptSteps.length === 0) state.promptSteps = JSON.parse(JSON.stringify(DEFAULT_CS_STEPS));
+            if (!Array.isArray(state.amPromptSteps) || state.amPromptSteps.length === 0) state.amPromptSteps = JSON.parse(JSON.stringify(DEFAULT_AM_STEPS));
             applyStateToUI();
         }
 
@@ -1693,10 +1747,11 @@
                     renderCourseQueue();
                     updateSelectedCourseView();
                 };
+                const doneForMode = isCourseDone(course);
                 const num = document.createElement('span');
                 num.className = 'w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ' +
-                    (course.completed ? 'bg-emerald-950 text-emerald-300 border border-emerald-700' : 'bg-slate-800 text-slate-300');
-                num.textContent = course.completed ? '✓' : (idx + 1);
+                    (doneForMode ? 'bg-emerald-950 text-emerald-300 border border-emerald-700' : 'bg-slate-800 text-slate-300');
+                num.textContent = doneForMode ? '✓' : (idx + 1);
                 const code = document.createElement('span');
                 code.className = 'font-mono font-bold truncate ' + (course.enabled ? 'text-white' : 'text-slate-500 line-through');
                 code.textContent = course.code;
@@ -2485,6 +2540,7 @@
 
         // 11. Global Parallel Queue Runner
         async function runGlobalQueue(targetCourses, warmSessions, directJobs) {
+            const activeRunMode = state.activeMode;
             const globalQueue = [];
             const courseStats = {};
             const courseByCode = {};
@@ -2511,8 +2567,8 @@
                     courseStats[course.code] = { total: pending.length, completed: 0, dropped: 0 };
 
                     if (pending.length === 0) {
-                        if (chapters.length > 0 && !course.completed) {
-                            course.completed = true; saveState(); renderCourseQueue();
+                        if (chapters.length > 0 && !isCourseDone(course, activeRunMode)) {
+                            setCourseDone(course.code, true, activeRunMode); saveState(); renderCourseQueue();
                         }
                         log(null, '✅ [' + course.code + '] All chapters already complete.', 'text-emerald-400');
                     } else {
@@ -2524,7 +2580,7 @@
 
             const total = globalQueue.length;
             let done = 0;
-            let coursesDone = targetCourses.filter(function(c) { return c.completed; }).length;
+            let coursesDone = targetCourses.filter(function(c) { return isCourseDone(c, activeRunMode); }).length;
             document.getElementById('label-course-prog').textContent = 'Courses: ' + coursesDone + '/' + targetCourses.length;
             document.getElementById('label-chapter-prog').textContent = '0 of ' + total + ' Ch';
             document.getElementById('bar-chapter-prog').style.width = '0%';
@@ -2596,8 +2652,8 @@
                         if (state.selectedCourseCode === job.courseCode) renderChapterMatrix(job.courseCode);
                         if (!isDirectRun && st.completed + st.dropped >= st.total && st.dropped === 0) {
                             const cObj = courseByCode[job.courseCode];
-                            if (cObj && !cObj.completed) {
-                                cObj.completed = true; coursesDone++; saveState(); renderCourseQueue();
+                            if (cObj && !isCourseDone(cObj, activeRunMode)) {
+                                setCourseDone(job.courseCode, true, activeRunMode); coursesDone++; saveState(); renderCourseQueue();
                                 log(null, '🎉 Completed course ' + job.courseCode + '!', 'text-emerald-300 font-bold');
                             }
                         }
@@ -2641,7 +2697,7 @@
                 targets = [{ code: singleJob.courseCode, completed: false }];
             } else {
                 if (state.courses.length === 0) await autoDiscoverCourses(true);
-                const enabled = state.courses.filter(function(c) { return c.enabled !== false && !c.completed; });
+                const enabled = state.courses.filter(function(c) { return c.enabled !== false && !isCourseDone(c, state.activeMode); });
                 targets = state.multiCourseEnabled
                     ? (enabled.length > 0 ? enabled : state.courses.filter(function(c) { return c.enabled !== false; }))
                     : state.courses.filter(function(c) { return c.code === state.selectedCourseCode; });
@@ -2668,7 +2724,7 @@
                 if (isAborted) setFactoryStatus('Aborted', 'bg-rose-950 text-rose-300 border-rose-700');
                 else {
                     setFactoryStatus('Complete', 'bg-emerald-950 text-emerald-300 border-emerald-700');
-                    log(null, '🏆 Cheat Sheet batch run finished! ' + totalPagesAccumulator + ' pages saved.', 'text-emerald-300 font-bold');
+                    log(null, '🏆 ' + getModeInfo(state.activeMode).label + ' batch run finished! ' + totalPagesAccumulator + ' pages saved.', 'text-emerald-300 font-bold');
                     Omni.toast('Done! ' + totalPagesAccumulator + ' pages saved');
                     Omni.vibrate(250);
                 }
