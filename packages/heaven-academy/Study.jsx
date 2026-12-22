@@ -6,6 +6,7 @@ import BookCard from './components/BookCard.jsx';
 import ExamPavilion from './ExamPavilion.jsx';
 import ExamSession from './ExamSession.jsx';
 import FlashcardPavilion from './components/FlashcardPavilion.jsx';
+import CheatSheetPavilion from './components/CheatSheetPavilion.jsx';
 import MathVisualizer from './components/MathVisualizer/MathVisualizer.jsx';
 import { supabase, usePlatform, getCachedBookCover, MironVoiceIcon } from '@linkup-platform/sdk-core';
 import './Study.css';
@@ -28,6 +29,7 @@ const Study = () => {
     const [activeCategory, setActiveCategory] = useState('All');
     const [targetPage, setTargetPage] = useState(undefined);
     const [isFlashcardsOpen, setIsFlashcardsOpen] = useState(false);
+    const [isCheatSheetsOpen, setIsCheatSheetsOpen] = useState(false);
     const [isMathVisualizerOpen, setIsMathVisualizerOpen] = useState(false);
     const [lastRead, setLastRead] = useState(null);
     const searchInputRef = useRef(null);
@@ -68,7 +70,13 @@ const Study = () => {
                 isFlashcardTrigger: true,
                 cover_url: "https://linkup-gateway.getyeteklu2.workers.dev/storage/v1/object/public/book-assets/covers/Flashcards.jpg"
             };
-            setBooks([examBook, flashcardBook, ...rawBooks]);
+            const cheatSheetBook = {
+                id: "cheatsheet-trigger-001",
+                title: t('cheat_sheets', 'Cheat Sheets'),
+                isCheatSheetTrigger: true,
+                cover_url: null
+            };
+            setBooks([examBook, flashcardBook, cheatSheetBook, ...rawBooks]);
         };
 
         let hasFreshBooks = false;
@@ -199,6 +207,7 @@ const Study = () => {
                                     onBookClick={setActiveBook} 
                                     onExamTrigger={() => setIsExamPavilionOpen(true)} 
                                     onFlashcardTrigger={() => setIsFlashcardsOpen(true)}
+                                    onCheatSheetTrigger={() => setIsCheatSheetsOpen(true)}
                                 />
                             </div>
                         </div>
@@ -371,6 +380,10 @@ const Study = () => {
                                     setActiveCategory('Flashcards');
                                     setIsFlashcardsOpen(true);
                                 }}>{t('flashcards', 'Flashcards')}</div>
+                                <div className={`chip ${activeCategory === 'CheatSheets' ? 'active' : ''}`} onClick={() => {
+                                    setActiveCategory('CheatSheets');
+                                    setIsCheatSheetsOpen(true);
+                                }}>{t('cheat_sheets', 'Cheat Sheets')}</div>
                             </div>
                         </div>
                     </header>
@@ -382,7 +395,7 @@ const Study = () => {
                                     
                                     if (shelfLevel === 'main') {
                                         if (activeCategory === 'Textbooks') {
-                                            currentList = currentList.filter(b => !b.isExamTrigger);
+                                            currentList = currentList.filter(b => !b.isExamTrigger && !b.isFlashcardTrigger && !b.isCheatSheetTrigger);
                                         }
                                     }
 
@@ -415,6 +428,7 @@ const Study = () => {
                                             }}
                                             onExamTrigger={() => setIsExamPavilionOpen(true)}
                                             onFlashcardTrigger={() => setIsFlashcardsOpen(true)}
+                                            onCheatSheetTrigger={() => setIsCheatSheetsOpen(true)}
                                         />
                                     );
                                 })()}
@@ -449,6 +463,9 @@ const Study = () => {
 
             {isFlashcardsOpen && (
                 <FlashcardPavilion onClose={() => setIsFlashcardsOpen(false)} />
+            )}
+            {isCheatSheetsOpen && (
+                <CheatSheetPavilion onClose={() => setIsCheatSheetsOpen(false)} />
             )}
             {isMathVisualizerOpen && (
                 <MathVisualizer onClose={() => setIsMathVisualizerOpen(false)} />
