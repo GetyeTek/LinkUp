@@ -659,7 +659,7 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
-        const PROMPT_SCHEMA_VERSION = 11;
+        const PROMPT_SCHEMA_VERSION = 12;
         const STORAGE_KEY = 'omni_cheatsheet_factory_state_v10';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
@@ -1011,7 +1011,7 @@
             'Use EXACTLY these two clean inline markers inside "front" and "back" (and optionally "hint") — ZERO raw HTML tags (<b>, <span>, <mark>):',
             '- **key term** -> core concept names, anchor words, exact answer phrase, contrast duo, or key variable (renders bold/accent).',
             '- ==critical word== -> negations, exceptions, reversed rules, crucial numbers/units, and trap words like ==NOT==, ==never==, ==only when==, ==always==, ==inversely==, ==increases== (renders highlighter glow).',
-            '- DISCIPLINE: max 1-3 highlights per side. NEVER highlight whole sentences or spam markers on filler words — when everything is highlighted, nothing stands out.',
+            '- DISCIPLINE: highlight as many genuinely high-signal words/short phrases as the card actually needs (no arbitrary cap!), especially in contrasts and cause-effect/formula cards. NEVER highlight whole sentences or filler words — when everything is highlighted, nothing stands out.',
             '',
             '=====================================================================',
             '4. MANDATORY VARIETY (MIX THESE card_type VALUES NATURALLY)',
@@ -1110,7 +1110,7 @@
                 stepNum: 2,
                 attachFile: false,
                 scrape: true,
-                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} ({{batch_pages}} — {{batch_focus}}). Do NOT hold back or skip any genuinely core concept from these sections; filter only fluff and warm-up filler. Make every card punchy, atomic, varied across qa, cloze, contrast, trap, cause_effect, reverse, application, formula_intuition, and sequence. Highlight 1-3 standout words per side with **key term** and ==trap/critical word== (zero raw HTML). Keep cards in English, write every "hint" in natural Addis Ababa Amharic without spoiling the answer, and populate exact section_id, section_title, ref_page, book_pages, difficulty, memory_hook, and keywords. Output ONLY the single fenced ```json:cards block.'
+                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} ({{batch_pages}} — {{batch_focus}}). Do NOT hold back or skip any genuinely core concept from these sections; filter only fluff and warm-up filler. Make every card punchy, atomic, varied across qa, cloze, contrast, trap, cause_effect, reverse, application, formula_intuition, and sequence. Highlight standout words/short phrases naturally with **key term** and ==trap/critical word== (no rigid limit, just never highlight whole sentences; zero raw HTML). Keep cards in English, write every "hint" in natural Addis Ababa Amharic without spoiling the answer, and populate exact section_id, section_title, ref_page, book_pages, difficulty, memory_hook, and keywords. Output ONLY the single fenced ```json:cards block.'
             }
         ];
         const DEFAULT_CS_STEPS = [
