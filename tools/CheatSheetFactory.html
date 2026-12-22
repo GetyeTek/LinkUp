@@ -1348,9 +1348,30 @@
                 top.appendChild(left); top.appendChild(badge);
 
                 const meta = document.createElement('div');
-                meta.className = 'text-[10px] font-mono text-slate-400 flex items-center justify-between';
-                meta.innerHTML = '<span class="truncate">📄 ' + escHtml(ch.filename) + '</span>' +
-                    '<span class="shrink-0 ml-1">' + (ch.hasManifest ? (ch.existingPages + ' pg ✓') : 'pending') + '</span>';
+                meta.className = 'text-[10px] font-mono text-slate-400 flex items-center justify-between gap-1.5';
+                const fileSpan = document.createElement('span');
+                fileSpan.className = 'truncate min-w-0';
+                fileSpan.textContent = '📄 ' + ch.filename;
+
+                const rightMeta = document.createElement('div');
+                rightMeta.className = 'flex items-center gap-1.5 shrink-0';
+                const statusSpan = document.createElement('span');
+                statusSpan.textContent = ch.hasManifest ? (ch.existingPages + ' pg ✓') : 'pending';
+
+                const btnRunCh = document.createElement('button');
+                btnRunCh.type = 'button';
+                btnRunCh.className = 'px-2 py-0.5 rounded-md bg-teal-500/15 hover:bg-teal-400 hover:text-slate-950 text-teal-300 border border-teal-400/35 text-[9.5px] font-bold transition';
+                btnRunCh.textContent = '▶ Run';
+                btnRunCh.title = 'Run only this chapter';
+                btnRunCh.onclick = function(e) {
+                    e.stopPropagation();
+                    launchFactory({ courseCode: courseCode, chapter: ch });
+                };
+
+                rightMeta.appendChild(statusSpan);
+                rightMeta.appendChild(btnRunCh);
+                meta.appendChild(fileSpan);
+                meta.appendChild(rightMeta);
 
                 card.appendChild(top); card.appendChild(meta);
                 card.onclick = function() { toggleChapterCross(courseCode, ch.filename, !isDone); };
@@ -1885,28 +1906,41 @@
         }
 
         // 11. Global Parallel Queue Runner
-        async function runGlobalQueue(targetCourses, warmSessions) {
+        async function runGlobalQueue(targetCourses, warmSessions, directJobs) {
             const globalQueue = [];
             const courseStats = {};
             const courseByCode = {};
+            const isDirectRun = Array.isArray(directJobs) && directJobs.length > 0;
 
-            for (let i = 0; i < targetCourses.length; i++) {
-                if (isAborted) break;
-                const course = targetCourses[i];
-                courseByCode[course.code] = course;
-                const chapters = await scanCourseChapters(course.code);
-                const crossMap = state.chapterCrossOffs[course.code] || {};
-                const pending = chapters.filter(function(ch) { return crossMap[ch.filename] !== true; });
-                courseStats[course.code] = { total: pending.length, completed: 0, dropped: 0 };
-
-                if (pending.length === 0) {
-                    if (chapters.length > 0 && !course.completed) {
-                        course.completed = true; saveState(); renderCourseQueue();
+            if (isDirectRun) {
+                directJobs.forEach(function(job) {
+                    if (!courseStats[job.courseCode]) {
+                        courseStats[job.courseCode] = { total: 0, completed: 0, dropped: 0 };
+                        courseByCode[job.courseCode] = state.courses.find(function(c) { return c.code === job.courseCode; }) || { code: job.courseCode, completed: false };
                     }
-                    log(null, '✅ [' + course.code + '] All chapters already complete.', 'text-emerald-400');
-                } else {
-                    log(null, '📚 [' + course.code + '] Queued ' + pending.length + ' chapter(s).', 'text-teal-300');
-                    pending.forEach(function(ch) { globalQueue.push({ courseCode: course.code, chapter: ch }); });
+                    courseStats[job.courseCode].total++;
+                    globalQueue.push(job);
+                });
+                log(null, '🎯 Targeted run: ' + directJobs[0].courseCode + ' Ch ' + directJobs[0].chapter.number + ' (' + directJobs[0].chapter.title + ')', 'text-teal-300 font-bold');
+            } else {
+                for (let i = 0; i < targetCourses.length; i++) {
+                    if (isAborted) break;
+                    const course = targetCourses[i];
+                    courseByCode[course.code] = course;
+                    const chapters = await scanCourseChapters(course.code);
+                    const crossMap = state.chapterCrossOffs[course.code] || {};
+                    const pending = chapters.filter(function(ch) { return crossMap[ch.filename] !== true; });
+                    courseStats[course.code] = { total: pending.length, completed: 0, dropped: 0 };
+
+                    if (pending.length === 0) {
+                        if (chapters.length > 0 && !course.completed) {
+                            course.completed = true; saveState(); renderCourseQueue();
+                        }
+                        log(null, '✅ [' + course.code + '] All chapters already complete.', 'text-emerald-400');
+                    } else {
+                        log(null, '📚 [' + course.code + '] Queued ' + pending.length + ' chapter(s).', 'text-teal-300');
+                        pending.forEach(function(ch) { globalQueue.push({ courseCode: course.code, chapter: ch }); });
+                    }
                 }
             }
 
@@ -1981,7 +2015,7 @@
                         state.chapterCrossOffs[job.courseCode][job.chapter.filename] = true;
                         saveState();
                         if (state.selectedCourseCode === job.courseCode) renderChapterMatrix(job.courseCode);
-                        if (st.completed + st.dropped >= st.total && st.dropped === 0) {
+                        if (!isDirectRun && st.completed + st.dropped >= st.total && st.dropped === 0) {
                             const cObj = courseByCode[job.courseCode];
                             if (cObj && !cObj.completed) {
                                 cObj.completed = true; coursesDone++; saveState(); renderCourseQueue();
@@ -2017,16 +2051,23 @@
             await Promise.all(runners);
         }
 
-        async function launchFactory() {
-            if (isFactoryRunning) return;
-            if (state.courses.length === 0) await autoDiscoverCourses(true);
+        async function launchFactory(singleJob) {
+            if (isFactoryRunning) { Omni.toast('Factory already running!'); return; }
+            const isSingle = !!(singleJob && singleJob.courseCode && singleJob.chapter);
+            let targets = [];
+            let directJobs = null;
 
-            const enabled = state.courses.filter(function(c) { return c.enabled !== false && !c.completed; });
-            const targets = state.multiCourseEnabled
-                ? (enabled.length > 0 ? enabled : state.courses.filter(function(c) { return c.enabled !== false; }))
-                : state.courses.filter(function(c) { return c.code === state.selectedCourseCode; });
-
-            if (targets.length === 0) { Omni.toast('No active courses found!'); return; }
+            if (isSingle) {
+                directJobs = [{ courseCode: singleJob.courseCode, chapter: singleJob.chapter }];
+                targets = [{ code: singleJob.courseCode, completed: false }];
+            } else {
+                if (state.courses.length === 0) await autoDiscoverCourses(true);
+                const enabled = state.courses.filter(function(c) { return c.enabled !== false && !c.completed; });
+                targets = state.multiCourseEnabled
+                    ? (enabled.length > 0 ? enabled : state.courses.filter(function(c) { return c.enabled !== false; }))
+                    : state.courses.filter(function(c) { return c.code === state.selectedCourseCode; });
+                if (targets.length === 0) { Omni.toast('No active courses found!'); return; }
+            }
 
             isFactoryRunning = true; isAborted = false;
             sessionQuarantinedProfiles.clear();
@@ -2036,15 +2077,15 @@
 
             btnMasterLaunch.classList.add('hidden');
             btnEmergencyAbort.classList.remove('hidden');
-            setFactoryStatus('Running', 'bg-teal-950 text-teal-300 border-teal-700');
+            setFactoryStatus(isSingle ? 'Single Ch' : 'Running', 'bg-teal-950 text-teal-300 border-teal-700');
 
             try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.acquire('CheatSheetFactory'); } catch (_) {}
             if (state.keepScreenAwake !== false) { try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(true); } catch (_) {} }
-            if (state.nightDimmer) await activateNightDimmer('Cheat Sheet Factory running...');
+            if (state.nightDimmer) await activateNightDimmer(isSingle ? (singleJob.courseCode + ' Ch ' + singleJob.chapter.number) : 'Cheat Sheet Factory running...');
 
             const warmSessions = {};
             try {
-                await runGlobalQueue(targets, warmSessions);
+                await runGlobalQueue(targets, warmSessions, directJobs);
                 if (isAborted) setFactoryStatus('Aborted', 'bg-rose-950 text-rose-300 border-rose-700');
                 else {
                     setFactoryStatus('Complete', 'bg-emerald-950 text-emerald-300 border-emerald-700');
@@ -2066,7 +2107,7 @@
             }
         }
 
-        btnMasterLaunch.onclick = launchFactory;
+        btnMasterLaunch.onclick = function() { launchFactory(null); };
         btnEmergencyAbort.onclick = function() {
             isAborted = true;
             try { Omni.studio.abort(); } catch (_) {}
