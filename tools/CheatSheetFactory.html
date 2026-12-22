@@ -656,8 +656,8 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
-        const PROMPT_SCHEMA_VERSION = 8;
-        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v8';
+        const PROMPT_SCHEMA_VERSION = 9;
+        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v9';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
         const SB_KEY_LS_KEY = 'omni_cheatsheet_sb_service_key_v1';
@@ -780,13 +780,19 @@
             '  ]',
             '}',
             '```',
+            'PRE-SECTION DICTIONARY / KEY VOCABULARY PAGES (page_type: "glossary"):',
+            '- Before diving into a major section that introduces heavy, unfamiliar academic words, weird vocabulary, idiomatic expressions, or technical sayings, include a sleek Pre-Section Dictionary sheet ("page_type":"glossary") right BEFORE that section\'s first teaching page.',
+            '- Include ONLY genuinely unfamiliar/tricky words, phrases, expressions, and sayings that will make the upcoming section click immediately — NEVER pad with basic everyday words (like "map" or "earth"), and NEVER waste a full page on 2-3 tiny terms (combine adjacent small subsections into one tight section/unit Dictionary sheet instead).',
+            '- Design each Dictionary sheet like a modern editorial back-of-the-book lexicon (no box soup!): crisp bold English term/phrase + optional root/pronunciation hint + razor-short plain meaning + natural Amharic "aha!" gloss + 1 tiny usage example, with a clean live filter/search input on the page when helpful.',
+            '- Regular teaching pages MUST set "page_type":"sheet"; Dictionary pages MUST set "page_type":"glossary" (sharing that section\'s section_id and section_title).',
+            '',
             'Batch sizing law: group 2-3 complete exhaustive HTML pages per batch turn. Never cap a dense chapter artificially. Sibling pages of the same section share the exact same section_id and section_title. Stop after listing the plan and wait for approval.',
             '',
             '--- TURN 2+: BATCH HTML DELIVERY ---',
             'Output ONLY raw HTML pages wrapped strictly in <!-- CS_PAGE_START --> ... <!-- CS_PAGE_END --> (no greeting, no prose, no markdown fences).',
             'Directly after <!-- CS_PAGE_START --> put ONE unbroken line:',
-            '<!-- CS_PAGE_META {"page":1,"section_id":"1.1","section_title":"Exact English Textbook Section Title","short_title":"Punchy Title (EN/AM)","book_pages":[1,2],"keywords":["kw1","kw2","kw3","kw4","kw5"]} -->',
-            'followed by the complete <!DOCTYPE html>...</html> page.',
+            '<!-- CS_PAGE_META {"page":1,"page_type":"glossary","section_id":"1.1","section_title":"Exact English Textbook Section Title","short_title":"Key Terms: Intro & Scope","book_pages":[1,2],"keywords":["kw1","kw2","kw3","kw4","kw5"]} -->',
+            '(use "page_type":"glossary" for pre-section Dictionary sheets and "page_type":"sheet" for normal teaching sheets) followed by the complete <!DOCTYPE html>...</html> page.',
             'Do NOT include is_free or gating flags.',
             '',
             '=====================================================================',
@@ -907,17 +913,23 @@
             '  ]',
             '}',
             '```',
+            'PRE-SECTION DICTIONARY / KEY VOCABULARY PAGES (page_type: "glossary"):',
+            '- Before starting a major section that introduces unfamiliar academic terms, heavy vocabulary, idiomatic expressions, or technical sayings, place a crisp Pre-Section Dictionary sheet ("page_type":"glossary") right BEFORE that section\'s first visual sheet.',
+            '- Include ONLY genuinely unfamiliar/tricky words, phrases, and expressions that make the upcoming section click immediately — NEVER pad with obvious basic words, and NEVER burn a whole page on 2-3 tiny terms (group tiny adjacent subsections into one tight Dictionary sheet when needed).',
+            '- Style each Dictionary sheet like a sleek editorial back-of-the-book lexicon (no box soup!): bold English term + short plain definition + quick Amharic "aha!" gloss + 1 crisp context phrase, plus an optional live quick-filter bar when helpful.',
+            '- Regular visual sheets set "page_type":"sheet"; Dictionary sheets set "page_type":"glossary" (sharing that section\'s section_id and section_title).',
+            '',
             'Batch sizing law:',
             '- Group 2-3 complete HTML pages per batch turn (never cram 5+ rich interactive pages into one turn, and avoid burning extra turns on 1 page unless that single page is extraordinarily intricate).',
             '- Use AS MANY total pages and batches as needed so every concept breathes comfortably — never cap a dense chapter artificially.',
             '- When a large section spans multiple sibling cheat sheet pages, give ALL sibling pages the exact same section_id and section_title so LinkUp groups them cleanly.',
-            '- Below the json:plan block, list each planned page with its page, section_id, section_title, mapped book_pages (taken from [Page X] markers in the .md), visual/animation plan, interactive widget plan, and key exam traps. Stop and wait for approval.',
+            '- Below the json:plan block, list each planned page with its page, page_type, section_id, section_title, mapped book_pages (taken from [Page X] markers in the .md), visual/animation plan, interactive widget plan, and key exam traps. Stop and wait for approval.',
             '',
             '--- TURN 2+: BATCH HTML DELIVERY ---',
             'Output ONLY the raw wrapped HTML pages for the requested batch — NO greeting, NO prose commentary, NO markdown code fences wrapping the pages.',
             'Every single page in the batch MUST follow this exact wrapper:',
             '<!-- CS_PAGE_START -->',
-            '<!-- CS_PAGE_META {"page":1,"section_id":"1.1","section_title":"Exact English Textbook Section Title","short_title":"Short Card Title","book_pages":[1,2],"keywords":["term1","term2","term3","term4","term5"]} -->',
+            '<!-- CS_PAGE_META {"page":1,"page_type":"glossary","section_id":"1.1","section_title":"Exact English Textbook Section Title","short_title":"Short Card Title","book_pages":[1,2],"keywords":["term1","term2","term3","term4","term5"]} -->',
             '<!DOCTYPE html>',
             '<html lang="en" data-theme="dark">',
             '...complete self-contained visual cheat sheet page...',
@@ -928,6 +940,7 @@
             '- Must sit on ONE unbroken line directly after <!-- CS_PAGE_START -->.',
             '- Valid strict JSON (double quotes only, no trailing commas, no raw newlines inside strings).',
             '- page: sequential integer inside the chapter (1, 2, 3, ...).',
+            '- page_type: "glossary" for pre-section Dictionary sheets, or "sheet" for regular visual sheets.',
             '- section_id: textbook section string (e.g., "1.1", "1.2.1", or "1.3-1.4").',
             '- section_title: exact English section title from the chapter TOC (for grouping & outlines).',
             '- short_title: punchy 2-4 word title for mobile chips/headers.',
@@ -1388,6 +1401,7 @@
                     course_code: normCourse,
                     chapter_num: chNum,
                     page_number: pn,
+                    page_type: (String(p.page_type || '').toLowerCase() === 'glossary') ? 'glossary' : 'sheet',
                     section_id: String(p.section_id || ''),
                     section_title: String(p.section_title || ('Section ' + (p.section_id || pn))),
                     short_title: String(p.short_title || p.section_title || ('Page ' + pn)),
@@ -2194,6 +2208,7 @@
                 const pageNum = parseInt(meta.page, 10) || (fallbackStartPage + pages.length);
                 const cleanMeta = {
                     page: pageNum,
+                    page_type: (String(meta.page_type || '').toLowerCase() === 'glossary') ? 'glossary' : 'sheet',
                     section_id: String(meta.section_id || ''),
                     section_title: String(meta.section_title || ('Section ' + (meta.section_id || pageNum))),
                     short_title: String(meta.short_title || meta.section_title || ('Page ' + pageNum)),
@@ -2218,6 +2233,7 @@
                     const pageNum = parseInt(meta.page, 10) || (fallbackStartPage + pages.length);
                     const cleanMeta = {
                         page: pageNum,
+                        page_type: (String(meta.page_type || '').toLowerCase() === 'glossary') ? 'glossary' : 'sheet',
                         section_id: String(meta.section_id || ''),
                         section_title: String(meta.section_title || ('Section ' + (meta.section_id || pageNum))),
                         short_title: String(meta.short_title || meta.section_title || ('Page ' + pageNum)),
@@ -2441,6 +2457,7 @@
                                     manifestByPage.set(pNum, {
                                         page: pNum,
                                         file: fileName,
+                                        page_type: item.meta.page_type || 'sheet',
                                         section_id: item.meta.section_id,
                                         section_title: item.meta.section_title,
                                         short_title: item.meta.short_title,
