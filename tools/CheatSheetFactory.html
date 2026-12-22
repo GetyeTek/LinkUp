@@ -607,7 +607,7 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State
-        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v3';
+        const STORAGE_KEY = 'omni_cheatsheet_factory_state_v4';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
 
         const DEFAULT_SYS_PROMPT = [
@@ -636,11 +636,16 @@
             '  - Whenever displaying comparison columns, rankings, or relative relationships (A relative to B, cause vs effect, before vs after), label the exact direction explicitly so a fast-scanning student never reads the relationship backwards.',
             '',
             '=====================================================================',
-            '2. GENEROUS INLINE AMHARIC (PRIMARY ENGLISH, NO TOGGLE)',
+            '2. RICH INLINE AMHARIC CLARIFICATIONS (PRIMARY ENGLISH, NO TOGGLE)',
             '=====================================================================',
             '- Keep all headings, academic terminology, theorist names, laws, formulas, classifications, and exam spellings strictly in English.',
-            '- DO NOT be frugal with Amharic! While English stays primary and you do NOT translate every single sentence verbatim, students LOVE seeing ideas explained warmly inline in Amharic.',
-            '- Weave natural, clear, conversational Amharic sentences and micro-explanations throughout every page: right after tricky definitions, inside confused-pair comparisons, beside core takeaways, and next to major exam traps.',
+            '- DO NOT be frugal with Amharic, and DO NOT drop only 1-2 Amharic notes at the top of a page and forget the rest! English remains primary (do not translate every sentence verbatim), yet Amharic should feel generously woven throughout EVERY major band of every page so tough ideas click immediately.',
+            '- Place natural inline Amharic right where students actually need it:',
+            '  1. Weird, heavy, or unfamiliar academic terms: add a crisp short Amharic gloss in parentheses on first mention (so students never stumble over vocab while scanning).',
+            '  2. Tricky definitions, cause-and-effect steps, and mechanisms: follow with a short, warm Amharic sentence that makes the idea click like a sharp campus tutor.',
+            '  3. Confused-pair comparisons & distinctions: add a sharp 1-line Amharic contrast hook separating the two look-alikes.',
+            '  4. Key diagram/animation captions (when abstract): include a quick Amharic takeaway clue.',
+            '  5. Exam traps, exceptions, and self-check/review answer reveals: reinforce the "aha!" moment in Amharic.',
             '- Use real English technical words inside Amharic explanations (natural Ethiopian university code-switching) rather than awkward phonetic transliteration.',
             '- Load Noto Sans Ethiopic alongside your display, body, and mono fonts from Google Fonts (with graceful system fallbacks).',
             '- Do NOT build any language toggle button.',
@@ -740,7 +745,7 @@
             '- Every page has <!-- CS_PAGE_START -->, valid single-line <!-- CS_PAGE_META {...} -->, complete <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->.',
             '- Zero box soup, vibrant editorial color pop, zero dim charcoal text, zero tiny labels shrunk inside wide SVGs.',
             '- Balanced & complete mastery depth (no compressed/skipped sections; faulty source OCR/metadata silently forgiven).',
-            '- Generous, natural inline Amharic clarifying sentences woven throughout (English primary, no toggle).',
+            '- Amharic is NOT restricted to 1-2 boxes near the top: unfamiliar/heavy terms, tricky steps, confused pairs, key visual captions, exam traps, and review reveals throughout the page all get helpful inline Amharic (English primary, no toggle).',
             '- Clear direction labels on comparisons/rankings; clip-free flip-card sizing; @media (prefers-reduced-motion: reduce) included.',
             '- Every animation/visual has a 1-line explanation caption; every interactive element has an explicit label AND a subtle pulsing cue that calms after interaction.',
             '- Live set-theme postMessage listener works in dark & light modes; zero paywall overlays, zoom sliders, or bottom nav docks.'
@@ -1718,7 +1723,7 @@
             let batchesCount = 1;
             let totalTurns = state.promptSteps.length;
             let turnIdx = 0;
-            const manifestPages = [];
+            const manifestByPage = new Map();
             let nextFallbackPageNum = 1;
 
             while (turnIdx < totalTurns) {
@@ -1821,16 +1826,29 @@
                                 if (extracted.length === 0) {
                                     throw new Error('QC Failed: 0 valid CS_PAGE blocks found in batch ' + batchNum);
                                 }
+                                // Deduplicate by page number inside the batch (latest wins)
+                                const batchUnique = new Map();
                                 for (let pIdx = 0; pIdx < extracted.length; pIdx++) {
                                     const item = extracted[pIdx];
-                                    const fileName = 'page_' + pad2(item.meta.page) + '.html';
+                                    batchUnique.set(item.meta.page, item);
+                                }
+                                const dupCount = extracted.length - batchUnique.size;
+                                if (dupCount > 0) {
+                                    chLog('🧹 Deduplicated ' + dupCount + ' repeated page block(s) in batch ' + batchNum, 'text-amber-300');
+                                }
+                                const orderedBatch = Array.from(batchUnique.values()).sort(function(a, b) { return a.meta.page - b.meta.page; });
+                                for (let pIdx = 0; pIdx < orderedBatch.length; pIdx++) {
+                                    const item = orderedBatch[pIdx];
+                                    const pNum = item.meta.page;
+                                    const fileName = 'page_' + pad2(pNum) + '.html';
                                     await Omni.fs.write(outDir + '/' + fileName, item.html);
                                     const kb = item.html.length / 1024;
+                                    const alreadySaved = manifestByPage.has(pNum);
                                     totalKbAccumulator += kb;
-                                    totalPagesAccumulator += 1;
-                                    nextFallbackPageNum = Math.max(nextFallbackPageNum, item.meta.page + 1);
-                                    manifestPages.push({
-                                        page: item.meta.page,
+                                    if (!alreadySaved) totalPagesAccumulator += 1;
+                                    nextFallbackPageNum = Math.max(nextFallbackPageNum, pNum + 1);
+                                    manifestByPage.set(pNum, {
+                                        page: pNum,
                                         file: fileName,
                                         section_id: item.meta.section_id,
                                         section_title: item.meta.section_title,
@@ -1839,7 +1857,7 @@
                                         keywords: item.meta.keywords,
                                         bytes: item.html.length
                                     });
-                                    chLog('💾 Saved ' + fileName + ' [' + (item.meta.section_id || '?') + '] (' + kb.toFixed(1) + ' KB)', 'text-teal-300');
+                                    chLog('💾 Saved ' + fileName + (alreadySaved ? ' (replaced)' : '') + ' [' + (item.meta.section_id || '?') + '] (' + kb.toFixed(1) + ' KB)', 'text-teal-300');
                                 }
                                 document.getElementById('stat-pages-saved').textContent = totalPagesAccumulator + ' Pages';
                                 document.getElementById('stat-kb-saved').textContent = totalKbAccumulator.toFixed(1) + ' KB';
@@ -1892,8 +1910,8 @@
                 turnIdx++;
             }
 
-            if (chapterOk && state.autoSplit && manifestPages.length > 0) {
-                manifestPages.sort(function(a, b) { return a.page - b.page; });
+            if (chapterOk && state.autoSplit && manifestByPage.size > 0) {
+                const manifestPages = Array.from(manifestByPage.values()).sort(function(a, b) { return a.page - b.page; });
                 const manifest = {
                     course_code: courseCode,
                     chapter_num: chapter.number,
@@ -1906,7 +1924,7 @@
                     pages: manifestPages
                 };
                 await Omni.fs.write(outDir + '/manifest.json', JSON.stringify(manifest, null, 2));
-                chLog('📦 Wrote manifest.json (' + manifestPages.length + ' pages indexed)', 'text-emerald-300 font-bold');
+                chLog('📦 Wrote manifest.json (' + manifestPages.length + ' unique pages indexed)', 'text-emerald-300 font-bold');
             }
 
             try {
