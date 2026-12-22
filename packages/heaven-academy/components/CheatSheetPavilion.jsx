@@ -1,0 +1,297 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { supabase, getCachedBookCover, usePlatform } from '@linkup-platform/sdk-core';
+import CheatSheetViewer from './CheatSheetViewer.jsx';
+import './CheatSheetPavilion.css';
+
+const CheatSheetPavilion = ({ onClose }) => {
+    const { theme, t } = usePlatform();
+    const isLight = theme === 'light';
+
+    const [courses, setCourses] = useState([]);
+    const [loadingCourses, setLoadingCourses] = useState(true);
+    const [coursesError, setCoursesError] = useState('');
+
+    const [selectedCourse, setSelectedCourse] = useState(null);
+    const [chapters, setChapters] = useState([]);
+    const [loadingChapters, setLoadingChapters] = useState(false);
+
+    const [searchQuery, setSearchQuery] = useState('');
+    const [searchResults, setSearchResults] = useState([]);
+    const [searching, setSearching] = useState(false);
+
+    const [activeViewer, setActiveViewer] = useState(null); // { courseCode, chapterNum, chapterTitle, pageNumber }
+
+    const fetchCourses = useCallback(async () => {
+        setLoadingCourses(true);
+        setCoursesError('');
+        try {
+            const { data, error } = await supabase.rpc('get_cheat_sheet_courses');
+            if (error) throw error;
+            setCourses(Array.isArray(data) ? data : []);
+        } catch (err) {
+            setCoursesError(err.message || 'Failed to load cheat sheet courses.');
+        } finally {
+            setLoadingCourses(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchCourses();
+    }, [fetchCourses]);
+
+    const openCourse = async (course) => {
+        setSelectedCourse(course);
+        setLoadingChapters(true);
+        try {
+            const { data, error } = await supabase.rpc('get_cheat_sheet_chapters', {
+                p_course_code: course.course_code
+            });
+            if (error) throw error;
+            setChapters(Array.isArray(data) ? data : []);
+        } catch (err) {
+            console.warn('[CheatSheets] Chapter load error:', err.message);
+            setChapters([]);
+        } finally {
+            setLoadingChapters(false);
+        }
+    };
+
+    // Debounced metadata search
+    useEffect(() => {
+        const q = searchQuery.trim();
+        if (!q) {
+            setSearchResults([]);
+            setSearching(false);
+            return;
+        }
+        setSearching(true);
+        const timer = setTimeout(async () => {
+            try {
+                const { data, error } = await supabase.rpc('search_cheat_sheets', {
+                    p_query: q,
+                    p_course_code: selectedCourse?.course_code || null,
+                    p_limit: 30
+                });
+                if (!error && Array.isArray(data)) {
+                    setSearchResults(data);
+                } else {
+                    setSearchResults([]);
+                }
+            } catch (e) {
+                setSearchResults([]);
+            } finally {
+                setSearching(false);
+            }
+        }, 260);
+        return () => clearTimeout(timer);
+    }, [searchQuery, selectedCourse]);
+
+    const handleBack = () => {
+        if (searchQuery.trim()) {
+            setSearchQuery('');
+        } else if (selectedCourse) {
+            setSelectedCourse(null);
+            setChapters([]);
+        } else {
+            onClose?.();
+        }
+    };
+
+    return (
+        <div className={`csp-overlay ${isLight ? 'is-light' : ''}`} onTouchStart={(e) => e.stopPropagation()}>
+            <header className="csp-header">
+                <button className="csp-back-btn" onClick={handleBack}>
+                    <i className="fas fa-chevron-left"></i>
+                </button>
+                <h2>
+                    {selectedCourse
+                        ? (selectedCourse.title || selectedCourse.course_code.replace(/_/g, ' '))
+                        : t('cheat_sheets', 'Cheat Sheets')}
+                </h2>
+            </header>
+
+            {/* Instant Search Bar */}
+            <div className="csp-search-wrap">
+                <div className="csp-search-box">
+                    <i className="fas fa-search"></i>
+                    <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={
+                            selectedCourse
+                                ? `Search ${selectedCourse.course_code.replace(/_/g, ' ')} sheets, topics, keywords...`
+                                : 'Search any topic, section or keyword...'
+                        }
+                    />
+                    {searchQuery && (
+                        <button className="csp-clear-btn" onClick={() => setSearchQuery('')}>
+                            <i className="fas fa-times"></i>
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            <main className="csp-scroll-body">
+                {searchQuery.trim() ? (
+                    <>
+                        <span className="csp-section-tag">
+                            {searching ? 'Searching...' : `${searchResults.length} matching sheet${searchResults.length === 1 ? '' : 's'}`}
+                        </span>
+                        {searching ? (
+                            <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--accent-teal)' }}>
+                                <i className="fas fa-circle-notch fa-spin fa-lg"></i>
+                            </div>
+                        ) : searchResults.length === 0 ? (
+                            <div className="csp-empty">
+                                <i className="fas fa-search"></i>
+                                <p>No cheat sheets match "{searchQuery}".</p>
+                            </div>
+                        ) : (
+                            searchResults.map((hit) => (
+                                <div
+                                    key={hit.id}
+                                    className="csp-chapter-card"
+                                    onClick={() => setActiveViewer({
+                                        courseCode: hit.course_code,
+                                        chapterNum: hit.chapter_num,
+                                        chapterTitle: hit.chapter_title,
+                                        pageNumber: hit.page_number
+                                    })}
+                                >
+                                    <div className="csp-ch-top">
+                                        <span className="csp-ch-num">
+                                            {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • §${hit.section_id}` : ''}
+                                        </span>
+                                        {hit.is_locked ? (
+                                            <span className="csp-badge gold"><i className="fas fa-lock"></i> Gold</span>
+                                        ) : (
+                                            <span className="csp-badge teal">Sheet {hit.page_number}</span>
+                                        )}
+                                    </div>
+                                    <div className="csp-ch-title">{hit.short_title || hit.section_title}</div>
+                                    <div className="csp-ch-foot">
+                                        <span>{hit.section_title}</span>
+                                        {Array.isArray(hit.book_pages) && hit.book_pages.length > 0 && (
+                                            <span>Book p.{hit.book_pages.join(', ')}</span>
+                                        )}
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </>
+                ) : selectedCourse ? (
+                    <>
+                        <span className="csp-section-tag">
+                            {selectedCourse.course_code.replace(/_/g, ' ')} • Chapters
+                        </span>
+                        {loadingChapters ? (
+                            <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--accent-teal)' }}>
+                                <i className="fas fa-circle-notch fa-spin fa-2x"></i>
+                            </div>
+                        ) : chapters.length === 0 ? (
+                            <div className="csp-empty">
+                                <i className="fas fa-layer-group"></i>
+                                <p>No chapters published for this course yet.</p>
+                            </div>
+                        ) : (
+                            chapters.map((ch) => (
+                                <div
+                                    key={ch.id}
+                                    className="csp-chapter-card"
+                                    onClick={() => setActiveViewer({
+                                        courseCode: ch.course_code,
+                                        chapterNum: ch.chapter_num,
+                                        chapterTitle: ch.chapter_title,
+                                        pageNumber: 1
+                                    })}
+                                >
+                                    <div className="csp-ch-top">
+                                        <span className="csp-ch-num">Chapter {ch.chapter_num}</span>
+                                        {ch.locked_pages > 0 ? (
+                                            <span className="csp-badge gold">
+                                                {ch.free_pages > 0 ? `${ch.free_pages} Free • ` : ''}{ch.locked_pages} Gold
+                                            </span>
+                                        ) : (
+                                            <span className="csp-badge teal">{ch.total_pages} Sheets</span>
+                                        )}
+                                    </div>
+                                    <div className="csp-ch-title">{ch.chapter_title}</div>
+                                    {ch.plan_summary && (
+                                        <div className="csp-ch-summary">{ch.plan_summary}</div>
+                                    )}
+                                    <div className="csp-ch-foot">
+                                        <span>{ch.total_pages} visual sheets</span>
+                                        {ch.section_count > 0 && <span>{ch.section_count} sections</span>}
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </>
+                ) : (
+                    <>
+                        <span className="csp-section-tag">Visual Quick Reference</span>
+                        {loadingCourses ? (
+                            <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--accent-teal)' }}>
+                                <i className="fas fa-circle-notch fa-spin fa-2x"></i>
+                            </div>
+                        ) : coursesError ? (
+                            <div className="csp-empty">
+                                <i className="fas fa-triangle-exclamation" style={{ color: '#fb7185' }}></i>
+                                <p>{coursesError}</p>
+                            </div>
+                        ) : courses.length === 0 ? (
+                            <div className="csp-empty">
+                                <i className="fas fa-layer-group"></i>
+                                <p>No cheat sheets published yet. Push a chapter from Cheat Sheet Factory and it will appear right here!</p>
+                            </div>
+                        ) : (
+                            courses.map((course) => {
+                                const codeWithSpace = course.course_code.replace(/_/g, ' ');
+                                const cover = course.cover_url || getCachedBookCover(codeWithSpace) || getCachedBookCover(course.course_code) || getCachedBookCover(course.book_title || course.title);
+                                return (
+                                    <div
+                                        key={course.course_code}
+                                        className="csp-course-card"
+                                        onClick={() => openCourse(course)}
+                                        style={cover ? {
+                                            backgroundImage: `${isLight
+                                                ? 'linear-gradient(135deg, rgba(255,255,255,0.88) 0%, rgba(244,246,249,0.95) 100%)'
+                                                : 'linear-gradient(135deg, rgba(12,16,24,0.72) 0%, rgba(10,12,18,0.88) 100%)'}, url("${cover}")`,
+                                            backgroundSize: 'cover',
+                                            backgroundPosition: 'center'
+                                        } : {}}
+                                    >
+                                        <div className="csp-course-icon">
+                                            <i className="fas fa-layer-group"></i>
+                                        </div>
+                                        <div className="csp-course-info">
+                                            <div className="csp-course-code">{codeWithSpace}</div>
+                                            <div className="csp-course-title">{course.title}</div>
+                                            <div className="csp-course-meta">
+                                                {course.chapter_count} chapter{course.chapter_count === 1 ? '' : 's'}
+                                            </div>
+                                        </div>
+                                        <div className="csp-badge">{course.total_pages} Sheets</div>
+                                    </div>
+                                );
+                            })
+                        )}
+                    </>
+                )}
+            </main>
+
+            {activeViewer && (
+                <CheatSheetViewer
+                    courseCode={activeViewer.courseCode}
+                    chapterNum={activeViewer.chapterNum}
+                    chapterTitle={activeViewer.chapterTitle}
+                    initialPageNumber={activeViewer.pageNumber}
+                    onClose={() => setActiveViewer(null)}
+                />
+            )}
+        </div>
+    );
+};
+
+export default CheatSheetPavilion;
