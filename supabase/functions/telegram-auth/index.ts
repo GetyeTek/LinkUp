@@ -134,7 +134,8 @@ serve(async (req) => {
         linkUserId = userRes.user.id;
       }
 
-      const state = `lu_tg_${randomToken(24)}`;
+      const platformPrefix = body.platform === "android" ? "lu_tg_android_" : "lu_tg_";
+      const state = `${platformPrefix}${randomToken(24)}`;
       const nonce = randomToken(24);
       const codeVerifier = randomToken(32);
       const codeChallenge = await sha256Base64Url(codeVerifier);
