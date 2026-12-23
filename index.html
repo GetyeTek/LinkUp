@@ -4,6 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
     <title>LinkUp | Unified Platform</title>
+    <script>
+      (function() {
+        try {
+          var p = new URLSearchParams(window.location.search);
+          var st = p.get('state') || '';
+          if (st.indexOf('lu_tg_android_') === 0 && (p.get('code') || p.get('error'))) {
+            var deepLink = 'linkup://tg-callback' + window.location.search;
+            window.location.replace(deepLink);
+            window.addEventListener('DOMContentLoaded', function() {
+              document.body.innerHTML = '<div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#07080B;color:#F3F4F6;font-family:Poppins,sans-serif;text-align:center;padding:24px;">' +
+                '<h2 style="margin:0 0 10px 0;color:#3EE4C0;">Returning to LinkUp...</h2>' +
+                '<p style="color:#9CA3AF;font-size:14px;max-width:300px;margin:0 0 22px 0;">Tap below if the app did not open automatically.</p>' +
+                '<a href="' + deepLink.replace(/"/g, '&quot;') + '" style="background:#3EE4C0;color:#06090B;padding:12px 24px;border-radius:12px;font-weight:700;text-decoration:none;">Open LinkUp App</a>' +
+                '</div>';
+            });
+          }
+        } catch (e) {}
+      })();
+    </script>
     
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
