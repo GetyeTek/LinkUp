@@ -659,7 +659,7 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
-        const PROMPT_SCHEMA_VERSION = 12;
+        const PROMPT_SCHEMA_VERSION = 13;
         const STORAGE_KEY = 'omni_cheatsheet_factory_state_v10';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
@@ -797,7 +797,15 @@
             '- Before diving into a major section that introduces heavy, unfamiliar academic words, weird vocabulary, idiomatic expressions, or technical sayings, include a sleek Pre-Section Dictionary sheet ("page_type":"glossary") right BEFORE that section\'s first teaching page.',
             '- Include ONLY genuinely unfamiliar/tricky words, phrases, expressions, and sayings that will make the upcoming section click immediately — NEVER pad with basic everyday words (like "map" or "earth"), and NEVER waste a full page on 2-3 tiny terms (combine adjacent small subsections into one tight section/unit Dictionary sheet instead).',
             '- Keep Dictionary sheets ULTRA-CLEAN & UNCLUTTERED: DO NOT include noisy IPA phonetic pronunciation strings (like /ˈspeɪ.ʃəl/) or filler metadata! Show strictly: bold Term/Phrase + razor-short plain meaning + natural Amharic "aha!" gloss + 1 micro context example (with a root tip only when it genuinely unlocks multiple exam words).',
-            '- DISTINCT VISUAL IDENTITY AT A GLANCE: Do NOT style Dictionary sheets like regular teaching pages! Give every "page_type":"glossary" page its own unmistakable editorial Lexicon / Back-of-Book Dictionary look — e.g. warm amber/gold lexicon accents, dictionary index spine/eyebrow, clean ruled two-column lexicon entries (or sleek A-Z/category index feel), and subtle live search/filter bar — while still avoiding box soup and honoring dark/light theme tokens.',
+            '- DISTINCT VISUAL IDENTITY AT A GLANCE: Do NOT style Dictionary sheets like regular teaching pages! Give every "page_type":"glossary" page its own unmistakable editorial Lexicon / Back-of-Book Dictionary look — e.g. warm amber/gold lexicon accents, dictionary index spine/eyebrow, clean ruled lexicon entries (single-column on mobile for easy thumb-highlighting, optional 2-column on wide screens), and a subtle live search/filter bar — while still avoiding box soup and honoring dark/light theme tokens.',
+            '- TARGETABLE & PICK-APARTABLE GLOSSARY DOM CONTRACT (MANDATORY ON EVERY "glossary" PAGE):',
+            '  - Wrap the entries list in <section data-glossary-list> (or <div data-glossary-list>) and wrap EACH word/phrase entry in its own element with: data-glossary-entry data-term="exact term" (e.g. <article data-glossary-entry data-term="Spatial Analysis">).',
+            '  - Inside each entry, tag every semantic piece cleanly so LinkUp can extract, bookmark, jump to, or highlight any word programmatically:',
+            '    * data-glossary-term -> the bold Term/Phrase',
+            '    * data-glossary-meaning -> the razor-short plain meaning',
+            '    * data-glossary-amharic -> the natural Amharic "aha!" gloss',
+            '    * data-glossary-example -> the micro context example (plus optional data-glossary-root if a root tip is shown)',
+            '  - HIGHLIGHT & FILTER SAFETY: Keep entries user-selectable (never user-select: none on text). If you include a live search/filter bar, filter entries strictly by toggling a CSS class or the hidden attribute on [data-glossary-entry] — NEVER rewrite or destroy innerHTML so highlights, scroll targets, and injected UI hooks stay intact.',
             '- Regular teaching pages MUST set "page_type":"sheet"; Dictionary pages MUST set "page_type":"glossary" (sharing that section\'s section_id and section_title).',
             '',
             'ZERO PRODUCTION META-TALK: NEVER mention "Batch 1", "Batch 2", "Batch 3", "Batch 4", or "Turn" inside any student-facing HTML! When bridging to the next sheet at the bottom, reference only the next page/topic naturally (or just move straight on cleanly).',
@@ -817,7 +825,7 @@
             '- Natural Addis Ababa Amharic code-switching with real English academic terms preserved verbatim.',
             '- {{USER_NAME}} appears naturally & sparingly; EVERY gendered verb/pronoun uses {{g:male|female|neutral}} accurately.',
             '- Vibrant editorial anti-box-soup UI, crisp contrast, viewBox <= 380 for labeled SVGs, reduced-motion safety, 1-line captions on visuals, smart per-zone sentence-case animated hand cues, sticky mnemonics/analogies, and strong exam traps.',
-            '- Zero mentions of "Batch 1/2/3/4" or "Turn" inside student-facing HTML; glossary pages look visually distinct as clean, uncluttered dictionaries (zero IPA phonetic clutter).',
+            '- Zero mentions of "Batch 1/2/3/4" or "Turn" inside student-facing HTML; glossary pages look visually distinct as clean, uncluttered dictionaries (zero IPA phonetic clutter) and strictly include data-glossary-list, data-glossary-entry, data-term, and data-glossary-term/meaning/amharic/example hooks.',
             '- Valid single-line CS_PAGE_META, complete HTML, live set-theme listener, zero gate/dock/framework clutter.'
         ].join('\n');
 
@@ -933,7 +941,15 @@
             '- Before starting a major section that introduces unfamiliar academic terms, heavy vocabulary, idiomatic expressions, or technical sayings, place a crisp Pre-Section Dictionary sheet ("page_type":"glossary") right BEFORE that section\'s first visual sheet.',
             '- Include ONLY genuinely unfamiliar/tricky words, phrases, and expressions that make the upcoming section click immediately — NEVER pad with obvious basic words, and NEVER burn a whole page on 2-3 tiny terms (group tiny adjacent subsections into one tight Dictionary sheet when needed).',
             '- Keep Dictionary sheets ULTRA-CLEAN & UNCLUTTERED: DO NOT include noisy IPA phonetic pronunciation strings (like /ˈspeɪ.ʃəl/) or extra clutter! Show strictly: bold Term/Phrase + short plain definition + quick Amharic "aha!" gloss + 1 crisp context example.',
-            '- DISTINCT VISUAL IDENTITY AT A GLANCE: Give every "page_type":"glossary" page its own unmistakable editorial Lexicon / Back-of-Book Dictionary visual feel (e.g. warm amber/gold lexicon accents, dictionary index header, ruled two-column lexicon list, sleek search/filter bar) so students recognize it immediately as a Dictionary page rather than a normal teaching sheet — still zero box soup and fully dark/light adaptive.',
+            '- DISTINCT VISUAL IDENTITY AT A GLANCE: Give every "page_type":"glossary" page its own unmistakable editorial Lexicon / Back-of-Book Dictionary visual feel (e.g. warm amber/gold lexicon accents, dictionary index header, clean ruled lexicon list that stays single-column on mobile for easy thumb-highlighting, and a sleek search/filter bar) so students recognize it immediately as a Dictionary page rather than a normal teaching sheet — still zero box soup and fully dark/light adaptive.',
+            '- TARGETABLE & PICK-APARTABLE GLOSSARY DOM CONTRACT (MANDATORY ON EVERY "glossary" PAGE):',
+            '  - Wrap the entries list in <section data-glossary-list> (or <div data-glossary-list>) and wrap EACH word/phrase entry in its own element with: data-glossary-entry data-term="exact term" (e.g. <article data-glossary-entry data-term="Spatial Analysis">).',
+            '  - Inside each entry, tag every semantic piece cleanly so LinkUp can extract, bookmark, jump to, or highlight any word programmatically:',
+            '    * data-glossary-term -> the bold Term/Phrase',
+            '    * data-glossary-meaning -> the short plain definition',
+            '    * data-glossary-amharic -> the quick Amharic "aha!" gloss',
+            '    * data-glossary-example -> the crisp context example',
+            '  - HIGHLIGHT & FILTER SAFETY: Keep entries user-selectable (never user-select: none on text). If you include a live search/filter bar, filter entries strictly by toggling a CSS class or the hidden attribute on [data-glossary-entry] — NEVER rewrite or destroy innerHTML so highlights, scroll targets, and injected UI hooks stay intact.',
             '- Regular visual sheets set "page_type":"sheet"; Dictionary sheets set "page_type":"glossary" (sharing that section\'s section_id and section_title).',
             '',
             'ZERO PRODUCTION META-TALK: NEVER mention "Batch 1", "Batch 2", "Batch 3", "Turn", or internal batch splits anywhere inside student-facing HTML — just bridge cleanly to the next page/topic or end naturally.',
@@ -976,7 +992,7 @@
             '- Clear direction labels on comparisons/rankings; clip-free flip-card sizing; @media (prefers-reduced-motion: reduce) included.',
             '- Tricky lists, sequences, formulas, and look-alike terms include genuinely sticky mnemonics, memory hooks, or familiar everyday analogies.',
             '- Every animation/visual has a 1-line explanation caption; each interactive zone has a sentence-case action label (no ALL CAPS) + ONE animated tapping/sliding hand icon that fades ONLY for that zone after the user interacts with it.',
-            '- Zero mentions of "Batch 1/2/3/4" or "Turn" inside student-facing HTML; glossary pages look visually distinct as clean, uncluttered dictionaries (zero IPA phonetic clutter).',
+            '- Zero mentions of "Batch 1/2/3/4" or "Turn" inside student-facing HTML; glossary pages look visually distinct as clean, uncluttered dictionaries (zero IPA phonetic clutter) and strictly include data-glossary-list, data-glossary-entry, data-term, and data-glossary-term/meaning/amharic/example hooks.',
             '- Live set-theme postMessage listener works in dark & light modes; zero paywall overlays, zoom sliders, or bottom nav docks.'
         ].join('\n');
 
@@ -1320,11 +1336,17 @@
                     if (diskRaw) parsed = JSON.parse(diskRaw);
                 }
                 if (parsed) {
-                    const sameSchema = parsed.promptSchemaVersion === PROMPT_SCHEMA_VERSION;
-                    if (!sameSchema) {
-                        // Upgrade Flashcards built-in prompt/steps to batched + highlighting schema without wiping custom CS/AM prompts or fleet/queue state
-                        delete parsed.fcSysPrompt;
-                        delete parsed.fcPromptSteps;
+                    const prevSchema = parsed.promptSchemaVersion || 0;
+                    if (prevSchema < PROMPT_SCHEMA_VERSION) {
+                        // Upgrade built-in prompts when schema advances without wiping fleet/queue/course progress
+                        if (prevSchema < 12) {
+                            delete parsed.fcSysPrompt;
+                            delete parsed.fcPromptSteps;
+                        }
+                        if (prevSchema < 13) {
+                            delete parsed.sysPrompt;
+                            delete parsed.amSysPrompt;
+                        }
                         parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                     }
                     Object.assign(state, parsed);
