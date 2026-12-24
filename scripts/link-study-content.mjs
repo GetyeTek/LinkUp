@@ -19,7 +19,9 @@ const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const EMBEDDING_MODEL = (process.env.EMBEDDING_MODEL || 'gemini-embedding-001').trim();
 const EMBEDDING_DIM = 768;
-const EMBED_BATCH_SIZE = 32;
+const EMBED_BATCH_SIZE = Math.max(1, parseInt(process.env.EMBED_BATCH_SIZE || '6', 10));
+const EMBED_MAX_CHARS = Math.max(200, parseInt(process.env.EMBED_MAX_CHARS || '1100', 10));
+const EMBED_DELAY_MS = Math.max(0, parseInt(process.env.EMBED_DELAY_MS || '1400', 10));
 const TARGET_COURSE = normCourse(process.env.TARGET_COURSE || '');
 const ONLY_ADAPTERS = new Set(
     String(process.env.ONLY_ADAPTERS || '')
@@ -159,44 +161,86 @@ async function cooldownKey(keyId, seconds = 300) {
     } catch (e) {}
 }
 
-async function embedBatchWithPool(texts, maxKeyRotations = 6) {
-    const requests = texts.map(text => ({
-        model: `models/${EMBEDDING_MODEL}`,
-        taskType: 'SEMANTIC_SIMILARITY',
-        outputDimensionality: EMBEDDING_DIM,
-        content: {
-            parts: [{ text: (text || 'study concept').slice(0, 2400) }]
-        }
-    }));
+function classifyGemini429(errBody) {
+    const compact = String(errBody || '').replace(/\s+/g, ' ').trim();
+    const isHardZeroOrDaily = /limit\s*[:=]\s*0\b/i.test(compact) || /PerDay/i.test(compact);
+    const delayMatch = compact.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i)
+        || compact.match(/retry in\s+(\d+(?:\.\d+)?)s/i);
+    const parsedDelay = delayMatch ? Math.ceil(parseFloat(delayMatch[1])) : 45;
+    const cooldownSec = isHardZeroOrDaily ? 1800 : Math.min(90, Math.max(20, parsedDelay));
+    return { compact, isHardZeroOrDaily, cooldownSec };
+}
 
+async function callEmbedRequest(apiKey, texts) {
+    const cleanTexts = texts.map(text => (text || 'study concept').slice(0, EMBED_MAX_CHARS));
+    if (cleanTexts.length === 1) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${EMBEDDING_MODEL}:embedContent?key=${apiKey}`;
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                model: `models/${EMBEDDING_MODEL}`,
+                taskType: 'SEMANTIC_SIMILARITY',
+                outputDimensionality: EMBEDDING_DIM,
+                content: { parts: [{ text: cleanTexts[0] }] }
+            })
+        });
+        if (!res.ok) return { ok: false, status: res.status, errBody: await res.text() };
+        const json = await res.json();
+        return { ok: true, vectors: [l2Normalize(json.embedding?.values || [])] };
+    }
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${EMBEDDING_MODEL}:batchEmbedContents?key=${apiKey}`;
+    const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            requests: cleanTexts.map(t => ({
+                model: `models/${EMBEDDING_MODEL}`,
+                taskType: 'SEMANTIC_SIMILARITY',
+                outputDimensionality: EMBEDDING_DIM,
+                content: { parts: [{ text: t }] }
+            }))
+        })
+    });
+    if (!res.ok) return { ok: false, status: res.status, errBody: await res.text() };
+    const json = await res.json();
+    const embs = Array.isArray(json.embeddings) ? json.embeddings : [];
+    if (embs.length !== cleanTexts.length) {
+        throw new Error(`Expected ${cleanTexts.length} embeddings, got ${embs.length}.`);
+    }
+    return { ok: true, vectors: embs.map(e => l2Normalize(e.values || [])) };
+}
+
+async function embedBatchWithPool(texts, maxKeyRotations = 8) {
     let lastErr = null;
     for (let attempt = 1; attempt <= maxKeyRotations; attempt++) {
         const keyObj = await getLeasedGeminiKey();
         try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${EMBEDDING_MODEL}:batchEmbedContents?key=${keyObj.api_key}`;
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ requests })
-            });
-
-            if (!res.ok) {
-                const errBody = await res.text();
-                if (res.status === 429) {
-                    await cooldownKey(keyObj.id, 300);
+            const out = await callEmbedRequest(keyObj.api_key, texts);
+            if (!out.ok) {
+                const { compact, isHardZeroOrDaily, cooldownSec } = classifyGemini429(out.errBody);
+                if (out.status === 429) {
+                    await cooldownKey(keyObj.id, cooldownSec);
                 }
-                lastErr = new Error(`[Key #${keyObj.id}] HTTP ${res.status}: ${errBody.slice(0, 220)}`);
-                console.warn(`⚠️ Embed attempt ${attempt}/${maxKeyRotations} failed (${lastErr.message}). Rotating key...`);
-                await sleep(res.status === 503 ? 3500 : 1200);
+                lastErr = new Error(`[Key #${keyObj.id} | size=${texts.length}] HTTP ${out.status}: ${compact.slice(0, 900)}`);
+                console.warn(`⚠️ Embed attempt ${attempt}/${maxKeyRotations} failed (${isHardZeroOrDaily ? 'HARD/DAILY' : 'RATE'} cd=${cooldownSec}s): ${lastErr.message}`);
+
+                // Auto-split on per-minute 429 burst if chunk > 1 and not a hard zero-quota key
+                if (out.status === 429 && !isHardZeroOrDaily && texts.length > 1) {
+                    const mid = Math.ceil(texts.length / 2);
+                    console.log(`   ✂️ Auto-splitting batch ${texts.length} -> [${mid}, ${texts.length - mid}] to stay under per-minute token cap...`);
+                    await sleep(1000);
+                    const left = await embedBatchWithPool(texts.slice(0, mid), maxKeyRotations);
+                    await sleep(900);
+                    const right = await embedBatchWithPool(texts.slice(mid), maxKeyRotations);
+                    return [...left, ...right];
+                }
+
+                await sleep(out.status === 503 ? 3500 : 1200);
                 continue;
             }
-
-            const json = await res.json();
-            const embs = Array.isArray(json.embeddings) ? json.embeddings : [];
-            if (embs.length !== texts.length) {
-                throw new Error(`Expected ${texts.length} embeddings, got ${embs.length}.`);
-            }
-            return embs.map(e => l2Normalize(e.values || []));
+            return out.vectors;
         } catch (err) {
             lastErr = err;
             if (attempt < maxKeyRotations) await sleep(1500);
@@ -728,7 +772,7 @@ async function run() {
                 for (const sr of (savedRows || [])) changedIds.add(sr.id);
 
                 console.log(`   ✅ Saved ${Math.min(i + EMBED_BATCH_SIZE, workQueue.length)}/${workQueue.length}`);
-                if (i + EMBED_BATCH_SIZE < workQueue.length) await sleep(350);
+                if (i + EMBED_BATCH_SIZE < workQueue.length) await sleep(EMBED_DELAY_MS);
             }
         }
     }
