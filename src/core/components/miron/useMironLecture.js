@@ -320,7 +320,6 @@ export const useMironLecture = ({
     const [brokenImageUrls, setBrokenImageUrls] = useState(() => new Set());
     const [completedQuizTimes, setCompletedQuizTimes] = useState(new Set());
     const [ccEnabled, setCcEnabled] = useState(false);
-    const [spotlightEnabled, setSpotlightEnabled] = useState(true);
     const [isNotesCollapsed, setIsNotesCollapsed] = useState(false);
     const [dwellingNote, setDwellingNote] = useState(null);
     const [justLandedNoteKey, setJustLandedNoteKey] = useState(null);
@@ -1791,8 +1790,6 @@ export const useMironLecture = ({
         // Micro-Lesson Cinema State
         isMicroLesson,
         microStageState,
-        spotlightEnabled,
-        setSpotlightEnabled,
 
         // Subtitles & Stage UI Toggles
         karaokeData,
