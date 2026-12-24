@@ -1764,6 +1764,7 @@ const MironLiveSession = ({
                         chapterSections={chapterSections}
                         activeSectionIndex={activeSectionIndex}
                         completedLessonIds={completedLessonIds}
+                        lessonProgressMap={lessonProgressMap}
                         isOutlineOpen={isOutlineOpen}
                         setIsOutlineOpen={setIsOutlineOpen}
                         isSidebarOpen={isSidebarOpen}
