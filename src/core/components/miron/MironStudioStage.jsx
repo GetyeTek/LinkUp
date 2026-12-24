@@ -177,6 +177,7 @@ const MironStudioStage = ({
     chapterSections = [],
     activeSectionIndex = 0,
     completedLessonIds = new Set(),
+    lessonProgressMap = {},
     isOutlineOpen = false,
     setIsOutlineOpen,
     isSidebarOpen = true,
@@ -256,10 +257,45 @@ const MironStudioStage = ({
 
     const railRef = React.useRef(null);
     const desktopNotesRef = React.useRef(null);
+    const outlineListRef = React.useRef(null);
     const prevBulletCountRef = React.useRef(0);
     const userPinnedOutlineRef = React.useRef(false);
     const [isMobileNotesExpanded, setIsMobileNotesExpanded] = React.useState(false);
     const mobileExpandedListRef = React.useRef(null);
+
+    const getOutlineSecPct = (sec, isActive) => {
+        if (!sec?.lessonId) return 0;
+        if (completedLessonIds.has(sec.lessonId)) return 100;
+        const startT = Number(sec.startTimeInLesson || 0);
+        const segDur = Number(sec.duration || 0);
+        const liveT = isActive && audioLesson?.id === sec.lessonId ? currentTime : null;
+        const cur = liveT !== null ? liveT : Number(lessonProgressMap[sec.lessonId]?.currentTime || 0);
+        if (cur <= 0) return 0;
+        if (segDur > 0 && !sec.manifestRef) {
+            if (cur >= startT + segDur - 1) return 100;
+            if (cur <= startT + 0.5) return 0;
+            return Math.min(99, Math.max(4, Math.round(((cur - startT) / segDur) * 100)));
+        }
+        return Math.min(100, Math.max(0, Number(lessonProgressMap[sec.lessonId]?.pct || 0)));
+    };
+
+    const getOutlineDepthClass = (tag) => {
+        const m = String(tag || '').trim().match(/^(\d+(?:\.\d+)*)/);
+        if (!m) return '';
+        const count = m[1].split('.').length;
+        if (count >= 4) return 'is-depth-2';
+        if (count === 3) return 'is-depth-1';
+        return '';
+    };
+
+    React.useEffect(() => {
+        if (!isOutlineOpen) return;
+        const timer = setTimeout(() => {
+            const activeEl = outlineListRef.current?.querySelector('.ml-outline-item.active');
+            activeEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 90);
+        return () => clearTimeout(timer);
+    }, [isOutlineOpen]);
     const MotionDiv = enableMotion ? motion.div : 'div';
     const MotionButton = enableMotion ? motion.button : 'button';
     const MotionSpan = enableMotion ? motion.span : 'span';
@@ -668,21 +704,43 @@ const MironStudioStage = ({
                                     <span>{stageModeBadge.label}</span>
                                 </div>
                             )}
-                            {/* Ask Miron Mid-Lecture Live Q&A Trigger */}
-                            {onOpenLiveQA && !activeQuizData && (
-                                <button
-                                    type="button"
-                                    className={`ml-ask-miron-hud-btn ${!isChromeVisible ? 'is-chrome-hidden' : ''}`}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        onOpenLiveQA();
-                                    }}
-                                    title={t('ml_pause_ask_miron', 'Pause & Ask Miron')}
-                                >
-                                    <span className="ml-ask-miron-pulse"></span>
-                                    <i className="fas fa-hand-paper"></i>
-                                    <span>{t('ask_miron', 'Ask Miron')}</span>
-                                </button>
+                            {/* Persistent Top-Right HUD Controls (Ask Miron + Always-Accessible List) */}
+                            {!activeQuizData && (onOpenLiveQA || effectiveSections.length > 0) && (
+                                <div className={`ml-stage-hud-actions ${!isChromeVisible ? 'is-chrome-hidden' : ''}`}>
+                                    {effectiveSections.length > 0 && (
+                                        <button
+                                            type="button"
+                                            className={`ml-hud-outline-btn ${isOutlineOpen ? 'active' : ''}`}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (isDesktopViewport) {
+                                                    setIsSidebarOpen?.(true);
+                                                    setDesktopSidebarTab?.('outline');
+                                                } else {
+                                                    setIsOutlineOpen?.(prev => !prev);
+                                                }
+                                            }}
+                                            title={t('ml_chapter_outline', 'Chapter List & Progress')}
+                                        >
+                                            <i className="fas fa-list-ul"></i>
+                                        </button>
+                                    )}
+                                    {onOpenLiveQA && (
+                                        <button
+                                            type="button"
+                                            className="ml-ask-miron-hud-btn is-in-cluster"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                onOpenLiveQA();
+                                            }}
+                                            title={t('ml_pause_ask_miron', 'Pause & Ask Miron')}
+                                        >
+                                            <span className="ml-ask-miron-pulse"></span>
+                                            <i className="fas fa-hand-paper"></i>
+                                            <span>{t('ask_miron', 'Ask Miron')}</span>
+                                        </button>
+                                    )}
+                                </div>
                             )}
 
                             {/* Stationary 1-Line Live Karaoke Subtitles Pill */}
@@ -849,16 +907,7 @@ const MironStudioStage = ({
                                         );
                                     })}
                                 </div>
-                                {setIsOutlineOpen && (
-                                    <button
-                                        type="button"
-                                        className="ml-outline-trigger-btn"
-                                        onClick={() => setIsOutlineOpen(true)}
-                                        title={t('ml_chapter_outline', 'Chapter Outline')}
-                                    >
-                                        <i className="fas fa-list-ul"></i>
-                                    </button>
-                                )}
+
                             </div>
                         )}
 
@@ -1097,27 +1146,42 @@ const MironStudioStage = ({
                                     <div className="ml-sidebar-outline-list">
                                         {effectiveSections.map((sec, idx) => {
                                             const isActive = idx === activeSectionIndex;
-                                            const isDone = idx < activeSectionIndex || (sec.lessonId && completedLessonIds.has(sec.lessonId));
+                                            const secPct = getOutlineSecPct(sec, isActive);
+                                            const isDone = !isActive && secPct >= 100;
+                                            const depthCls = isMicroLesson ? '' : getOutlineDepthClass(sec.sectionTag);
                                             return (
                                                 <button
                                                     key={sec.key || idx}
                                                     type="button"
-                                                    className={`ml-outline-item ${isActive ? 'active' : ''}`}
+                                                    className={`ml-outline-item ${depthCls} ${isActive ? 'active' : ''} ${isDone ? 'is-done' : ''}`}
                                                     onClick={() => {
                                                         if (sec.manifestRef) handleJumpToSection(sec.manifestRef);
                                                         else if (onSelectSectionItem) onSelectSectionItem(sec);
                                                     }}
                                                 >
-                                                    <div className="ml-outline-item-left">
-                                                        <span className={`ml-outline-status-dot ${isActive ? 'is-playing' : isDone ? 'is-done' : ''}`}>
-                                                            {isActive ? <i className="fas fa-volume-high"></i> : isDone ? <i className="fas fa-check"></i> : (idx + 1)}
-                                                        </span>
-                                                        <div className="ml-outline-item-text">
-                                                            {sec.sectionTag && <span className="ml-outline-sec-tag">{sec.sectionTag}</span>}
-                                                            <span className="ml-outline-sec-name">{sec.title}</span>
+                                                    <div className="ml-outline-item-top">
+                                                        <div className="ml-outline-item-left">
+                                                            <span className={`ml-outline-status-dot ${isActive ? 'is-playing' : isDone ? 'is-done' : ''}`}>
+                                                                {isActive ? <i className="fas fa-volume-high"></i> : isDone ? <i className="fas fa-check"></i> : (idx + 1)}
+                                                            </span>
+                                                            <div className="ml-outline-item-text">
+                                                                <div className="ml-outline-tag-row">
+                                                                    {sec.sectionTag && <span className="ml-outline-sec-tag">{sec.sectionTag}</span>}
+                                                                    {isActive && <span className="ml-outline-now-pill">{t('ml_now_playing', 'Now')}</span>}
+                                                                </div>
+                                                                <span className="ml-outline-sec-name">{sec.title}</span>
+                                                            </div>
                                                         </div>
+                                                        <span className="ml-outline-duration">{formatTime(sec.duration)}</span>
                                                     </div>
-                                                    <span className="ml-outline-duration">{formatTime(sec.duration)}</span>
+                                                    {(secPct > 0 || isActive) && (
+                                                        <div className="ml-outline-progress-track">
+                                                            <div
+                                                                className={`ml-outline-progress-fill ${isDone ? 'is-done' : ''}`}
+                                                                style={{ width: `${secPct}%` }}
+                                                            ></div>
+                                                        </div>
+                                                    )}
                                                 </button>
                                             );
                                         })}
@@ -1150,33 +1214,48 @@ const MironStudioStage = ({
                                         <i className="fas fa-times"></i>
                                     </button>
                                 </div>
-                                <div className="ml-outline-list">
+                                <div className="ml-outline-list" ref={outlineListRef}>
                                     {effectiveSections.map((sec, idx) => {
                                         const isActive = idx === activeSectionIndex;
-                                        const isDone = idx < activeSectionIndex || (sec.lessonId && completedLessonIds.has(sec.lessonId));
+                                        const secPct = getOutlineSecPct(sec, isActive);
+                                        const isDone = !isActive && secPct >= 100;
+                                        const depthCls = isMicroLesson ? '' : getOutlineDepthClass(sec.sectionTag);
                                         return (
                                             <button
                                                 key={sec.key || idx}
                                                 type="button"
-                                                className={`ml-outline-item ${isActive ? 'active' : ''}`}
+                                                className={`ml-outline-item ${depthCls} ${isActive ? 'active' : ''} ${isDone ? 'is-done' : ''}`}
                                                 onClick={() => {
                                                     if (sec.manifestRef) handleJumpToSection(sec.manifestRef);
                                                     else if (onSelectSectionItem) onSelectSectionItem(sec);
                                                 }}
                                             >
-                                                <div className="ml-outline-item-left">
-                                                    <span className={`ml-outline-status-dot ${isActive ? 'is-playing' : isDone ? 'is-done' : ''}`}>
-                                                        {isActive ? <i className="fas fa-volume-high"></i> : isDone ? <i className="fas fa-check"></i> : (idx + 1)}
-                                                    </span>
-                                                    <div className="ml-outline-item-text">
-                                                        {sec.sectionTag && <span className="ml-outline-sec-tag">{sec.sectionTag}</span>}
-                                                        <span className="ml-outline-sec-name">{sec.title}</span>
+                                                <div className="ml-outline-item-top">
+                                                    <div className="ml-outline-item-left">
+                                                        <span className={`ml-outline-status-dot ${isActive ? 'is-playing' : isDone ? 'is-done' : ''}`}>
+                                                            {isActive ? <i className="fas fa-volume-high"></i> : isDone ? <i className="fas fa-check"></i> : (idx + 1)}
+                                                        </span>
+                                                        <div className="ml-outline-item-text">
+                                                            <div className="ml-outline-tag-row">
+                                                                {sec.sectionTag && <span className="ml-outline-sec-tag">{sec.sectionTag}</span>}
+                                                                {isActive && <span className="ml-outline-now-pill">{t('ml_now_playing', 'Now')}</span>}
+                                                            </div>
+                                                            <span className="ml-outline-sec-name">{sec.title}</span>
+                                                        </div>
                                                     </div>
+                                                    <span className="ml-outline-duration">{formatTime(sec.duration)}</span>
                                                 </div>
-                                                <span className="ml-outline-duration">{formatTime(sec.duration)}</span>
+                                                {(secPct > 0 || isActive) && (
+                                                    <div className="ml-outline-progress-track">
+                                                        <div
+                                                            className={`ml-outline-progress-fill ${isDone ? 'is-done' : ''}`}
+                                                            style={{ width: `${secPct}%` }}
+                                                        ></div>
+                                                    </div>
+                                                )}
                                             </button>
                                         );
-                                                                        })}
+                                    })}
                                 </div>
                             </div>
                         </div>
