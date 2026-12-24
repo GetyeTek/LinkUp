@@ -7184,7 +7184,7 @@
                             'rel_id = ' + JSON.stringify(ghRelState.releaseId),
                             'arc_name = ' + JSON.stringify(spec.arcName),
                             'mime_type = ' + JSON.stringify(mimeType),
-                            'del_id = ' + JSON.stringify(existingAsset ? existingAsset.id : null),
+                            'del_id = ' + (existingAsset && existingAsset.id ? JSON.stringify(existingAsset.id) : 'None'),
                             'b64_path = ' + JSON.stringify(compPath),
                             'if del_id:',
                             '    del_req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/assets/{del_id}", headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "User-Agent": "LinkUp-Imager"}, method="DELETE")',
