@@ -29,20 +29,6 @@ const MironCatalogView = ({
     onResumeLastSession
 }) => {
     const [microFilter, setMicroFilter] = useState('all'); // 'all' | 'unwatched' | 'done'
-    const [expandedLecKeys, setExpandedLecKeys] = useState(() => new Set());
-
-    useEffect(() => {
-        setExpandedLecKeys(new Set());
-    }, [selectedChapter?.chapterKey]);
-
-    const toggleLecGroup = (key) => {
-        setExpandedLecKeys(prev => {
-            const next = new Set(prev);
-            if (next.has(key)) next.delete(key);
-            else next.add(key);
-            return next;
-        });
-    };
 
     const buildLectureTree = (sections, tocTitleMap = {}) => {
         const list = Array.isArray(sections) ? sections : [];
@@ -603,60 +589,45 @@ const MironCatalogView = ({
                                         );
                                     };
 
-                                    const renderTreeNode = (node, depth = 0) => {
-                                        const hasChildren = Array.isArray(node.children) && node.children.length > 0;
-                                        if (!hasChildren && node.ownSec) {
-                                            return (
-                                                <React.Fragment key={node.key}>
-                                                    {renderTrackButton(node.ownSec, node.tag, node.title, depth > 0 ? `is-nested is-depth-${depth}` : '')}
-                                                </React.Fragment>
-                                            );
-                                        }
-
-                                        const isExpanded = expandedLecKeys.has(node.key);
+                                    const renderParentStraightButton = (node) => {
+                                        const leaves = collectLeafSecs(node);
+                                        const targetSec = node.ownSec || leaves[0];
+                                        if (!targetSec) return null;
                                         const stats = getNodeStats(node);
                                         const isAllDone = stats.total > 0 && stats.done === stats.total;
+                                        const totalDur = leaves.reduce((s, sc) => s + Number(sc.duration || 0), 0);
 
                                         return (
-                                            <div key={node.key} className={`ml-lec-group ${depth > 0 ? 'is-nested-group' : ''} ${isExpanded ? 'is-expanded' : ''}`}>
-                                                <button
-                                                    type="button"
-                                                    className={`ml-lec-track ml-lec-parent ${depth > 0 ? `is-nested is-depth-${depth}` : ''} ${isAllDone ? 'is-done' : (stats.pct > 0 ? 'is-in-progress' : '')}`}
-                                                    onClick={() => toggleLecGroup(node.key)}
-                                                >
-                                                    <span className="ml-lec-gutter">{node.tag}</span>
-                                                    <div className="ml-lec-body">
-                                                        <span className="ml-lec-title">{node.title}</span>
-                                                        <span className="ml-lec-sub">
-                                                            {stats.total} {stats.total === 1 ? t('ml_lesson_single', 'lesson') : t('ml_lesson_plural', 'lessons')}
-                                                            {stats.done > 0 && !isAllDone && <span className="ml-lec-sub-prog"> · {stats.done}/{stats.total}</span>}
-                                                            {isAllDone && <span className="ml-lec-sub-done"> · {t('ml_completed', 'Done')}</span>}
-                                                            {stats.done === 0 && stats.pct > 0 && <span className="ml-lec-sub-prog"> · {stats.pct}%</span>}
-                                                        </span>
-                                                    </div>
-                                                    {renderCircularAction(stats.pct, 'fa-chevron-down', isExpanded, true)}
-                                                </button>
-
-                                                {isExpanded && (
-                                                    <div className={`ml-lec-sublist ${depth > 0 ? 'is-grandchild' : ''}`}>
-                                                        {node.ownSec && renderTrackButton(
-                                                            node.ownSec,
-                                                            node.tag,
-                                                            node.ownSec.title && node.ownSec.title !== node.title
-                                                                ? node.ownSec.title
-                                                                : t('ml_overview_intro', 'Overview'),
-                                                            `is-nested is-overview is-depth-${depth + 1}`
-                                                        )}
-                                                        {node.children.map(child => renderTreeNode(child, depth + 1))}
-                                                    </div>
+                                            <button
+                                                key={node.key}
+                                                type="button"
+                                                className={`ml-lec-track ${isAllDone ? 'is-done' : (stats.pct > 0 ? 'is-in-progress' : '')}`}
+                                                onClick={() => onSelectChapter(
+                                                    selectedChapter,
+                                                    { lessonId: targetSec.lessonId, currentTime: targetSec.startTime || 0, lessonKind: 'book' },
+                                                    null,
+                                                    'book'
                                                 )}
-                                            </div>
+                                            >
+                                                <span className="ml-lec-gutter">{node.tag}</span>
+                                                <div className="ml-lec-body">
+                                                    <span className="ml-lec-title">{node.title}</span>
+                                                    <span className="ml-lec-sub">
+                                                        {formatDurationBadge(totalDur)}
+                                                        {stats.total > 1 && ` · ${stats.total} ${t('ml_parts', 'parts')}`}
+                                                        {stats.done > 0 && !isAllDone && <span className="ml-lec-sub-prog"> · {stats.done}/{stats.total}</span>}
+                                                        {isAllDone && <span className="ml-lec-sub-done"> · {t('ml_completed', 'Done')}</span>}
+                                                        {stats.done === 0 && stats.pct > 0 && <span className="ml-lec-sub-prog"> · {stats.pct}%</span>}
+                                                    </span>
+                                                </div>
+                                                {renderCircularAction(stats.pct, isAllDone ? 'fa-check' : 'fa-play', false, false)}
+                                            </button>
                                         );
                                     };
 
                                     return (
                                         <div className="ml-lec-playlist">
-                                            {treeNodes.map(node => renderTreeNode(node, 0))}
+                                            {treeNodes.map(node => renderParentStraightButton(node))}
                                         </div>
                                     );
                                 })()}
