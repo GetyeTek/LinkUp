@@ -5,7 +5,7 @@ import './MironRelatedFeed.css';
 
 const TYPE_META = {
     micro_episode: { label: 'Episode', short: 'Episodes', icon: 'fa-film', tone: 'is-micro' },
-    book_audio_section: { label: 'Deep Dive Audio', short: 'Audio', icon: 'fa-headphones', tone: 'is-audio' },
+    book_audio_section: { label: 'Deep Dive', short: 'Deep Dives', icon: 'fa-headphones', tone: 'is-audio' },
     amharic_note: { label: 'Amharic Note', short: 'Notes', icon: 'fa-book-open', tone: 'is-am' },
     cheat_sheet: { label: 'Cheat Sheet', short: 'Sheets', icon: 'fa-bolt', tone: 'is-sheet' },
     flashcard_group: { label: 'Flashcards', short: 'Cards', icon: 'fa-layer-group', tone: 'is-cards' }
@@ -38,6 +38,7 @@ const MironRelatedFeed = ({
     limit = 18,
     variant = 'mobile', // 'mobile' | 'sidebar'
     onSelectItem,
+    onUpNextResolved,
     t
 }) => {
     const [feed, setFeed] = useState({ up_next: null, items: [], weak_topic_count: 0 });
@@ -66,11 +67,13 @@ const MironRelatedFeed = ({
                     setFeed({ up_next: null, items: [], weak_topic_count: 0 });
                     return;
                 }
+                const nextUp = data.up_next || null;
                 setFeed({
-                    up_next: data.up_next || null,
+                    up_next: nextUp,
                     items: Array.isArray(data.items) ? data.items : [],
                     weak_topic_count: Number(data.weak_topic_count || 0)
                 });
+                onUpNextResolved?.(nextUp);
             })
             .catch(() => {
                 if (!cancelled) setFeed({ up_next: null, items: [], weak_topic_count: 0 });
