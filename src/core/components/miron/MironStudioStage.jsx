@@ -27,6 +27,7 @@ import './MironQuizCard.css';
 import MironStageCard from './MironStageCard.jsx';
 import './MironStageCard.css';
 import MironMicroStage from './MironMicroStage.jsx';
+import MironRelatedFeed from './MironRelatedFeed.jsx';
 
 const SPOTLIGHT_MOTION_PROPS = {
     initial: { opacity: 0, y: 20, scale: 0.93 },
@@ -168,6 +169,16 @@ const MironPortalFlightCard = ({ flight, enableMotion, isLightTheme, onDone, par
         document.body
     );
 };
+const useMemoSubKey = (isMicroLesson, audioLesson, currentTime, duration) => {
+    if (isMicroLesson || !audioLesson) return '';
+    let raw = audioLesson.sections_manifest;
+    if (typeof raw === 'string') {
+        try { raw = JSON.parse(raw); } catch (e) { return ''; }
+    }
+    if (!Array.isArray(raw) || raw.length <= 1) return '';
+    const idx = raw.findIndex(s => currentTime >= Number(s.start_time || 0) && currentTime <= Number(s.end_time || duration || 99999));
+    return idx >= 0 ? String(idx) : '0';
+};
 const MironStudioStage = ({
     isLoadingLesson,
     audioLesson,
@@ -188,6 +199,7 @@ const MironStudioStage = ({
     enableMotion = true,
     overlayRef,
     onSelectSectionItem,
+    onSelectRelatedItem,
     onStepSection,
     onReturnToToc,
     onOpenLiveQA,
@@ -460,6 +472,12 @@ const MironStudioStage = ({
     const showDiagram = !showQuiz && !showCard && Boolean(activeDiagramAsset) && (!activeImageAsset || hasActiveNode || !activeBlockData);
     const showImage = !showQuiz && !showCard && Boolean(activeImageAsset);
     const isTripleStage = showExcerpt && showDiagram && showImage;
+    const isMicroMobileYoutube = isMicroLesson && !isDesktopViewport;
+    const relatedSourceTable = isMicroLesson ? 'micro_lessons' : 'book_audio_lessons';
+    const relatedSourceId = audioLesson?.id && !String(audioLesson.id).startsWith('sim-') ? String(audioLesson.id) : null;
+    const relatedSubKey = useMemoSubKey(isMicroLesson, audioLesson, currentTime, duration);
+    const relatedCourseCode = audioLesson?.course_code || selectedBook?.course_code || '';
+    const relatedChapterNum = isMicroLesson ? (audioLesson?.chapter_number || null) : null;
 
     return (
         <div className="ml-studio-viewport">
@@ -478,8 +496,8 @@ const MironStudioStage = ({
                     </button>
                 </div>
             ) : (
-                <div className={`ml-studio-content-layout cinema ${isSidebarOpen ? 'has-desktop-sidebar' : 'sidebar-collapsed'}`}>
-                    <div className="ml-player-column">
+                <div className={`ml-studio-content-layout cinema ${isSidebarOpen ? 'has-desktop-sidebar' : 'sidebar-collapsed'} ${isMicroMobileYoutube ? 'is-micro-youtube' : ''}`}>
+                    <div className={`ml-player-column ${isMicroMobileYoutube ? 'is-micro-youtube' : ''}`}>
                         <div
                             className="ml-cinema-stage" 
                             ref={cinemaContainerRef}
@@ -705,7 +723,7 @@ const MironStudioStage = ({
                                 </div>
                             )}
                             {/* Persistent Top-Right HUD Controls (Ask Miron + Always-Accessible List) */}
-                            {!activeQuizData && (onOpenLiveQA || effectiveSections.length > 0) && (
+                            {!isMicroMobileYoutube && !activeQuizData && (onOpenLiveQA || effectiveSections.length > 0) && (
                                 <div className={`ml-stage-hud-actions ${!isChromeVisible ? 'is-chrome-hidden' : ''}`}>
                                     {effectiveSections.length > 0 && (
                                         <button
@@ -879,7 +897,7 @@ const MironStudioStage = ({
 
                     {/* BOTTOM TRANSPORT: OPTION A TWO-TIER STUDIO SCRUBBER */}
                     <div 
-                        className={`ml-transport-bar ${!isChromeVisible ? 'is-hidden' : ''}`}
+                        className={`ml-transport-bar ${!isChromeVisible && !isMicroMobileYoutube ? 'is-hidden' : ''}`}
                         onClick={(e) => { e.stopPropagation(); resetInactivityTimer(); }}
                     >
                         {/* Tier 1: Script-Defined Section Rail + Outline Trigger */}
@@ -1006,6 +1024,52 @@ const MironStudioStage = ({
                             </div>
                         </div>
                     </div>
+
+                    {isMicroMobileYoutube && (
+                        <div className="ml-micro-yt-scroll" onClick={(e) => e.stopPropagation()}>
+                            <div className="ml-micro-yt-info">
+                                <div className="ml-micro-yt-eyebrow">
+                                    <span className="ml-micro-yt-ep-pill">EP {audioLesson?.script_number || activeSectionIndex + 1}</span>
+                                    <span>{activeChapterTitle || selectedBook?.title || relatedCourseCode.replace(/_/g, ' ')}</span>
+                                </div>
+                                <h2 className="ml-micro-yt-title">{audioLesson?.section_title || selectedSection?.title}</h2>
+                                <div className="ml-micro-yt-actions">
+                                    {onOpenLiveQA && (
+                                        <button
+                                            type="button"
+                                            className="ml-micro-yt-action-btn is-primary"
+                                            onClick={() => onOpenLiveQA()}
+                                        >
+                                            <span className="ml-ask-miron-pulse"></span>
+                                            <i className="fas fa-hand-paper"></i>
+                                            <span>{t('ask_miron', 'Ask Miron')}</span>
+                                        </button>
+                                    )}
+                                    {effectiveSections.length > 0 && (
+                                        <button
+                                            type="button"
+                                            className="ml-micro-yt-action-btn"
+                                            onClick={() => setIsOutlineOpen?.(prev => !prev)}
+                                        >
+                                            <i className="fas fa-list-ul"></i>
+                                            <span>{t('ml_episodes_list', 'Episodes')} ({effectiveSections.length})</span>
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            <MironRelatedFeed
+                                sourceTable={relatedSourceTable}
+                                sourceId={relatedSourceId}
+                                subKey={relatedSubKey}
+                                courseCode={relatedCourseCode}
+                                chapterNum={relatedChapterNum}
+                                variant="mobile"
+                                onSelectItem={onSelectRelatedItem}
+                                t={t}
+                            />
+                        </div>
+                    )}
                     </div>
 
                     {/* DESKTOP STUDIO SIDEBAR (>= 1024px): LIVE TAKEAWAYS & OUTLINE */}
@@ -1015,19 +1079,32 @@ const MironStudioStage = ({
                                 <div className="ml-sidebar-tabs">
                                     <button
                                         type="button"
-                                        data-note-target={desktopSidebarTab === 'outline' ? 'desktop-outline-tab' : undefined}
-                                        className={`ml-sidebar-tab ${desktopSidebarTab === 'notes' ? 'active' : ''} ${desktopSidebarTab === 'outline' && justLandedNoteKey ? 'is-receiving-note' : ''}`}
+                                        className={`ml-sidebar-tab ${desktopSidebarTab === 'related' ? 'active' : ''}`}
                                         onClick={() => {
-                                            userPinnedOutlineRef.current = false;
-                                            setDesktopSidebarTab?.('notes');
+                                            userPinnedOutlineRef.current = true;
+                                            setDesktopSidebarTab?.('related');
                                         }}
                                     >
-                                        <i className="fas fa-bolt"></i>
-                                        <span>{t('ml_tab_takeaways', 'Takeaways')}</span>
-                                        {dockedBullets.length > 0 && (
-                                            <span className="ml-sidebar-tab-badge">{dockedBullets.length}</span>
-                                        )}
+                                        <i className="fas fa-sparkles"></i>
+                                        <span>{t('ml_tab_related', 'Related')}</span>
                                     </button>
+                                    {(!isMicroLesson || dockedBullets.length > 0) && (
+                                        <button
+                                            type="button"
+                                            data-note-target={desktopSidebarTab === 'outline' ? 'desktop-outline-tab' : undefined}
+                                            className={`ml-sidebar-tab ${desktopSidebarTab === 'notes' ? 'active' : ''} ${desktopSidebarTab === 'outline' && justLandedNoteKey ? 'is-receiving-note' : ''}`}
+                                            onClick={() => {
+                                                userPinnedOutlineRef.current = false;
+                                                setDesktopSidebarTab?.('notes');
+                                            }}
+                                        >
+                                            <i className="fas fa-bolt"></i>
+                                            <span>{t('ml_tab_takeaways', 'Notes')}</span>
+                                            {dockedBullets.length > 0 && (
+                                                <span className="ml-sidebar-tab-badge">{dockedBullets.length}</span>
+                                            )}
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         className={`ml-sidebar-tab ${desktopSidebarTab === 'outline' ? 'active' : ''}`}
@@ -1053,7 +1130,20 @@ const MironStudioStage = ({
                                 )}
                             </div>
 
-                            {desktopSidebarTab === 'notes' ? (
+                            {desktopSidebarTab === 'related' ? (
+                                <div className="ml-sidebar-body">
+                                    <MironRelatedFeed
+                                        sourceTable={relatedSourceTable}
+                                        sourceId={relatedSourceId}
+                                        subKey={relatedSubKey}
+                                        courseCode={relatedCourseCode}
+                                        chapterNum={relatedChapterNum}
+                                        variant="sidebar"
+                                        onSelectItem={onSelectRelatedItem}
+                                        t={t}
+                                    />
+                                </div>
+                            ) : desktopSidebarTab === 'notes' ? (
                                 <div className="ml-sidebar-body" ref={desktopNotesRef}>
                                     <div className="ml-sidebar-now-card">
                                         <div className="ml-sidebar-now-top">
