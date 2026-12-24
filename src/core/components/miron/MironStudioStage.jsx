@@ -201,6 +201,9 @@ const MironStudioStage = ({
     onSelectSectionItem,
     onSelectRelatedItem,
     onStepSection,
+    isMicroLandscape = false,
+    isCssRotated = false,
+    onToggleMicroLandscape,
     onReturnToToc,
     onOpenLiveQA,
     onQuizComplete,
@@ -262,6 +265,7 @@ const MironStudioStage = ({
         quizMarkers,
         handleTogglePlay,
         handleSeek,
+        seekToTime,
         handleSkip,
         handleCycleSpeed,
         handleJumpToSection
@@ -473,6 +477,17 @@ const MironStudioStage = ({
     const showImage = !showQuiz && !showCard && Boolean(activeImageAsset);
     const isTripleStage = showExcerpt && showDiagram && showImage;
     const isMicroMobileYoutube = isMicroLesson && !isDesktopViewport;
+
+    const handleEdgeSeek = (e) => {
+        e.stopPropagation();
+        if (!isCssRotated || !progressBarRef.current || duration <= 0) {
+            handleSeek(e);
+            return;
+        }
+        const rect = progressBarRef.current.getBoundingClientRect();
+        const pct = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+        seekToTime?.(pct * duration);
+    };
     const relatedSourceTable = isMicroLesson ? 'micro_lessons' : 'book_audio_lessons';
     const relatedSourceId = audioLesson?.id && !String(audioLesson.id).startsWith('sim-') ? String(audioLesson.id) : null;
     const relatedSubKey = useMemoSubKey(isMicroLesson, audioLesson, currentTime, duration);
@@ -826,13 +841,23 @@ const MironStudioStage = ({
                                             <span className="ml-yt-time-chip">
                                                 {formatTime(currentTime)} <span>/ {formatTime(duration)}</span>
                                             </span>
+                                            {onToggleMicroLandscape && (
+                                                <button
+                                                    type="button"
+                                                    className="ml-yt-fs-btn"
+                                                    onClick={(e) => { e.stopPropagation(); onToggleMicroLandscape(); resetInactivityTimer(); }}
+                                                    title={isMicroLandscape ? t('ml_exit_fullscreen', 'Exit Fullscreen') : t('ml_fullscreen_landscape', 'Fullscreen Landscape')}
+                                                >
+                                                    <i className={`fas fa-${isMicroLandscape ? 'compress' : 'expand'}`}></i>
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
 
                                     <div
                                         className={`ml-yt-edge-scrub ${isAudioBuffering ? 'is-buffering' : ''}`}
                                         ref={progressBarRef}
-                                        onClick={(e) => { e.stopPropagation(); handleSeek(e); }}
+                                        onClick={handleEdgeSeek}
                                         title={t('ml_seek_section', 'Seek')}
                                     >
                                         <div className="ml-yt-edge-track">
@@ -1139,13 +1164,28 @@ const MironStudioStage = ({
 
                     {isMicroMobileYoutube && (
                         <div className="ml-micro-yt-scroll" onClick={(e) => e.stopPropagation()}>
+                            {isMicroLandscape && (
+                                <div className="ml-micro-ls-dock-head">
+                                    <span className="ml-micro-ls-dock-title">
+                                        {audioLesson?.section_title || selectedSection?.title}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        className="ml-micro-ls-exit-btn"
+                                        onClick={() => onToggleMicroLandscape?.()}
+                                        title={t('ml_exit_fullscreen', 'Exit Fullscreen')}
+                                    >
+                                        <i className="fas fa-compress"></i>
+                                    </button>
+                                </div>
+                            )}
                             <MironRelatedFeed
                                 sourceTable={relatedSourceTable}
                                 sourceId={relatedSourceId}
                                 subKey={relatedSubKey}
                                 courseCode={relatedCourseCode}
                                 chapterNum={relatedChapterNum}
-                                variant="mobile"
+                                variant={isMicroLandscape ? 'sidebar' : 'mobile'}
                                 onSelectItem={onSelectRelatedItem}
                                 t={t}
                             />
