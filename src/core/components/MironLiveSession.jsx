@@ -38,6 +38,55 @@ class MironMotionSafeRoot extends React.Component {
         return this.props.children(!this.state.motionFailed);
     }
 }
+const MironTickerTitle = ({ text, active = false }) => {
+    const wrapRef = useRef(null);
+    const measureRef = useRef(null);
+    const [shouldScroll, setShouldScroll] = useState(false);
+
+    useEffect(() => {
+        if (!active) {
+            setShouldScroll(false);
+            return;
+        }
+        const check = () => {
+            const w = wrapRef.current?.clientWidth || 0;
+            const tw = measureRef.current?.scrollWidth || 0;
+            setShouldScroll(w > 0 && tw > w + 6);
+        };
+        check();
+        let ro;
+        if (typeof ResizeObserver !== 'undefined' && wrapRef.current) {
+            ro = new ResizeObserver(check);
+            ro.observe(wrapRef.current);
+        }
+        window.addEventListener('resize', check);
+        return () => {
+            window.removeEventListener('resize', check);
+            if (ro) ro.disconnect();
+        };
+    }, [text, active]);
+
+    if (!active) {
+        return <span className="ml-studio-section-name">{text}</span>;
+    }
+
+    const durationSec = Math.max(9, Math.min(24, Math.round((String(text || '').length) * 0.24)));
+
+    return (
+        <div className="ml-title-ticker-viewport" ref={wrapRef}>
+            <span className="ml-title-ticker-measure" ref={measureRef}>{text}</span>
+            <div
+                className={`ml-title-ticker-track ${shouldScroll ? 'is-scrolling' : ''}`}
+                style={shouldScroll ? { animationDuration: `${durationSec}s` } : undefined}
+            >
+                <span className="ml-title-ticker-item">{text}</span>
+                {shouldScroll && (
+                    <span className="ml-title-ticker-item" aria-hidden="true">{text}</span>
+                )}
+            </div>
+        </div>
+    );
+};
 const MironLiveSession = ({
     onClose,
     mironAvatarUrl,
@@ -1787,11 +1836,20 @@ const MironLiveSession = ({
                                 }}
                                 title={t('ml_open_sections', 'Open Chapter Sections')}
                             >
-                                <span className="ml-studio-section-name">
-                                    {chapterSections[activeSectionIndex]?.sectionTag ? `${chapterSections[activeSectionIndex].sectionTag} • ` : ''}
-                                    {chapterSections[activeSectionIndex]?.title || selectedSection?.title}
-                                </span>
-                                <i className="fas fa-chevron-down ml-title-caret"></i>
+                                {lectureEngine.isMicroLesson ? (
+                                    <MironTickerTitle
+                                        text={audioLesson?.section_title || chapterSections[activeSectionIndex]?.title || selectedSection?.title}
+                                        active={!isDesktopViewport}
+                                    />
+                                ) : (
+                                    <>
+                                        <span className="ml-studio-section-name">
+                                            {chapterSections[activeSectionIndex]?.sectionTag ? `${chapterSections[activeSectionIndex].sectionTag} • ` : ''}
+                                            {chapterSections[activeSectionIndex]?.title || selectedSection?.title}
+                                        </span>
+                                        <i className="fas fa-chevron-down ml-title-caret"></i>
+                                    </>
+                                )}
                             </button>
                         ) : (
                             <span>
