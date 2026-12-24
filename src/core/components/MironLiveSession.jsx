@@ -240,7 +240,78 @@ const MironLiveSession = ({
     const [qaDiagramAsset, setQaDiagramAsset] = useState(null);
     const [qaBookAsset, setQaBookAsset] = useState(null);
     const [activeInlineResource, setActiveInlineResource] = useState(null);
+    const [isMicroLandscape, setIsMicroLandscape] = useState(false);
+    const [isCssRotated, setIsCssRotated] = useState(false);
     const liveQA = useMironLiveQA();
+
+    const exitMicroLandscape = () => {
+        setIsMicroLandscape(false);
+        setIsCssRotated(false);
+        try {
+            if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.unlock === 'function') {
+                screen.orientation.unlock();
+            }
+        } catch (e) {}
+        try {
+            if (typeof document !== 'undefined' && document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+                document.exitFullscreen().catch(() => {});
+            }
+        } catch (e) {}
+    };
+
+    const handleToggleMicroLandscape = () => {
+        if (isMicroLandscape) {
+            exitMicroLandscape();
+            return;
+        }
+        setIsMicroLandscape(true);
+        const alreadyWide = typeof window !== 'undefined' && window.innerWidth > window.innerHeight;
+        setIsCssRotated(!alreadyWide);
+
+        try {
+            const el = overlayRef.current;
+            if (el && typeof el.requestFullscreen === 'function' && !document.fullscreenElement) {
+                el.requestFullscreen().catch(() => {});
+            }
+        } catch (e) {}
+
+        if (!alreadyWide) {
+            try {
+                if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.lock === 'function') {
+                    screen.orientation.lock('landscape')
+                        .then(() => setIsCssRotated(false))
+                        .catch(() => setIsCssRotated(true));
+                }
+            } catch (e) {
+                setIsCssRotated(true);
+            }
+        }
+    };
+
+    useEffect(() => {
+        if (!isMicroLandscape) return;
+        const syncRotation = () => {
+            if (typeof window === 'undefined') return;
+            setIsCssRotated(!(window.innerWidth > window.innerHeight));
+        };
+        const onFsChange = () => {
+            if (!document.fullscreenElement && typeof screen !== 'undefined' && window.innerWidth > window.innerHeight) {
+                setIsCssRotated(false);
+            }
+        };
+        window.addEventListener('resize', syncRotation);
+        document.addEventListener('fullscreenchange', onFsChange);
+        return () => {
+            window.removeEventListener('resize', syncRotation);
+            document.removeEventListener('fullscreenchange', onFsChange);
+        };
+    }, [isMicroLandscape]);
+
+    useEffect(() => {
+        if (stage !== 'studio' && isMicroLandscape) {
+            exitMicroLandscape();
+        }
+    }, [stage, isMicroLandscape]);
 
     const recordStudyActivity = (event, { sourceTable, sourceId, subKey = '', progressSeconds = 0, durationSeconds = 0 } = {}) => {
         if (!sourceTable || !sourceId || String(sourceId).startsWith('sim-')) return;
@@ -1525,6 +1596,7 @@ const MironLiveSession = ({
         }
 
         if (action === 'play_book_audio' && dl.lesson_id) {
+            if (isMicroLandscape) exitMicroLandscape();
             const startSec = Math.max(0, Number(dl.start_time || 0));
             if (audioLesson?.id === dl.lesson_id && !audioLesson.is_micro_lesson) {
                 lectureEngine.seekToTime(startSec);
@@ -1544,6 +1616,7 @@ const MironLiveSession = ({
         }
 
         if (action === 'open_amharic_note' || action === 'open_cheat_sheet') {
+            if (isMicroLandscape) exitMicroLandscape();
             lectureEngine.pauseLecture();
             setActiveInlineResource({
                 type: action === 'open_amharic_note' ? 'amharic_note' : 'cheat_sheet',
@@ -1556,6 +1629,7 @@ const MironLiveSession = ({
         }
 
         if (action === 'open_flashcards') {
+            if (isMicroLandscape) exitMicroLandscape();
             lectureEngine.pauseLecture();
             setActiveInlineResource({
                 type: 'flashcards',
@@ -1749,7 +1823,7 @@ const MironLiveSession = ({
 
     const isShellVisible = isSheetOpen && viewState !== 'minimized';
     const renderSessionShell = (enableMotion) => (
-        <div className={`ml-overlay ${isShellVisible ? 'is-open' : 'is-sheet-hidden'}`} ref={overlayRef}>
+        <div className={`ml-overlay ${isShellVisible ? 'is-open' : 'is-sheet-hidden'} ${isMicroLandscape && stage === 'studio' ? 'is-micro-landscape' : ''} ${isMicroLandscape && isCssRotated && stage === 'studio' ? 'is-css-rotated' : ''}`} ref={overlayRef}>
             <div className="ml-ambient"></div>
 
             {/* Hidden Native Audio Element with Diagnostic Probe */}
@@ -1980,6 +2054,9 @@ const MironLiveSession = ({
                         onSelectSectionItem={handleSelectSectionItem}
                         onSelectRelatedItem={handleSelectRelatedItem}
                         onStepSection={handleStepSection}
+                        isMicroLandscape={isMicroLandscape}
+                        isCssRotated={isCssRotated}
+                        onToggleMicroLandscape={handleToggleMicroLandscape}
                         onReturnToToc={() => setStage(selectedChapterGroup ? 'chapter_hub' : 'toc_select')}
                         onOpenLiveQA={handleOpenLiveQA}
                         onQuizComplete={handleQuizComplete}
