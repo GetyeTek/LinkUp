@@ -138,6 +138,13 @@ const MironLiveSession = ({
             return new Set(Array.isArray(parsed?.completedLessonIds) ? parsed.completedLessonIds : []);
         } catch (e) { return new Set(); }
     });
+    const [lessonProgressMap, setLessonProgressMap] = useState(() => {
+        try {
+            const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : null;
+            return (parsed?.lessonProgressMap && typeof parsed.lessonProgressMap === 'object') ? parsed.lessonProgressMap : {};
+        } catch (e) { return {}; }
+    });
 
     // Audio Lesson, Visual Asset & Pre-Fetched Textbook Blocks Cache
     const [audioLesson, setAudioLesson] = useState(null);
@@ -288,16 +295,23 @@ const MironLiveSession = ({
 
     const handleAdvanceToNextLesson = () => {
         if (audioLesson?.id) {
+            const finishedId = audioLesson.id;
+            const totalDur = Math.floor(lectureEngine.duration || audioLesson.duration_seconds || 0);
             setCompletedLessonIds(prev => {
                 const next = new Set(prev);
-                next.add(audioLesson.id);
-                try {
-                    const existing = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || '{}');
-                    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({
-                        ...existing,
-                        completedLessonIds: Array.from(next)
-                    }));
-                } catch (e) {}
+                next.add(finishedId);
+                setLessonProgressMap(pm => {
+                    const nextMap = { ...pm, [finishedId]: { currentTime: totalDur, duration: totalDur, pct: 100 } };
+                    try {
+                        const existing = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || '{}');
+                        localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify({
+                            ...existing,
+                            completedLessonIds: Array.from(next),
+                            lessonProgressMap: nextMap
+                        }));
+                    } catch (e) {}
+                    return nextMap;
+                });
                 return next;
             });
         }
@@ -500,23 +514,35 @@ const MironLiveSession = ({
         lastSavedBucketRef.current = bucket;
 
         const curSec = chapterSections[activeSectionIndex];
-        const snapshot = {
-            bookId: selectedBook.id,
-            bookTitle: selectedBook.title,
-            courseCode: selectedBook.course_code,
-            chapterTitle: activeChapterTitle || audioLesson.chapter_title || `Chapter ${audioLesson.chapter_number || ''}`,
-            lessonId: audioLesson.id,
-            lessonKind: audioLesson.is_micro_lesson ? 'micro' : 'book',
-            sectionTitle: curSec?.title || audioLesson.section_title,
-            sectionTag: curSec?.sectionTag || '',
-            currentTime: Math.floor(lectureEngine.currentTime || 0),
-            duration: Math.floor(lectureEngine.duration || audioLesson.duration_seconds || 0),
-            updatedAt: Date.now(),
-            completedLessonIds: Array.from(completedLessonIds)
-        };
-        try {
-            localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(snapshot));
-        } catch (e) {}
+        const curSecVal = Math.floor(lectureEngine.currentTime || 0);
+        const durSecVal = Math.floor(lectureEngine.duration || audioLesson.duration_seconds || 0);
+        const pctVal = durSecVal > 0 ? Math.min(100, Math.round((curSecVal / durSecVal) * 100)) : 0;
+
+        setLessonProgressMap(prevMap => {
+            const nextMap = {
+                ...prevMap,
+                [audioLesson.id]: { currentTime: curSecVal, duration: durSecVal, pct: pctVal }
+            };
+            const snapshot = {
+                bookId: selectedBook.id,
+                bookTitle: selectedBook.title,
+                courseCode: selectedBook.course_code,
+                chapterTitle: activeChapterTitle || audioLesson.chapter_title || `Chapter ${audioLesson.chapter_number || ''}`,
+                lessonId: audioLesson.id,
+                lessonKind: audioLesson.is_micro_lesson ? 'micro' : 'book',
+                sectionTitle: curSec?.title || audioLesson.section_title,
+                sectionTag: curSec?.sectionTag || '',
+                currentTime: curSecVal,
+                duration: durSecVal,
+                updatedAt: Date.now(),
+                completedLessonIds: Array.from(completedLessonIds),
+                lessonProgressMap: nextMap
+            };
+            try {
+                localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(snapshot));
+            } catch (e) {}
+            return nextMap;
+        });
     }, [stage, selectedBook?.id, audioLesson?.id, Math.floor((lectureEngine.currentTime || 0) / 5)]);
 
     // 1. SWR Hydrate Published Curriculum Books, Audio Lectures & Micro-Lesson Video Episodes
@@ -1692,6 +1718,7 @@ const MironLiveSession = ({
                         readyLessonRows={readyLessonRows}
                         readyMicroRows={readyMicroRows}
                         completedLessonIds={completedLessonIds}
+                        lessonProgressMap={lessonProgressMap}
                         resumeProgress={resumeProgress}
                         t={t}
                         onSelectCourse={handleSelectCourse}
