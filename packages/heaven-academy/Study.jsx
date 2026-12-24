@@ -238,7 +238,7 @@ const Study = () => {
                                 </div>
                                 <div className="compact-subtitle">
                                     <div className="typewriter-wrapper">
-                                        <span className="typewriter-text">{t('miron_studio_typewriter', 'Video episodes & textbook lectures • Tap to start...')}</span>
+                                        <span className="typewriter-text">{t('miron_studio_typewriter', 'Episodes & Deep Dives • Tap to start...')}</span>
                                         <span className="blinking-cursor"></span>
                                     </div>
                                 </div>
