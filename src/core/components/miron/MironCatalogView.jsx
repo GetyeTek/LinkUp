@@ -510,7 +510,6 @@ const MironCatalogView = ({
                                     <div className="ml-chhub-sec-title-row">
                                         <span className="ml-chhub-sec-icon is-book"><i className="fas fa-headphones"></i></span>
                                         <h3>{t('ml_textbook_lectures', 'Textbook Lectures')}</h3>
-                                        <span className="ml-chhub-sec-count">{bookSecs.length}</span>
                                     </div>
                                     <button
                                         type="button"
@@ -529,30 +528,60 @@ const MironCatalogView = ({
 
                                 {(() => {
                                     const treeNodes = buildLectureTree(bookSecs, selectedChapter.tocTitleMap);
-                                    const countDescendants = (node) => {
-                                        if (!node.children || node.children.length === 0) return node.ownSec ? 1 : 0;
-                                        return node.children.reduce((s, c) => s + countDescendants(c), 0);
-                                    };
+                                    const RING_R = 13;
+                                    const RING_C = 2 * Math.PI * RING_R;
+
                                     const collectLeafSecs = (node) => {
                                         const arr = [];
                                         if (node.ownSec) arr.push(node.ownSec);
                                         if (Array.isArray(node.children)) node.children.forEach(c => arr.push(...collectLeafSecs(c)));
                                         return arr;
                                     };
-                                    const getNodeAggregatePct = (node) => {
+
+                                    const getNodeStats = (node) => {
                                         const leaves = collectLeafSecs(node);
-                                        if (leaves.length === 0) return 0;
-                                        const sum = leaves.reduce((s, sc) => s + getLessonPct(sc.lessonId, sc.startTime || 0, sc.duration || 0), 0);
-                                        return Math.round(sum / leaves.length);
+                                        if (leaves.length === 0) return { total: 0, done: 0, pct: 0 };
+                                        let done = 0;
+                                        let sum = 0;
+                                        leaves.forEach(sc => {
+                                            const p = getLessonPct(sc.lessonId, sc.startTime || 0, sc.duration || 0);
+                                            if (p >= 100) done++;
+                                            sum += p;
+                                        });
+                                        return { total: leaves.length, done, pct: Math.round(sum / leaves.length) };
                                     };
 
-                                    const renderLeafButton = (sec, labelTag, titleText, extraClass = '') => {
+                                    const renderCircularAction = (pctVal, iconName, isOpen = false, isGroup = false) => {
+                                        const isDone = pctVal >= 100;
+                                        const inProg = pctVal > 0 && !isDone;
+                                        const dashOffset = RING_C * (1 - Math.min(100, Math.max(0, pctVal)) / 100);
+                                        return (
+                                            <span className={`ml-lec-ring-wrap ${isDone ? 'is-done' : ''} ${inProg ? 'is-active' : ''} ${isGroup ? 'is-group' : ''} ${isOpen ? 'is-open' : ''}`}>
+                                                {(inProg || isDone) && (
+                                                    <svg className="ml-lec-ring-svg" viewBox="0 0 32 32" aria-hidden="true">
+                                                        <circle className="ml-lec-ring-bg" cx="16" cy="16" r={RING_R} />
+                                                        <circle
+                                                            className="ml-lec-ring-arc"
+                                                            cx="16"
+                                                            cy="16"
+                                                            r={RING_R}
+                                                            strokeDasharray={RING_C}
+                                                            strokeDashoffset={isDone ? 0 : dashOffset}
+                                                        />
+                                                    </svg>
+                                                )}
+                                                <i className={`fas ${iconName} ml-lec-ring-icon`}></i>
+                                            </span>
+                                        );
+                                    };
+
+                                    const renderTrackButton = (sec, labelTag, titleText, extraClass = '') => {
                                         const secPct = getLessonPct(sec.lessonId, sec.startTime || 0, sec.duration || 0);
                                         const isDone = secPct >= 100;
                                         return (
                                             <button
                                                 type="button"
-                                                className={`ml-lec-playlist-row ${extraClass} ${isDone ? 'is-done' : ''}`}
+                                                className={`ml-lec-track ${extraClass} ${isDone ? 'is-done' : (secPct > 0 ? 'is-in-progress' : '')}`}
                                                 onClick={() => onSelectChapter(
                                                     selectedChapter,
                                                     { lessonId: sec.lessonId, currentTime: sec.startTime || 0, lessonKind: 'book' },
@@ -560,23 +589,16 @@ const MironCatalogView = ({
                                                     'book'
                                                 )}
                                             >
-                                                <div className="ml-lec-row-main">
-                                                    <div className="ml-lec-row-left">
-                                                        <div className="ml-lec-row-badges">
-                                                            <span className="ml-lec-sec-pill">{labelTag}</span>
-                                                            <span className="ml-lec-dur-text">{formatDurationBadge(sec.duration)}</span>
-                                                        </div>
-                                                        <h4 className="ml-lec-row-title">{titleText}</h4>
-                                                    </div>
-                                                    <span className={`ml-lec-play-ring ${isDone ? 'is-done' : (secPct > 0 ? 'is-in-progress' : '')}`}>
-                                                        <i className={`fas ${isDone ? 'fa-check' : 'fa-play'}`}></i>
+                                                <span className="ml-lec-gutter">{labelTag}</span>
+                                                <div className="ml-lec-body">
+                                                    <span className="ml-lec-title">{titleText}</span>
+                                                    <span className="ml-lec-sub">
+                                                        {formatDurationBadge(sec.duration)}
+                                                        {isDone && <span className="ml-lec-sub-done"> · {t('ml_completed', 'Done')}</span>}
+                                                        {secPct > 0 && !isDone && <span className="ml-lec-sub-prog"> · {secPct}%</span>}
                                                     </span>
                                                 </div>
-                                                {secPct > 0 && (
-                                                    <div className="ml-lec-progress-track">
-                                                        <div className={`ml-lec-progress-fill ${isDone ? 'is-done' : ''}`} style={{ width: `${secPct}%` }}></div>
-                                                    </div>
-                                                )}
+                                                {renderCircularAction(secPct, isDone ? 'fa-check' : 'fa-play', false, false)}
                                             </button>
                                         );
                                     };
@@ -586,73 +608,45 @@ const MironCatalogView = ({
                                         if (!hasChildren && node.ownSec) {
                                             return (
                                                 <React.Fragment key={node.key}>
-                                                    {renderLeafButton(node.ownSec, node.tag, node.title, depth > 0 ? `is-depth-${depth}` : '')}
+                                                    {renderTrackButton(node.ownSec, node.tag, node.title, depth > 0 ? `is-nested is-depth-${depth}` : '')}
                                                 </React.Fragment>
                                             );
                                         }
 
                                         const isExpanded = expandedLecKeys.has(node.key);
-                                        const totalSub = countDescendants(node);
-                                        const aggPct = getNodeAggregatePct(node);
-                                        const isAllDone = aggPct >= 100;
+                                        const stats = getNodeStats(node);
+                                        const isAllDone = stats.total > 0 && stats.done === stats.total;
 
                                         return (
-                                            <div key={node.key} className={`ml-lec-group-block ${depth > 0 ? 'is-nested' : ''} ${isExpanded ? 'is-expanded' : ''}`}>
-                                                <div
-                                                    role="button"
-                                                    tabIndex={0}
-                                                    className={`ml-lec-playlist-row ml-lec-parent-row ${isAllDone ? 'is-done' : ''}`}
+                                            <div key={node.key} className={`ml-lec-group ${depth > 0 ? 'is-nested-group' : ''} ${isExpanded ? 'is-expanded' : ''}`}>
+                                                <button
+                                                    type="button"
+                                                    className={`ml-lec-track ml-lec-parent ${depth > 0 ? `is-nested is-depth-${depth}` : ''} ${isAllDone ? 'is-done' : (stats.pct > 0 ? 'is-in-progress' : '')}`}
                                                     onClick={() => toggleLecGroup(node.key)}
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === 'Enter' || e.key === ' ') {
-                                                            e.preventDefault();
-                                                            toggleLecGroup(node.key);
-                                                        }
-                                                    }}
                                                 >
-                                                    <div className="ml-lec-row-main">
-                                                        <div className="ml-lec-row-left">
-                                                            <div className="ml-lec-row-badges">
-                                                                <span className="ml-lec-sec-pill is-parent">{node.tag}</span>
-                                                                <span className="ml-lec-subcount-pill">
-                                                                    {totalSub} {totalSub === 1 ? t('ml_topic_single', 'topic') : t('ml_topic_plural', 'topics')}
-                                                                </span>
-                                                            </div>
-                                                            <h4 className="ml-lec-row-title">{node.title}</h4>
-                                                        </div>
-                                                        <div className="ml-lec-parent-actions">
-                                                            {node.ownSec && (
-                                                                <button
-                                                                    type="button"
-                                                                    className={`ml-lec-play-ring ${isAllDone ? 'is-done' : ''}`}
-                                                                    onClick={(e) => {
-                                                                        e.stopPropagation();
-                                                                        onSelectChapter(
-                                                                            selectedChapter,
-                                                                            { lessonId: node.ownSec.lessonId, currentTime: node.ownSec.startTime || 0, lessonKind: 'book' },
-                                                                            null,
-                                                                            'book'
-                                                                        );
-                                                                    }}
-                                                                    title={t('ml_play', 'Play')}
-                                                                >
-                                                                    <i className="fas fa-play"></i>
-                                                                </button>
-                                                            )}
-                                                            <span className={`ml-lec-expand-chevron ${isExpanded ? 'is-open' : ''}`}>
-                                                                <i className="fas fa-chevron-down"></i>
-                                                            </span>
-                                                        </div>
+                                                    <span className="ml-lec-gutter">{node.tag}</span>
+                                                    <div className="ml-lec-body">
+                                                        <span className="ml-lec-title">{node.title}</span>
+                                                        <span className="ml-lec-sub">
+                                                            {stats.total} {stats.total === 1 ? t('ml_lesson_single', 'lesson') : t('ml_lesson_plural', 'lessons')}
+                                                            {stats.done > 0 && !isAllDone && <span className="ml-lec-sub-prog"> · {stats.done}/{stats.total}</span>}
+                                                            {isAllDone && <span className="ml-lec-sub-done"> · {t('ml_completed', 'Done')}</span>}
+                                                            {stats.done === 0 && stats.pct > 0 && <span className="ml-lec-sub-prog"> · {stats.pct}%</span>}
+                                                        </span>
                                                     </div>
-                                                    {aggPct > 0 && (
-                                                        <div className="ml-lec-progress-track">
-                                                            <div className={`ml-lec-progress-fill ${isAllDone ? 'is-done' : ''}`} style={{ width: `${aggPct}%` }}></div>
-                                                        </div>
-                                                    )}
-                                                </div>
+                                                    {renderCircularAction(stats.pct, 'fa-chevron-down', isExpanded, true)}
+                                                </button>
 
                                                 {isExpanded && (
-                                                    <div className={`ml-lec-children-wrap ${depth > 0 ? 'is-grandchild' : ''}`}>
+                                                    <div className={`ml-lec-sublist ${depth > 0 ? 'is-grandchild' : ''}`}>
+                                                        {node.ownSec && renderTrackButton(
+                                                            node.ownSec,
+                                                            node.tag,
+                                                            node.ownSec.title && node.ownSec.title !== node.title
+                                                                ? node.ownSec.title
+                                                                : t('ml_overview_intro', 'Overview'),
+                                                            `is-nested is-overview is-depth-${depth + 1}`
+                                                        )}
                                                         {node.children.map(child => renderTreeNode(child, depth + 1))}
                                                     </div>
                                                 )}
