@@ -70,7 +70,6 @@ const computeCameraStyle = (box) => {
 const MironMicroStage = ({
     audioLesson,
     microStageState,
-    spotlightEnabled = true,
     isSpeakingActive = false,
     isAudioBuffering = false,
     mironAvatarUrl,
@@ -82,6 +81,8 @@ const MironMicroStage = ({
     const loadedHtmlIdRef = useRef('');
     const latestHtmlStepsRef = useRef([]);
     const [boxDims, setBoxDims] = useState({ width: 480, height: 360 });
+    const [failedImgSrc, setFailedImgSrc] = useState('');
+    const [failedExtSrc, setFailedExtSrc] = useState('');
 
     const mode = microStageState?.mode || 'empty';
     const activeImageRec = microStageState?.activeImageRec || null;
@@ -186,21 +187,29 @@ const MironMicroStage = ({
                     </p>
                 </div>
 
-                {/* LAYER 1: ILLUSTRATION + 60FPS SMOOTH ZOOM + GENTLE CLARITY BOOST */}
+                {/* LAYER 1: ILLUSTRATION + 60FPS SMOOTH ZOOM + BROKEN-IMAGE FALLBACK */}
                 <div className={`ml-micro-layer ml-micro-img-layer ${mode === 'image' ? 'is-active' : ''}`}>
-                    <div className="ml-micro-camera" style={cameraStyle}>
-                        {imgSrc && (
+                    {imgSrc && failedImgSrc !== imgSrc ? (
+                        <div className="ml-micro-camera" style={cameraStyle}>
                             <img
                                 src={imgSrc}
                                 alt={activeZoomNode?.label || activeImageRec?.filename || 'Episode visual'}
                                 className="ml-micro-stage-img"
-                                style={spotlightEnabled && zoomBox ? { filter: 'brightness(1.07) contrast(1.03)' } : undefined}
                                 draggable="false"
-                                onError={() => onMarkImageBroken?.(imgSrc)}
+                                onError={() => {
+                                    setFailedImgSrc(imgSrc);
+                                    onMarkImageBroken?.(imgSrc);
+                                }}
                             />
-                        )}
-                    </div>
-                    {activeZoomNode?.label && (
+                        </div>
+                    ) : (
+                        <div className="ml-micro-img-fallback">
+                            <i className="fas fa-image"></i>
+                            <h4>{activeZoomNode?.label || audioLesson?.section_title || 'Visual Scene'}</h4>
+                            <p>{t('ml_visual_fallback', 'Continuing narration...')}</p>
+                        </div>
+                    )}
+                    {activeZoomNode?.label && imgSrc && failedImgSrc !== imgSrc && (
                         <div className="ml-micro-node-badge">
                             <i className="fas fa-crosshairs"></i>
                             <span>{activeZoomNode.label}</span>
@@ -220,14 +229,17 @@ const MironMicroStage = ({
 
                 {/* LAYER 3: EXTERNAL REFERENCE PHOTO OR EDITORIAL CARD */}
                 <div className={`ml-micro-layer ml-micro-ext-layer ${mode === 'ext' ? 'is-active' : ''}`}>
-                    {extImgSrc ? (
+                    {extImgSrc && failedExtSrc !== extImgSrc ? (
                         <>
                             <img
                                 src={extImgSrc}
                                 alt={activeExtAsset?.title || 'Reference'}
                                 className="ml-micro-ext-img"
                                 draggable="false"
-                                onError={() => onMarkImageBroken?.(extImgSrc)}
+                                onError={() => {
+                                    setFailedExtSrc(extImgSrc);
+                                    onMarkImageBroken?.(extImgSrc);
+                                }}
                             />
                             {activeExtAsset?.title && (
                                 <div className="ml-micro-node-badge">
