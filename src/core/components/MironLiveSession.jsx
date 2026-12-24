@@ -522,20 +522,16 @@ const MironLiveSession = ({
         const now = Date.now();
         let shouldFetchBooks = true;
         let shouldFetchLessons = true;
-        let shouldFetchMicro = true;
 
         try {
             const cachedBooks = JSON.parse(localStorage.getItem(BOOKS_CACHE_KEY) || 'null');
-            if (Array.isArray(cachedBooks?.data) && cachedBooks.data.length > 0 && (now - (cachedBooks.ts || 0)) < CATALOG_TTL_MS) {
+            const hasTocInCache = Array.isArray(cachedBooks?.data) && cachedBooks.data.some(b => Array.isArray(b?.toc));
+            if (hasTocInCache && cachedBooks.data.length > 0 && (now - (cachedBooks.ts || 0)) < CATALOG_TTL_MS) {
                 shouldFetchBooks = false;
             }
             const cachedLessons = JSON.parse(localStorage.getItem(READY_LESSONS_CACHE_KEY) || 'null');
             if (Array.isArray(cachedLessons?.data) && cachedLessons.data.length > 0 && (now - (cachedLessons.ts || 0)) < CATALOG_TTL_MS) {
                 shouldFetchLessons = false;
-            }
-            const cachedMicro = JSON.parse(localStorage.getItem(READY_MICRO_CACHE_KEY) || 'null');
-            if (Array.isArray(cachedMicro?.data) && cachedMicro.data.length > 0 && (now - (cachedMicro.ts || 0)) < CATALOG_TTL_MS) {
-                shouldFetchMicro = false;
             }
         } catch (e) {}
 
@@ -572,38 +568,45 @@ const MironLiveSession = ({
                 });
         }
 
-        if (shouldFetchMicro) {
-            supabase
-                .from('micro_lessons')
-                .select('id, course_code, chapter_number, script_number, chapter_title, section_title, duration_seconds, bounds_manifest, created_at')
-                .eq('status', 'ready')
-                .order('chapter_number', { ascending: true })
-                .order('script_number', { ascending: true })
-                .then(({ data }) => {
-                    if (Array.isArray(data)) {
-                        const slimRows = data.map(r => {
-                            const bImgs = Array.isArray(r.bounds_manifest?.images) ? r.bounds_manifest.images : [];
-                            const firstThumb = bImgs.find(im => im?.image_url)?.image_url || null;
-                            return {
-                                id: r.id,
-                                course_code: r.course_code,
-                                chapter_number: r.chapter_number,
-                                script_number: r.script_number,
-                                chapter_title: r.chapter_title,
-                                section_title: r.section_title,
-                                duration_seconds: r.duration_seconds,
-                                thumbnail_url: firstThumb,
-                                image_count: bImgs.length,
-                                created_at: r.created_at
-                            };
-                        });
-                        setReadyMicroRows(slimRows);
-                        try {
-                            localStorage.setItem(READY_MICRO_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: slimRows }));
-                        } catch (e) {}
-                    }
-                });
-        }
+        // Always revalidate ready micro_lessons silently in background so newly published episodes appear immediately
+        supabase
+            .from('micro_lessons')
+            .select('id, course_code, chapter_number, script_number, chapter_title, section_title, duration_seconds, bounds_manifest, created_at')
+            .eq('status', 'ready')
+            .order('chapter_number', { ascending: true })
+            .order('script_number', { ascending: true })
+            .then(({ data, error }) => {
+                if (error) {
+                    console.warn('[MironLiveSession] micro_lessons fetch error:', error.message);
+                    return;
+                }
+                if (Array.isArray(data)) {
+                    const slimRows = data.map(r => {
+                        let bManifest = r.bounds_manifest;
+                        if (typeof bManifest === 'string') {
+                            try { bManifest = JSON.parse(bManifest); } catch (e) { bManifest = null; }
+                        }
+                        const bImgs = Array.isArray(bManifest?.images) ? bManifest.images : [];
+                        const firstThumb = bImgs.find(im => im?.image_url)?.image_url || null;
+                        return {
+                            id: r.id,
+                            course_code: r.course_code,
+                            chapter_number: r.chapter_number,
+                            script_number: r.script_number,
+                            chapter_title: r.chapter_title,
+                            section_title: r.section_title,
+                            duration_seconds: r.duration_seconds,
+                            thumbnail_url: firstThumb,
+                            image_count: bImgs.length,
+                            created_at: r.created_at
+                        };
+                    });
+                    setReadyMicroRows(slimRows);
+                    try {
+                        localStorage.setItem(READY_MICRO_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: slimRows }));
+                    } catch (e) {}
+                }
+            });
     }, []);
 
     // Merge published books with any course codes that only have micro_lessons ready
@@ -655,25 +658,52 @@ const MironLiveSession = ({
         };
     }, [selectedBook?.id, selectedBook?.custom_css]);
 
-    // Build Script-Driven Chapters List for a Book (Merging Video Episodes + Textbook Lectures)
+    // Build Script-Driven Chapters List for a Book (Deterministic Chapter-Number Matching)
     const getChaptersForBook = (book) => {
         if (!book) return [];
         const bookCourseKey = normCourseKey(book.course_code);
         const bookRows = book.isSyntheticMicroCourse ? [] : readyLessonRows.filter(r => r.book_id === book.id);
         const microRows = bookCourseKey ? readyMicroRows.filter(m => normCourseKey(m.course_code) === bookCourseKey) : [];
 
-        const chapterMap = new Map();
-        const extractChNum = (str) => {
-            const m = String(str || '').match(/(?:chapter|unit|ch)\s*0*(\d+)/i);
-            return m ? parseInt(m[1], 10) : null;
+        const WORD_NUMS = {
+            one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+            eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20
         };
+        const ROMAN_NUMS = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12 };
+        const extractChNum = (str) => {
+            const s = String(str || '').trim();
+            if (!s) return null;
+            const digitMatch = s.match(/(?:chapter|unit|ch|part|module)\s*[-:.#]?\s*0*(\d+)\b/i) || s.match(/^(\d+)\s*[-:.]\s+/);
+            if (digitMatch) return parseInt(digitMatch[1], 10);
+            const wordMatch = s.match(/(?:chapter|unit|ch|part|module)\s*[-:.]?\s*(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b/i);
+            if (wordMatch) return WORD_NUMS[wordMatch[1].toLowerCase()] || null;
+            const romanMatch = s.match(/(?:chapter|unit|ch|part|module)\s*[-:.]?\s*(xii|xi|x|ix|viii|vii|vi|iv|v|iii|ii|i)\b/i);
+            if (romanMatch) return ROMAN_NUMS[romanMatch[1].toLowerCase()] || null;
+            return null;
+        };
+        const normTitle = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const isNonChapterMatter = (t) => /^(preface|foreword|acknowledg?ments?|table of contents|contents|glossary|references?|bibliography|appendix|index)\b/i.test(String(t || '').trim());
 
+        // Deterministic numbered TOC slots from book.toc
+        const realTocNodes = [];
+        let tocCursor = 0;
+        (Array.isArray(book.toc) ? book.toc : []).forEach(node => {
+            const title = String(node?.title || '').trim();
+            if (!title || isNonChapterMatter(title)) return;
+            const explicit = extractChNum(title);
+            tocCursor = explicit || (tocCursor + 1);
+            realTocNodes.push({ num: tocCursor, title, norm: normTitle(title), page: node?.page || (tocCursor * 1000) });
+        });
+
+        const chapterMap = new Map();
         bookRows.forEach(row => {
             const chKey = (row.chapter_title || 'Core Chapter').trim();
             if (!chapterMap.has(chKey)) {
+                const nCh = normTitle(chKey);
+                const tocMatch = realTocNodes.find(tn => tn.norm === nCh || (nCh.length > 6 && (tn.norm.includes(nCh) || nCh.includes(tn.norm))));
                 chapterMap.set(chKey, {
                     chapterTitle: chKey,
-                    chapterNumber: extractChNum(chKey),
+                    chapterNumber: extractChNum(chKey) || tocMatch?.num || null,
                     isReady: true,
                     rows: [],
                     sections: [],
@@ -709,24 +739,24 @@ const MironLiveSession = ({
             }
         });
 
-        // Merge micro_lessons episodes into matching chapter (by chapter_number / TOC title) or create chapter
+        // Sort textbook chapters strictly by page order first and assign deterministic fallback numbers (1, 2, 3...)
+        const orderedBookGroups = Array.from(chapterMap.values()).sort((a, b) => a.minPage - b.minPage);
+        orderedBookGroups.forEach((grp, idx) => {
+            if (!grp.chapterNumber) {
+                grp.chapterNumber = idx + 1;
+            }
+        });
+
+        // Merge micro_lessons episodes deterministically by chapter_number
         microRows.forEach(m => {
             const chNum = Number(m.chapter_number) || 1;
-            let targetGroup = null;
-            for (const grp of chapterMap.values()) {
-                if (grp.chapterNumber === chNum) {
-                    targetGroup = grp;
-                    break;
-                }
-            }
+            let targetGroup = orderedBookGroups.find(grp => grp.chapterNumber === chNum) || null;
             if (!targetGroup) {
-                const tocMatch = Array.isArray(book.toc)
-                    ? book.toc.find(n => extractChNum(n?.title) === chNum)
-                    : null;
-                const resolvedTitle = (m.chapter_title || tocMatch?.title || `Chapter ${chNum}`).trim();
                 const mapKey = `micro_ch_${chNum}`;
                 if (!chapterMap.has(mapKey)) {
-                    chapterMap.set(mapKey, {
+                    const tocMatch = realTocNodes.find(tn => tn.num === chNum);
+                    const resolvedTitle = (m.chapter_title || tocMatch?.title || `Chapter ${chNum}`).trim();
+                    const created = {
                         chapterTitle: resolvedTitle,
                         chapterNumber: chNum,
                         isReady: true,
@@ -736,7 +766,9 @@ const MironLiveSession = ({
                         totalDuration: 0,
                         totalMicroDuration: 0,
                         minPage: tocMatch?.page || (chNum * 1000)
-                    });
+                    };
+                    chapterMap.set(mapKey, created);
+                    orderedBookGroups.push(created);
                 }
                 targetGroup = chapterMap.get(mapKey);
             }
@@ -745,7 +777,7 @@ const MironLiveSession = ({
             targetGroup.totalMicroDuration += Number(m.duration_seconds || 0);
         });
 
-        const readyChapters = Array.from(chapterMap.values()).map(ch => {
+        const readyChapters = orderedBookGroups.map(ch => {
             ch.sections.sort((a, b) => compareSectionTags(a.sectionTag, b.sectionTag));
             ch.microEpisodes.sort((a, b) => (a.script_number || 0) - (b.script_number || 0));
             return ch;
@@ -759,24 +791,21 @@ const MironLiveSession = ({
         // Append upcoming TOC chapters that don't have ready audio or video yet (dimmed "In Production")
         const readyTitlesLower = new Set(readyChapters.map(c => c.chapterTitle.toLowerCase()));
         const readyNums = new Set(readyChapters.map(c => c.chapterNumber).filter(Boolean));
-        (book.toc || []).forEach(node => {
-            const title = (node.title || '').trim();
-            if (!title) return;
-            const nodeNum = extractChNum(title);
-            const alreadyCovered = (nodeNum && readyNums.has(nodeNum)) || Array.from(readyTitlesLower).some(rt =>
-                rt === title.toLowerCase() || title.toLowerCase().includes(rt) || rt.includes(title.toLowerCase())
+        realTocNodes.forEach(tn => {
+            const alreadyCovered = (tn.num && readyNums.has(tn.num)) || Array.from(readyTitlesLower).some(rt =>
+                rt === tn.title.toLowerCase() || tn.title.toLowerCase().includes(rt) || rt.includes(tn.title.toLowerCase())
             );
             if (!alreadyCovered) {
                 readyChapters.push({
-                    chapterTitle: title,
-                    chapterNumber: nodeNum,
+                    chapterTitle: tn.title,
+                    chapterNumber: tn.num,
                     isReady: false,
                     rows: [],
                     sections: [],
                     microEpisodes: [],
                     totalDuration: 0,
                     totalMicroDuration: 0,
-                    minPage: node.page || 9999
+                    minPage: tn.page
                 });
             }
         });
@@ -820,7 +849,19 @@ const MironLiveSession = ({
                 .maybeSingle()
                 .then(({ data }) => {
                     if (!data) return null;
-                    const normalized = { ...data, is_micro_lesson: true };
+                    const parseIfJsonStr = (v) => {
+                        if (typeof v !== 'string') return v;
+                        try { return JSON.parse(v); } catch (e) { return v; }
+                    };
+                    const normalized = {
+                        ...data,
+                        bounds_manifest: parseIfJsonStr(data.bounds_manifest),
+                        html_assets: parseIfJsonStr(data.html_assets),
+                        external_image_requests: parseIfJsonStr(data.external_image_requests),
+                        cue_timeline: parseIfJsonStr(data.cue_timeline),
+                        word_timestamps: parseIfJsonStr(data.word_timestamps),
+                        is_micro_lesson: true
+                    };
                     if (Array.isArray(normalized.cue_timeline)) {
                         normalized.cue_timeline.sort((a, b) => (a.time || 0) - (b.time || 0));
                     }
