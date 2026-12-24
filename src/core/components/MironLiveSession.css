@@ -3997,6 +3997,125 @@ mark.miron-active-sentence,
 .theme-light .ml-lec-sublist .ml-lec-title {
     color: #334155;
 }
+/* Persistent Top-Right HUD Cluster (Outline List + Ask Miron) */
+.ml-stage-hud-actions {
+    position: absolute;
+    top: 56px;
+    right: 14px;
+    z-index: 27;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: top 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ml-stage-hud-actions.is-chrome-hidden {
+    top: 12px;
+}
+.ml-ask-miron-hud-btn.is-in-cluster {
+    position: static;
+    top: auto;
+    right: auto;
+}
+.ml-hud-outline-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.92) 0%, rgba(17, 24, 39, 0.96) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    color: #bae6fd;
+    font-size: 0.78rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+    transition: border-color 0.2s ease, transform 0.16s ease, background 0.2s ease;
+}
+.ml-hud-outline-btn:hover,
+.ml-hud-outline-btn.active {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.2);
+    color: #f8fafc;
+}
+.ml-hud-outline-btn:active {
+    transform: scale(0.94);
+}
+@media (min-width: 1024px) {
+    .ml-stage-hud-actions,
+    .ml-stage-hud-actions.is-chrome-hidden {
+        top: 14px;
+        right: 18px;
+    }
+}
+.theme-light .ml-hud-outline-btn {
+    background: rgba(255, 255, 255, 0.95);
+    border-color: rgba(2, 132, 199, 0.4);
+    color: #0284c7;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.12);
+}
+
+/* Upgraded Outline Sheet Items (Hierarchy + Now Playing + Progress Bars) */
+.ml-outline-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+}
+.ml-outline-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+}
+.ml-outline-item.is-depth-1 {
+    margin-left: 14px;
+    border-left: 2px solid rgba(56, 189, 248, 0.3);
+}
+.ml-outline-item.is-depth-2 {
+    margin-left: 26px;
+    border-left: 2px solid rgba(45, 212, 191, 0.3);
+}
+.ml-outline-tag-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.ml-outline-now-pill {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.56rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: #090e18;
+    background: #38bdf8;
+    padding: 1px 6px;
+    border-radius: 99px;
+}
+.ml-outline-item.is-done:not(.active) {
+    border-color: rgba(16, 185, 129, 0.32);
+}
+.ml-outline-progress-track {
+    width: 100%;
+    height: 3px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+.ml-outline-progress-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: #38bdf8;
+    transition: width 0.25s ease;
+}
+.ml-outline-progress-fill.is-done {
+    background: #10b981;
+}
+.theme-light .ml-outline-progress-track {
+    background: #e2e8f0;
+}
+.theme-light .ml-outline-now-pill {
+    background: #0284c7;
+    color: #ffffff;
+}
 
 /* Right-Side Stylized Textbook Page & Exact SVG Thumbnails */
 .ml-lec-thumb {
