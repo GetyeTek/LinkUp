@@ -723,7 +723,126 @@ const MironStudioStage = ({
                                 </div>
                             )}
                             {/* Persistent Top-Right HUD Controls (Ask Miron + Always-Accessible List) */}
-                            {!isMicroMobileYoutube && !activeQuizData && (onOpenLiveQA || effectiveSections.length > 0) && (
+                            {isMicroMobileYoutube && (
+                                <>
+                                    {showKaraoke && (
+                                        <div className="ml-yt-caption-overlay">
+                                            <div className="ml-karaoke-stream">
+                                                {showBridgeCaption ? (
+                                                    <span className="ml-karaoke-word active">{bridgeCaption}</span>
+                                                ) : (
+                                                    karaokeData.sentenceSnippet.map((wObj) => {
+                                                        const isActiveWord = wObj.globalIdx === karaokeData.activeWordIdx;
+                                                        return (
+                                                            <span key={wObj.globalIdx} className={`ml-karaoke-word ${isActiveWord ? 'active' : ''}`}>
+                                                                {wObj.word}{' '}
+                                                            </span>
+                                                        );
+                                                    })
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div
+                                        className={`ml-yt-overlay ${(!isSpeakingActive || isChromeVisible) ? 'is-visible' : ''}`}
+                                        onClick={(e) => {
+                                            if (e.target.closest('button')) return;
+                                            e.stopPropagation();
+                                            setIsChromeVisible(prev => {
+                                                const next = !prev;
+                                                if (next && isSpeakingActive) resetInactivityTimer();
+                                                return next;
+                                            });
+                                        }}
+                                    >
+                                        <div className="ml-yt-overlay-top">
+                                            <button
+                                                type="button"
+                                                className={`ml-yt-pill-btn ${ccEnabled ? 'active' : ''}`}
+                                                onClick={(e) => { e.stopPropagation(); setCcEnabled(prev => !prev); resetInactivityTimer(); }}
+                                                title={t('ml_toggle_cc', 'Toggle Live Captions')}
+                                            >
+                                                CC
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="ml-yt-pill-btn"
+                                                onClick={(e) => { e.stopPropagation(); handleCycleSpeed(); resetInactivityTimer(); }}
+                                                title={t('ml_playback_speed', 'Playback Speed')}
+                                            >
+                                                {playbackRate}x
+                                            </button>
+                                        </div>
+
+                                        <div className="ml-yt-overlay-center">
+                                            <button
+                                                type="button"
+                                                className="ml-yt-icon-btn"
+                                                onClick={(e) => { e.stopPropagation(); onStepSection && onStepSection(-1); resetInactivityTimer(); }}
+                                                disabled={activeSectionIndex <= 0}
+                                            >
+                                                <i className="fas fa-backward-step"></i>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="ml-yt-icon-btn is-skip"
+                                                onClick={(e) => { e.stopPropagation(); handleSkip(-10); resetInactivityTimer(); }}
+                                            >
+                                                <i className="fas fa-rotate-left"></i>
+                                                <span className="ml-skip-label">10</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="ml-yt-play-btn"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    if (isStudioBridging && onSkipBridge) onSkipBridge();
+                                                    else handleTogglePlay();
+                                                    resetInactivityTimer();
+                                                }}
+                                            >
+                                                <i className={`fas fa-${isPlaying ? 'pause' : 'play'}`}></i>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="ml-yt-icon-btn is-skip"
+                                                onClick={(e) => { e.stopPropagation(); handleSkip(10); resetInactivityTimer(); }}
+                                            >
+                                                <i className="fas fa-rotate-right"></i>
+                                                <span className="ml-skip-label">10</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="ml-yt-icon-btn"
+                                                onClick={(e) => { e.stopPropagation(); onStepSection && onStepSection(1); resetInactivityTimer(); }}
+                                                disabled={activeSectionIndex >= effectiveSections.length - 1}
+                                            >
+                                                <i className="fas fa-forward-step"></i>
+                                            </button>
+                                        </div>
+
+                                        <div className="ml-yt-overlay-bottom">
+                                            <span className="ml-yt-time-chip">
+                                                {formatTime(currentTime)} <span>/ {formatTime(duration)}</span>
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        className={`ml-yt-edge-scrub ${isAudioBuffering ? 'is-buffering' : ''}`}
+                                        ref={progressBarRef}
+                                        onClick={(e) => { e.stopPropagation(); handleSeek(e); }}
+                                        title={t('ml_seek_section', 'Seek')}
+                                    >
+                                        <div className="ml-yt-edge-track">
+                                            <div className="ml-yt-edge-fill" style={{ width: `${scrubPct}%` }}></div>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+
+                            {!isMicroMobileYoutube && !activeQuizData && ((!isMicroLesson && onOpenLiveQA) || effectiveSections.length > 0) && (
                                 <div className={`ml-stage-hud-actions ${!isChromeVisible ? 'is-chrome-hidden' : ''}`}>
                                     {effectiveSections.length > 0 && (
                                         <button
@@ -743,7 +862,7 @@ const MironStudioStage = ({
                                             <i className="fas fa-list-ul"></i>
                                         </button>
                                     )}
-                                    {onOpenLiveQA && (
+                                    {!isMicroLesson && onOpenLiveQA && (
                                         <button
                                             type="button"
                                             className="ml-ask-miron-hud-btn is-in-cluster"
@@ -762,7 +881,7 @@ const MironStudioStage = ({
                             )}
 
                             {/* Stationary 1-Line Live Karaoke Subtitles Pill */}
-                            {showKaraoke && (
+                            {!isMicroMobileYoutube && showKaraoke && (
                                 <div
                                     className={`ml-karaoke-float ${!isChromeVisible ? 'is-docked-low' : ''} ${(activeBullets?.length || 0) > 0 && !isNotesCollapsed ? 'above-notes' : ''}`}
                                 >
@@ -895,9 +1014,10 @@ const MironStudioStage = ({
                             })()}
                         </div>
 
-                    {/* BOTTOM TRANSPORT: OPTION A TWO-TIER STUDIO SCRUBBER */}
+                    {/* BOTTOM TRANSPORT: OPTION A TWO-TIER STUDIO SCRUBBER (Hidden in mobile YouTube micro mode) */}
+                    {!isMicroMobileYoutube && (
                     <div 
-                        className={`ml-transport-bar ${!isChromeVisible && !isMicroMobileYoutube ? 'is-hidden' : ''}`}
+                        className={`ml-transport-bar ${!isChromeVisible ? 'is-hidden' : ''}`}
                         onClick={(e) => { e.stopPropagation(); resetInactivityTimer(); }}
                     >
                         {/* Tier 1: Script-Defined Section Rail + Outline Trigger */}
@@ -962,16 +1082,7 @@ const MironStudioStage = ({
                                 >
                                     CC
                                 </button>
-                                {isMicroLesson && (
-                                    <button
-                                        type="button"
-                                        className={`ml-cc-btn ml-spot-btn ${spotlightEnabled ? 'active' : ''}`}
-                                        onClick={() => setSpotlightEnabled(prev => !prev)}
-                                        title={t('ml_toggle_spotlight', 'Toggle Zoom Spotlight')}
-                                    >
-                                        <i className="fas fa-crosshairs"></i>
-                                    </button>
-                                )}
+                                {/* Spotlight toggle removed per UX simplification */}
                             </div>
 
                             <div className="ml-center-playback-actions">
@@ -1024,40 +1135,10 @@ const MironStudioStage = ({
                             </div>
                         </div>
                     </div>
+                    )}
 
                     {isMicroMobileYoutube && (
                         <div className="ml-micro-yt-scroll" onClick={(e) => e.stopPropagation()}>
-                            <div className="ml-micro-yt-info">
-                                <div className="ml-micro-yt-eyebrow">
-                                    <span className="ml-micro-yt-ep-pill">EP {audioLesson?.script_number || activeSectionIndex + 1}</span>
-                                    <span>{activeChapterTitle || selectedBook?.title || relatedCourseCode.replace(/_/g, ' ')}</span>
-                                </div>
-                                <h2 className="ml-micro-yt-title">{audioLesson?.section_title || selectedSection?.title}</h2>
-                                <div className="ml-micro-yt-actions">
-                                    {onOpenLiveQA && (
-                                        <button
-                                            type="button"
-                                            className="ml-micro-yt-action-btn is-primary"
-                                            onClick={() => onOpenLiveQA()}
-                                        >
-                                            <span className="ml-ask-miron-pulse"></span>
-                                            <i className="fas fa-hand-paper"></i>
-                                            <span>{t('ask_miron', 'Ask Miron')}</span>
-                                        </button>
-                                    )}
-                                    {effectiveSections.length > 0 && (
-                                        <button
-                                            type="button"
-                                            className="ml-micro-yt-action-btn"
-                                            onClick={() => setIsOutlineOpen?.(prev => !prev)}
-                                        >
-                                            <i className="fas fa-list-ul"></i>
-                                            <span>{t('ml_episodes_list', 'Episodes')} ({effectiveSections.length})</span>
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-
                             <MironRelatedFeed
                                 sourceTable={relatedSourceTable}
                                 sourceId={relatedSourceId}
