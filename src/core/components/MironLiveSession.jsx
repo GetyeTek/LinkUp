@@ -113,6 +113,8 @@ const MironLiveSession = ({
     const [chapterLessons, setChapterLessons] = useState([]);
     const [activeLessonIndex, setActiveLessonIndex] = useState(0);
     const [activeChapterTitle, setActiveChapterTitle] = useState('');
+    const [selectedChapterKey, setSelectedChapterKey] = useState('');
+    const [catalogVisualAssets, setCatalogVisualAssets] = useState({});
     const [isOutlineOpen, setIsOutlineOpen] = useState(false);
 
     // Session In-Memory Caches (Eliminate duplicate Supabase queries)
@@ -629,6 +631,28 @@ const MironLiveSession = ({
         });
         return list;
     }, [books, readyMicroRows]);
+    // Fetch course_visual_assets when browsing a course so exact section_tag SVG diagrams can render cleanly
+    useEffect(() => {
+        if (!selectedBook?.course_code || (stage !== 'toc_select' && stage !== 'chapter_hub')) return;
+        const courseCode = String(selectedBook.course_code).trim();
+        const cacheKey = courseCode || selectedBook.id;
+        if (assetsCacheRef.current[cacheKey]) {
+            setCatalogVisualAssets(assetsCacheRef.current[cacheKey]);
+            return;
+        }
+        supabase
+            .from('course_visual_assets')
+            .select('id, asset_type, section_tag, title, image_url, content_payload, metadata')
+            .or(`course_code.eq."${courseCode}",course_code.eq."${courseCode.replace(/\s+/g, '_')}"`)
+            .then(({ data }) => {
+                if (!Array.isArray(data)) return;
+                const map = {};
+                data.forEach(a => { map[a.id] = a; });
+                assetsCacheRef.current[cacheKey] = map;
+                setCatalogVisualAssets(map);
+            })
+            .catch(() => {});
+    }, [selectedBook?.id, selectedBook?.course_code, stage]);
 
     // 2. Dynamic Custom Book CSS Injection (Exact BookReader Normalization)
     useEffect(() => {
@@ -727,6 +751,7 @@ const MironLiveSession = ({
                     lessonId: row.id,
                     sectionTag: s.section_tag || extractTagFromRow(row),
                     title: s.title || row.section_title,
+                    startTime: Number(s.start_time || 0),
                     duration: Number(s.duration || row.duration_seconds || 0)
                 }));
             } else {
@@ -734,6 +759,7 @@ const MironLiveSession = ({
                     lessonId: row.id,
                     sectionTag: extractTagFromRow(row),
                     title: row.section_title,
+                    startTime: 0,
                     duration: Number(row.duration_seconds || 0)
                 });
             }
@@ -777,9 +803,10 @@ const MironLiveSession = ({
             targetGroup.totalMicroDuration += Number(m.duration_seconds || 0);
         });
 
-        const readyChapters = orderedBookGroups.map(ch => {
+        const readyChapters = orderedBookGroups.map((ch, idx) => {
             ch.sections.sort((a, b) => compareSectionTags(a.sectionTag, b.sectionTag));
             ch.microEpisodes.sort((a, b) => (a.script_number || 0) - (b.script_number || 0));
+            ch.chapterKey = `ch-${ch.chapterNumber || idx + 1}::${ch.chapterTitle}`;
             return ch;
         }).sort((a, b) => {
             if (a.chapterNumber && b.chapterNumber && a.chapterNumber !== b.chapterNumber) {
@@ -791,12 +818,13 @@ const MironLiveSession = ({
         // Append upcoming TOC chapters that don't have ready audio or video yet (dimmed "In Production")
         const readyTitlesLower = new Set(readyChapters.map(c => c.chapterTitle.toLowerCase()));
         const readyNums = new Set(readyChapters.map(c => c.chapterNumber).filter(Boolean));
-        realTocNodes.forEach(tn => {
+        realTocNodes.forEach((tn, idx) => {
             const alreadyCovered = (tn.num && readyNums.has(tn.num)) || Array.from(readyTitlesLower).some(rt =>
                 rt === tn.title.toLowerCase() || tn.title.toLowerCase().includes(rt) || rt.includes(tn.title.toLowerCase())
             );
             if (!alreadyCovered) {
                 readyChapters.push({
+                    chapterKey: `upcoming-${tn.num || idx}::${tn.title}`,
                     chapterTitle: tn.title,
                     chapterNumber: tn.num,
                     isReady: false,
@@ -813,10 +841,26 @@ const MironLiveSession = ({
         return readyChapters;
     };
 
+    const chaptersForSelectedBook = React.useMemo(
+        () => getChaptersForBook(selectedBook),
+        [selectedBook, readyLessonRows, readyMicroRows]
+    );
+    const selectedChapterGroup = React.useMemo(
+        () => chaptersForSelectedBook.find(c => c.chapterKey === selectedChapterKey) || null,
+        [chaptersForSelectedBook, selectedChapterKey]
+    );
+
     // Navigation & Chapter Loader Handlers
     const handleSelectCourse = (book) => {
         setSelectedBook(book);
+        setSelectedChapterKey('');
         setStage('toc_select');
+    };
+
+    const handleOpenChapterHub = (chapterGroup) => {
+        if (!chapterGroup?.isReady) return;
+        setSelectedChapterKey(chapterGroup.chapterKey);
+        setStage('chapter_hub');
     };
 
     const handleSelectMicroChapter = async (chapterGroup, resumeTarget = null, explicitBook = null, preferredEpisodeId = null) => {
@@ -833,6 +877,7 @@ const MironLiveSession = ({
         const activeStub = stubs[targetIdx] || stubs[0];
 
         setSelectedBook(targetBook);
+        if (chapterGroup?.chapterKey) setSelectedChapterKey(chapterGroup.chapterKey);
         setIsOutlineOpen(false);
         setDesktopSidebarTab('outline');
         setActiveChapterTitle(chapterGroup.chapterTitle || resumeTarget?.chapterTitle || `Chapter ${activeStub.chapter_number || 1}`);
@@ -967,6 +1012,7 @@ const MironLiveSession = ({
         const initialPageNum = targetStub?.page_number ? Math.max(1, targetStub.page_number + offset) : null;
 
         setSelectedBook(targetBook);
+        if (chapterGroup?.chapterKey) setSelectedChapterKey(chapterGroup.chapterKey);
         setIsOutlineOpen(false);
         setActiveChapterTitle(chapterGroup.chapterTitle || resumeTarget?.chapterTitle || '');
         setStage('studio');
@@ -1491,6 +1537,10 @@ const MironLiveSession = ({
                                         const latest = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) || 'null');
                                         if (latest) setResumeProgress(latest);
                                     } catch (e) {}
+                                    setStage(selectedChapterGroup ? 'chapter_hub' : 'toc_select');
+                                } else if (stage === 'micro_all') {
+                                    setStage('chapter_hub');
+                                } else if (stage === 'chapter_hub') {
                                     setStage('toc_select');
                                 } else if (stage === 'toc_select') {
                                     if (fromBook && onMinimizeToBook) {
@@ -1552,9 +1602,13 @@ const MironLiveSession = ({
                             </button>
                         ) : (
                             <span>
-                                {stage === 'course_select' 
-                                    ? t('miron_what_studying_today', 'Select a Course') 
-                                    : (selectedBook?.title || t('ml_course_fallback', 'Course'))}
+                                {stage === 'course_select'
+                                    ? t('miron_what_studying_today', 'Select a Course')
+                                    : stage === 'micro_all'
+                                        ? `${selectedChapterGroup?.chapterTitle || selectedBook?.title || ''} • ${t('ml_all_videos', 'All Videos')}`
+                                        : stage === 'chapter_hub'
+                                            ? (selectedChapterGroup?.chapterTitle || selectedBook?.title || t('ml_chapter_hub', 'Chapter Hub'))
+                                            : (selectedBook?.title || t('ml_course_fallback', 'Course'))}
                             </span>
                         )}
                     </div>
@@ -1626,19 +1680,23 @@ const MironLiveSession = ({
             >
 
 
-                {/* STAGES 0 & 1: COURSE GRID & SCRIPT-DRIVEN CHAPTERS HUB */}
+                {/* STAGES 0, 1, 2 & 2B: COURSE GRID, CHAPTERS, CHAPTER HUB & ALL VIDEOS */}
                 {stage !== 'studio' && (
                     <MironCatalogView
                         stage={stage}
                         books={displayBooks}
                         selectedBook={selectedBook}
-                        chaptersForBook={getChaptersForBook(selectedBook)}
+                        chaptersForBook={chaptersForSelectedBook}
+                        selectedChapter={selectedChapterGroup}
+                        catalogVisualAssets={catalogVisualAssets}
                         readyLessonRows={readyLessonRows}
                         readyMicroRows={readyMicroRows}
                         completedLessonIds={completedLessonIds}
                         resumeProgress={resumeProgress}
                         t={t}
                         onSelectCourse={handleSelectCourse}
+                        onOpenChapterHub={handleOpenChapterHub}
+                        onOpenAllMicro={() => setStage('micro_all')}
                         onSelectChapter={handleSelectChapter}
                         onResumeLastSession={handleResumeLastSession}
                     />
@@ -1666,7 +1724,7 @@ const MironLiveSession = ({
                         overlayRef={overlayRef}
                         onSelectSectionItem={handleSelectSectionItem}
                         onStepSection={handleStepSection}
-                        onReturnToToc={() => setStage('toc_select')}
+                        onReturnToToc={() => setStage(selectedChapterGroup ? 'chapter_hub' : 'toc_select')}
                         onOpenLiveQA={handleOpenLiveQA}
                         onQuizComplete={handleQuizComplete}
                         isStudioBridging={liveQA.isStudioBridging}
