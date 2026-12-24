@@ -26,6 +26,7 @@ import MironQuizCard from './MironQuizCard.jsx';
 import './MironQuizCard.css';
 import MironStageCard from './MironStageCard.jsx';
 import './MironStageCard.css';
+import MironMicroStage from './MironMicroStage.jsx';
 
 const SPOTLIGHT_MOTION_PROPS = {
     initial: { opacity: 0, y: 20, scale: 0.93 },
@@ -235,6 +236,10 @@ const MironStudioStage = ({
         activeCardData,
         hasActiveNode,
         isDualStage,
+        isMicroLesson,
+        microStageState,
+        spotlightEnabled,
+        setSpotlightEnabled,
         manifest,
         karaokeData,
         ccEnabled,
@@ -380,19 +385,25 @@ const MironStudioStage = ({
             manifestRef: m
         }));
 
-    const stageModeBadge = activeQuizData
-        ? { icon: 'brain', label: t('ml_badge_checkpoint', 'Checkpoint') }
-        : activeCardData
-            ? { icon: 'compass', label: activeCardData.mode === 'summary' ? t('ml_badge_recap', 'Recap') : t('ml_badge_roadmap', 'Roadmap') }
-            : isDualStage
-                ? { icon: 'layer-group', label: t('ml_badge_split', 'Split View') }
-                : activeBlockData
-                    ? { icon: 'book-open', label: t('ml_badge_page', 'Page {p}').replace('{p}', String(activeBlockData.page)) }
-                    : activeImageAsset
-                        ? { icon: 'image', label: t('ml_badge_specimen', 'Specimen') }
-                        : activeDiagramAsset
-                            ? { icon: 'diagram-project', label: t('ml_badge_diagram', 'Diagram') }
-                            : null;
+    const stageModeBadge = isMicroLesson
+        ? {
+            icon: microStageState?.mode === 'html' ? 'wand-magic-sparkles' : (microStageState?.mode === 'ext' ? 'camera' : 'film'),
+            label: microStageState?.activeZoomNode?.label || t('ml_badge_visual_episode', 'Visual Episode'),
+            isMicro: true
+        }
+        : activeQuizData
+            ? { icon: 'brain', label: t('ml_badge_checkpoint', 'Checkpoint') }
+            : activeCardData
+                ? { icon: 'compass', label: activeCardData.mode === 'summary' ? t('ml_badge_recap', 'Recap') : t('ml_badge_roadmap', 'Roadmap') }
+                : isDualStage
+                    ? { icon: 'layer-group', label: t('ml_badge_split', 'Split View') }
+                    : activeBlockData
+                        ? { icon: 'book-open', label: t('ml_badge_page', 'Page {p}').replace('{p}', String(activeBlockData.page)) }
+                        : activeImageAsset
+                            ? { icon: 'image', label: t('ml_badge_specimen', 'Specimen') }
+                            : activeDiagramAsset
+                                ? { icon: 'diagram-project', label: t('ml_badge_diagram', 'Diagram') }
+                                : null;
 
     const scrubPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
     const showBridgeCaption = Boolean(isStudioBridging && ccEnabled && bridgeCaption);
@@ -444,7 +455,8 @@ const MironStudioStage = ({
                             data-dual-stage={isDualStage ? "true" : "false"}
                             data-has-quiz={Boolean(activeQuizData) ? "true" : "false"}
                             data-has-card={Boolean(!activeQuizData && activeCardData) ? "true" : "false"}
-                            data-has-book={Boolean(!activeQuizData && !activeCardData && activeBlockData && !isDualStage && !(activeDiagramAsset && activeImageAsset)) ? "true" : "false"}
+                            data-has-book={Boolean(!isMicroLesson && !activeQuizData && !activeCardData && activeBlockData && !isDualStage && !(activeDiagramAsset && activeImageAsset)) ? "true" : "false"}
+                            data-is-micro={isMicroLesson ? "true" : "false"}
                             onClick={(e) => {
                                 if (e.target.closest('.ml-quiz-card, button, a, input, select, textarea, [role="button"]')) return;
                                 if (stage === 'studio') {
@@ -457,7 +469,20 @@ const MironStudioStage = ({
                                 }
                             }}
                         >
-                            <div className={`ml-cinema-visual-frame ${isTripleStage ? 'is-triple-stage' : ''} ${isDualStage ? 'is-dual-stage' : ''} ${!isDualStage && activeImageAsset ? 'is-single-image' : ''}`}>
+                            <div className={`ml-cinema-visual-frame ${isMicroLesson ? 'is-micro-cinema' : ''} ${!isMicroLesson && isTripleStage ? 'is-triple-stage' : ''} ${!isMicroLesson && isDualStage ? 'is-dual-stage' : ''} ${!isMicroLesson && !isDualStage && activeImageAsset ? 'is-single-image' : ''}`}>
+                                {isMicroLesson ? (
+                                    <MironMicroStage
+                                        audioLesson={audioLesson}
+                                        microStageState={microStageState}
+                                        spotlightEnabled={spotlightEnabled}
+                                        isSpeakingActive={isSpeakingActive}
+                                        isAudioBuffering={isAudioBuffering}
+                                        mironAvatarUrl={mironAvatarUrl}
+                                        onMarkImageBroken={markImageBroken}
+                                        t={t}
+                                    />
+                                ) : (
+                                <>
                                 {/* INTERACTIVE CHECKPOINT QUIZ (Keyed per cue time so multi-quiz tracks mount fresh) */}
                                 {activeQuizData && (
                                     <MironQuizCard
@@ -579,6 +604,8 @@ const MironStudioStage = ({
                                         </p>
                                     </div>
                                 )}
+                                </>
+                                )}
                             </div>
 
                                                         {/* Phase 1: Main-Stage Spotlight Note (Makes room on stage, then physically takes off to dock) */}
@@ -636,7 +663,7 @@ const MironStudioStage = ({
                             })()}
 {/* Subtle Desktop Stage Indicator Chip */}
                             {stageModeBadge && (
-                                <div className="ml-stage-mode-chip">
+                                <div className={`ml-stage-mode-chip ${stageModeBadge.isMicro ? 'is-micro-chip' : ''}`}>
                                     <i className={`fas fa-${stageModeBadge.icon}`}></i>
                                     <span>{stageModeBadge.label}</span>
                                 </div>
@@ -859,7 +886,7 @@ const MironStudioStage = ({
 
                         {/* Tier 3: Mathematically Centered Controls */}
                         <div className="ml-transport-row">
-                            <div className="ml-left-actions">
+                            <div className="ml-left-actions" style={{ gap: '6px' }}>
                                 <button
                                     type="button"
                                     className={`ml-cc-btn ${ccEnabled ? 'active' : ''}`}
@@ -868,6 +895,16 @@ const MironStudioStage = ({
                                 >
                                     CC
                                 </button>
+                                {isMicroLesson && (
+                                    <button
+                                        type="button"
+                                        className={`ml-cc-btn ml-spot-btn ${spotlightEnabled ? 'active' : ''}`}
+                                        onClick={() => setSpotlightEnabled(prev => !prev)}
+                                        title={t('ml_toggle_spotlight', 'Toggle Zoom Spotlight')}
+                                    >
+                                        <i className="fas fa-crosshairs"></i>
+                                    </button>
+                                )}
                             </div>
 
                             <div className="ml-center-playback-actions">
