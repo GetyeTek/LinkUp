@@ -163,7 +163,12 @@ const MironRelatedFeed = ({
                     <h4 className="mrf-title">{item.title}</h4>
 
                     <div className="mrf-sub-row">
-                        <span className="mrf-sub">{item.subtitle || item.chapter_title || item.course_code?.replace(/_/g, ' ')}</span>
+                        <span className="mrf-sub">
+                            {String(item.subtitle || item.chapter_title || item.course_code?.replace(/_/g, ' ') || '')
+                                .replace(/\s*•\s*Ep\s*\d+\b/gi, '')
+                                .replace(/\bEp\s*\d+\s*•?\s*/gi, '')
+                                .trim() || item.chapter_title || item.course_code?.replace(/_/g, ' ')}
+                        </span>
                         {item.is_locked && <span className="mrf-gold-text">Gold</span>}
                     </div>
                 </div>
@@ -203,27 +208,22 @@ const MironRelatedFeed = ({
 
     return (
         <div className={`mrf-root is-${variant}`}>
-            {feed.up_next && (
-                <div className="mrf-section">
-                    <div className="mrf-section-head">
-                        <span><i className="fas fa-forward-step"></i> {t ? t('ml_up_next', 'Up Next') : 'Up Next'}</span>
-                    </div>
-                    {renderCard(feed.up_next, true)}
-                </div>
-            )}
+            {feed.up_next && renderCard(feed.up_next, true)}
 
             {feed.items.length > 0 && (
                 <div className="mrf-section">
-                    <div className="mrf-section-head">
-                        <span>
-                            <i className="fas fa-sparkles"></i> {t ? t('ml_related_for_you', 'Related For You') : 'Related For You'}
-                        </span>
-                        {feed.weak_topic_count > 0 && (
-                            <span className="mrf-personal-chip">
-                                <i className="fas fa-bullseye"></i> {t ? t('ml_personalized', 'Tuned to you') : 'Tuned to you'}
+                    {(availableTypes.length > 1 || feed.weak_topic_count > 0) && (
+                        <div className="mrf-section-head is-compact">
+                            <span>
+                                <i className="fas fa-sparkles"></i> {t ? t('ml_related_for_you', 'Related') : 'Related'}
                             </span>
-                        )}
-                    </div>
+                            {feed.weak_topic_count > 0 && (
+                                <span className="mrf-personal-chip">
+                                    <i className="fas fa-bullseye"></i> {t ? t('ml_personalized', 'Tuned to you') : 'Tuned to you'}
+                                </span>
+                            )}
+                        </div>
+                    )}
 
                     {availableTypes.length > 1 && (
                         <div className="mrf-filters">
