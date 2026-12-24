@@ -294,7 +294,7 @@ const MironCatalogView = ({
                                                 </span>
                                             )}
                                             {readySections > 0 && (
-                                                <span className="ml-voice-cue-chip" title={t('ml_audio_ready_tip', 'Audio Studio Ready')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                                <span className="ml-voice-cue-chip" title={t('ml_deep_dive_ready_tip', 'Deep Dives Ready')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                                     <MironVoiceIcon size={15} /> {readySections}
                                                 </span>
                                             )}
@@ -495,7 +495,7 @@ const MironCatalogView = ({
                                 <div className="ml-chhub-sec-head">
                                     <div className="ml-chhub-sec-title-row">
                                         <span className="ml-chhub-sec-icon is-book"><i className="fas fa-headphones"></i></span>
-                                        <h3>{t('ml_textbook_lectures', 'Textbook Lectures')}</h3>
+                                        <h3>{t('ml_deep_dives', 'Deep Dives')}</h3>
                                     </div>
                                     <button
                                         type="button"
