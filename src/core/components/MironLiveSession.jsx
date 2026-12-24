@@ -12,6 +12,13 @@ import { useMironLiveQA } from './miron/useMironLiveQA.js';
 import MironLiveQAOverlay from './miron/MironLiveQAOverlay.jsx';
 import './MironLiveSession.css';
 
+const CheatSheetViewer = React.lazy(() => import('../../../packages/heaven-academy/components/CheatSheetViewer.jsx'));
+const FlashcardArena = React.lazy(() => import('../../../packages/heaven-academy/components/FlashcardArena.jsx'));
+const AM_NOTE_RPCS = {
+    outline: 'get_amharic_note_chapter_outline',
+    page: 'get_amharic_note_page'
+};
+
 let mironMotionBrokenSession = false;
 
 class MironMotionSafeRoot extends React.Component {
@@ -183,7 +190,23 @@ const MironLiveSession = ({
     const qaPausedTimeRef = useRef(0);
     const [qaDiagramAsset, setQaDiagramAsset] = useState(null);
     const [qaBookAsset, setQaBookAsset] = useState(null);
+    const [activeInlineResource, setActiveInlineResource] = useState(null);
     const liveQA = useMironLiveQA();
+
+    const recordStudyActivity = (event, { sourceTable, sourceId, subKey = '', progressSeconds = 0, durationSeconds = 0 } = {}) => {
+        if (!sourceTable || !sourceId || String(sourceId).startsWith('sim-')) return;
+        supabase
+            .rpc('record_content_activity', {
+                p_event: event,
+                p_source_table: sourceTable,
+                p_source_id: String(sourceId),
+                p_sub_key: String(subKey || ''),
+                p_progress_seconds: Math.round(Number(progressSeconds || 0)),
+                p_duration_seconds: Math.round(Number(durationSeconds || 0))
+            })
+            .then(() => {})
+            .catch(() => {});
+    };
 
     useEffect(() => {
         console.info('🎬 [MironNotePipeline] Library probe:', {
@@ -297,6 +320,13 @@ const MironLiveSession = ({
         if (audioLesson?.id) {
             const finishedId = audioLesson.id;
             const totalDur = Math.floor(lectureEngine.duration || audioLesson.duration_seconds || 0);
+            recordStudyActivity('complete', {
+                sourceTable: audioLesson.is_micro_lesson ? 'micro_lessons' : 'book_audio_lessons',
+                sourceId: finishedId,
+                subKey: '',
+                progressSeconds: totalDur,
+                durationSeconds: totalDur
+            });
             setCompletedLessonIds(prev => {
                 const next = new Set(prev);
                 next.add(finishedId);
@@ -541,6 +571,15 @@ const MironLiveSession = ({
             try {
                 localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(snapshot));
             } catch (e) {}
+            if (bucket > 0 && (bucket % 3 === 0 || pctVal >= 92)) {
+                recordStudyActivity('progress', {
+                    sourceTable: audioLesson.is_micro_lesson ? 'micro_lessons' : 'book_audio_lessons',
+                    sourceId: audioLesson.id,
+                    subKey: '',
+                    progressSeconds: curSecVal,
+                    durationSeconds: durSecVal
+                });
+            }
             return nextMap;
         });
     }, [stage, selectedBook?.id, audioLesson?.id, Math.floor((lectureEngine.currentTime || 0) / 5)]);
@@ -927,7 +966,7 @@ const MironLiveSession = ({
         setSelectedBook(targetBook);
         if (chapterGroup?.chapterKey) setSelectedChapterKey(chapterGroup.chapterKey);
         setIsOutlineOpen(false);
-        setDesktopSidebarTab('outline');
+        setDesktopSidebarTab('related');
         setActiveChapterTitle(chapterGroup.chapterTitle || resumeTarget?.chapterTitle || `Chapter ${activeStub.chapter_number || 1}`);
         setStage('studio');
 
@@ -987,6 +1026,13 @@ const MironLiveSession = ({
             lectureEngine.setDuration(fullRow.duration_seconds || 0);
             lectureEngine.setCurrentTime(startTime);
             setIsLoadingLesson(false);
+            recordStudyActivity('open', {
+                sourceTable: 'micro_lessons',
+                sourceId: fullRow.id,
+                subKey: '',
+                progressSeconds: startTime,
+                durationSeconds: fullRow.duration_seconds || 0
+            });
 
             if (fullRow.audio_url && lectureEngine.audioRef.current && lectureEngine.audioRef.current.src === proxyUrl(fullRow.audio_url)) {
                 try {
@@ -1009,7 +1055,19 @@ const MironLiveSession = ({
                             .in('id', missingIds);
                         if (activeChapterLoadRef.current !== loadId || !Array.isArray(sibs)) return;
                         sibs.forEach(r => {
-                            const norm = { ...r, is_micro_lesson: true };
+                            const parseIfJsonStr = (v) => {
+                                if (typeof v !== 'string') return v;
+                                try { return JSON.parse(v); } catch (e) { return v; }
+                            };
+                            const norm = {
+                                ...r,
+                                bounds_manifest: parseIfJsonStr(r.bounds_manifest),
+                                html_assets: parseIfJsonStr(r.html_assets),
+                                external_image_requests: parseIfJsonStr(r.external_image_requests),
+                                cue_timeline: parseIfJsonStr(r.cue_timeline),
+                                word_timestamps: parseIfJsonStr(r.word_timestamps),
+                                is_micro_lesson: true
+                            };
                             if (Array.isArray(norm.cue_timeline)) {
                                 norm.cue_timeline.sort((a, b) => (a.time || 0) - (b.time || 0));
                             }
@@ -1371,7 +1429,94 @@ const MironLiveSession = ({
         }
     };
 
-    // Script Simulation Engine
+        const handleSelectRelatedItem = (item) => {
+        if (!item) return;
+        const dl = item.deep_link || {};
+        const action = dl.action || '';
+
+        // Subtle skip signal if switching away early from current micro episode
+        if (audioLesson?.id && !String(audioLesson.id).startsWith('sim-')) {
+            const dur = Number(lectureEngine.duration || audioLesson.duration_seconds || 0);
+            const cur = Number(lectureEngine.currentTime || 0);
+            if (dur > 0 && cur > 2 && (cur / dur) < 0.25 && item.source_id !== audioLesson.id) {
+                recordStudyActivity('skip', {
+                    sourceTable: audioLesson.is_micro_lesson ? 'micro_lessons' : 'book_audio_lessons',
+                    sourceId: audioLesson.id,
+                    subKey: '',
+                    progressSeconds: cur,
+                    durationSeconds: dur
+                });
+            }
+        }
+
+        // Track open on the selected recommendation
+        recordStudyActivity('open', {
+            sourceTable: item.source_table,
+            sourceId: item.source_id,
+            subKey: item.sub_key || '',
+            progressSeconds: 0,
+            durationSeconds: item.duration_seconds || 0
+        });
+
+        const targetCodeKey = normCourseKey(dl.course_code || item.course_code);
+        const targetBook = displayBooks.find(b => normCourseKey(b.course_code) === targetCodeKey || (dl.book_id && b.id === dl.book_id)) || selectedBook;
+
+        if (action === 'play_micro' && dl.lesson_id) {
+            const chapters = targetBook ? getChaptersForBook(targetBook) : [];
+            const targetChapter = chapters.find(c => c.microEpisodes?.some(ep => ep.id === dl.lesson_id))
+                || selectedChapterGroup
+                || {
+                    chapterTitle: dl.chapter_title || item.chapter_title || 'Visual Episodes',
+                    chapterNumber: dl.chapter_num || item.chapter_num || 1,
+                    isReady: true,
+                    microEpisodes: [{ id: dl.lesson_id, chapter_number: dl.chapter_num || 1, chapter_title: dl.chapter_title || item.chapter_title, section_title: item.title, duration_seconds: item.duration_seconds || 0 }]
+                };
+            handleSelectMicroChapter(targetChapter, null, targetBook, dl.lesson_id);
+            return;
+        }
+
+        if (action === 'play_book_audio' && dl.lesson_id) {
+            const startSec = Math.max(0, Number(dl.start_time || 0));
+            if (audioLesson?.id === dl.lesson_id && !audioLesson.is_micro_lesson) {
+                lectureEngine.seekToTime(startSec);
+                lectureEngine.playLecture();
+                return;
+            }
+            const chapters = targetBook ? getChaptersForBook(targetBook) : [];
+            const targetChapter = chapters.find(c => c.rows?.some(r => r.id === dl.lesson_id))
+                || {
+                    chapterTitle: dl.chapter_title || item.chapter_title || 'Core Lecture',
+                    isReady: true,
+                    rows: [{ id: dl.lesson_id, chapter_title: dl.chapter_title || item.chapter_title, section_title: item.title, duration_seconds: item.duration_seconds || 0 }],
+                    microEpisodes: []
+                };
+            handleSelectChapter(targetChapter, { lessonId: dl.lesson_id, currentTime: startSec, lessonKind: 'book' }, targetBook, 'book');
+            return;
+        }
+
+        if (action === 'open_amharic_note' || action === 'open_cheat_sheet') {
+            lectureEngine.pauseLecture();
+            setActiveInlineResource({
+                type: action === 'open_amharic_note' ? 'amharic_note' : 'cheat_sheet',
+                courseCode: dl.course_code || item.course_code,
+                chapterNum: Number(dl.chapter_num || item.chapter_num || 1),
+                chapterTitle: dl.chapter_title || item.chapter_title || '',
+                pageNumber: Number(dl.page_number || 1)
+            });
+            return;
+        }
+
+        if (action === 'open_flashcards') {
+            lectureEngine.pauseLecture();
+            setActiveInlineResource({
+                type: 'flashcards',
+                courseCode: dl.course_code || item.course_code,
+                title: dl.chapter_title || item.chapter_title || (dl.course_code || item.course_code || '').replace(/_/g, ' ')
+            });
+            return;
+        }
+    };
+// Script Simulation Engine
     const handleStartSimulation = async (rawScript) => {
         const raw = (rawScript || '').trim();
         if (!raw) return;
@@ -1570,7 +1715,7 @@ const MironLiveSession = ({
 
             {/* Top Navigation Bar with Ghost Auto-Hide */}
             <header 
-                className={`ml-header ${stage === 'studio' ? 'studio-mode' : ''} ${!lectureEngine.isChromeVisible && stage === 'studio' ? 'is-hidden' : ''}`}
+                className={`ml-header ${stage === 'studio' ? 'studio-mode' : ''} ${stage === 'studio' && lectureEngine.isMicroLesson && !isDesktopViewport ? 'is-micro-header' : ''} ${!lectureEngine.isChromeVisible && stage === 'studio' && !(lectureEngine.isMicroLesson && !isDesktopViewport) ? 'is-hidden' : ''}`}
                 onClick={(e) => { e.stopPropagation(); lectureEngine.resetInactivityTimer(); }}
             >
                 <div className="ml-header-left">
@@ -1775,6 +1920,7 @@ const MironLiveSession = ({
                         enableMotion={enableMotion}
                         overlayRef={overlayRef}
                         onSelectSectionItem={handleSelectSectionItem}
+                        onSelectRelatedItem={handleSelectRelatedItem}
                         onStepSection={handleStepSection}
                         onReturnToToc={() => setStage(selectedChapterGroup ? 'chapter_hub' : 'toc_select')}
                         onOpenLiveQA={handleOpenLiveQA}
@@ -1800,6 +1946,48 @@ const MironLiveSession = ({
                 onClose={() => setIsDebugOpen(false)}
                 onStartSimulation={handleStartSimulation}
             />
+            {/* INLINE RELATED RESOURCE VIEWER (Amharic Notes / Cheat Sheets / Flashcards) */}
+            {activeInlineResource && (
+                <div className="ml-inline-resource-portal">
+                    <React.Suspense fallback={
+                        <div className="ml-inline-resource-loader">
+                            <i className="fas fa-circle-notch fa-spin fa-2x"></i>
+                        </div>
+                    }>
+                        {activeInlineResource.type === 'amharic_note' && (
+                            <CheatSheetViewer
+                                courseCode={activeInlineResource.courseCode}
+                                chapterNum={activeInlineResource.chapterNum}
+                                chapterTitle={activeInlineResource.chapterTitle}
+                                initialPageNumber={activeInlineResource.pageNumber}
+                                rpcs={AM_NOTE_RPCS}
+                                cacheNamespace="am"
+                                modeLabel="Amharic Notes"
+                                personalize={true}
+                                onClose={() => setActiveInlineResource(null)}
+                            />
+                        )}
+                        {activeInlineResource.type === 'cheat_sheet' && (
+                            <CheatSheetViewer
+                                courseCode={activeInlineResource.courseCode}
+                                chapterNum={activeInlineResource.chapterNum}
+                                chapterTitle={activeInlineResource.chapterTitle}
+                                initialPageNumber={activeInlineResource.pageNumber}
+                                onClose={() => setActiveInlineResource(null)}
+                            />
+                        )}
+                        {activeInlineResource.type === 'flashcards' && (
+                            <FlashcardArena
+                                deck={{
+                                    course_code: activeInlineResource.courseCode,
+                                    title: activeInlineResource.title
+                                }}
+                                onClose={() => setActiveInlineResource(null)}
+                            />
+                        )}
+                    </React.Suspense>
+                </div>
+            )}
             {/* MID-LECTURE LIVE Q&A OVERLAY */}
             <MironLiveQAOverlay
                 isOpen={liveQA.isOpen}
