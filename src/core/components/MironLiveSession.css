@@ -3886,6 +3886,94 @@ mark.miron-active-sentence,
 .ml-lec-progress-fill.is-done {
     background: #10b981;
 }
+/* Collapsible Hierarchical Textbook Lecture Tree */
+.ml-lec-group-block {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.ml-lec-group-block:last-child {
+    border-bottom: none;
+}
+.ml-lec-group-block .ml-lec-parent-row {
+    border-bottom: none;
+}
+.ml-lec-group-block.is-expanded > .ml-lec-parent-row {
+    background: rgba(56, 189, 248, 0.05);
+}
+.ml-lec-sec-pill.is-parent {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: rgba(56, 189, 248, 0.42);
+}
+.ml-lec-subcount-pill {
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: #94a3b8;
+    background: rgba(255, 255, 255, 0.06);
+    padding: 1px 7px;
+    border-radius: 99px;
+}
+.ml-lec-parent-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.ml-lec-expand-chevron {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.05);
+    color: #94a3b8;
+    font-size: 0.68rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s ease, background 0.16s ease, color 0.16s ease;
+}
+.ml-lec-expand-chevron.is-open {
+    transform: rotate(180deg);
+    background: rgba(56, 189, 248, 0.16);
+    color: #38bdf8;
+}
+.ml-lec-children-wrap {
+    margin: 0 0 8px 16px;
+    padding-left: 10px;
+    border-left: 2px solid rgba(56, 189, 248, 0.26);
+    display: flex;
+    flex-direction: column;
+}
+.ml-lec-children-wrap.is-grandchild {
+    margin-left: 12px;
+    border-left-color: rgba(45, 212, 191, 0.26);
+}
+.ml-lec-children-wrap > .ml-lec-playlist-row {
+    padding: 8px 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+.ml-lec-children-wrap > .ml-lec-playlist-row:last-child {
+    border-bottom: none;
+}
+
+.theme-light .ml-lec-group-block {
+    border-bottom-color: #e2e8f0;
+}
+.theme-light .ml-lec-group-block.is-expanded > .ml-lec-parent-row {
+    background: rgba(2, 132, 199, 0.05);
+}
+.theme-light .ml-lec-subcount-pill {
+    background: #f1f5f9;
+    color: #64748b;
+}
+.theme-light .ml-lec-expand-chevron {
+    background: #f1f5f9;
+    color: #64748b;
+}
+.theme-light .ml-lec-expand-chevron.is-open {
+    background: rgba(2, 132, 199, 0.14);
+    color: #0284c7;
+}
+.theme-light .ml-lec-children-wrap {
+    border-left-color: rgba(2, 132, 199, 0.28);
+}
 
 /* Right-Side Stylized Textbook Page & Exact SVG Thumbnails */
 .ml-lec-thumb {
