@@ -204,6 +204,10 @@ const MironStudioStage = ({
     isMicroLandscape = false,
     isCssRotated = false,
     onToggleMicroLandscape,
+    autoplayCountdown = null,
+    onCancelAutoplay,
+    onPlayAutoplayNow,
+    onUpNextResolved,
     onReturnToToc,
     onOpenLiveQA,
     onQuizComplete,
@@ -254,8 +258,6 @@ const MironStudioStage = ({
         isDualStage,
         isMicroLesson,
         microStageState,
-        spotlightEnabled,
-        setSpotlightEnabled,
         manifest,
         karaokeData,
         ccEnabled,
@@ -478,16 +480,59 @@ const MironStudioStage = ({
     const isTripleStage = showExcerpt && showDiagram && showImage;
     const isMicroMobileYoutube = isMicroLesson && (!isDesktopViewport || isMicroLandscape);
 
-    const handleEdgeSeek = (e) => {
-        e.stopPropagation();
-        if (!isCssRotated || !progressBarRef.current || duration <= 0) {
-            handleSeek(e);
-            return;
-        }
-        const rect = progressBarRef.current.getBoundingClientRect();
-        const pct = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
-        seekToTime?.(pct * duration);
+    const [dragScrubPct, setDragScrubPct] = React.useState(null);
+    const isDraggingScrubRef = React.useRef(false);
+
+    React.useEffect(() => {
+        isDraggingScrubRef.current = false;
+        setDragScrubPct(null);
+    }, [audioLesson?.id]);
+
+    const computeScrubPctFromEvent = (e, rotateVertical) => {
+        const el = progressBarRef.current;
+        if (!el || duration <= 0) return 0;
+        const rect = el.getBoundingClientRect();
+        const ratio = rotateVertical
+            ? (e.clientY - rect.top) / Math.max(1, rect.height)
+            : (e.clientX - rect.left) / Math.max(1, rect.width);
+        return Math.max(0, Math.min(100, ratio * 100));
     };
+
+    const makeScrubHandlers = (rotateVertical) => ({
+        onPointerDown: (e) => {
+            e.stopPropagation();
+            if (duration <= 0) return;
+            isDraggingScrubRef.current = true;
+            try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch (err) {}
+            setDragScrubPct(computeScrubPctFromEvent(e, rotateVertical));
+        },
+        onPointerMove: (e) => {
+            if (!isDraggingScrubRef.current) return;
+            e.stopPropagation();
+            setDragScrubPct(computeScrubPctFromEvent(e, rotateVertical));
+        },
+        onPointerUp: (e) => {
+            if (!isDraggingScrubRef.current) return;
+            e.stopPropagation();
+            const pct = computeScrubPctFromEvent(e, rotateVertical);
+            isDraggingScrubRef.current = false;
+            setDragScrubPct(null);
+            try { e.currentTarget.releasePointerCapture?.(e.pointerId); } catch (err) {}
+            if (duration > 0) {
+                if (seekToTime) seekToTime((pct / 100) * duration);
+                else handleSeek(e);
+            }
+        },
+        onPointerCancel: () => {
+            isDraggingScrubRef.current = false;
+            setDragScrubPct(null);
+        }
+    });
+
+    const displayScrubPct = dragScrubPct !== null ? dragScrubPct : scrubPct;
+    const displayCurrentTime = dragScrubPct !== null && duration > 0 ? (dragScrubPct / 100) * duration : currentTime;
+    const edgeScrubHandlers = makeScrubHandlers(Boolean(isCssRotated));
+    const stdScrubHandlers = makeScrubHandlers(false);
     const relatedSourceTable = isMicroLesson ? 'micro_lessons' : 'book_audio_lessons';
     const relatedSourceId = audioLesson?.id && !String(audioLesson.id).startsWith('sim-') ? String(audioLesson.id) : null;
     const relatedSubKey = useMemoSubKey(isMicroLesson, audioLesson, currentTime, duration);
@@ -543,7 +588,6 @@ const MironStudioStage = ({
                                     <MironMicroStage
                                         audioLesson={audioLesson}
                                         microStageState={microStageState}
-                                        spotlightEnabled={spotlightEnabled}
                                         isSpeakingActive={isSpeakingActive}
                                         isAudioBuffering={isAudioBuffering}
                                         mironAvatarUrl={mironAvatarUrl}
@@ -839,7 +883,7 @@ const MironStudioStage = ({
 
                                         <div className="ml-yt-overlay-bottom">
                                             <span className="ml-yt-time-chip">
-                                                {formatTime(currentTime)} <span>/ {formatTime(duration)}</span>
+                                                {formatTime(displayCurrentTime)} <span>/ {formatTime(duration)}</span>
                                             </span>
                                             {onToggleMicroLandscape && (
                                                 <button
@@ -854,16 +898,35 @@ const MironStudioStage = ({
                                         </div>
                                     </div>
 
+                                    {autoplayCountdown && (
+                                        <div className="ml-autoplay-overlay" onClick={(e) => e.stopPropagation()}>
+                                            <div className="ml-autoplay-card">
+                                                <span className="ml-autoplay-eyebrow">
+                                                    <i className="fas fa-forward-step"></i> {t('ml_up_next_in', 'UP NEXT IN {s}S').replace('{s}', String(autoplayCountdown.secondsLeft))}
+                                                </span>
+                                                <h4 className="ml-autoplay-title">{autoplayCountdown.title}</h4>
+                                                <div className="ml-autoplay-actions">
+                                                    <button type="button" className="ml-autoplay-btn is-cancel" onClick={onCancelAutoplay}>
+                                                        {t('common_cancel', 'Cancel')}
+                                                    </button>
+                                                    <button type="button" className="ml-autoplay-btn is-play" onClick={onPlayAutoplayNow}>
+                                                        <i className="fas fa-play"></i> {t('ml_play_now', 'Play Now')}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
                                     <div
-                                        className={`ml-yt-edge-scrub ${isAudioBuffering ? 'is-buffering' : ''}`}
+                                        className={`ml-yt-edge-scrub ${isAudioBuffering ? 'is-buffering' : ''} ${dragScrubPct !== null ? 'is-dragging' : ''}`}
                                         ref={progressBarRef}
-                                        onClick={handleEdgeSeek}
+                                        {...edgeScrubHandlers}
                                         title={t('ml_seek_section', 'Seek')}
                                     >
                                         <div className="ml-yt-edge-track">
-                                            <div className="ml-yt-edge-fill" style={{ width: `${scrubPct}%` }}></div>
+                                            <div className="ml-yt-edge-fill" style={{ width: `${displayScrubPct}%` }}></div>
                                         </div>
-                                        <span className="ml-yt-edge-thumb" style={{ left: `${scrubPct}%` }}></span>
+                                        <span className="ml-yt-edge-thumb" style={{ left: `${displayScrubPct}%` }}></span>
                                     </div>
                                 </>
                             )}
@@ -1077,14 +1140,14 @@ const MironStudioStage = ({
 
                         {/* Tier 2: Full-Width Precision Scrubber with Quiz Checkpoints */}
                         <div className="ml-scrub-row">
-                            <span className="ml-scrub-time">{formatTime(currentTime)}</span>
+                            <span className="ml-scrub-time">{formatTime(displayCurrentTime)}</span>
                             <div
-                                className={`ml-scrub-track ${isAudioBuffering ? 'is-buffering' : ''}`}
+                                className={`ml-scrub-track ${isAudioBuffering ? 'is-buffering' : ''} ${dragScrubPct !== null ? 'is-dragging' : ''}`}
                                 ref={progressBarRef}
-                                onClick={handleSeek}
+                                {...stdScrubHandlers}
                                 title={isAudioBuffering ? t('common_loading', 'Loading audio...') : t('ml_seek_section', 'Seek within current section')}
                             >
-                                <div className="ml-scrub-fill" style={{ width: `${scrubPct}%` }}></div>
+                                <div className="ml-scrub-fill" style={{ width: `${displayScrubPct}%` }}></div>
                                 {quizMarkers.map((qm, qIdx) => (
                                     <span
                                         key={qIdx}
@@ -1188,6 +1251,7 @@ const MironStudioStage = ({
                                 chapterNum={relatedChapterNum}
                                 variant={isMicroLandscape ? 'sidebar' : 'mobile'}
                                 onSelectItem={onSelectRelatedItem}
+                                onUpNextResolved={onUpNextResolved}
                                 t={t}
                             />
                         </div>
@@ -1262,6 +1326,7 @@ const MironStudioStage = ({
                                         chapterNum={relatedChapterNum}
                                         variant="sidebar"
                                         onSelectItem={onSelectRelatedItem}
+                                        onUpNextResolved={onUpNextResolved}
                                         t={t}
                                     />
                                 </div>
