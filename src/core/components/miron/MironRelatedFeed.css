@@ -2,7 +2,7 @@
 .mrf-root {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 7px;
     width: 100%;
     box-sizing: border-box;
 }
@@ -10,20 +10,20 @@
 .mrf-section {
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 6px;
 }
 
 .mrf-section-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    font-size: 0.72rem;
+    gap: 6px;
+    font-size: 0.64rem;
     font-weight: 800;
     letter-spacing: 0.55px;
     text-transform: uppercase;
     color: #94a3b8;
-    padding: 0 2px;
+    padding: 2px 2px 0;
 }
 
 .mrf-section-head i {
@@ -63,13 +63,13 @@
     border: 1px solid #1e293b;
     color: #94a3b8;
     border-radius: 99px;
-    padding: 5px 11px;
-    font-size: 0.7rem;
+    padding: 3px 9px;
+    font-size: 0.65rem;
     font-weight: 700;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     transition: all 0.15s ease;
 }
 .mrf-fpill.active {
@@ -81,7 +81,7 @@
 .mrf-list {
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 6px;
 }
 
 .mrf-card {
@@ -89,11 +89,11 @@
     text-align: left;
     background: rgba(15, 23, 42, 0.88);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 14px;
-    padding: 8px;
+    border-radius: 11px;
+    padding: 6px;
     display: flex;
     align-items: center;
-    gap: 11px;
+    gap: 9px;
     cursor: pointer;
     color: #f8fafc;
     transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
@@ -118,10 +118,10 @@
 
 .mrf-media {
     position: relative;
-    flex: 0 0 108px;
-    width: 108px;
+    flex: 0 0 86px;
+    width: 86px;
     aspect-ratio: 4 / 3;
-    border-radius: 10px;
+    border-radius: 8px;
     overflow: hidden;
     background: #060911;
     border: 1px solid rgba(255, 255, 255, 0.09);
@@ -276,9 +276,9 @@
 
 .mrf-title {
     margin: 0;
-    font-size: 0.82rem;
+    font-size: 0.78rem;
     font-weight: 700;
-    line-height: 1.3;
+    line-height: 1.24;
     color: #f8fafc;
     display: -webkit-box;
     -webkit-line-clamp: 2;
