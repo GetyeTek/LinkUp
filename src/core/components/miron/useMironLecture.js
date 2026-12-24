@@ -12,6 +12,10 @@ export const proxyUrl = (url) => {
     return url.replace(/https:\/\/[^/]+\.supabase\.co/gi, 'https://linkup-gateway.getyeteklu2.workers.dev');
 };
 
+export const cleanMicroImageBase = (s) => {
+    return String(s || '').trim().replace(/\.(png|jpg|jpeg|webp|gif)$/i, '').toLowerCase();
+};
+
 export const ensureBlockArray = (raw) => {
     if (!raw) return [];
     if (Array.isArray(raw)) return raw;
@@ -316,6 +320,7 @@ export const useMironLecture = ({
     const [brokenImageUrls, setBrokenImageUrls] = useState(() => new Set());
     const [completedQuizTimes, setCompletedQuizTimes] = useState(new Set());
     const [ccEnabled, setCcEnabled] = useState(false);
+    const [spotlightEnabled, setSpotlightEnabled] = useState(true);
     const [isNotesCollapsed, setIsNotesCollapsed] = useState(false);
     const [dwellingNote, setDwellingNote] = useState(null);
     const [justLandedNoteKey, setJustLandedNoteKey] = useState(null);
@@ -364,34 +369,52 @@ export const useMironLecture = ({
         setIsAudioBuffering(Boolean(audioLesson?.audio_url));
     }, [audioLesson?.id]);
 
-    // Gentle Lookahead Image Pre-warming (delayed 650ms so initial MP3 buffering gets 100% bandwidth)
+    const isMicroLesson = Boolean(
+        audioLesson?.is_micro_lesson ||
+        (audioLesson?.bounds_manifest && Array.isArray(audioLesson.bounds_manifest.images)) ||
+        (Array.isArray(audioLesson?.html_assets) && audioLesson.html_assets.length > 0)
+    );
+
+    // Gentle Lookahead Image Pre-warming (delayed 500ms so initial MP3 buffering gets 100% bandwidth)
     useEffect(() => {
-        if (!audioLesson?.cue_timeline) return;
+        if (!audioLesson) return;
         const timer = setTimeout(() => {
             const urlsToWarm = [];
             const seen = new Set();
-            for (const cue of audioLesson.cue_timeline) {
-                if (cue.type === 'show_image' && cue.target && (cue.time || 0) >= Math.max(0, currentTime - 1)) {
-                    const asset = resolveVisualAsset(cue.target, visualAssets);
-                    const rawUrl = asset?.image_url || (/^https?:\/\//i.test(cue.target) ? cue.target : '');
-                    if (rawUrl) {
-                        const proxied = proxyUrl(rawUrl);
-                        if (!seen.has(proxied)) {
-                            seen.add(proxied);
-                            urlsToWarm.push(proxied);
-                            if (urlsToWarm.length >= 3) break;
-                        }
+            const pushUrl = (rawUrl) => {
+                if (!rawUrl) return;
+                const proxied = proxyUrl(rawUrl);
+                if (!seen.has(proxied)) {
+                    seen.add(proxied);
+                    urlsToWarm.push(proxied);
+                }
+            };
+
+            if (isMicroLesson) {
+                const bManifest = safeJsonParse(audioLesson.bounds_manifest) || audioLesson.bounds_manifest;
+                const bImgs = Array.isArray(bManifest?.images) ? bManifest.images : [];
+                bImgs.forEach(im => pushUrl(im?.image_url));
+                const extReqs = Array.isArray(audioLesson.external_image_requests) ? audioLesson.external_image_requests : [];
+                extReqs.forEach(ex => pushUrl(ex?.image_url));
+            } else if (audioLesson.cue_timeline) {
+                for (const cue of audioLesson.cue_timeline) {
+                    if (cue.type === 'show_image' && cue.target && (cue.time || 0) >= Math.max(0, currentTime - 1)) {
+                        const asset = resolveVisualAsset(cue.target, visualAssets);
+                        const rawUrl = asset?.image_url || (/^https?:\/\//i.test(cue.target) ? cue.target : '');
+                        pushUrl(rawUrl);
+                        if (urlsToWarm.length >= 3) break;
                     }
                 }
             }
-            urlsToWarm.forEach(url => {
+
+            urlsToWarm.slice(0, 14).forEach(url => {
                 const img = new Image();
                 img.src = url;
                 if (typeof img.decode === 'function') img.decode().catch(() => {});
             });
-        }, 650);
+        }, 500);
         return () => clearTimeout(timer);
-    }, [audioLesson?.id, visualAssets]);
+    }, [audioLesson?.id, isMicroLesson, visualAssets]);
 
     // Sync Audio/Simulator Loop: ~11fps React updates + instant sub-frame cue boundary precision
     useEffect(() => {
@@ -470,6 +493,108 @@ export const useMironLecture = ({
             if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
         };
     }, [isPlaying, isAudioBuffering]);
+
+    // Resolve Micro-Lesson 4:3 Cinema Stage State (show_image + zoom + show_html + html_step + show_ext_image + clear_stage)
+    const microStageState = useMemo(() => {
+        if (!isMicroLesson || !audioLesson) return null;
+
+        const bManifest = safeJsonParse(audioLesson.bounds_manifest) || audioLesson.bounds_manifest || {};
+        const bImages = Array.isArray(bManifest.images) ? bManifest.images : [];
+        const imgByBase = new Map();
+        bImages.forEach(im => {
+            const b = cleanMicroImageBase(im?.filename || im?.archive_file);
+            if (b) imgByBase.set(b, im);
+        });
+
+        const htmlAssets = Array.isArray(audioLesson.html_assets) ? audioLesson.html_assets : [];
+        const htmlById = new Map();
+        htmlAssets.forEach(h => {
+            if (h?.id) htmlById.set(String(h.id).trim(), h);
+        });
+
+        const extReqs = Array.isArray(audioLesson.external_image_requests) ? audioLesson.external_image_requests : [];
+        const extById = new Map();
+        extReqs.forEach(ex => {
+            if (ex?.id) extById.set(String(ex.id).trim(), ex);
+        });
+
+        let mode = 'empty';
+        let activeImgBase = '';
+        let activeZoomNodeId = '';
+        let activeHtmlId = '';
+        let activeHtmlSteps = [];
+        let activeExtId = '';
+
+        const timeline = Array.isArray(audioLesson.cue_timeline) ? audioLesson.cue_timeline : [];
+        for (let i = 0; i < timeline.length; i++) {
+            const c = timeline[i];
+            if ((Number(c.time) || 0) > currentTime + 0.04) break;
+            const type = String(c.type || '').trim();
+            const target = String(c.target || '').trim();
+
+            if (type === 'show_image') {
+                mode = 'image';
+                activeImgBase = cleanMicroImageBase(target);
+                activeZoomNodeId = '';
+                activeHtmlId = '';
+                activeHtmlSteps = [];
+                activeExtId = '';
+            } else if (type === 'zoom' || type === 'focus' || type === 'spotlight') {
+                if (activeImgBase) {
+                    mode = 'image';
+                    activeZoomNodeId = (target === 'overview' || target === 'reset') ? '' : target;
+                }
+            } else if (type === 'overview' || type === 'zoom_reset') {
+                if (activeImgBase) {
+                    mode = 'image';
+                    activeZoomNodeId = '';
+                }
+            } else if (type === 'show_html') {
+                mode = 'html';
+                activeHtmlId = target;
+                activeHtmlSteps = [];
+                activeImgBase = '';
+                activeZoomNodeId = '';
+                activeExtId = '';
+            } else if (type === 'html_step') {
+                if (activeHtmlId && target && !activeHtmlSteps.includes(target)) {
+                    activeHtmlSteps.push(target);
+                }
+            } else if (type === 'show_ext_image') {
+                mode = 'ext';
+                activeExtId = target;
+                activeImgBase = '';
+                activeZoomNodeId = '';
+                activeHtmlId = '';
+                activeHtmlSteps = [];
+            } else if (type === 'clear_stage' || type === 'clear_all' || type === 'reset_stage') {
+                mode = 'empty';
+                activeImgBase = '';
+                activeZoomNodeId = '';
+                activeHtmlId = '';
+                activeHtmlSteps = [];
+                activeExtId = '';
+            }
+        }
+
+        const activeImageRec = activeImgBase ? (imgByBase.get(activeImgBase) || null) : null;
+        const activeZoomNode = (activeImageRec && activeZoomNodeId && Array.isArray(activeImageRec.nodes))
+            ? (activeImageRec.nodes.find(n => String(n.id) === activeZoomNodeId) || null)
+            : null;
+        const activeHtmlAsset = activeHtmlId ? (htmlById.get(activeHtmlId) || null) : null;
+        const activeExtAsset = activeExtId ? (extById.get(activeExtId) || null) : null;
+
+        return {
+            mode,
+            activeImgBase,
+            activeImageRec,
+            activeZoomNodeId,
+            activeZoomNode,
+            activeHtmlAsset,
+            activeHtmlSteps,
+            activeExtAsset
+        };
+    }, [isMicroLesson, audioLesson, currentTime]);
 
     // Resolve Dual-Stage Cues (Diagram + Supporting Image), Camera & Persistent Notes
     const { activeDiagramCue, activeImageCue, activeNodeCue, activeBlockCue, activeBullets, activeQuizCue, activeCardCue } = useMemo(() => {
@@ -1171,15 +1296,15 @@ export const useMironLecture = ({
         if (Array.isArray(raw) && raw.length > 0) return raw;
         if (duration > 0) {
             return [{
-                section_tag: '1.1',
-                title: selectedSection?.title || 'Core Lecture',
+                section_tag: isMicroLesson ? `Ep ${audioLesson?.script_number || 1}` : '1.1',
+                title: selectedSection?.title || audioLesson?.section_title || 'Core Lecture',
                 start_time: 0,
                 end_time: duration,
                 duration: duration
             }];
         }
         return [];
-    }, [audioLesson, duration, selectedSection]);
+    }, [audioLesson, duration, selectedSection, isMicroLesson]);
 
     // Active Section Resolution
     const activeSection = useMemo(() => {
@@ -1656,6 +1781,12 @@ export const useMironLecture = ({
         // Navigation & Manifest
         manifest,
         activeSection,
+
+        // Micro-Lesson Cinema State
+        isMicroLesson,
+        microStageState,
+        spotlightEnabled,
+        setSpotlightEnabled,
 
         // Subtitles & Stage UI Toggles
         karaokeData,
