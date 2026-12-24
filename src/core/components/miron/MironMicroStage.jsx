@@ -80,6 +80,7 @@ const MironMicroStage = ({
     const wrapRef = useRef(null);
     const iframeRef = useRef(null);
     const loadedHtmlIdRef = useRef('');
+    const latestHtmlStepsRef = useRef([]);
     const [boxDims, setBoxDims] = useState({ width: 480, height: 360 });
 
     const mode = microStageState?.mode || 'empty';
@@ -88,6 +89,7 @@ const MironMicroStage = ({
     const activeHtmlAsset = microStageState?.activeHtmlAsset || null;
     const activeHtmlSteps = microStageState?.activeHtmlSteps || [];
     const activeExtAsset = microStageState?.activeExtAsset || null;
+    latestHtmlStepsRef.current = activeHtmlSteps;
 
     // Fit 4:3 Cinema Frame tightly inside available viewport without cropping or clipping
     useLayoutEffect(() => {
@@ -134,15 +136,19 @@ const MironMicroStage = ({
 
         if (loadedHtmlIdRef.current !== htmlId) {
             loadedHtmlIdRef.current = htmlId;
-            const stepsNow = activeHtmlSteps;
             iframe.onload = () => {
                 fitHtmlSceneToIframe(iframe);
                 requestAnimationFrame(() => {
                     requestAnimationFrame(() => {
-                        applyHtmlProgressiveSteps(iframe, stepsNow);
+                        applyHtmlProgressiveSteps(iframe, latestHtmlStepsRef.current);
                         fitHtmlSceneToIframe(iframe);
                     });
                 });
+                setTimeout(() => {
+                    if (iframeRef.current === iframe) {
+                        applyHtmlProgressiveSteps(iframe, latestHtmlStepsRef.current);
+                    }
+                }, 60);
             };
             iframe.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;}body>*:first-child{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;aspect-ratio:auto!important;}[data-step]{transition:opacity .45s ease,transform .45s cubic-bezier(.22,.8,.36,1);}${activeHtmlAsset.css || ''}</style></head><body>${activeHtmlAsset.html || ''}</body></html>`;
         } else {
