@@ -14,15 +14,68 @@ const MironCatalogView = ({
     books,
     selectedBook,
     chaptersForBook = [],
+    selectedChapter = null,
+    catalogVisualAssets = {},
     readyLessonRows = [],
     readyMicroRows = [],
     completedLessonIds = new Set(),
     resumeProgress,
     t,
     onSelectCourse,
+    onOpenChapterHub,
+    onOpenAllMicro,
     onSelectChapter,
     onResumeLastSession
 }) => {
+    const [microFilter, setMicroFilter] = useState('all'); // 'all' | 'unwatched' | 'done'
+
+    const exactSvgBySectionTag = useMemo(() => {
+        const map = {};
+        Object.values(catalogVisualAssets || {}).forEach(asset => {
+            if (asset?.asset_type === 'diagram_svg' && asset?.section_tag && asset?.content_payload) {
+                const tag = String(asset.section_tag).trim();
+                if (tag && !map[tag]) {
+                    map[tag] = asset;
+                }
+            }
+        });
+        return map;
+    }, [catalogVisualAssets]);
+
+    const renderTextbookThumbnail = (sec, book) => {
+        const tag = String(sec.sectionTag || '').trim();
+        const exactSvg = tag ? exactSvgBySectionTag[tag] : null;
+        if (exactSvg) {
+            return (
+                <div className="ml-lec-thumb ml-lec-thumb-svg" aria-hidden="true">
+                    <div
+                        className="ml-lec-svg-mini"
+                        dangerouslySetInnerHTML={{ __html: exactSvg.content_payload }}
+                    />
+                    <span className="ml-lec-thumb-play"><i className="fas fa-play"></i></span>
+                </div>
+            );
+        }
+
+        const coverUrl = book?.cover_url ? proxyUrl(book.cover_url) : null;
+        return (
+            <div
+                className="ml-lec-thumb ml-lec-thumb-page"
+                style={coverUrl ? { '--lec-cover': `url("${coverUrl}")` } : undefined}
+                aria-hidden="true"
+            >
+                <div className="ml-lec-page-sheet">
+                    <span className="ml-lec-page-tag">{tag ? `§ ${tag}` : '§'}</span>
+                    <span className="ml-lec-page-line w1"></span>
+                    <span className="ml-lec-page-line w2"></span>
+                    <span className="ml-lec-page-line w3"></span>
+                </div>
+                <span className="ml-lec-thumb-wave">
+                    <i className="fas fa-headphones"></i>
+                </span>
+            </div>
+        );
+    };
     const readyCountByBook = React.useMemo(() => {
         const map = {};
         readyLessonRows.forEach(r => {
@@ -235,7 +288,7 @@ const MironCatalogView = ({
                                 </p>
                                 <div className="ml-showcase-prompt-tip">
                                     <MironVoiceIcon size={18} />
-                                    <span>{t('ml_toc_tip', 'Tap any chapter to launch the lecture studio & scrub across sections.')}</span>
+                                    <span>{t('ml_toc_tip_hub', 'Tap any chapter to explore visual episodes & textbook lectures.')}</span>
                                 </div>
                             </div>
                         </div>
@@ -257,9 +310,9 @@ const MironCatalogView = ({
 
                                     return (
                                         <div
-                                            key={idx}
-                                            className={`ml-chapter-card ${ch.isReady ? 'is-ready' : 'is-upcoming'} ${hasMicro ? 'has-micro-episodes' : ''}`}
-                                            onClick={() => ch.isReady && onSelectChapter(ch, isResumableChapter ? resumeProgress : null)}
+                                            key={ch.chapterKey || idx}
+                                            className={`ml-chapter-card ${ch.isReady ? 'is-ready' : 'is-upcoming'}`}
+                                            onClick={() => ch.isReady && (onOpenChapterHub ? onOpenChapterHub(ch) : onSelectChapter(ch, isResumableChapter ? resumeProgress : null))}
                                         >
                                             <div className="ml-chapter-card-top">
                                                 <div className="ml-chapter-badges">
@@ -280,76 +333,12 @@ const MironCatalogView = ({
                                                 </div>
                                                 {ch.isReady && (
                                                     <span className={`ml-chapter-launch-btn ${hasMicro ? 'is-video' : ''}`}>
-                                                        {isResumableChapter ? t('live_resume', 'Resume') : (hasMicro ? t('ml_watch', 'Watch') : t('ml_play', 'Play'))} <i className="fas fa-play"></i>
+                                                        {isResumableChapter ? t('live_resume', 'Resume') : t('ml_open', 'Open')} <i className="fas fa-chevron-right"></i>
                                                     </span>
                                                 )}
                                             </div>
 
                                             <h3 className="ml-chapter-card-title">{ch.chapterTitle}</h3>
-
-                                            {hasMicro && (
-                                                <div className="ml-episodes-strip">
-                                                    {microEps.map((ep, epIdx) => {
-                                                        const isEpDone = completedLessonIds.has(ep.id);
-                                                        return (
-                                                            <button
-                                                                key={ep.id || epIdx}
-                                                                type="button"
-                                                                className={`ml-episode-thumb-card ${isEpDone ? 'is-done' : ''}`}
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    onSelectChapter(ch, isResumableChapter && resumeProgress?.lessonId === ep.id ? resumeProgress : null, null, 'micro', ep.id);
-                                                                }}
-                                                            >
-                                                                <div className="ml-ep-thumb-media">
-                                                                    {ep.thumbnail_url ? (
-                                                                        <img src={proxyUrl(ep.thumbnail_url)} alt={ep.section_title} loading="lazy" />
-                                                                    ) : (
-                                                                        <div className="ml-ep-thumb-fallback">
-                                                                            <i className="fas fa-film"></i>
-                                                                        </div>
-                                                                    )}
-                                                                    <span className="ml-ep-play-overlay"><i className="fas fa-play"></i></span>
-                                                                    <span className="ml-ep-dur-pill">{formatDurationBadge(ep.duration_seconds)}</span>
-                                                                    {isEpDone && <span className="ml-ep-done-pill"><i className="fas fa-check"></i></span>}
-                                                                </div>
-                                                                <div className="ml-ep-thumb-meta">
-                                                                    <span className="ml-ep-num-tag">EP {ep.script_number || epIdx + 1}</span>
-                                                                    <span className="ml-ep-title-text">{ep.section_title}</span>
-                                                                </div>
-                                                            </button>
-                                                        );
-                                                    })}
-                                                </div>
-                                            )}
-
-                                            {ch.isReady && hasBook && !hasMicro && ch.sections.length > 0 && (
-                                                <div className="ml-chapter-preview-tags">
-                                                    {ch.sections.slice(0, 4).map((s, sIdx) => (
-                                                        <span key={sIdx} className="ml-chapter-sec-chip">
-                                                            {s.sectionTag || t('ml_part_n', 'Part {n}').replace('{n}', String(sIdx + 1))}
-                                                        </span>
-                                                    ))}
-                                                    {ch.sections.length > 4 && (
-                                                        <span className="ml-chapter-sec-chip is-more">{t('ml_more_count', '+{n} more').replace('{n}', String(ch.sections.length - 4))}</span>
-                                                    )}
-                                                </div>
-                                            )}
-
-                                            {ch.isReady && hasBook && hasMicro && (
-                                                <button
-                                                    type="button"
-                                                    className="ml-chapter-book-alt-btn"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        onSelectChapter(ch, isResumableChapter && resumeProgress?.lessonKind === 'book' ? resumeProgress : null, null, 'book');
-                                                    }}
-                                                >
-                                                    <i className="fas fa-headphones"></i>
-                                                    <span>{t('ml_listen_textbook_walkthrough', 'Listen: Textbook Walkthrough ({n} sections)').replace('{n}', String(ch.sections.length))}</span>
-                                                    <i className="fas fa-chevron-right"></i>
-                                                </button>
-                                            )}
 
                                             {ch.isReady && completedCount > 0 && (
                                                 <div className="ml-chapter-progress-wrap">
@@ -367,6 +356,258 @@ const MironCatalogView = ({
                     </div>
                 </div>
             )}
+
+            {/* STAGE 2A: DEDICATED CHAPTER HUB (10-SLIDE VIDEO CAROUSEL + TEXTBOOK LECTURES LIST) */}
+            {stage === 'chapter_hub' && selectedBook && selectedChapter && (() => {
+                const microEps = Array.isArray(selectedChapter.microEpisodes) ? selectedChapter.microEpisodes : [];
+                const topTenEps = microEps.slice(0, 10);
+                const bookSecs = Array.isArray(selectedChapter.sections) ? selectedChapter.sections : [];
+                const hasMicro = microEps.length > 0;
+                const hasBook = Array.isArray(selectedChapter.rows) && selectedChapter.rows.length > 0 && bookSecs.length > 0;
+                const isResumableChapter = (resumeProgress?.bookId === selectedBook.id || normCode(resumeProgress?.courseCode) === normCode(selectedBook.course_code)) &&
+                    (resumeProgress?.chapterTitle === selectedChapter.chapterTitle ||
+                        microEps.some(ep => ep.id === resumeProgress?.lessonId) ||
+                        selectedChapter.rows?.some(r => r.id === resumeProgress?.lessonId));
+
+                return (
+                    <div className="ml-stage-content ml-chapter-hub-stage">
+                        <div className="ml-chhub-hero">
+                            <div className="ml-chhub-hero-left">
+                                <div className="ml-chhub-hero-tags">
+                                    <span className="ml-chapter-index-pill">CH {selectedChapter.chapterNumber || 1}</span>
+                                    <span className="ml-card-code-tag">{selectedBook.course_code || 'COURSE'}</span>
+                                </div>
+                                <h2 className="ml-chhub-title">{selectedChapter.chapterTitle}</h2>
+                                <p className="ml-chhub-sub">
+                                    {hasMicro && `${microEps.length} ${microEps.length === 1 ? t('ml_episode_single', 'Video') : t('ml_episode_plural', 'Videos')} (${formatDurationBadge(selectedChapter.totalMicroDuration)})`}
+                                    {hasMicro && hasBook && ' • '}
+                                    {hasBook && `${bookSecs.length} ${bookSecs.length === 1 ? t('ml_section_single', 'Section') : t('ml_section_plural', 'Sections')} (${formatDurationBadge(selectedChapter.totalDuration)})`}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                className={`ml-chhub-primary-play ${hasMicro ? 'is-video' : ''}`}
+                                onClick={() => onSelectChapter(
+                                    selectedChapter,
+                                    isResumableChapter ? resumeProgress : null,
+                                    null,
+                                    hasMicro ? 'micro' : 'book'
+                                )}
+                            >
+                                <i className="fas fa-play"></i>
+                                <span>{isResumableChapter ? t('live_resume', 'Resume') : (hasMicro ? t('ml_watch_first', 'Watch Episode 1') : t('ml_play_chapter', 'Play Chapter'))}</span>
+                            </button>
+                        </div>
+
+                        {hasMicro && (
+                            <section className="ml-chhub-section">
+                                <div className="ml-chhub-sec-head">
+                                    <div className="ml-chhub-sec-title-row">
+                                        <span className="ml-chhub-sec-icon is-video"><i className="fas fa-film"></i></span>
+                                        <h3>{t('ml_visual_episodes', 'Visual Episodes')}</h3>
+                                        <span className="ml-chhub-sec-count">{microEps.length}</span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="ml-chhub-show-all-btn"
+                                        onClick={() => {
+                                            setMicroFilter('all');
+                                            onOpenAllMicro?.();
+                                        }}
+                                    >
+                                        <span>{t('ml_show_all', 'Show All')}</span>
+                                        <i className="fas fa-arrow-right"></i>
+                                    </button>
+                                </div>
+
+                                <div className="ml-chhub-carousel">
+                                    {topTenEps.map((ep, epIdx) => {
+                                        const isEpDone = completedLessonIds.has(ep.id);
+                                        return (
+                                            <button
+                                                key={ep.id || epIdx}
+                                                type="button"
+                                                className={`ml-chhub-slide-card ${isEpDone ? 'is-done' : ''}`}
+                                                onClick={() => onSelectChapter(
+                                                    selectedChapter,
+                                                    isResumableChapter && resumeProgress?.lessonId === ep.id ? resumeProgress : null,
+                                                    null,
+                                                    'micro',
+                                                    ep.id
+                                                )}
+                                            >
+                                                <div className="ml-chhub-slide-media">
+                                                    {ep.thumbnail_url ? (
+                                                        <img src={proxyUrl(ep.thumbnail_url)} alt={ep.section_title} loading="lazy" />
+                                                    ) : (
+                                                        <div className="ml-ep-thumb-fallback">
+                                                            <i className="fas fa-film"></i>
+                                                        </div>
+                                                    )}
+                                                    <span className="ml-chhub-slide-play"><i className="fas fa-play"></i></span>
+                                                    <span className="ml-ep-dur-pill">{formatDurationBadge(ep.duration_seconds)}</span>
+                                                    {isEpDone && <span className="ml-ep-done-pill"><i className="fas fa-check"></i></span>}
+                                                </div>
+                                                <div className="ml-chhub-slide-meta">
+                                                    <span className="ml-ep-num-tag">EP {ep.script_number || epIdx + 1}</span>
+                                                    <span className="ml-chhub-slide-title">{ep.section_title}</span>
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </section>
+                        )}
+
+                        {hasBook && (
+                            <section className="ml-chhub-section">
+                                <div className="ml-chhub-sec-head">
+                                    <div className="ml-chhub-sec-title-row">
+                                        <span className="ml-chhub-sec-icon is-book"><i className="fas fa-headphones"></i></span>
+                                        <h3>{t('ml_textbook_lectures', 'Textbook Lectures')}</h3>
+                                        <span className="ml-chhub-sec-count">{bookSecs.length}</span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="ml-chhub-show-all-btn is-book"
+                                        onClick={() => onSelectChapter(
+                                            selectedChapter,
+                                            isResumableChapter && resumeProgress?.lessonKind === 'book' ? resumeProgress : null,
+                                            null,
+                                            'book'
+                                        )}
+                                    >
+                                        <i className="fas fa-play"></i>
+                                        <span>{t('ml_play_all', 'Play All')}</span>
+                                    </button>
+                                </div>
+
+                                <div className="ml-lec-list">
+                                    {bookSecs.map((sec, sIdx) => {
+                                        const isDone = completedLessonIds.has(sec.lessonId);
+                                        return (
+                                            <button
+                                                key={`${sec.lessonId}::${sIdx}`}
+                                                type="button"
+                                                className={`ml-lec-row-card ${isDone ? 'is-done' : ''}`}
+                                                onClick={() => onSelectChapter(
+                                                    selectedChapter,
+                                                    { lessonId: sec.lessonId, currentTime: sec.startTime || 0, lessonKind: 'book' },
+                                                    null,
+                                                    'book'
+                                                )}
+                                            >
+                                                <div className="ml-lec-row-left">
+                                                    <div className="ml-lec-row-badges">
+                                                        <span className="ml-lec-sec-pill">{sec.sectionTag || `Part ${sIdx + 1}`}</span>
+                                                        <span className="ml-lec-dur-text">{formatDurationBadge(sec.duration)}</span>
+                                                        {isDone && (
+                                                            <span className="ml-lec-done-tag">
+                                                                <i className="fas fa-check"></i> {t('ml_done', 'Done')}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <h4 className="ml-lec-row-title">{sec.title}</h4>
+                                                </div>
+                                                {renderTextbookThumbnail(sec, selectedBook)}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </section>
+                        )}
+                    </div>
+                );
+            })()}
+
+            {/* STAGE 2B: DEDICATED ALL VISUAL EPISODES GRID SCREEN */}
+            {stage === 'micro_all' && selectedBook && selectedChapter && (() => {
+                const allEps = Array.isArray(selectedChapter.microEpisodes) ? selectedChapter.microEpisodes : [];
+                const filteredEps = allEps.filter(ep => {
+                    const isDone = completedLessonIds.has(ep.id);
+                    if (microFilter === 'done') return isDone;
+                    if (microFilter === 'unwatched') return !isDone;
+                    return true;
+                });
+
+                return (
+                    <div className="ml-stage-content ml-micro-all-stage">
+                        <div className="ml-micro-all-toolbar">
+                            <div>
+                                <span className="ml-chapter-index-pill">CH {selectedChapter.chapterNumber || 1}</span>
+                                <h2 className="ml-micro-all-heading">{selectedChapter.chapterTitle}</h2>
+                            </div>
+                            <div className="ml-micro-filter-pills">
+                                <button
+                                    type="button"
+                                    className={`ml-micro-fpill ${microFilter === 'all' ? 'active' : ''}`}
+                                    onClick={() => setMicroFilter('all')}
+                                >
+                                    {t('ml_filter_all', 'All')} ({allEps.length})
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`ml-micro-fpill ${microFilter === 'unwatched' ? 'active' : ''}`}
+                                    onClick={() => setMicroFilter('unwatched')}
+                                >
+                                    {t('ml_filter_unwatched', 'Unwatched')}
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`ml-micro-fpill ${microFilter === 'done' ? 'active' : ''}`}
+                                    onClick={() => setMicroFilter('done')}
+                                >
+                                    {t('ml_filter_completed', 'Done')}
+                                </button>
+                            </div>
+                        </div>
+
+                        {filteredEps.length === 0 ? (
+                            <div className="ml-catalog-empty-search">
+                                <i className="fas fa-film"></i>
+                                <p>{t('ml_no_videos_filter', 'No episodes match this filter.')}</p>
+                            </div>
+                        ) : (
+                            <div className="ml-micro-all-grid">
+                                {filteredEps.map((ep, epIdx) => {
+                                    const isEpDone = completedLessonIds.has(ep.id);
+                                    return (
+                                        <button
+                                            key={ep.id || epIdx}
+                                            type="button"
+                                            className={`ml-micro-grid-card ${isEpDone ? 'is-done' : ''}`}
+                                            onClick={() => onSelectChapter(
+                                                selectedChapter,
+                                                resumeProgress?.lessonId === ep.id ? resumeProgress : null,
+                                                null,
+                                                'micro',
+                                                ep.id
+                                            )}
+                                        >
+                                            <div className="ml-micro-grid-media">
+                                                {ep.thumbnail_url ? (
+                                                    <img src={proxyUrl(ep.thumbnail_url)} alt={ep.section_title} loading="lazy" />
+                                                ) : (
+                                                    <div className="ml-ep-thumb-fallback">
+                                                        <i className="fas fa-film"></i>
+                                                    </div>
+                                                )}
+                                                <span className="ml-chhub-slide-play"><i className="fas fa-play"></i></span>
+                                                <span className="ml-ep-dur-pill">{formatDurationBadge(ep.duration_seconds)}</span>
+                                                {isEpDone && <span className="ml-ep-done-pill"><i className="fas fa-check"></i></span>}
+                                            </div>
+                                            <div className="ml-micro-grid-body">
+                                                <span className="ml-ep-num-tag">EP {ep.script_number || epIdx + 1}</span>
+                                                <h4 className="ml-micro-grid-title">{ep.section_title}</h4>
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                );
+            })()}
         </>
     );
 };
