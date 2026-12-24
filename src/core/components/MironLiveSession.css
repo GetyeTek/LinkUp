@@ -4527,7 +4527,25 @@ mark.miron-active-sentence,
 .ml-yt-overlay-bottom {
     display: flex;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+.ml-yt-fs-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(9, 14, 24, 0.72);
+    color: #f8fafc;
+    font-size: 0.78rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.ml-yt-fs-btn:active {
+    transform: scale(0.92);
 }
 .ml-yt-time-chip {
     font-family: 'JetBrains Mono', monospace;
@@ -4757,4 +4775,132 @@ mark.miron-active-sentence,
 }
 .theme-light .ml-inline-resource-portal {
     background: #f8fafc;
+}
+
+/* ==============================================================================
+   IMMERSIVE LANDSCAPE COCKPIT (LEFT 4:3 STAGE + RIGHT YOUTUBE SIDE DOCK)
+   ============================================================================== */
+.ml-overlay.is-micro-landscape.is-css-rotated {
+    position: fixed;
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    height: 100dvw;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+    z-index: 12500;
+}
+
+.ml-overlay.is-micro-landscape .ml-header.studio-mode.is-micro-header {
+    display: none;
+}
+
+.ml-overlay.is-micro-landscape .ml-studio-content-layout.is-micro-youtube,
+.ml-overlay.is-micro-landscape .ml-player-column.is-micro-youtube {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(232px, 31%, 332px);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+    width: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.ml-overlay.is-micro-landscape .ml-player-column.is-micro-youtube {
+    grid-column: 1 / -1;
+}
+
+.ml-overlay.is-micro-landscape .ml-studio-content-layout.is-micro-youtube .ml-cinema-stage {
+    grid-column: 1;
+    grid-row: 1;
+    height: 100%;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    background: #02040a;
+    position: relative;
+}
+
+.ml-overlay.is-micro-landscape .ml-studio-content-layout.is-micro-youtube .ml-cinema-visual-frame.is-micro-cinema {
+    flex: 1 1 auto;
+    height: 100%;
+    max-height: none;
+    aspect-ratio: auto;
+    width: 100%;
+    padding: 4px;
+    box-sizing: border-box;
+}
+
+.ml-overlay.is-micro-landscape .ml-yt-edge-scrub {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin-top: 0;
+    height: 16px;
+}
+
+.ml-overlay.is-micro-landscape .ml-micro-yt-scroll {
+    grid-column: 2;
+    grid-row: 1;
+    height: 100%;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 8px 8px 14px;
+    background: #090e18;
+    box-sizing: border-box;
+}
+
+.ml-micro-ls-dock-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 2px 7px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+}
+
+.ml-micro-ls-dock-title {
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: #f1f5f9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
+}
+
+.ml-micro-ls-exit-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #cbd5e1;
+    font-size: 0.68rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.theme-light .ml-overlay.is-micro-landscape .ml-micro-yt-scroll {
+    background: #f8fafc;
+    border-left-color: #e2e8f0;
+}
+.theme-light .ml-micro-ls-dock-head {
+    border-bottom-color: #e2e8f0;
+}
+.theme-light .ml-micro-ls-dock-title {
+    color: #0f172a;
+}
+.theme-light .ml-micro-ls-exit-btn {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #334155;
 }
