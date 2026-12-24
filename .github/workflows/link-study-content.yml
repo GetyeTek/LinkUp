@@ -1,0 +1,61 @@
+name: 4. Link Study Content (Related Graph)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_course:
+        description: 'Optional course code (e.g. ANTH_1012). Leave empty to scan all courses.'
+        required: false
+        default: ''
+      only_adapters:
+        description: 'Optional comma-separated adapters (micro_lessons,book_audio_lessons,amharic_note_pages,cheat_sheet_pages,course_flashcards)'
+        required: false
+        default: ''
+      relink_only:
+        description: 'Skip embeddings and only rebuild links in Postgres (free/fast)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+      force_reembed:
+        description: 'Force re-embedding even if content_hash is unchanged'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+      max_embed_items:
+        description: 'Max changed items to embed per run'
+        required: false
+        default: '2000'
+
+jobs:
+  link-study-content:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Dependencies
+        run: npm install @supabase/supabase-js ws
+
+      - name: Build Study Content Index & Related Links
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TARGET_COURSE: ${{ github.event.inputs.target_course || '' }}
+          ONLY_ADAPTERS: ${{ github.event.inputs.only_adapters || '' }}
+          RELINK_ONLY: ${{ github.event.inputs.relink_only || 'false' }}
+          FORCE_REEMBED: ${{ github.event.inputs.force_reembed || 'false' }}
+          MAX_EMBED_ITEMS: ${{ github.event.inputs.max_embed_items || '2000' }}
+        run: node scripts/link-study-content.mjs
