@@ -242,7 +242,17 @@ const MironLiveSession = ({
     const [activeInlineResource, setActiveInlineResource] = useState(null);
     const [isMicroLandscape, setIsMicroLandscape] = useState(false);
     const [isCssRotated, setIsCssRotated] = useState(false);
+    const [autoplayCountdown, setAutoplayCountdown] = useState(null);
+    const upNextItemRef = useRef(null);
     const liveQA = useMironLiveQA();
+
+    const handleUpNextResolved = (item) => {
+        upNextItemRef.current = item || null;
+    };
+
+    const handleCancelAutoplay = () => {
+        setAutoplayCountdown(null);
+    };
 
     const exitMicroLandscape = () => {
         setIsMicroLandscape(false);
@@ -466,10 +476,34 @@ const MironLiveSession = ({
             });
         }
 
+        if (audioLesson?.is_micro_lesson) {
+            const smartNext = upNextItemRef.current;
+            if (smartNext && smartNext.item_type === 'micro_episode') {
+                setAutoplayCountdown({
+                    secondsLeft: 5,
+                    title: smartNext.title || 'Next Episode',
+                    relatedItem: smartNext,
+                    fallbackIndex: null
+                });
+                return;
+            }
+            if (activeLessonIndex + 1 < chapterLessons.length) {
+                const nextIdx = activeLessonIndex + 1;
+                const nextLesson = chapterLessons[nextIdx];
+                setAutoplayCountdown({
+                    secondsLeft: 5,
+                    title: nextLesson?.section_title || 'Next Episode',
+                    relatedItem: null,
+                    fallbackIndex: nextIdx
+                });
+                return;
+            }
+        }
+
         if (activeLessonIndex + 1 < chapterLessons.length) {
             const nextIdx = activeLessonIndex + 1;
             const nextLesson = chapterLessons[nextIdx];
-            console.log(`⏩ [MironLecture] Auto-advancing to next script section: "${nextLesson.section_title}"`);
+            console.log(`⏩ [MironLecture] Auto-advancing to next Deep Dive section: "${nextLesson.section_title}"`);
             activateLessonAtIndex(chapterLessons, nextIdx, 0);
         }
     };
@@ -1549,8 +1583,32 @@ const MironLiveSession = ({
         }
     };
 
-        const handleSelectRelatedItem = (item) => {
+        const handlePlayAutoplayNow = () => {
+        const cur = autoplayCountdown;
+        setAutoplayCountdown(null);
+        if (!cur) return;
+        if (cur.relatedItem) {
+            handleSelectRelatedItem(cur.relatedItem);
+        } else if (cur.fallbackIndex !== null && cur.fallbackIndex !== undefined) {
+            activateLessonAtIndex(chapterLessons, cur.fallbackIndex, 0);
+        }
+    };
+
+    useEffect(() => {
+        if (!autoplayCountdown) return;
+        if (autoplayCountdown.secondsLeft <= 0) {
+            handlePlayAutoplayNow();
+            return;
+        }
+        const tId = setTimeout(() => {
+            setAutoplayCountdown(prev => prev ? { ...prev, secondsLeft: prev.secondsLeft - 1 } : null);
+        }, 1000);
+        return () => clearTimeout(tId);
+    }, [autoplayCountdown]);
+
+    const handleSelectRelatedItem = (item) => {
         if (!item) return;
+        setAutoplayCountdown(null);
         const dl = item.deep_link || {};
         const action = dl.action || '';
 
@@ -1803,6 +1861,8 @@ const MironLiveSession = ({
     };
 
     const handleClose = () => {
+        setAutoplayCountdown(null);
+        if (isMicroLandscape) exitMicroLandscape();
         liveQA.closeImmediately();
         if (lectureEngine.audioRef.current) {
             lectureEngine.audioRef.current.pause();
@@ -2057,6 +2117,10 @@ const MironLiveSession = ({
                         isMicroLandscape={isMicroLandscape}
                         isCssRotated={isCssRotated}
                         onToggleMicroLandscape={handleToggleMicroLandscape}
+                        autoplayCountdown={autoplayCountdown}
+                        onCancelAutoplay={handleCancelAutoplay}
+                        onPlayAutoplayNow={handlePlayAutoplayNow}
+                        onUpNextResolved={handleUpNextResolved}
                         onReturnToToc={() => setStage(selectedChapterGroup ? 'chapter_hub' : 'toc_select')}
                         onOpenLiveQA={handleOpenLiveQA}
                         onQuizComplete={handleQuizComplete}
