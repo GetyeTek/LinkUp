@@ -476,7 +476,7 @@ const MironStudioStage = ({
     const showDiagram = !showQuiz && !showCard && Boolean(activeDiagramAsset) && (!activeImageAsset || hasActiveNode || !activeBlockData);
     const showImage = !showQuiz && !showCard && Boolean(activeImageAsset);
     const isTripleStage = showExcerpt && showDiagram && showImage;
-    const isMicroMobileYoutube = isMicroLesson && !isDesktopViewport;
+    const isMicroMobileYoutube = isMicroLesson && (!isDesktopViewport || isMicroLandscape);
 
     const handleEdgeSeek = (e) => {
         e.stopPropagation();
@@ -731,8 +731,8 @@ const MironStudioStage = ({
                                 );
                             })()}
 {/* Subtle Desktop Stage Indicator Chip */}
-                            {stageModeBadge && (
-                                <div className={`ml-stage-mode-chip ${stageModeBadge.isMicro ? 'is-micro-chip' : ''}`}>
+                            {stageModeBadge && !isMicroLesson && (
+                                <div className="ml-stage-mode-chip">
                                     <i className={`fas fa-${stageModeBadge.icon}`}></i>
                                     <span>{stageModeBadge.label}</span>
                                 </div>
@@ -863,6 +863,7 @@ const MironStudioStage = ({
                                         <div className="ml-yt-edge-track">
                                             <div className="ml-yt-edge-fill" style={{ width: `${scrubPct}%` }}></div>
                                         </div>
+                                        <span className="ml-yt-edge-thumb" style={{ left: `${scrubPct}%` }}></span>
                                     </div>
                                 </>
                             )}
