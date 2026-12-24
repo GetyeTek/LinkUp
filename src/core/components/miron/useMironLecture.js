@@ -525,7 +525,8 @@ export const useMironLecture = ({
         let activeHtmlSteps = [];
         let activeExtId = '';
 
-        const timeline = Array.isArray(audioLesson.cue_timeline) ? audioLesson.cue_timeline : [];
+        const rawTimeline = Array.isArray(audioLesson.cue_timeline) ? audioLesson.cue_timeline : [];
+        const timeline = [...rawTimeline].sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
         for (let i = 0; i < timeline.length; i++) {
             const c = timeline[i];
             if ((Number(c.time) || 0) > currentTime + 0.04) break;
@@ -583,6 +584,8 @@ export const useMironLecture = ({
             : null;
         const activeHtmlAsset = activeHtmlId ? (htmlById.get(activeHtmlId) || null) : null;
         const activeExtAsset = activeExtId ? (extById.get(activeExtId) || null) : null;
+        const nextMicroCue = timeline.find(c => (Number(c.time) || 0) > currentTime);
+        nextCueTimeRef.current = nextMicroCue ? Number(nextMicroCue.time) : Infinity;
 
         return {
             mode,
@@ -739,8 +742,10 @@ export const useMironLecture = ({
                 break;
             }
         }
-        const nextCue = timeline.find(c => c.time > currentTime);
-        nextCueTimeRef.current = nextCue ? nextCue.time : Infinity;
+        if (!isMicroLesson) {
+            const nextCue = timeline.find(c => c.time > currentTime);
+            nextCueTimeRef.current = nextCue ? nextCue.time : Infinity;
+        }
 
         const effectiveDiagramCue = (stageFocus === 'diagram' || (stageFocus === 'image' && latestDiagram)) ? latestDiagram : null;
         const effectiveBlockCue = (stageFocus === 'book') ? latestBlock : null;
@@ -1564,14 +1569,15 @@ export const useMironLecture = ({
             }
         },
         onTimeUpdate: () => {
-            if (audioRef.current) {
-                if (!audioRef.current.paused && audioRef.current.readyState >= 3) {
-                    setIsAudioBuffering(false);
-                }
-                if (!isPlaying) {
-                    setCurrentTime(audioRef.current.currentTime);
-                }
+            const el = audioRef.current;
+            if (!el) return;
+            if (!el.paused && el.readyState >= 3) {
+                setIsAudioBuffering(false);
             }
+            if (!el.paused) {
+                setIsPlaying(true);
+            }
+            setCurrentTime(el.currentTime);
         },
         onLoadStart: () => {
             setIsAudioBuffering(true);
