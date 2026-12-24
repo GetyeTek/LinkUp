@@ -96,7 +96,7 @@
         </div>
     </div>
 
-        <!-- 3-Mode Switcher Bar -->
+        <!-- 4-Mode Switcher Bar -->
     <div class="bg-[#161B22] border border-gray-800 rounded-xl p-1 flex items-center gap-1 text-xs font-bold shadow">
         <button id="btn-mode-image" class="flex-1 py-2 px-2 rounded-lg bg-sky-600/20 text-sky-300 border border-sky-500/40 flex items-center justify-center gap-1 transition">
             <span>🎨</span> <span>Image</span>
@@ -106,6 +106,9 @@
         </button>
         <button id="btn-mode-director" class="flex-1 py-2 px-2 rounded-lg text-gray-400 hover:text-white border border-transparent flex items-center justify-center gap-1 transition">
             <span>🎬</span> <span>Director</span>
+        </button>
+        <button id="btn-mode-publish" class="flex-1 py-2 px-2 rounded-lg text-gray-400 hover:text-white border border-transparent flex items-center justify-center gap-1 transition">
+            <span>☁️</span> <span>Publish</span>
         </button>
     </div>
 <!-- ========================================================================= -->
@@ -231,6 +234,9 @@
                     </button>
                     <button id="btn-sync-all-zips" class="bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/70 text-xs font-bold px-2.5 py-1.5 rounded-lg transition" title="Cross off images already saved in course ZIPs">
                         📦 Sync All ZIPs
+                    </button>
+                    <button id="btn-sync-publish-cloud" class="hidden bg-cyan-950 hover:bg-cyan-900 text-cyan-200 border border-cyan-700/70 text-xs font-bold px-2.5 py-1.5 rounded-lg transition" title="Sync published micro_lessons status from Supabase">
+                        ☁️ Sync Cloud
                     </button>
                     <button id="btn-toggle-manual-paste" class="bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition">
                         📋 Manual JSON
@@ -791,6 +797,96 @@
                     <label class="text-xs text-gray-400">Turn 2 Prompt Template (Craft Full Responsive HTML Scenes)</label>
                     <textarea id="input-director-turn2-prompt" rows="4"
                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs font-mono text-gray-200 outline-none focus:border-emerald-500 mt-0.5"></textarea>
+                </div>
+            </div>
+        </div>
+        <!-- PUBLISH MODE PARAMETERS (TRINITY QC + WEBP COMPRESSION + GITHUB RELEASES + SUPABASE) -->
+        <div id="params-publish-section" class="hidden space-y-4">
+            <div class="bg-[#161B22] border border-cyan-500/35 rounded-xl p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-bold text-cyan-300 uppercase tracking-wider">GitHub Releases CDN &amp; Supabase Credentials</h2>
+                        <p class="text-[11px] text-gray-400">Compresses 4:3 images to lightweight WebP, uploads to <code class="text-cyan-300">media-&lt;course&gt;</code> GitHub Releases, and upserts lean metadata into <code class="text-cyan-300">micro_lessons</code>.</p>
+                    </div>
+                    <button id="btn-publish-test-conn" class="bg-cyan-950 hover:bg-cyan-900 text-cyan-200 border border-cyan-600/70 px-3 py-1.5 rounded-lg text-xs font-bold shrink-0">
+                        🔌 Test Connections
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="text-xs text-gray-400">GitHub Repository (owner/repo)</label>
+                        <input id="input-publish-gh-repo" type="text" value="GetyeTek/LinkUp"
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs font-mono text-cyan-200 outline-none focus:border-cyan-500 mt-0.5 font-bold" />
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400">GitHub Personal Access Token (Releases write)</label>
+                        <input id="input-publish-gh-token" type="password" placeholder="ghp_... or github_pat_..."
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs font-mono text-gray-200 outline-none focus:border-cyan-500 mt-0.5" />
+                    </div>
+                </div>
+
+                <div>
+                    <label class="text-xs text-gray-400">Cloudflare Gateway Base URL (Serves /media/&lt;course&gt;/&lt;file&gt;)</label>
+                    <input id="input-publish-gateway-url" type="text" value="https://linkup-gateway.getyeteklu2.workers.dev"
+                           class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs font-mono text-sky-300 outline-none focus:border-cyan-500 mt-0.5" />
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-gray-800">
+                    <div>
+                        <label class="text-xs text-gray-400">Supabase URL <span class="text-[10px] text-gray-500">(falls back to DB settings if blank)</span></label>
+                        <input id="input-publish-supa-url" type="text" placeholder="https://xyz.supabase.co"
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs font-mono text-gray-200 outline-none focus:border-cyan-500 mt-0.5" />
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400">Supabase Service Role Key</label>
+                        <input id="input-publish-supa-key" type="password" placeholder="eyJhbGciOiJIUz..."
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs font-mono text-gray-200 outline-none focus:border-cyan-500 mt-0.5" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-[#161B22] border border-gray-800 rounded-xl p-4 space-y-3">
+                <div>
+                    <h2 class="text-sm font-bold text-cyan-300 uppercase tracking-wider">Compression &amp; Trinity Quality Control</h2>
+                    <p class="text-[11px] text-gray-400">Aspect ratio is strictly locked so normalized <code>bounds_manifest</code> zoom boxes stay pixel-accurate. Prompts and local junk are stripped.</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="text-xs text-gray-400">CDN Image Format</label>
+                        <select id="select-publish-format" class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-emerald-400 font-bold outline-none focus:border-cyan-500 mt-0.5">
+                            <option value="webp" selected>WebP (Crisp Labels • Smallest)</option>
+                            <option value="jpeg">JPEG (Universal Fallback)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400">Quality (10 – 98)</label>
+                        <input id="input-publish-quality" type="number" min="10" max="98" value="86"
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 font-mono outline-none focus:border-cyan-500 mt-0.5" />
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400">Max Long Edge px (0 = Original)</label>
+                        <input id="input-publish-max-edge" type="number" min="0" step="64" value="1440"
+                               class="w-full bg-[#0D1117] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 font-mono outline-none focus:border-cyan-500 mt-0.5" />
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
+                    <label class="flex items-center justify-between bg-[#0D1117] border border-gray-800 px-3 py-2.5 rounded-xl cursor-pointer">
+                        <div>
+                            <div class="font-bold text-gray-200">Audio-Safe Metadata Update</div>
+                            <div class="text-[10px] text-gray-500">Preserves ready audio &amp; timestamps if script_raw is unchanged</div>
+                        </div>
+                        <input type="checkbox" id="check-publish-preserve-audio" class="accent-cyan-400" checked />
+                    </label>
+                    <label class="flex items-center justify-between bg-[#0D1117] border border-gray-800 px-3 py-2.5 rounded-xl cursor-pointer">
+                        <div>
+                            <div class="font-bold text-gray-200">Force Re-upload Existing Images</div>
+                            <div class="text-[10px] text-gray-500">Overwrites assets already on GitHub Release</div>
+                        </div>
+                        <input type="checkbox" id="check-publish-force-reupload" class="accent-amber-400" />
+                    </label>
                 </div>
             </div>
         </div>
@@ -1697,7 +1793,18 @@
             directorQuotaState: {
                 dayKey: new Date().toISOString().slice(0, 10),
                 exhaustedProfiles: {},
-            }
+            },
+            publishGhRepo: 'GetyeTek/LinkUp',
+            publishGhToken: '',
+            publishGatewayUrl: 'https://linkup-gateway.getyeteklu2.workers.dev',
+            publishSupaUrl: '',
+            publishSupaKey: '',
+            publishFormat: 'webp',
+            publishQuality: 86,
+            publishMaxEdgePx: 1440,
+            publishPreserveReadyAudio: true,
+            publishForceReupload: false,
+            publishCrossOffs: {}
         };
 
         // Discovered phone jobs stay in RAM so localStorage never overflows on large course libraries
@@ -1941,6 +2048,16 @@
             const savedSupaKey = state.playerSupaKey || (function(){ try { return localStorage.getItem('miron_ingestor_supa_key') || ''; } catch(_) { return ''; } })();
             if (document.getElementById('input-player-supa-url')) document.getElementById('input-player-supa-url').value = savedSupaUrl;
             if (document.getElementById('input-player-supa-key')) document.getElementById('input-player-supa-key').value = savedSupaKey;
+            if (document.getElementById('input-publish-gh-repo')) document.getElementById('input-publish-gh-repo').value = state.publishGhRepo || 'GetyeTek/LinkUp';
+            if (document.getElementById('input-publish-gh-token')) document.getElementById('input-publish-gh-token').value = state.publishGhToken || '';
+            if (document.getElementById('input-publish-gateway-url')) document.getElementById('input-publish-gateway-url').value = state.publishGatewayUrl || 'https://linkup-gateway.getyeteklu2.workers.dev';
+            if (document.getElementById('input-publish-supa-url')) document.getElementById('input-publish-supa-url').value = state.publishSupaUrl || savedSupaUrl;
+            if (document.getElementById('input-publish-supa-key')) document.getElementById('input-publish-supa-key').value = state.publishSupaKey || savedSupaKey;
+            if (document.getElementById('select-publish-format')) document.getElementById('select-publish-format').value = state.publishFormat || 'webp';
+            if (document.getElementById('input-publish-quality')) document.getElementById('input-publish-quality').value = state.publishQuality || 86;
+            if (document.getElementById('input-publish-max-edge')) document.getElementById('input-publish-max-edge').value = state.publishMaxEdgePx !== undefined ? state.publishMaxEdgePx : 1440;
+            if (document.getElementById('check-publish-preserve-audio')) document.getElementById('check-publish-preserve-audio').checked = state.publishPreserveReadyAudio !== false;
+            if (document.getElementById('check-publish-force-reupload')) document.getElementById('check-publish-force-reupload').checked = !!state.publishForceReupload;
                 renderPipelineUI();
             }
         }
@@ -2975,7 +3092,17 @@
                     }
                 }
             });
-            if (state.factoryMode === 'director' && typeof getDirectorGlobalSummary === 'function') {
+            if (state.factoryMode === 'publish' && typeof getPublishGlobalSummary === 'function') {
+                const ps = getPublishGlobalSummary(courseCodes);
+                document.getElementById('pipeline-global-stats').innerText =
+                    courseCodes.length + ' Books • ' + ps.readyScripts + ' Ready (3/3) • ' + ps.waitingScripts + ' Waiting • ' + ps.doneScripts + ' Published';
+                if (!isFactoryRunning) {
+                    const jobProgEl = document.getElementById('label-job-prog');
+                    const imgProgEl = document.getElementById('label-img-prog');
+                    if (jobProgEl) jobProgEl.innerText = 'Publish Queue: ' + ps.readyScripts + ' Ready Script(s) (' + ps.waitingScripts + ' Waiting)';
+                    if (imgProgEl) imgProgEl.innerText = ps.doneScripts + ' Published • GitHub + micro_lessons';
+                }
+            } else if (state.factoryMode === 'director' && typeof getDirectorGlobalSummary === 'function') {
                 const ds = getDirectorGlobalSummary(courseCodes);
                 document.getElementById('pipeline-global-stats').innerText =
                     courseCodes.length + ' Books • ' + ds.readyScripts + ' Ready (3/3) • ' + ds.waitingScripts + ' Waiting • ' + ds.doneScripts + ' Directed';
@@ -3120,7 +3247,31 @@
 
                 const progWrap = document.createElement('div');
                 progWrap.className = 'space-y-1';
-                if (state.factoryMode === 'director' && typeof getDirectorCourseSummary === 'function') {
+                if (state.factoryMode === 'publish' && typeof getPublishCourseSummary === 'function') {
+                    const pcs = getPublishCourseSummary(cc);
+                    const pPct = pcs.enabledScripts > 0 ? Math.round((pcs.doneScripts / pcs.enabledScripts) * 100) : 0;
+                    statsRow.innerHTML =
+                        '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
+                            '<div class="text-gray-500">Ready 3/3</div>' +
+                            '<div class="text-cyan-300 font-bold">' + pcs.readyScripts + '</div>' +
+                        '</div>' +
+                        '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
+                            '<div class="text-gray-500">Waiting</div>' +
+                            '<div class="text-amber-300 font-bold">' + pcs.waitingScripts + '</div>' +
+                        '</div>' +
+                        '<div class="bg-[#0D1117] border border-gray-800 rounded-lg px-2 py-1 text-center">' +
+                            '<div class="text-gray-500">Published</div>' +
+                            '<div class="text-emerald-300 font-bold">' + pcs.doneScripts + '/' + pcs.enabledScripts + '</div>' +
+                        '</div>';
+                    progWrap.innerHTML =
+                        '<div class="flex justify-between text-[10px] text-gray-400 font-mono">' +
+                            '<span>Publish Progress: ' + pcs.doneScripts + '/' + pcs.enabledScripts + '</span>' +
+                            '<span>' + pPct + '%</span>' +
+                        '</div>' +
+                        '<div class="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">' +
+                            '<div class="bg-gradient-to-r from-cyan-500 to-emerald-400 h-full transition-all" style="width:' + pPct + '%"></div>' +
+                        '</div>';
+                } else if (state.factoryMode === 'director' && typeof getDirectorCourseSummary === 'function') {
                     const dcs = getDirectorCourseSummary(cc);
                     const dPct = dcs.enabledScripts > 0 ? Math.round((dcs.doneScripts / dcs.enabledScripts) * 100) : 0;
                     statsRow.innerHTML =
@@ -3357,7 +3508,24 @@
 
                     const remainingCount = Math.max(0, counts.total - counts.done);
                     const imgBadge = document.createElement('span');
-                    if (state.factoryMode === 'director' && typeof getDirectorReadiness === 'function') {
+                    if (state.factoryMode === 'publish' && typeof getPublishReadiness === 'function') {
+                        const pReady = getPublishReadiness(job);
+                        if (isJobPublishDone(job)) {
+                            const pubInfo = state.publishCrossOffs[getJobStateKey(job)] || {};
+                            imgBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800';
+                            imgBadge.innerText = pubInfo.dbStatus === 'ready' ? 'Live ✓' : 'Published ✓';
+                        } else if (!pReady.isReady) {
+                            const miss = [];
+                            if (!pReady.hasZipImages) miss.push('img');
+                            if (!pReady.hasBounds) miss.push('bnd');
+                            if (!pReady.hasDirected) miss.push('dir');
+                            imgBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-700/70';
+                            imgBadge.innerText = 'Wait (' + (miss.join('+') || 'files') + ')';
+                        } else {
+                            imgBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-950 text-cyan-200 border border-cyan-600/70';
+                            imgBadge.innerText = '☁️ Ready 3/3';
+                        }
+                    } else if (state.factoryMode === 'director' && typeof getDirectorReadiness === 'function') {
                         const dReady = getDirectorReadiness(job);
                         if (isJobDirectorDone(job)) {
                             imgBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800';
@@ -3400,7 +3568,26 @@
                     }
 
                     const btnRowRun = document.createElement('button');
-                    if (state.factoryMode === 'director' && typeof getDirectorReadiness === 'function') {
+                    if (state.factoryMode === 'publish' && typeof getPublishReadiness === 'function') {
+                        const pr = getPublishReadiness(job);
+                        btnRowRun.className = 'px-2 py-0.5 rounded text-[10px] font-bold border transition ' +
+                            (pr.isReady
+                                ? 'bg-cyan-950 hover:bg-cyan-900 text-cyan-200 border-cyan-600/70'
+                                : 'bg-gray-900 text-gray-500 border-gray-800 cursor-not-allowed opacity-70');
+                        btnRowRun.innerText = isJobPublishDone(job) ? '↻ Push' : '☁️ Push';
+                        btnRowRun.onclick = function(e) {
+                            e.stopPropagation();
+                            if (!pr.isReady) {
+                                const miss = [];
+                                if (!pr.hasZipImages) miss.push('Full Course ZIP images');
+                                if (!pr.hasBounds) miss.push('_bounds.json');
+                                if (!pr.hasDirected) miss.push('Video_Directed JSON');
+                                Omni.toast('Trinity incomplete — missing: ' + miss.join(', '));
+                                return;
+                            }
+                            launchPublishFactory([job], 'Publish ' + job.course_code + ' Ch' + job.chapter + ' Sc' + job.script);
+                        };
+                    } else if (state.factoryMode === 'director' && typeof getDirectorReadiness === 'function') {
                         const dr = getDirectorReadiness(job);
                         btnRowRun.className = 'px-2 py-0.5 rounded text-[10px] font-bold border transition ' +
                             (dr.isReady
@@ -3674,6 +3861,15 @@
 
         function runSingleCourse(courseCode) {
             const courseJobs = getAllJobs().filter(j => j.course_code === courseCode && isScriptEnabled(j));
+            if (state.factoryMode === 'publish') {
+                const pendingPub = courseJobs.filter(j => getPublishReadiness(j).isReady && !isJobPublishDone(j));
+                if (pendingPub.length === 0) {
+                    Omni.toast('No unpublished ready (3/3) scripts in ' + courseCode + '!');
+                    return;
+                }
+                launchPublishFactory(pendingPub, 'Publish Course ' + courseCode);
+                return;
+            }
             if (state.factoryMode === 'director') {
                 const pendingDir = courseJobs.filter(j => getDirectorReadiness(j).isReady && !isJobDirectorDone(j));
                 if (pendingDir.length === 0) {
@@ -3711,6 +3907,15 @@
         document.getElementById('btn-run-this-job').onclick = function() {
             const job = getSelectedJob();
             if (!job) { Omni.toast('Select a script first!'); return; }
+            if (state.factoryMode === 'publish') {
+                const pr = getPublishReadiness(job);
+                if (!pr.isReady) {
+                    Omni.toast('Trinity incomplete: needs full ZIP images + _bounds.json + Video_Directed JSON!');
+                    return;
+                }
+                launchPublishFactory([job], 'Publish ' + job.course_code + ' Ch' + job.chapter + ' Sc' + job.script);
+                return;
+            }
             if (state.factoryMode === 'director') {
                 const dr = getDirectorReadiness(job);
                 if (!dr.isReady) {
@@ -4810,58 +5015,74 @@
             const mode = state.factoryMode || 'image';
             const isBounds = (mode === 'bounds');
             const isDirector = (mode === 'director');
+            const isPublish = (mode === 'publish');
             const btnImg = document.getElementById('btn-mode-image');
             const btnBnd = document.getElementById('btn-mode-bounds');
             const btnDir = document.getElementById('btn-mode-director');
-            if (btnImg && btnBnd && btnDir) {
+            const btnPub = document.getElementById('btn-mode-publish');
+            if (btnImg && btnBnd && btnDir && btnPub) {
                 btnImg.className = 'flex-1 py-2 px-2 rounded-lg flex items-center justify-center gap-1 transition border ' +
                     (mode === 'image' ? 'bg-sky-600/20 text-sky-300 border-sky-500/40' : 'text-gray-400 hover:text-white border-transparent');
                 btnBnd.className = 'flex-1 py-2 px-2 rounded-lg flex items-center justify-center gap-1 transition border ' +
                     (isBounds ? 'bg-indigo-600/25 text-indigo-200 border-indigo-400/50' : 'text-gray-400 hover:text-white border-transparent');
                 btnDir.className = 'flex-1 py-2 px-2 rounded-lg flex items-center justify-center gap-1 transition border ' +
                     (isDirector ? 'bg-emerald-600/25 text-emerald-200 border-emerald-400/50' : 'text-gray-400 hover:text-white border-transparent');
+                btnPub.className = 'flex-1 py-2 px-2 rounded-lg flex items-center justify-center gap-1 transition border ' +
+                    (isPublish ? 'bg-cyan-600/25 text-cyan-200 border-cyan-400/50' : 'text-gray-400 hover:text-white border-transparent');
             }
 
             const pImg = document.getElementById('params-image-section');
             const pBnd = document.getElementById('params-bounds-section');
             const pDir = document.getElementById('params-director-section');
+            const pPub = document.getElementById('params-publish-section');
             const pBanner = document.getElementById('params-mode-banner');
             const pLabel = document.getElementById('params-mode-label');
+            const syncCloudBtn = document.getElementById('btn-sync-publish-cloud');
             if (pImg) pImg.classList.toggle('hidden', mode !== 'image');
             if (pBnd) pBnd.classList.toggle('hidden', !isBounds);
             if (pDir) pDir.classList.toggle('hidden', !isDirector);
+            if (pPub) pPub.classList.toggle('hidden', !isPublish);
+            if (syncCloudBtn) syncCloudBtn.classList.toggle('hidden', !isPublish);
             if (pBanner && pLabel) {
                 pBanner.className = 'bg-[#161B22] border rounded-xl px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ' +
-                    (isDirector ? 'border-emerald-500/40' : (isBounds ? 'border-indigo-500/40' : 'border-sky-500/30'));
-                pLabel.className = 'font-bold ' + (isDirector ? 'text-emerald-300' : (isBounds ? 'text-indigo-300' : 'text-sky-400'));
-                pLabel.innerText = isDirector
-                    ? '🎬 Configuring: Video Director Mode (micro_lessons)'
-                    : (isBounds ? '📐 Configuring: Bounds Extraction Mode (ZIP → AI)' : '🎨 Configuring: Image Generation Mode');
+                    (isPublish ? 'border-cyan-500/40' : (isDirector ? 'border-emerald-500/40' : (isBounds ? 'border-indigo-500/40' : 'border-sky-500/30')));
+                pLabel.className = 'font-bold ' + (isPublish ? 'text-cyan-300' : (isDirector ? 'text-emerald-300' : (isBounds ? 'text-indigo-300' : 'text-sky-400')));
+                pLabel.innerText = isPublish
+                    ? '☁️ Configuring: Publish Mode (WebP → GitHub Releases → micro_lessons)'
+                    : (isDirector
+                        ? '🎬 Configuring: Video Director Mode (micro_lessons)'
+                        : (isBounds ? '📐 Configuring: Bounds Extraction Mode (ZIP → AI)' : '🎨 Configuring: Image Generation Mode'));
             }
 
             const missionSub = document.getElementById('deck-mission-sub');
             if (missionSub) {
-                missionSub.innerText = isDirector
-                    ? 'Pulls .txt + prompts.json + _bounds.json → injects cues + crafts 4:3 animated HTML → saves Video_Directed/<course>/'
-                    : (isBounds
-                        ? 'Zips full script images (aspect ratio locked) + exact JSON → feeds AI Studio → saves Bounds_Results/<course>/'
-                        : 'Generates named illustrations 1-per-chat & packs into <course_code>.zip + manifest.json');
+                missionSub.innerText = isPublish
+                    ? 'Verifies 3/3 Trinity + cue integrity → compresses images to WebP → uploads to GitHub Releases → upserts lean micro_lessons'
+                    : (isDirector
+                        ? 'Pulls .txt + prompts.json + _bounds.json → injects cues + crafts 4:3 animated HTML → saves Video_Directed/<course>/'
+                        : (isBounds
+                            ? 'Zips full script images (aspect ratio locked) + exact JSON → feeds AI Studio → saves Bounds_Results/<course>/'
+                            : 'Generates named illustrations 1-per-chat & packs into <course_code>.zip + manifest.json'));
             }
             if (!isFactoryRunning) {
-                btnMasterLaunch.innerHTML = isDirector
-                    ? '<span>🎬</span> Launch Director Factory'
-                    : (isBounds ? '<span>📐</span> Launch Bounds Factory' : '<span>🚀</span> Launch Image Factory');
-                btnMasterLaunch.className = isDirector
-                    ? 'flex-1 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2'
-                    : (isBounds
-                        ? 'flex-1 bg-gradient-to-r from-indigo-600 to-violet-500 hover:from-indigo-500 hover:to-violet-400 text-white font-black text-sm py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2'
-                        : 'flex-1 bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-500 hover:to-cyan-400 text-white font-black text-sm py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2');
+                btnMasterLaunch.innerHTML = isPublish
+                    ? '<span>☁️</span> Launch Publish Pipeline'
+                    : (isDirector
+                        ? '<span>🎬</span> Launch Director Factory'
+                        : (isBounds ? '<span>📐</span> Launch Bounds Factory' : '<span>🚀</span> Launch Image Factory'));
+                btnMasterLaunch.className = isPublish
+                    ? 'flex-1 bg-gradient-to-r from-cyan-600 to-sky-500 hover:from-cyan-500 hover:to-sky-400 text-white font-black text-sm py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2'
+                    : (isDirector
+                        ? 'flex-1 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2'
+                        : (isBounds
+                            ? 'flex-1 bg-gradient-to-r from-indigo-600 to-violet-500 hover:from-indigo-500 hover:to-violet-400 text-white font-black text-sm py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2'
+                            : 'flex-1 bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-500 hover:to-cyan-400 text-white font-black text-sm py-3.5 rounded-xl shadow-lg transition flex items-center justify-center gap-2'));
             }
 
             const runCourseBtn = document.getElementById('btn-run-this-course');
             const runJobBtn = document.getElementById('btn-run-this-job');
-            if (runCourseBtn) runCourseBtn.innerHTML = isDirector ? '<span>🎬</span> Direct (Course)' : (isBounds ? '<span>📐</span> Run Bounds (Course)' : '<span>⚡</span> Run Only This Course');
-            if (runJobBtn) runJobBtn.innerHTML = isDirector ? '<span>🎬</span> Direct (Script)' : (isBounds ? '<span>📐</span> Run Bounds (Script)' : '<span>⚡</span> Run Only This Script');
+            if (runCourseBtn) runCourseBtn.innerHTML = isPublish ? '<span>☁️</span> Publish (Course)' : (isDirector ? '<span>🎬</span> Direct (Course)' : (isBounds ? '<span>📐</span> Run Bounds (Course)' : '<span>⚡</span> Run Only This Course'));
+            if (runJobBtn) runJobBtn.innerHTML = isPublish ? '<span>☁️</span> Publish (Script)' : (isDirector ? '<span>🎬</span> Direct (Script)' : (isBounds ? '<span>📐</span> Run Bounds (Script)' : '<span>⚡</span> Run Only This Script'));
 
             const resetQuotaBtn = document.getElementById('btn-reset-img-quotas');
             if (resetQuotaBtn) resetQuotaBtn.innerText = isDirector ? '🔄 Reset Director Quotas' : (isBounds ? '🔄 Reset Text Quotas' : '🔄 Reset Image Quotas');
@@ -6531,6 +6752,699 @@
                 applyModeUI();
             }
         }
+        // =========================================================================
+        // 10C. MODE #4: PUBLISH ENGINE (TRINITY QC + WEBP + GITHUB RELEASES + SUPABASE)
+        // =========================================================================
+        function getPublishCreds() {
+            const repo = (state.publishGhRepo || 'GetyeTek/LinkUp').trim();
+            const ghToken = (state.publishGhToken || '').trim();
+            const gatewayUrl = (state.publishGatewayUrl || 'https://linkup-gateway.getyeteklu2.workers.dev').trim().replace(/\/+$/, '');
+            let supaUrl = (state.publishSupaUrl || state.playerSupaUrl || '').trim().replace(/\/+$/, '');
+            let supaKey = (state.publishSupaKey || state.playerSupaKey || '').trim();
+            if (!supaUrl) { try { supaUrl = (localStorage.getItem('miron_ingestor_supa_url') || '').trim().replace(/\/+$/, ''); } catch(_) {} }
+            if (!supaKey) { try { supaKey = (localStorage.getItem('miron_ingestor_supa_key') || '').trim(); } catch(_) {} }
+            return { repo, ghToken, gatewayUrl, supaUrl, supaKey };
+        }
+
+        function isJobPublishDone(job) {
+            if (!job) return false;
+            const entry = state.publishCrossOffs && state.publishCrossOffs[getJobStateKey(job)];
+            return !!(entry && entry.done === true);
+        }
+
+        function getPublishReadiness(job) {
+            if (!job) return { hasZipImages: false, hasBounds: false, hasDirected: false, isReady: false };
+            const hasZipImages = getJobZipReadiness(job).isFull;
+            const dr = getDirectorReadiness(job);
+            return {
+                hasZipImages: hasZipImages,
+                hasBounds: dr.hasBounds,
+                boundsPath: dr.boundsPath,
+                hasDirected: dr.hasDirected,
+                directedPath: dr.directedPath,
+                isReady: hasZipImages && dr.hasBounds && dr.hasDirected
+            };
+        }
+
+        function getPublishCourseSummary(courseCode) {
+            const jobs = getAllJobs().filter(j => j.course_code === courseCode);
+            let enabledScripts = 0, readyScripts = 0, waitingScripts = 0, doneScripts = 0;
+            jobs.forEach(function(j) {
+                if (!isScriptEnabled(j)) return;
+                enabledScripts++;
+                if (isJobPublishDone(j)) doneScripts++;
+                else if (getPublishReadiness(j).isReady) readyScripts++;
+                else waitingScripts++;
+            });
+            return { enabledScripts, readyScripts, waitingScripts, doneScripts };
+        }
+
+        function getPublishGlobalSummary(courseCodes) {
+            let readyScripts = 0, waitingScripts = 0, doneScripts = 0;
+            courseCodes.forEach(function(cc) {
+                if (!isCourseEnabled(cc)) return;
+                const s = getPublishCourseSummary(cc);
+                readyScripts += s.readyScripts;
+                waitingScripts += s.waitingScripts;
+                doneScripts += s.doneScripts;
+            });
+            return { readyScripts, waitingScripts, doneScripts };
+        }
+
+        // Publish Config Listeners
+        document.getElementById('btn-mode-publish').onclick = function() {
+            state.factoryMode = 'publish';
+            saveState();
+            applyModeUI();
+            scanDirectorAssets(true);
+            syncPublishStatusFromSupabase(true);
+        };
+        document.getElementById('input-publish-gh-repo').onchange = function() { state.publishGhRepo = this.value.trim() || 'GetyeTek/LinkUp'; saveState(); };
+        document.getElementById('input-publish-gh-token').onchange = function() { state.publishGhToken = this.value.trim(); saveState(); };
+        document.getElementById('input-publish-gateway-url').onchange = function() { state.publishGatewayUrl = this.value.trim().replace(/\/+$/, ''); saveState(); };
+        document.getElementById('input-publish-supa-url').onchange = function() { state.publishSupaUrl = this.value.trim().replace(/\/+$/, ''); saveState(); };
+        document.getElementById('input-publish-supa-key').onchange = function() { state.publishSupaKey = this.value.trim(); saveState(); };
+        document.getElementById('select-publish-format').onchange = function() { state.publishFormat = this.value; saveState(); };
+        document.getElementById('input-publish-quality').onchange = function() {
+            const v = Math.min(98, Math.max(10, parseInt(this.value, 10) || 86));
+            this.value = v;
+            state.publishQuality = v;
+            saveState();
+        };
+        document.getElementById('input-publish-max-edge').onchange = function() {
+            const v = Math.max(0, parseInt(this.value, 10) || 0);
+            this.value = v;
+            state.publishMaxEdgePx = v;
+            saveState();
+        };
+        document.getElementById('check-publish-preserve-audio').onchange = function() { state.publishPreserveReadyAudio = this.checked; saveState(); };
+        document.getElementById('check-publish-force-reupload').onchange = function() { state.publishForceReupload = this.checked; saveState(); };
+
+        document.getElementById('btn-sync-publish-cloud').onclick = function() {
+            syncPublishStatusFromSupabase(false);
+        };
+
+        document.getElementById('btn-publish-test-conn').onclick = async function() {
+            const creds = getPublishCreds();
+            if (!creds.ghToken) { Omni.toast('Enter GitHub Token first!'); return; }
+            if (!creds.supaUrl || !creds.supaKey) { Omni.toast('Enter Supabase URL & Service Role Key first!'); return; }
+            try {
+                const pyTest = [
+                    'import json, urllib.request, urllib.error',
+                    'req = urllib.request.Request("https://api.github.com/repos/" + ' + JSON.stringify(creds.repo) + ', headers={"Authorization": "Bearer " + ' + JSON.stringify(creds.ghToken) + ', "Accept": "application/vnd.github+json", "User-Agent": "LinkUp-Imager"})',
+                    'try:',
+                    '    with urllib.request.urlopen(req, timeout=15) as r:',
+                    '        d = json.loads(r.read().decode("utf-8"))',
+                    '        print("GH_OK:" + str(d.get("full_name", "")))',
+                    'except Exception as e:',
+                    '    print("GH_ERR:" + str(e))'
+                ].join('\n');
+                const ghOut = await runPythonCapture(pyTest);
+                const ghOk = String(ghOut || '').split(/\r?\n/).find(l => l.startsWith('GH_OK:'));
+                if (!ghOk) throw new Error('GitHub check failed: ' + String(ghOut || '').trim());
+
+                const sbRes = await fetch(creds.supaUrl + '/rest/v1/micro_lessons?select=id&limit=1', {
+                    headers: { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey }
+                });
+                if (!sbRes.ok) throw new Error('Supabase HTTP ' + sbRes.status + ': ' + (await sbRes.text()).slice(0, 120));
+
+                Omni.toast('✅ GitHub & Supabase connected!');
+                log(null, '🔌 Publish Connection Verified: GitHub (' + ghOk.slice(6) + ') + Supabase micro_lessons OK!', 'text-emerald-300');
+            } catch (err) {
+                Omni.toast('❌ ' + err.message);
+                log(null, '❌ Connection Test Failed: ' + err.message, 'text-rose-400');
+            }
+        };
+
+        async function syncPublishStatusFromSupabase(silent) {
+            const creds = getPublishCreds();
+            if (!creds.supaUrl || !creds.supaKey) {
+                if (!silent) Omni.toast('Enter Supabase URL & Service Role Key in Params first!');
+                return;
+            }
+            try {
+                const res = await fetch(creds.supaUrl + '/rest/v1/micro_lessons?select=course_code,chapter_number,script_number,status,audio_url,bounds_manifest&limit=1000', {
+                    headers: { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey }
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const rows = await res.json();
+                if (!Array.isArray(rows)) return;
+
+                const remoteMap = new Map();
+                rows.forEach(function(r) {
+                    const key = String(r.course_code || '').toUpperCase() + '__ch' + r.chapter_number + '__sc' + r.script_number;
+                    remoteMap.set(key, r);
+                });
+
+                let syncedCount = 0;
+                if (!state.publishCrossOffs) state.publishCrossOffs = {};
+                getAllJobs().forEach(function(job) {
+                    const sk = getJobStateKey(job);
+                    const r = remoteMap.get(sk);
+                    if (r) {
+                        const imgs = (r.bounds_manifest && Array.isArray(r.bounds_manifest.images)) ? r.bounds_manifest.images : [];
+                        const hasAllUrls = imgs.length > 0 && imgs.every(im => im && typeof im.image_url === 'string' && im.image_url.length > 10);
+                        if (hasAllUrls) {
+                            state.publishCrossOffs[sk] = {
+                                done: true,
+                                dbStatus: r.status,
+                                hasAudio: Boolean(r.audio_url),
+                                syncedAt: new Date().toISOString()
+                            };
+                            syncedCount++;
+                        }
+                    }
+                });
+                saveState();
+                renderPipelineUI();
+                if (!silent) {
+                    log(null, '☁️ Cloud Sync complete: ' + syncedCount + ' published episode(s) verified in micro_lessons.', 'text-cyan-300');
+                    Omni.toast('Synced ' + syncedCount + ' published episode(s)');
+                }
+            } catch (err) {
+                if (!silent) Omni.toast('Cloud sync failed: ' + err.message);
+            }
+        }
+
+        function runPublishTrinityQC(job, directedData, boundsData) {
+            if (!directedData || typeof directedData !== 'object') {
+                throw new Error('Directed JSON is empty or unreadable.');
+            }
+            const courseCode = String(directedData.course_code || job.course_code || '').trim().toUpperCase();
+            const chNum = parseInt(directedData.chapter_number || job.chapter, 10);
+            const scNum = parseInt(directedData.script_number || job.script, 10);
+            const sectionTitle = String(directedData.section_title || job.section || '').trim();
+            const scriptRaw = String(directedData.script_raw || '').trim();
+            if (!courseCode || !Number.isFinite(chNum) || !Number.isFinite(scNum) || !sectionTitle || !scriptRaw) {
+                throw new Error('Directed JSON missing required core fields (course_code, chapter_number, script_number, section_title, script_raw).');
+            }
+
+            const bManifest = (boundsData && Array.isArray(boundsData.images)) ? boundsData : directedData.bounds_manifest;
+            if (!bManifest || !Array.isArray(bManifest.images) || bManifest.images.length === 0) {
+                throw new Error('Bounds manifest contains 0 images.');
+            }
+
+            // 1. Check all bounds images exist in phone course ZIP
+            const zipBases = new Set((lastScanZipBases[courseCode] || []).map(s => String(s).toLowerCase()));
+            const imgNodeMap = new Map();
+            bManifest.images.forEach(function(im) {
+                const base = cleanImgBase(im.filename || im.archive_file).toLowerCase();
+                if (!base) throw new Error('Image entry in bounds_manifest missing filename.');
+                if (!zipBases.has(base)) {
+                    throw new Error('Image "' + im.filename + '" missing from ' + courseCode + '.zip on phone!');
+                }
+                if (!Array.isArray(im.nodes) || im.nodes.length === 0) {
+                    throw new Error('Image "' + im.filename + '" has 0 focal nodes in bounds_manifest.');
+                }
+                imgNodeMap.set(base, new Set(im.nodes.map(n => String(n.id))));
+            });
+
+            // 2. Index HTML assets & External Image Requests
+            const htmlAssets = Array.isArray(directedData.html_assets) ? directedData.html_assets : [];
+            const htmlStepsMap = new Map();
+            htmlAssets.forEach(function(h) {
+                if (!h || !h.id || !h.html) throw new Error('Invalid entry in html_assets[].');
+                const hid = String(h.id).trim();
+                const steps = new Set(Array.isArray(h.steps) ? h.steps.map(s => String(s).trim()) : []);
+                for (const sm of String(h.html).matchAll(/data-step=["']([^"']+)["']/g)) {
+                    steps.add(String(sm[1]).trim());
+                }
+                htmlStepsMap.set(hid, steps);
+            });
+
+            const extReqs = Array.isArray(directedData.external_image_requests) ? directedData.external_image_requests : [];
+            const extSet = new Set(extReqs.map(e => String(e.id || '').trim()).filter(Boolean));
+
+            // 3. Validate every cue inside script_raw
+            const openRe = /\[\[(?:cue|call):/g;
+            let om;
+            while ((om = openRe.exec(scriptRaw)) !== null) {
+                const rest = scriptRaw.slice(om.index + om[0].length);
+                const closeIdx = rest.indexOf(']]');
+                const nextOpen = rest.search(/\[\[(?:cue|call):/);
+                if (closeIdx === -1 || (nextOpen !== -1 && nextOpen < closeIdx)) {
+                    throw new Error('Unclosed cue tag near char ' + om.index);
+                }
+            }
+
+            const cueRe = /\[\[(?:cue|call):([a-zA-Z0-9_\-]+)(?::([\s\S]*?))?\]\]/g;
+            let activeImg = null;
+            let activeHtml = null;
+            let m;
+            while ((m = cueRe.exec(scriptRaw)) !== null) {
+                const cType = m[1].trim();
+                const target = (m[2] || '').trim();
+                if (cType === 'show_image') {
+                    activeHtml = null;
+                    const base = cleanImgBase(target).toLowerCase();
+                    if (!imgNodeMap.has(base)) throw new Error('Cue show_image:"' + target + '" not in bounds_manifest.');
+                    activeImg = base;
+                } else if (cType === 'zoom' || cType === 'focus' || cType === 'spotlight') {
+                    if (target && target !== 'overview' && target !== 'reset') {
+                        if (!activeImg) throw new Error('Cue zoom:"' + target + '" fired with no active show_image.');
+                        if (!imgNodeMap.get(activeImg)?.has(target)) {
+                            throw new Error('Cue zoom:"' + target + '" missing from "' + activeImg + '" nodes[].');
+                        }
+                    }
+                } else if (cType === 'show_html') {
+                    activeImg = null;
+                    if (!htmlStepsMap.has(target)) throw new Error('Cue show_html:"' + target + '" missing from html_assets[].');
+                    activeHtml = target;
+                } else if (cType === 'html_step') {
+                    if (!activeHtml) throw new Error('Cue html_step:"' + target + '" fired with no active show_html.');
+                    if (!htmlStepsMap.get(activeHtml)?.has(target)) {
+                        throw new Error('Cue html_step:"' + target + '" missing from "' + activeHtml + '" DOM/steps.');
+                    }
+                } else if (cType === 'show_ext_image') {
+                    activeImg = null;
+                    activeHtml = null;
+                    if (!extSet.has(target)) throw new Error('Cue show_ext_image:"' + target + '" missing from external_image_requests[].');
+                } else if (cType === 'clear_stage' || cType === 'clear_all' || cType === 'reset_stage') {
+                    activeImg = null;
+                    activeHtml = null;
+                }
+            }
+
+            return { courseCode, chNum, scNum, sectionTitle, scriptRaw, bManifest, htmlAssets, extReqs };
+        }
+
+        async function fetchGithubReleaseAssetMap(creds, courseCode) {
+            const courseLower = courseCode.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_\-]/g, '');
+            const tag = 'media-' + courseLower;
+            const pyList = [
+                'import json, urllib.request, urllib.error',
+                'repo = ' + JSON.stringify(creds.repo),
+                'token = ' + JSON.stringify(creds.ghToken),
+                'tag = ' + JSON.stringify(tag),
+                'headers = {"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "User-Agent": "LinkUp-Imager"}',
+                'def api(url, method="GET", body=None):',
+                '    req = urllib.request.Request(url, data=body, headers=headers, method=method)',
+                '    with urllib.request.urlopen(req, timeout=30) as r:',
+                '        return json.loads(r.read().decode("utf-8"))',
+                'rel = None',
+                'try:',
+                '    rel = api(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")',
+                'except urllib.error.HTTPError as e:',
+                '    if e.code != 404:',
+                '        raise',
+                'if rel is None:',
+                '    payload = json.dumps({"tag_name": tag, "name": "Micro-Lesson Media: " + ' + JSON.stringify(courseCode) + ', "body": "Compressed media assets for " + ' + JSON.stringify(courseCode) + ', "draft": False, "prerelease": False}).encode("utf-8")',
+                '    headers_post = dict(headers)',
+                '    headers_post["Content-Type"] = "application/json"',
+                '    try:',
+                '        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases", data=payload, headers=headers_post, method="POST")',
+                '        with urllib.request.urlopen(req, timeout=30) as r:',
+                '            rel = json.loads(r.read().decode("utf-8"))',
+                '    except urllib.error.HTTPError:',
+                '        rel = api(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")',
+                'rel_id = rel["id"]',
+                'assets = {}',
+                'page = 1',
+                'while True:',
+                '    batch = api(f"https://api.github.com/repos/{repo}/releases/{rel_id}/assets?per_page=100&page={page}")',
+                '    if not batch:',
+                '        break',
+                '    for a in batch:',
+                '        assets[a["name"]] = {"id": a["id"], "size": a.get("size", 0)}',
+                '    if len(batch) < 100:',
+                '        break',
+                '    page += 1',
+                'print("GH_REL:" + json.dumps({"releaseId": rel_id, "tag": tag, "courseLower": ' + JSON.stringify(courseLower) + ', "assets": assets}))'
+            ].join('\n');
+
+            const out = await runPythonCapture(pyList);
+            const line = String(out || '').split(/\r?\n/).find(l => l.startsWith('GH_REL:'));
+            if (!line) throw new Error('Failed querying GitHub Release ' + tag + ': ' + String(out || '').slice(0, 220));
+            return JSON.parse(line.slice(7));
+        }
+
+        async function executeSinglePublishJob(job, creds, ghRelState, uiSlot) {
+            const pReady = getPublishReadiness(job);
+            const jobLabel = job.course_code + ' Ch' + job.chapter + ' Sc' + job.script;
+            const sk = getJobStateKey(job);
+
+            const [rawDir, rawBnd] = await Promise.all([
+                Omni.fs.read(pReady.directedPath),
+                Omni.fs.read(pReady.boundsPath)
+            ]);
+            const directedData = JSON.parse(rawDir);
+            const boundsData = JSON.parse(rawBnd);
+
+            // 1. Strict Trinity + Cue Quality Control
+            const qc = runPublishTrinityQC(job, directedData, boundsData);
+            log('Publish', '🛡️ QC Passed: ' + jobLabel + ' (' + qc.bManifest.images.length + ' imgs, ' + qc.htmlAssets.length + ' HTML)', 'text-cyan-300');
+
+            const format = state.publishFormat || 'webp';
+            const ext = format === 'jpeg' ? 'jpg' : 'webp';
+            const mimeType = format === 'jpeg' ? 'image/jpeg' : 'image/webp';
+            const quality = state.publishQuality || 86;
+            const maxEdge = state.publishMaxEdgePx !== undefined ? state.publishMaxEdgePx : 1440;
+            const forceReupload = !!state.publishForceReupload;
+
+            const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
+            const masterZipPath = outputDir + '/' + qc.courseCode + '.zip';
+            const tmpDir = outputDir + '/.tmp_pub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+
+            // 2. Extract all script images from master course ZIP once so we can inspect dims & compress only what needs uploading
+            const neededSpecs = qc.bManifest.images.map(function(im, idx) {
+                const cleanBase = cleanImgBase(im.filename || im.archive_file);
+                return { idx, cleanBase, filename: im.filename, arcName: cleanBase + '.' + ext };
+            });
+
+            let uploadedCount = 0;
+            let skippedCount = 0;
+            let totalCompressedBytes = 0;
+            const enrichedImages = [];
+
+            try {
+                const specPath = tmpDir + '/extract_spec.json';
+                await Omni.fs.write(specPath, JSON.stringify({
+                    master_zip: masterZipPath,
+                    tmp_dir: tmpDir,
+                    items: neededSpecs
+                }));
+
+                const pyExt = [
+                    'import os, json, base64, zipfile',
+                    'with open(' + JSON.stringify(specPath) + ', "r", encoding="utf-8") as f:',
+                    '    spec = json.load(f)',
+                    'os.makedirs(spec["tmp_dir"], exist_ok=True)',
+                    'with zipfile.ZipFile(spec["master_zip"], "r") as zin:',
+                    '    by_base = {}',
+                    '    for name in zin.namelist():',
+                    '        if name == "manifest.json" or name.lower().endswith(".json"):',
+                    '            continue',
+                    '        by_base[os.path.splitext(os.path.basename(name))[0].lower()] = name',
+                    '    out_map = {}',
+                    '    for it in spec["items"]:',
+                    '        src_name = by_base.get(it["cleanBase"].lower())',
+                    '        if not src_name:',
+                    '            raise Exception("Missing in master ZIP: " + it["cleanBase"])',
+                    '        ext = os.path.splitext(src_name)[1].lower()',
+                    '        mime = "image/jpeg" if ext in (".jpg", ".jpeg") else ("image/webp" if ext == ".webp" else "image/png")',
+                    '        raw_p = os.path.join(spec["tmp_dir"], f"src_{it[\'idx\']}.b64")',
+                    '        with open(raw_p, "w", encoding="utf-8") as bf:',
+                    '            bf.write("data:" + mime + ";base64," + base64.b64encode(zin.read(src_name)).decode("ascii"))',
+                    '        out_map[it["cleanBase"]] = raw_p',
+                    '    print("PUB_EXT:" + json.dumps(out_map))'
+                ].join('\n');
+
+                const extOut = await runPythonCapture(pyExt);
+                const extLine = String(extOut || '').split(/\r?\n/).find(l => l.startsWith('PUB_EXT:'));
+                if (!extLine) throw new Error('Extract failed: ' + String(extOut || '').slice(0, 200));
+                const extractedPaths = JSON.parse(extLine.slice(8));
+
+                for (let i = 0; i < qc.bManifest.images.length; i++) {
+                    if (isAborted) throw new Error('Aborted by user');
+                    const origIm = qc.bManifest.images[i];
+                    const spec = neededSpecs[i];
+                    const existingAsset = ghRelState.assets[spec.arcName];
+                    const rawDataUrl = await Omni.fs.read(extractedPaths[spec.cleanBase]);
+                    const comp = await compressImageDataUrl(rawDataUrl, format, quality, maxEdge);
+                    const compB64Body = comp.dataUrl.includes(',') ? comp.dataUrl.split(',')[1] : comp.dataUrl;
+                    const compApproxBytes = Math.floor(compB64Body.length * 0.75);
+
+                    if (compApproxBytes < 5000) {
+                        throw new Error('QC Failed: Compressed image "' + spec.arcName + '" is suspiciously tiny (' + compApproxBytes + ' bytes).');
+                    }
+
+                    let finalByteSize = compApproxBytes;
+                    if (existingAsset && existingAsset.size > 5120 && !forceReupload) {
+                        skippedCount++;
+                        finalByteSize = existingAsset.size;
+                    } else {
+                        if (uiSlot) uiSlot.prog.innerText = 'Uploading ' + (i + 1) + '/' + qc.bManifest.images.length + ': ' + spec.arcName;
+                        const compPath = tmpDir + '/up_' + i + '.b64';
+                        await Omni.fs.write(compPath, comp.dataUrl);
+
+                        const pyUp = [
+                            'import os, json, base64, urllib.request, urllib.parse, urllib.error',
+                            'repo = ' + JSON.stringify(creds.repo),
+                            'token = ' + JSON.stringify(creds.ghToken),
+                            'rel_id = ' + JSON.stringify(ghRelState.releaseId),
+                            'arc_name = ' + JSON.stringify(spec.arcName),
+                            'mime_type = ' + JSON.stringify(mimeType),
+                            'del_id = ' + JSON.stringify(existingAsset ? existingAsset.id : null),
+                            'b64_path = ' + JSON.stringify(compPath),
+                            'if del_id:',
+                            '    del_req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/assets/{del_id}", headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "User-Agent": "LinkUp-Imager"}, method="DELETE")',
+                            '    try:',
+                            '        urllib.request.urlopen(del_req, timeout=30).close()',
+                            '    except Exception:',
+                            '        pass',
+                            'with open(b64_path, "r", encoding="utf-8") as f:',
+                            '    raw = f.read().strip()',
+                            'if "," in raw:',
+                            '    raw = raw.split(",", 1)[1]',
+                            'img_bytes = base64.b64decode(raw)',
+                            'if len(img_bytes) < 5000:',
+                            '    raise Exception("Corrupt compressed binary < 5000 bytes")',
+                            'up_url = f"https://uploads.github.com/repos/{repo}/releases/{rel_id}/assets?name=" + urllib.parse.quote(arc_name)',
+                            'up_req = urllib.request.Request(up_url, data=img_bytes, headers={"Authorization": "Bearer " + token, "Content-Type": mime_type, "Accept": "application/vnd.github+json", "User-Agent": "LinkUp-Imager"}, method="POST")',
+                            'with urllib.request.urlopen(up_req, timeout=90) as r:',
+                            '    res = json.loads(r.read().decode("utf-8"))',
+                            'print("GH_UP:" + json.dumps({"id": res.get("id"), "size": res.get("size", len(img_bytes))}))'
+                        ].join('\n');
+
+                        const upOut = await runPythonCapture(pyUp);
+                        const upLine = String(upOut || '').split(/\r?\n/).find(l => l.startsWith('GH_UP:'));
+                        if (!upLine) throw new Error('GitHub upload failed for ' + spec.arcName + ': ' + String(upOut || '').slice(0, 220));
+                        const upInfo = JSON.parse(upLine.slice(6));
+                        ghRelState.assets[spec.arcName] = { id: upInfo.id, size: upInfo.size };
+                        finalByteSize = upInfo.size;
+                        uploadedCount++;
+                    }
+
+                    totalCompressedBytes += finalByteSize;
+                    enrichedImages.push({
+                        filename: origIm.filename,
+                        archive_file: spec.arcName,
+                        image_url: creds.gatewayUrl + '/media/' + ghRelState.courseLower + '/' + encodeURIComponent(spec.arcName),
+                        width: comp.width,
+                        height: comp.height,
+                        size_bytes: finalByteSize,
+                        nodes: origIm.nodes
+                    });
+                }
+
+                // 3. Build Lean Enriched Bounds Manifest (No prompts, no local bloat)
+                const leanBoundsManifest = {
+                    course_code: qc.courseCode,
+                    chapter: qc.chNum,
+                    script: qc.scNum,
+                    section: qc.sectionTitle,
+                    total_images: enrichedImages.length,
+                    total_nodes: enrichedImages.reduce((s, im) => s + im.nodes.length, 0),
+                    updated_at: new Date().toISOString(),
+                    images: enrichedImages
+                };
+
+                const baseSummary = (directedData.asset_summary && typeof directedData.asset_summary === 'object')
+                    ? Object.assign({}, directedData.asset_summary)
+                    : {};
+                baseSummary.total_image_bytes = totalCompressedBytes;
+
+                // 4. Audio-Safe Supabase Upsert
+                if (uiSlot) uiSlot.prog.innerText = 'Syncing micro_lessons DB...';
+                const checkUrl = creds.supaUrl + '/rest/v1/micro_lessons?course_code=eq.' + encodeURIComponent(qc.courseCode) +
+                    '&chapter_number=eq.' + qc.chNum + '&script_number=eq.' + qc.scNum +
+                    '&select=id,status,script_raw,audio_url&limit=1';
+                const existingRes = await fetch(checkUrl, {
+                    headers: { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey }
+                });
+                if (!existingRes.ok) throw new Error('Supabase lookup failed (' + existingRes.status + ')');
+                const existingRows = await existingRes.json();
+                const existingRow = Array.isArray(existingRows) && existingRows[0] ? existingRows[0] : null;
+
+                const isScriptSame = Boolean(existingRow && String(existingRow.script_raw || '').trim() === qc.scriptRaw);
+                const preserveAudio = Boolean(state.publishPreserveReadyAudio !== false && existingRow && existingRow.status === 'ready' && existingRow.audio_url && isScriptSame);
+
+                let finalDbStatus = 'pending';
+                if (preserveAudio) {
+                    const patchRes = await fetch(creds.supaUrl + '/rest/v1/micro_lessons?id=eq.' + encodeURIComponent(existingRow.id), {
+                        method: 'PATCH',
+                        headers: {
+                            'Authorization': 'Bearer ' + creds.supaKey,
+                            'apikey': creds.supaKey,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            section_title: qc.sectionTitle,
+                            source_script_file: directedData.source_script_file || (getScriptBaseName(job) + '.txt'),
+                            bounds_manifest: leanBoundsManifest,
+                            html_assets: qc.htmlAssets,
+                            external_image_requests: qc.extReqs,
+                            asset_summary: baseSummary,
+                            updated_at: new Date().toISOString()
+                        })
+                    });
+                    if (!patchRes.ok) throw new Error('Supabase PATCH failed: ' + (await patchRes.text()).slice(0, 180));
+                    finalDbStatus = existingRow.status;
+                } else {
+                    const upsertRes = await fetch(creds.supaUrl + '/rest/v1/micro_lessons?on_conflict=course_code,chapter_number,script_number', {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': 'Bearer ' + creds.supaKey,
+                            'apikey': creds.supaKey,
+                            'Content-Type': 'application/json',
+                            'Prefer': 'resolution=merge-duplicates'
+                        },
+                        body: JSON.stringify({
+                            course_code: qc.courseCode,
+                            chapter_number: qc.chNum,
+                            script_number: qc.scNum,
+                            chapter_title: directedData.chapter_title ? String(directedData.chapter_title).trim() : null,
+                            section_title: qc.sectionTitle,
+                            source_script_file: directedData.source_script_file || (getScriptBaseName(job) + '.txt'),
+                            script_raw: qc.scriptRaw,
+                            bounds_manifest: leanBoundsManifest,
+                            html_assets: qc.htmlAssets,
+                            external_image_requests: qc.extReqs,
+                            asset_summary: baseSummary,
+                            status: 'pending',
+                            error_message: null,
+                            updated_at: new Date().toISOString()
+                        })
+                    });
+                    if (!upsertRes.ok) throw new Error('Supabase upsert failed: ' + (await upsertRes.text()).slice(0, 180));
+                }
+
+                const mbStr = (totalCompressedBytes / (1024 * 1024)).toFixed(2);
+                log('Publish', '✅ Published ' + jobLabel + ': ' + uploadedCount + ' uploaded, ' + skippedCount + ' reused (' + mbStr + ' MB WebP) | DB=' + finalDbStatus + (preserveAudio ? ' (audio preserved)' : ''), 'text-emerald-300 font-semibold');
+                return { ok: true, dbStatus: finalDbStatus, hasAudio: preserveAudio, uploadedCount, skippedCount };
+            } finally {
+                try {
+                    await runPythonCapture('import shutil, os\np = ' + JSON.stringify(tmpDir) + '\nif os.path.isdir(p): shutil.rmtree(p, ignore_errors=True)');
+                } catch(_) {}
+            }
+        }
+
+        async function launchPublishFactory(customTargetJobs, customRunLabel) {
+            if (isFactoryRunning) return;
+            const creds = getPublishCreds();
+            if (!creds.ghToken) {
+                Omni.toast('Enter GitHub Token in Params tab first!');
+                switchDeck('params');
+                return;
+            }
+            if (!creds.supaUrl || !creds.supaKey) {
+                Omni.toast('Enter Supabase URL & Service Role Key in Params tab first!');
+                switchDeck('params');
+                return;
+            }
+
+            await scanDirectorAssets(true);
+
+            let candidates = [];
+            if (Array.isArray(customTargetJobs) && customTargetJobs.length > 0) candidates = customTargetJobs.slice();
+            else if (state.autoAdvanceJobs) candidates = getAllJobs().filter(j => isCourseEnabled(j.course_code) && isScriptEnabled(j) && !isJobPublishDone(j));
+            else {
+                const sel = getSelectedJob();
+                if (sel) candidates = [sel];
+            }
+
+            const readyJobs = candidates.filter(j => getPublishReadiness(j).isReady);
+            const skipped = candidates.length - readyJobs.length;
+            if (skipped > 0) {
+                log(null, '⏳ Publish Trinity Gate: skipped ' + skipped + ' incomplete episode(s) missing ZIP images, _bounds.json, or Video_Directed JSON.', 'text-amber-300');
+            }
+            if (readyJobs.length === 0) {
+                Omni.toast('No complete (3/3) unpublished scripts ready to publish!');
+                switchDeck('pipeline');
+                return;
+            }
+
+            isFactoryRunning = true;
+            isAborted = false;
+            switchDeck('mission');
+            btnMasterLaunch.classList.add('hidden');
+            btnEmergencyAbort.classList.remove('hidden');
+            setFactoryStatus('Publishing Assets...', 'bg-cyan-900 text-cyan-200 border-cyan-600');
+            log(null, '☁️ PUBLISH PIPELINE LAUNCHED' + (customRunLabel ? (' [' + customRunLabel + ']') : '') + ': ' + readyJobs.length + ' episode(s)...', 'text-cyan-300 font-bold');
+
+            try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.acquire('Omni_PublishFactory'); } catch(_) {}
+            if (state.keepScreenAwake !== false) { try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(true); } catch(_) {} }
+            if (state.nightDimmer) await activateNightDimmer('Publishing Micro-Lessons...');
+
+            const cardsGrid = document.getElementById('worker-cards-grid');
+            cardsGrid.innerHTML = '<div class="bg-[#161B22] border border-cyan-800/70 rounded-xl p-3 space-y-1.5 col-span-full">' +
+                '<div class="flex items-center justify-between text-xs"><span class="font-bold text-white flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>Publisher Pipeline</span><span id="pub-slot-badge" class="text-[10px] text-cyan-300">Active</span></div>' +
+                '<div id="pub-slot-task" class="text-[11px] text-cyan-200 font-semibold truncate">Initializing...</div>' +
+                '<div id="pub-slot-prog" class="text-[10px] text-gray-400 truncate">Checking releases...</div>' +
+            '</div>';
+            const uiSlot = {
+                badge: document.getElementById('pub-slot-badge'),
+                task: document.getElementById('pub-slot-task'),
+                prog: document.getElementById('pub-slot-prog')
+            };
+
+            document.getElementById('stat-active-workers').innerText = '1 Active';
+            document.getElementById('label-job-prog').innerText = 'Publish: 0/' + readyJobs.length + ' Episodes';
+            document.getElementById('label-img-prog').innerText = '0 of ' + readyJobs.length + ' Episodes (0%)';
+            document.getElementById('bar-img-prog').style.width = '0%';
+
+            const releaseCache = new Map();
+            let doneCount = 0;
+            let errCount = 0;
+
+            try {
+                for (let i = 0; i < readyJobs.length; i++) {
+                    if (isAborted) break;
+                    const job = readyJobs[i];
+                    const label = job.course_code + ' Ch' + job.chapter + ' Sc' + job.script;
+                    uiSlot.task.innerText = label;
+                    uiSlot.prog.innerText = 'Checking GitHub Release...';
+
+                    try {
+                        let ghRelState = releaseCache.get(job.course_code);
+                        if (!ghRelState) {
+                            ghRelState = await fetchGithubReleaseAssetMap(creds, job.course_code);
+                            releaseCache.set(job.course_code, ghRelState);
+                        }
+                        const res = await executeSinglePublishJob(job, creds, ghRelState, uiSlot);
+                        if (res.ok) {
+                            doneCount++;
+                            if (!state.publishCrossOffs) state.publishCrossOffs = {};
+                            state.publishCrossOffs[getJobStateKey(job)] = {
+                                done: true,
+                                dbStatus: res.dbStatus,
+                                hasAudio: res.hasAudio,
+                                updatedAt: new Date().toISOString()
+                            };
+                            saveState();
+                            renderPipelineUI();
+                        }
+                    } catch (epErr) {
+                        errCount++;
+                        log('Publish', '❌ Failed ' + label + ': ' + epErr.message, 'text-rose-400 font-bold');
+                    }
+
+                    const pct = Math.round(((i + 1) / readyJobs.length) * 100);
+                    document.getElementById('label-job-prog').innerText = 'Publish: ' + doneCount + '/' + readyJobs.length + ' (' + job.course_code + ')';
+                    document.getElementById('label-img-prog').innerText = (i + 1) + ' of ' + readyJobs.length + ' Episodes (' + pct + '%)';
+                    document.getElementById('bar-img-prog').style.width = pct + '%';
+                }
+
+                if (isAborted) setFactoryStatus('Aborted', 'bg-rose-900 text-rose-300 border-rose-700');
+                else if (errCount > 0) setFactoryStatus('Publish Finished (' + errCount + ' err)', 'bg-amber-900 text-amber-200 border-amber-700');
+                else {
+                    setFactoryStatus('Publish Complete', 'bg-emerald-900 text-emerald-300 border-emerald-700');
+                    log(null, '🏆 PUBLISH COMPLETE: ' + doneCount + '/' + readyJobs.length + ' episode(s) live in GitHub Releases + micro_lessons!', 'text-emerald-300 font-extrabold');
+                    Omni.toast('☁️ Published ' + doneCount + ' episode(s)!');
+                    Omni.vibrate(250);
+                }
+            } finally {
+                await deactivateNightDimmer();
+                try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(false); } catch(_) {}
+                try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.release(); } catch(_) {}
+                isFactoryRunning = false;
+                btnMasterLaunch.classList.remove('hidden');
+                btnEmergencyAbort.classList.add('hidden');
+                document.getElementById('stat-active-workers').innerText = '0 Active';
+                if (uiSlot.badge) uiSlot.badge.innerText = 'Done';
+                applyModeUI();
+            }
+        }
 // =========================================================================
         // 11. INTERACTIVE BOUNDS PREVIEWER (ZOOM, SPOTLIGHT & AUTO-TOUR)
         // =========================================================================
@@ -7963,7 +8877,8 @@
             document.getElementById('btn-player-playpause').innerText = '▶ Play';
         });
 btnMasterLaunch.onclick = function() {
-            if (state.factoryMode === 'director') launchDirectorFactory();
+            if (state.factoryMode === 'publish') launchPublishFactory();
+            else if (state.factoryMode === 'director') launchDirectorFactory();
             else if (state.factoryMode === 'bounds') launchBoundsFactory();
             else launchImageFactory();
         };
@@ -7988,6 +8903,7 @@ btnMasterLaunch.onclick = function() {
             await scanPhoneScripts({ silent: true, syncNewZips: true });
             await syncBoundsResultsFromDisk(true);
             await scanDirectorAssets(true);
+            if (state.factoryMode === 'publish') await syncPublishStatusFromSupabase(true);
             applyModeUI();
         }
         init();
