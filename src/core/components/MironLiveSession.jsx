@@ -734,8 +734,25 @@ const MironLiveSession = ({
         const normTitle = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
         const isNonChapterMatter = (t) => /^(preface|foreword|acknowledg?ments?|table of contents|contents|glossary|references?|bibliography|appendix|index)\b/i.test(String(t || '').trim());
 
-        // Deterministic numbered TOC slots from book.toc
+        // Deterministic numbered TOC slots + recursive subsection title lookup from book.toc
         const realTocNodes = [];
+        const tocTitleMap = {};
+        const collectTocTitles = (nodes) => {
+            if (!Array.isArray(nodes)) return;
+            nodes.forEach(n => {
+                const rawT = String(n?.title || '').trim();
+                const tagM = rawT.match(/^(\d+(?:\.\d+)+)\b[\s:.-]*(.*)$/);
+                if (tagM) {
+                    const cleanSub = (tagM[2] || rawT).trim();
+                    if (cleanSub && !tocTitleMap[tagM[1]]) {
+                        tocTitleMap[tagM[1]] = cleanSub;
+                    }
+                }
+                if (Array.isArray(n?.children) && n.children.length > 0) {
+                    collectTocTitles(n.children);
+                }
+            });
+        };
         let tocCursor = 0;
         (Array.isArray(book.toc) ? book.toc : []).forEach(node => {
             const title = String(node?.title || '').trim();
@@ -743,6 +760,7 @@ const MironLiveSession = ({
             const explicit = extractChNum(title);
             tocCursor = explicit || (tocCursor + 1);
             realTocNodes.push({ num: tocCursor, title, norm: normTitle(title), page: node?.page || (tocCursor * 1000) });
+            if (Array.isArray(node?.children)) collectTocTitles(node.children);
         });
 
         const chapterMap = new Map();
@@ -799,9 +817,10 @@ const MironLiveSession = ({
             }
         });
 
-        // Merge micro_lessons episodes deterministically by chapter_number
+        // Merge micro_lessons episodes deterministically by chapter_number (deduplicated)
         microRows.forEach(m => {
-            const chNum = Number(m.chapter_number) || 1;
+            const chNum = Number(m.chapter_number);
+            if (!chNum || isNaN(chNum)) return;
             let targetGroup = orderedBookGroups.find(grp => grp.chapterNumber === chNum) || null;
             if (!targetGroup) {
                 const mapKey = `micro_ch_${chNum}`;
@@ -825,14 +844,17 @@ const MironLiveSession = ({
                 targetGroup = chapterMap.get(mapKey);
             }
             targetGroup.isReady = true;
-            targetGroup.microEpisodes.push(m);
-            targetGroup.totalMicroDuration += Number(m.duration_seconds || 0);
+            if (!targetGroup.microEpisodes.some(ep => ep.id === m.id)) {
+                targetGroup.microEpisodes.push(m);
+                targetGroup.totalMicroDuration += Number(m.duration_seconds || 0);
+            }
         });
 
         const readyChapters = orderedBookGroups.map((ch, idx) => {
             ch.sections.sort((a, b) => compareSectionTags(a.sectionTag, b.sectionTag));
             ch.microEpisodes.sort((a, b) => (a.script_number || 0) - (b.script_number || 0));
             ch.chapterKey = `ch-${ch.chapterNumber || idx + 1}::${ch.chapterTitle}`;
+            ch.tocTitleMap = tocTitleMap;
             return ch;
         }).sort((a, b) => {
             if (a.chapterNumber && b.chapterNumber && a.chapterNumber !== b.chapterNumber) {
@@ -1687,9 +1709,11 @@ const MironLiveSession = ({
                             </button>
                         )
                     ) : (
-                        <button className="athena-close" onClick={handleClose} style={{ color: '#ff5f5f' }} title={t('common_close', 'Close')}>
-                            <i className="fas fa-times"></i>
-                        </button>
+                        stage === 'course_select' && (
+                            <button className="athena-close" onClick={handleClose} style={{ color: '#ff5f5f' }} title={t('common_close', 'Close')}>
+                                <i className="fas fa-times"></i>
+                            </button>
+                        )
                     )}
                 </div>
             </header>
