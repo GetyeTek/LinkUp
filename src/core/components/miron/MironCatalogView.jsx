@@ -19,6 +19,7 @@ const MironCatalogView = ({
     readyLessonRows = [],
     readyMicroRows = [],
     completedLessonIds = new Set(),
+    lessonProgressMap = {},
     resumeProgress,
     t,
     onSelectCourse,
@@ -29,52 +30,18 @@ const MironCatalogView = ({
 }) => {
     const [microFilter, setMicroFilter] = useState('all'); // 'all' | 'unwatched' | 'done'
 
-    const exactSvgBySectionTag = useMemo(() => {
-        const map = {};
-        Object.values(catalogVisualAssets || {}).forEach(asset => {
-            if (asset?.asset_type === 'diagram_svg' && asset?.section_tag && asset?.content_payload) {
-                const tag = String(asset.section_tag).trim();
-                if (tag && !map[tag]) {
-                    map[tag] = asset;
-                }
-            }
-        });
-        return map;
-    }, [catalogVisualAssets]);
-
-    const renderTextbookThumbnail = (sec, book) => {
-        const tag = String(sec.sectionTag || '').trim();
-        const exactSvg = tag ? exactSvgBySectionTag[tag] : null;
-        if (exactSvg) {
-            return (
-                <div className="ml-lec-thumb ml-lec-thumb-svg" aria-hidden="true">
-                    <div
-                        className="ml-lec-svg-mini"
-                        dangerouslySetInnerHTML={{ __html: exactSvg.content_payload }}
-                    />
-                    <span className="ml-lec-thumb-play"><i className="fas fa-play"></i></span>
-                </div>
-            );
+    const getLessonPct = (lessonId, startTime = 0, segDuration = 0) => {
+        if (!lessonId) return 0;
+        if (completedLessonIds.has(lessonId)) return 100;
+        const prog = lessonProgressMap[lessonId];
+        if (!prog) return 0;
+        if (segDuration > 0) {
+            const cur = Number(prog.currentTime || 0);
+            if (cur >= startTime + segDuration - 1) return 100;
+            if (cur <= startTime + 0.5) return 0;
+            return Math.min(99, Math.max(4, Math.round(((cur - startTime) / segDuration) * 100)));
         }
-
-        const coverUrl = book?.cover_url ? proxyUrl(book.cover_url) : null;
-        return (
-            <div
-                className="ml-lec-thumb ml-lec-thumb-page"
-                style={coverUrl ? { '--lec-cover': `url("${coverUrl}")` } : undefined}
-                aria-hidden="true"
-            >
-                <div className="ml-lec-page-sheet">
-                    <span className="ml-lec-page-tag">{tag ? `§ ${tag}` : '§'}</span>
-                    <span className="ml-lec-page-line w1"></span>
-                    <span className="ml-lec-page-line w2"></span>
-                    <span className="ml-lec-page-line w3"></span>
-                </div>
-                <span className="ml-lec-thumb-wave">
-                    <i className="fas fa-headphones"></i>
-                </span>
-            </div>
-        );
+        return Math.min(100, Math.max(0, Number(prog.pct || 0)));
     };
     const readyCountByBook = React.useMemo(() => {
         const map = {};
@@ -308,6 +275,11 @@ const MironCatalogView = ({
                                     const isResumableChapter = (resumeProgress?.bookId === selectedBook.id || normCode(resumeProgress?.courseCode) === normCode(selectedBook.course_code)) &&
                                         (resumeProgress?.chapterTitle === ch.chapterTitle || uniqueIds.includes(resumeProgress?.lessonId));
 
+                                    const hasAnyProgress = pct > 0 || uniqueIds.some(id => getLessonPct(id) > 0);
+                                    const avgPct = pct > 0 ? pct : (uniqueIds.length > 0
+                                        ? Math.round(uniqueIds.reduce((sum, id) => sum + getLessonPct(id), 0) / uniqueIds.length)
+                                        : 0);
+
                                     return (
                                         <div
                                             key={ch.chapterKey || idx}
@@ -318,13 +290,13 @@ const MironCatalogView = ({
                                                 <div className="ml-chapter-badges">
                                                     <span className="ml-chapter-index-pill">CH {ch.chapterNumber || idx + 1}</span>
                                                     {hasMicro && (
-                                                        <span className="ml-video-ready-badge">
-                                                            <i className="fas fa-film"></i> {microEps.length} {microEps.length === 1 ? t('ml_episode_single', 'Video') : t('ml_episode_plural', 'Videos')} • {formatDurationBadge(ch.totalMicroDuration)}
+                                                        <span className="ml-video-ready-badge" title="Visual Video Episodes">
+                                                            <i className="fas fa-film"></i> {microEps.length}
                                                         </span>
                                                     )}
                                                     {hasBook && (
-                                                        <span className="ml-lesson-ready-badge">
-                                                            <i className="fas fa-headphones"></i> {ch.sections.length} {ch.sections.length === 1 ? t('ml_section_single', 'Section') : t('ml_section_plural', 'Sections')} • {formatDurationBadge(ch.totalDuration)}
+                                                        <span className="ml-lesson-ready-badge" title="Textbook Audio Lectures">
+                                                            <i className="fas fa-headphones"></i> {ch.sections.length}
                                                         </span>
                                                     )}
                                                     {!ch.isReady && (
@@ -332,20 +304,28 @@ const MironCatalogView = ({
                                                     )}
                                                 </div>
                                                 {ch.isReady && (
-                                                    <span className={`ml-chapter-launch-btn ${hasMicro ? 'is-video' : ''}`}>
-                                                        {isResumableChapter ? t('live_resume', 'Resume') : t('ml_open', 'Open')} <i className="fas fa-chevron-right"></i>
-                                                    </span>
+                                                    isResumableChapter ? (
+                                                        <span className={`ml-chapter-launch-btn ${hasMicro ? 'is-video' : ''}`}>
+                                                            {t('live_resume', 'Resume')} <i className="fas fa-play"></i>
+                                                        </span>
+                                                    ) : (
+                                                        <span className="ml-chapter-chevron-hint">
+                                                            <i className="fas fa-chevron-right"></i>
+                                                        </span>
+                                                    )
                                                 )}
                                             </div>
 
                                             <h3 className="ml-chapter-card-title">{ch.chapterTitle}</h3>
 
-                                            {ch.isReady && completedCount > 0 && (
+                                            {ch.isReady && hasAnyProgress && avgPct > 0 && (
                                                 <div className="ml-chapter-progress-wrap">
                                                     <div className="ml-chapter-progress-track">
-                                                        <div className="ml-chapter-progress-fill" style={{ width: `${pct}%` }}></div>
+                                                        <div className="ml-chapter-progress-fill" style={{ width: `${avgPct}%` }}></div>
                                                     </div>
-                                                    <span className="ml-chapter-progress-label">{t('ml_done_ratio', '{done}/{total} done').replace('{done}', String(completedCount)).replace('{total}', String(uniqueIds.length))}</span>
+                                                    {completedCount > 0 && (
+                                                        <span className="ml-chapter-progress-label">{completedCount}/{uniqueIds.length}</span>
+                                                    )}
                                                 </div>
                                             )}
                                         </div>
@@ -357,7 +337,7 @@ const MironCatalogView = ({
                 </div>
             )}
 
-            {/* STAGE 2A: DEDICATED CHAPTER HUB (10-SLIDE VIDEO CAROUSEL + TEXTBOOK LECTURES LIST) */}
+            {/* STAGE 2A: DEDICATED CHAPTER HUB (10-SLIDE VIDEO CAROUSEL + COMPACT TEXTBOOK LECTURES PLAYLIST) */}
             {stage === 'chapter_hub' && selectedBook && selectedChapter && (() => {
                 const microEps = Array.isArray(selectedChapter.microEpisodes) ? selectedChapter.microEpisodes : [];
                 const topTenEps = microEps.slice(0, 10);
@@ -371,34 +351,6 @@ const MironCatalogView = ({
 
                 return (
                     <div className="ml-stage-content ml-chapter-hub-stage">
-                        <div className="ml-chhub-hero">
-                            <div className="ml-chhub-hero-left">
-                                <div className="ml-chhub-hero-tags">
-                                    <span className="ml-chapter-index-pill">CH {selectedChapter.chapterNumber || 1}</span>
-                                    <span className="ml-card-code-tag">{selectedBook.course_code || 'COURSE'}</span>
-                                </div>
-                                <h2 className="ml-chhub-title">{selectedChapter.chapterTitle}</h2>
-                                <p className="ml-chhub-sub">
-                                    {hasMicro && `${microEps.length} ${microEps.length === 1 ? t('ml_episode_single', 'Video') : t('ml_episode_plural', 'Videos')} (${formatDurationBadge(selectedChapter.totalMicroDuration)})`}
-                                    {hasMicro && hasBook && ' • '}
-                                    {hasBook && `${bookSecs.length} ${bookSecs.length === 1 ? t('ml_section_single', 'Section') : t('ml_section_plural', 'Sections')} (${formatDurationBadge(selectedChapter.totalDuration)})`}
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                className={`ml-chhub-primary-play ${hasMicro ? 'is-video' : ''}`}
-                                onClick={() => onSelectChapter(
-                                    selectedChapter,
-                                    isResumableChapter ? resumeProgress : null,
-                                    null,
-                                    hasMicro ? 'micro' : 'book'
-                                )}
-                            >
-                                <i className="fas fa-play"></i>
-                                <span>{isResumableChapter ? t('live_resume', 'Resume') : (hasMicro ? t('ml_watch_first', 'Watch Episode 1') : t('ml_play_chapter', 'Play Chapter'))}</span>
-                            </button>
-                        </div>
-
                         {hasMicro && (
                             <section className="ml-chhub-section">
                                 <div className="ml-chhub-sec-head">
@@ -422,7 +374,8 @@ const MironCatalogView = ({
 
                                 <div className="ml-chhub-carousel">
                                     {topTenEps.map((ep, epIdx) => {
-                                        const isEpDone = completedLessonIds.has(ep.id);
+                                        const epPct = getLessonPct(ep.id);
+                                        const isEpDone = epPct >= 100;
                                         return (
                                             <button
                                                 key={ep.id || epIdx}
@@ -447,6 +400,11 @@ const MironCatalogView = ({
                                                     <span className="ml-chhub-slide-play"><i className="fas fa-play"></i></span>
                                                     <span className="ml-ep-dur-pill">{formatDurationBadge(ep.duration_seconds)}</span>
                                                     {isEpDone && <span className="ml-ep-done-pill"><i className="fas fa-check"></i></span>}
+                                                    {epPct > 0 && (
+                                                        <div className="ml-ep-progress-track">
+                                                            <div className={`ml-ep-progress-fill ${isEpDone ? 'is-done' : ''}`} style={{ width: `${epPct}%` }}></div>
+                                                        </div>
+                                                    )}
                                                 </div>
                                                 <div className="ml-chhub-slide-meta">
                                                     <span className="ml-ep-num-tag">EP {ep.script_number || epIdx + 1}</span>
@@ -478,18 +436,19 @@ const MironCatalogView = ({
                                         )}
                                     >
                                         <i className="fas fa-play"></i>
-                                        <span>{t('ml_play_all', 'Play All')}</span>
+                                        <span>{isResumableChapter && resumeProgress?.lessonKind === 'book' ? t('live_resume', 'Resume') : t('ml_play_all', 'Play All')}</span>
                                     </button>
                                 </div>
 
-                                <div className="ml-lec-list">
+                                <div className="ml-lec-playlist">
                                     {bookSecs.map((sec, sIdx) => {
-                                        const isDone = completedLessonIds.has(sec.lessonId);
+                                        const secPct = getLessonPct(sec.lessonId, sec.startTime || 0, sec.duration || 0);
+                                        const isDone = secPct >= 100;
                                         return (
                                             <button
                                                 key={`${sec.lessonId}::${sIdx}`}
                                                 type="button"
-                                                className={`ml-lec-row-card ${isDone ? 'is-done' : ''}`}
+                                                className={`ml-lec-playlist-row ${isDone ? 'is-done' : ''}`}
                                                 onClick={() => onSelectChapter(
                                                     selectedChapter,
                                                     { lessonId: sec.lessonId, currentTime: sec.startTime || 0, lessonKind: 'book' },
@@ -497,19 +456,23 @@ const MironCatalogView = ({
                                                     'book'
                                                 )}
                                             >
-                                                <div className="ml-lec-row-left">
-                                                    <div className="ml-lec-row-badges">
-                                                        <span className="ml-lec-sec-pill">{sec.sectionTag || `Part ${sIdx + 1}`}</span>
-                                                        <span className="ml-lec-dur-text">{formatDurationBadge(sec.duration)}</span>
-                                                        {isDone && (
-                                                            <span className="ml-lec-done-tag">
-                                                                <i className="fas fa-check"></i> {t('ml_done', 'Done')}
-                                                            </span>
-                                                        )}
+                                                <div className="ml-lec-row-main">
+                                                    <div className="ml-lec-row-left">
+                                                        <div className="ml-lec-row-badges">
+                                                            <span className="ml-lec-sec-pill">{sec.sectionTag || `${sIdx + 1}`}</span>
+                                                            <span className="ml-lec-dur-text">{formatDurationBadge(sec.duration)}</span>
+                                                        </div>
+                                                        <h4 className="ml-lec-row-title">{sec.title}</h4>
                                                     </div>
-                                                    <h4 className="ml-lec-row-title">{sec.title}</h4>
+                                                    <span className={`ml-lec-play-ring ${isDone ? 'is-done' : (secPct > 0 ? 'is-in-progress' : '')}`}>
+                                                        <i className={`fas ${isDone ? 'fa-check' : 'fa-play'}`}></i>
+                                                    </span>
                                                 </div>
-                                                {renderTextbookThumbnail(sec, selectedBook)}
+                                                {secPct > 0 && (
+                                                    <div className="ml-lec-progress-track">
+                                                        <div className={`ml-lec-progress-fill ${isDone ? 'is-done' : ''}`} style={{ width: `${secPct}%` }}></div>
+                                                    </div>
+                                                )}
                                             </button>
                                         );
                                     })}
@@ -570,7 +533,8 @@ const MironCatalogView = ({
                         ) : (
                             <div className="ml-micro-all-grid">
                                 {filteredEps.map((ep, epIdx) => {
-                                    const isEpDone = completedLessonIds.has(ep.id);
+                                    const epPct = getLessonPct(ep.id);
+                                    const isEpDone = epPct >= 100;
                                     return (
                                         <button
                                             key={ep.id || epIdx}
@@ -595,6 +559,11 @@ const MironCatalogView = ({
                                                 <span className="ml-chhub-slide-play"><i className="fas fa-play"></i></span>
                                                 <span className="ml-ep-dur-pill">{formatDurationBadge(ep.duration_seconds)}</span>
                                                 {isEpDone && <span className="ml-ep-done-pill"><i className="fas fa-check"></i></span>}
+                                                {epPct > 0 && (
+                                                    <div className="ml-ep-progress-track">
+                                                        <div className={`ml-ep-progress-fill ${isEpDone ? 'is-done' : ''}`} style={{ width: `${epPct}%` }}></div>
+                                                    </div>
+                                                )}
                                             </div>
                                             <div className="ml-micro-grid-body">
                                                 <span className="ml-ep-num-tag">EP {ep.script_number || epIdx + 1}</span>
