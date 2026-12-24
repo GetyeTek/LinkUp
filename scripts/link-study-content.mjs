@@ -777,48 +777,35 @@ async function run() {
         }
     }
 
-    // Rebuild similarity graph inside Postgres
-    console.log('\n🔗 Rebuilding pre-computed similarity graph...');
-    if (RELINK_ONLY || changedIds.size === 0) {
-        const { data: res, error } = await supabase.rpc('batch_rebuild_content_links', {
-            p_item_ids: null,
-            p_course_code: TARGET_COURSE || null,
-            p_top_k: TOP_K_LINKS
-        });
-        if (error) throw new Error(`Link rebuild failed: ${error.message}`);
-        console.log('   Graph rebuilt:', res);
+    // Rebuild similarity graph inside Postgres in fast, timeout-proof chunks of 40 IDs
+    console.log('\n🔗 Rebuilding pre-computed similarity graph (chunked)...');
+    const allActiveRows = await fetchAllRows(() => {
+        let q = supabase
+            .from('study_content_items')
+            .select('id, course_code')
+            .eq('is_active', true);
+        if (TARGET_COURSE) q = q.eq('course_code', TARGET_COURSE);
+        return q;
+    });
+
+    const idsToRebuild = allActiveRows.map(r => r.id);
+    if (idsToRebuild.length === 0) {
+        console.log('   No active items to link.');
     } else {
-        const allChanged = Array.from(changedIds);
+        const LINK_CHUNK = 40;
         let totalWritten = 0;
-        for (let i = 0; i < allChanged.length; i += 60) {
-            const batchIds = allChanged.slice(i, i + 60);
+        for (let i = 0; i < idsToRebuild.length; i += LINK_CHUNK) {
+            const batchIds = idsToRebuild.slice(i, i + LINK_CHUNK);
             const { data: res, error } = await supabase.rpc('batch_rebuild_content_links', {
                 p_item_ids: batchIds,
                 p_course_code: null,
                 p_top_k: TOP_K_LINKS
             });
-            if (error) throw new Error(`Incremental link rebuild failed: ${error.message}`);
+            if (error) throw new Error(`Chunked link rebuild failed at ${i}: ${error.message}`);
             totalWritten += res?.links_written || 0;
+            console.log(`   🔗 Linked ${Math.min(i + LINK_CHUNK, idsToRebuild.length)}/${idsToRebuild.length} items (${totalWritten} edges total)`);
         }
-        // Also refresh existing neighbors inside affected course(s) so old items immediately recommend NEW uploads!
-        if (TARGET_COURSE) {
-            const { data: res2, error: err2 } = await supabase.rpc('batch_rebuild_content_links', {
-                p_item_ids: null,
-                p_course_code: TARGET_COURSE,
-                p_top_k: TOP_K_LINKS
-            });
-            if (err2) throw new Error(`Course reverse-link refresh failed: ${err2.message}`);
-            console.log('   Course reverse-links refreshed:', res2);
-        } else {
-            const { data: resAll, error: errAll } = await supabase.rpc('batch_rebuild_content_links', {
-                p_item_ids: null,
-                p_course_code: null,
-                p_top_k: TOP_K_LINKS
-            });
-            if (errAll) throw new Error(`Full graph reverse-link refresh failed: ${errAll.message}`);
-            console.log('   Full reverse-links refreshed:', resAll);
-        }
-        console.log(`   Incremental links written: ${totalWritten}`);
+        console.log(`   ✅ Graph complete: ${idsToRebuild.length} items, ${totalWritten} edges written.`);
     }
 
     console.log('\n🎉 Study content indexing & linking complete!');
