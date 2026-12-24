@@ -180,7 +180,7 @@ const MironMicroStage = ({
                     </p>
                 </div>
 
-                {/* LAYER 1: ILLUSTRATION + 60FPS BOUNDS ZOOM + SPOTLIGHT */}
+                {/* LAYER 1: ILLUSTRATION + 60FPS SMOOTH ZOOM + GENTLE CLARITY BOOST */}
                 <div className={`ml-micro-layer ml-micro-img-layer ${mode === 'image' ? 'is-active' : ''}`}>
                     <div className="ml-micro-camera" style={cameraStyle}>
                         {imgSrc && (
@@ -188,19 +188,9 @@ const MironMicroStage = ({
                                 src={imgSrc}
                                 alt={activeZoomNode?.label || activeImageRec?.filename || 'Episode visual'}
                                 className="ml-micro-stage-img"
+                                style={spotlightEnabled && zoomBox ? { filter: 'brightness(1.07) contrast(1.03)' } : undefined}
                                 draggable="false"
                                 onError={() => onMarkImageBroken?.(imgSrc)}
-                            />
-                        )}
-                        {spotlightEnabled && zoomBox && (
-                            <div
-                                className="ml-micro-spotlight-box"
-                                style={{
-                                    top: `${zoomBox[0] / 10}%`,
-                                    left: `${zoomBox[1] / 10}%`,
-                                    width: `${(zoomBox[3] - zoomBox[1]) / 10}%`,
-                                    height: `${(zoomBox[2] - zoomBox[0]) / 10}%`
-                                }}
                             />
                         )}
                     </div>
