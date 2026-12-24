@@ -374,6 +374,76 @@ export default {
         });
       }
     }
+    // Micro-Lesson Media Reverse Proxy (GitHub Releases CDN Streamer + Edge Cache)
+    if (url.pathname.startsWith('/media/')) {
+      const parts = url.pathname.replace(/^\/media\//, '').split('/');
+      const courseTag = (parts[0] || '').trim().toLowerCase();
+      const filename = decodeURIComponent(parts.slice(1).join('/').trim());
+
+      if (!courseTag || !filename) {
+        return new Response("Missing course or filename in /media/<course>/<filename>", { status: 400 });
+      }
+
+      if (request.method === 'OPTIONS') {
+        return new Response(null, {
+          headers: {
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+            'Access-Control-Allow-Headers': 'content-type',
+            'Access-Control-Max-Age': '86400',
+          }
+        });
+      }
+
+      const ghReleaseTag = `media-${courseTag}`;
+      const targetGhUrl = `https://github.com/GetyeTek/LinkUp/releases/download/${ghReleaseTag}/${encodeURIComponent(filename)}`;
+
+      const forwardHeaders = new Headers();
+      if (env.GITHUB_TOKEN) {
+        forwardHeaders.set('Authorization', `Bearer ${env.GITHUB_TOKEN}`);
+      }
+      forwardHeaders.set('User-Agent', 'LinkUp-Media-Gateway');
+
+      try {
+        const upstreamRes = await fetch(targetGhUrl, {
+          method: request.method,
+          headers: forwardHeaders,
+          redirect: 'follow',
+          cf: { cacheEverything: true, cacheTtl: 2592000 }
+        });
+
+        if (!upstreamRes.ok) {
+          return new Response(`Media asset not found on CDN (${upstreamRes.status})`, {
+            status: upstreamRes.status,
+            headers: { 'Access-Control-Allow-Origin': '*' }
+          });
+        }
+
+        const resHeaders = new Headers(upstreamRes.headers);
+        const lowerName = filename.toLowerCase();
+        const curType = (resHeaders.get('content-type') || '').toLowerCase();
+        if (!curType || curType.includes('octet-stream')) {
+          if (lowerName.endsWith('.webp')) resHeaders.set('Content-Type', 'image/webp');
+          else if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) resHeaders.set('Content-Type', 'image/jpeg');
+          else if (lowerName.endsWith('.png')) resHeaders.set('Content-Type', 'image/png');
+        }
+        resHeaders.set('Access-Control-Allow-Origin', '*');
+        resHeaders.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+        resHeaders.set('Cache-Control', 'public, max-age=31536000, s-maxage=2592000, immutable');
+
+        return new Response(upstreamRes.body, {
+          status: upstreamRes.status,
+          statusText: upstreamRes.statusText,
+          headers: resHeaders
+        });
+      } catch (err) {
+        console.error(`[MediaGateway] Error fetching media: ${err.message}`);
+        return new Response(`Media streaming error: ${err.message}`, {
+          status: 502,
+          headers: { 'Access-Control-Allow-Origin': '*' }
+        });
+      }
+    }
 
     // A. Route Mission Control Inspector directly to Gemini Live worker
     if (url.pathname === '/inspect') {
