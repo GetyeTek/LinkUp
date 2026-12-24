@@ -29,6 +29,103 @@ const MironCatalogView = ({
     onResumeLastSession
 }) => {
     const [microFilter, setMicroFilter] = useState('all'); // 'all' | 'unwatched' | 'done'
+    const [expandedLecKeys, setExpandedLecKeys] = useState(() => new Set());
+
+    useEffect(() => {
+        setExpandedLecKeys(new Set());
+    }, [selectedChapter?.chapterKey]);
+
+    const toggleLecGroup = (key) => {
+        setExpandedLecKeys(prev => {
+            const next = new Set(prev);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+        });
+    };
+
+    const buildLectureTree = (sections, tocTitleMap = {}) => {
+        const list = Array.isArray(sections) ? sections : [];
+        if (list.length === 0) return [];
+
+        const getNumParts = (tag) => {
+            const m = String(tag || '').trim().match(/^(\d+(?:\.\d+)*)/);
+            return m ? m[1].split('.') : [];
+        };
+
+        // Group into Top Parents (2 segments like "1.1", "1.2", "1.3") -> Children (3+ segments)
+        const parentOrder = [];
+        const parentMap = new Map();
+
+        list.forEach((sec, idx) => {
+            const parts = getNumParts(sec.sectionTag);
+            if (parts.length <= 2) {
+                const key = parts.length > 0 ? parts.join('.') : `flat_${idx}`;
+                if (!parentMap.has(key)) {
+                    const node = { key, tag: sec.sectionTag || key, title: sec.title, ownSec: sec, children: [] };
+                    parentMap.set(key, node);
+                    parentOrder.push(node);
+                } else {
+                    const existing = parentMap.get(key);
+                    if (!existing.ownSec) {
+                        existing.ownSec = sec;
+                        existing.title = sec.title;
+                    } else {
+                        existing.children.push({ key: `${key}::${idx}`, tag: sec.sectionTag, title: sec.title, ownSec: sec, children: [] });
+                    }
+                }
+            } else {
+                const parentKey = parts.slice(0, 2).join('.');
+                if (!parentMap.has(parentKey)) {
+                    const parentNode = {
+                        key: parentKey,
+                        tag: parentKey,
+                        title: tocTitleMap[parentKey] || `${t('ml_topic', 'Topic')} ${parentKey}`,
+                        ownSec: null,
+                        children: []
+                    };
+                    parentMap.set(parentKey, parentNode);
+                    parentOrder.push(parentNode);
+                }
+                const parentNode = parentMap.get(parentKey);
+                if (parts.length === 3) {
+                    const childKey = parts.join('.');
+                    let childNode = parentNode.children.find(c => c.key === childKey);
+                    if (!childNode) {
+                        childNode = { key: childKey, tag: sec.sectionTag, title: sec.title, ownSec: sec, children: [] };
+                        parentNode.children.push(childNode);
+                    } else if (!childNode.ownSec) {
+                        childNode.ownSec = sec;
+                        childNode.title = sec.title;
+                    } else {
+                        childNode.children.push({ key: `${childKey}::${idx}`, tag: sec.sectionTag, title: sec.title, ownSec: sec, children: [] });
+                    }
+                } else {
+                    const childKey = parts.slice(0, 3).join('.');
+                    let childNode = parentNode.children.find(c => c.key === childKey);
+                    if (!childNode) {
+                        childNode = {
+                            key: childKey,
+                            tag: childKey,
+                            title: tocTitleMap[childKey] || `${t('ml_topic', 'Topic')} ${childKey}`,
+                            ownSec: null,
+                            children: []
+                        };
+                        parentNode.children.push(childNode);
+                    }
+                    childNode.children.push({ key: `${parts.join('.')}::${idx}`, tag: sec.sectionTag, title: sec.title, ownSec: sec, children: [] });
+                }
+            }
+        });
+
+        // If a virtual parent has only 1 child and no own audio, promote that single child directly so there's no pointless 1-item folder
+        return parentOrder.map(p => {
+            if (!p.ownSec && p.children.length === 1 && p.children[0].children.length === 0) {
+                return p.children[0];
+            }
+            return p;
+        });
+    };
 
     const getLessonPct = (lessonId, startTime = 0, segDuration = 0) => {
         if (!lessonId) return 0;
@@ -289,16 +386,6 @@ const MironCatalogView = ({
                                             <div className="ml-chapter-card-top">
                                                 <div className="ml-chapter-badges">
                                                     <span className="ml-chapter-index-pill">CH {ch.chapterNumber || idx + 1}</span>
-                                                    {hasMicro && (
-                                                        <span className="ml-video-ready-badge" title="Visual Video Episodes">
-                                                            <i className="fas fa-film"></i> {microEps.length}
-                                                        </span>
-                                                    )}
-                                                    {hasBook && (
-                                                        <span className="ml-lesson-ready-badge" title="Textbook Audio Lectures">
-                                                            <i className="fas fa-headphones"></i> {ch.sections.length}
-                                                        </span>
-                                                    )}
                                                     {!ch.isReady && (
                                                         <span className="ml-chapter-upcoming-badge">{t('ml_in_production', 'In Production')}</span>
                                                     )}
@@ -440,15 +527,32 @@ const MironCatalogView = ({
                                     </button>
                                 </div>
 
-                                <div className="ml-lec-playlist">
-                                    {bookSecs.map((sec, sIdx) => {
+                                {(() => {
+                                    const treeNodes = buildLectureTree(bookSecs, selectedChapter.tocTitleMap);
+                                    const countDescendants = (node) => {
+                                        if (!node.children || node.children.length === 0) return node.ownSec ? 1 : 0;
+                                        return node.children.reduce((s, c) => s + countDescendants(c), 0);
+                                    };
+                                    const collectLeafSecs = (node) => {
+                                        const arr = [];
+                                        if (node.ownSec) arr.push(node.ownSec);
+                                        if (Array.isArray(node.children)) node.children.forEach(c => arr.push(...collectLeafSecs(c)));
+                                        return arr;
+                                    };
+                                    const getNodeAggregatePct = (node) => {
+                                        const leaves = collectLeafSecs(node);
+                                        if (leaves.length === 0) return 0;
+                                        const sum = leaves.reduce((s, sc) => s + getLessonPct(sc.lessonId, sc.startTime || 0, sc.duration || 0), 0);
+                                        return Math.round(sum / leaves.length);
+                                    };
+
+                                    const renderLeafButton = (sec, labelTag, titleText, extraClass = '') => {
                                         const secPct = getLessonPct(sec.lessonId, sec.startTime || 0, sec.duration || 0);
                                         const isDone = secPct >= 100;
                                         return (
                                             <button
-                                                key={`${sec.lessonId}::${sIdx}`}
                                                 type="button"
-                                                className={`ml-lec-playlist-row ${isDone ? 'is-done' : ''}`}
+                                                className={`ml-lec-playlist-row ${extraClass} ${isDone ? 'is-done' : ''}`}
                                                 onClick={() => onSelectChapter(
                                                     selectedChapter,
                                                     { lessonId: sec.lessonId, currentTime: sec.startTime || 0, lessonKind: 'book' },
@@ -459,10 +563,10 @@ const MironCatalogView = ({
                                                 <div className="ml-lec-row-main">
                                                     <div className="ml-lec-row-left">
                                                         <div className="ml-lec-row-badges">
-                                                            <span className="ml-lec-sec-pill">{sec.sectionTag || `${sIdx + 1}`}</span>
+                                                            <span className="ml-lec-sec-pill">{labelTag}</span>
                                                             <span className="ml-lec-dur-text">{formatDurationBadge(sec.duration)}</span>
                                                         </div>
-                                                        <h4 className="ml-lec-row-title">{sec.title}</h4>
+                                                        <h4 className="ml-lec-row-title">{titleText}</h4>
                                                     </div>
                                                     <span className={`ml-lec-play-ring ${isDone ? 'is-done' : (secPct > 0 ? 'is-in-progress' : '')}`}>
                                                         <i className={`fas ${isDone ? 'fa-check' : 'fa-play'}`}></i>
@@ -475,8 +579,93 @@ const MironCatalogView = ({
                                                 )}
                                             </button>
                                         );
-                                    })}
-                                </div>
+                                    };
+
+                                    const renderTreeNode = (node, depth = 0) => {
+                                        const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+                                        if (!hasChildren && node.ownSec) {
+                                            return (
+                                                <React.Fragment key={node.key}>
+                                                    {renderLeafButton(node.ownSec, node.tag, node.title, depth > 0 ? `is-depth-${depth}` : '')}
+                                                </React.Fragment>
+                                            );
+                                        }
+
+                                        const isExpanded = expandedLecKeys.has(node.key);
+                                        const totalSub = countDescendants(node);
+                                        const aggPct = getNodeAggregatePct(node);
+                                        const isAllDone = aggPct >= 100;
+
+                                        return (
+                                            <div key={node.key} className={`ml-lec-group-block ${depth > 0 ? 'is-nested' : ''} ${isExpanded ? 'is-expanded' : ''}`}>
+                                                <div
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    className={`ml-lec-playlist-row ml-lec-parent-row ${isAllDone ? 'is-done' : ''}`}
+                                                    onClick={() => toggleLecGroup(node.key)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter' || e.key === ' ') {
+                                                            e.preventDefault();
+                                                            toggleLecGroup(node.key);
+                                                        }
+                                                    }}
+                                                >
+                                                    <div className="ml-lec-row-main">
+                                                        <div className="ml-lec-row-left">
+                                                            <div className="ml-lec-row-badges">
+                                                                <span className="ml-lec-sec-pill is-parent">{node.tag}</span>
+                                                                <span className="ml-lec-subcount-pill">
+                                                                    {totalSub} {totalSub === 1 ? t('ml_topic_single', 'topic') : t('ml_topic_plural', 'topics')}
+                                                                </span>
+                                                            </div>
+                                                            <h4 className="ml-lec-row-title">{node.title}</h4>
+                                                        </div>
+                                                        <div className="ml-lec-parent-actions">
+                                                            {node.ownSec && (
+                                                                <button
+                                                                    type="button"
+                                                                    className={`ml-lec-play-ring ${isAllDone ? 'is-done' : ''}`}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        onSelectChapter(
+                                                                            selectedChapter,
+                                                                            { lessonId: node.ownSec.lessonId, currentTime: node.ownSec.startTime || 0, lessonKind: 'book' },
+                                                                            null,
+                                                                            'book'
+                                                                        );
+                                                                    }}
+                                                                    title={t('ml_play', 'Play')}
+                                                                >
+                                                                    <i className="fas fa-play"></i>
+                                                                </button>
+                                                            )}
+                                                            <span className={`ml-lec-expand-chevron ${isExpanded ? 'is-open' : ''}`}>
+                                                                <i className="fas fa-chevron-down"></i>
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    {aggPct > 0 && (
+                                                        <div className="ml-lec-progress-track">
+                                                            <div className={`ml-lec-progress-fill ${isAllDone ? 'is-done' : ''}`} style={{ width: `${aggPct}%` }}></div>
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {isExpanded && (
+                                                    <div className={`ml-lec-children-wrap ${depth > 0 ? 'is-grandchild' : ''}`}>
+                                                        {node.children.map(child => renderTreeNode(child, depth + 1))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    };
+
+                                    return (
+                                        <div className="ml-lec-playlist">
+                                            {treeNodes.map(node => renderTreeNode(node, 0))}
+                                        </div>
+                                    );
+                                })()}
                             </section>
                         )}
                     </div>
