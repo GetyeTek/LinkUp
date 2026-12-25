@@ -47,6 +47,7 @@ const App = () => {
   const [mironLiveBook, setMironLiveBook] = useState(null);
   const [mironFromBook, setMironFromBook] = useState(false);
   const [mironRestoreNonce, setMironRestoreNonce] = useState(0);
+  const [mironDeepLink, setMironDeepLink] = useState(null);
   const [liveStudySessions, setLiveStudySessions] = useState([]);
   const [liveSessionsLoading, setLiveSessionsLoading] = useState(true);
   const hasActiveLive = liveStudySessions.length > 0;
@@ -156,6 +157,7 @@ const App = () => {
     const handleOpenLive = (e) => {
       const incomingBook = e?.detail?.book || null;
       const incomingFromBook = Boolean(e?.detail?.fromBook);
+      const incomingItem = e?.detail?.item || null;
       setMironFromBook(incomingFromBook);
       setMironLiveBook(prevBook => {
         if (incomingBook && prevBook?.id && incomingBook.id === prevBook.id) {
@@ -163,6 +165,9 @@ const App = () => {
         }
         return incomingBook;
       });
+      if (incomingItem) {
+        setMironDeepLink(incomingItem);
+      }
       setIsMironSheetOpen(true);
       setIsMironLive(true);
       setMironRestoreNonce(n => n + 1);
@@ -1168,15 +1173,18 @@ const App = () => {
                         fromBook={mironFromBook}
                         isSheetOpen={isMironSheetOpen}
                         restoreNonce={mironRestoreNonce}
+                        deepLinkItem={mironDeepLink}
+                        onConsumeDeepLink={() => setMironDeepLink(null)}
                         onMinimizeToBook={() => setIsMironSheetOpen(false)}
                         onClose={() => {
                           setIsMironLive(false);
                           setIsMironSheetOpen(true);
                           setMironLiveBook(null);
                           setMironFromBook(false);
+                          setMironDeepLink(null);
                         }} 
                         mironAvatarUrl={mironAvatarUrl} 
-                      />
+                      /></MironLiveSession>
                   )}
 
                   <BottomNavigation activeTab={activeTab} setActiveTab={handleTabChange} hasActiveLive={hasActiveLive} connectUnreadCount={connectUnreadCount} />
