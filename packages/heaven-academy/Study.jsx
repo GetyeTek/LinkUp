@@ -9,12 +9,11 @@ import FlashcardPavilion from './components/FlashcardPavilion.jsx';
 import CheatSheetPavilion from './components/CheatSheetPavilion.jsx';
 import AmharicNotesPavilion from './components/AmharicNotesPavilion.jsx';
 import MathVisualizer from './components/MathVisualizer/MathVisualizer.jsx';
-import { supabase, usePlatform, getCachedBookCover, MironVoiceIcon } from '@linkup-platform/sdk-core';
+import { usePlatform, getCachedBookCover, MironVoiceIcon } from '@linkup-platform/sdk-core';
 import './Study.css';
 
 const Study = () => {
     const { shell, user: userProfile, unreadCount, routePayload, clearRoutePayload, t } = usePlatform();
-    const [mistakeCount, setMistakeCount] = useState(0);
     const onOpenActivity = shell.openActivity;
     const [isLibraryOpen, setIsLibraryOpen] = useState(false);
     const [activeExamFromBook, setActiveExamFromBook] = useState(null);
@@ -146,14 +145,7 @@ const Study = () => {
         }
     }, [isSearchActive]);
 
-    // 3. Mistake Vault Stats & Resume Routing
-    useEffect(() => {
-        supabase.rpc('get_flashcard_deck_stats').then(({ data, error }) => {
-            if (!error && data && data.mistakes_due !== undefined) {
-                setMistakeCount(data.mistakes_due);
-            }
-        }).catch(() => {});
-    }, []);
+    // 3. Resume Routing
 
     useEffect(() => {
         if (!routePayload?.action) return;
@@ -232,7 +224,7 @@ const Study = () => {
                         <div className="vignette-bg pt-4">
                             <div className="preview-shelf-inner">
                                 <BookShelf 
-                                    items={books.slice(0, 8)} 
+                                    items={books.slice(0, 14)} 
                                     previewMode={true} 
                                     onBookClick={setActiveBook} 
                                     onExamTrigger={() => setIsExamPavilionOpen(true)} 
@@ -277,8 +269,8 @@ const Study = () => {
                                     const resumeCover = lastRead.cover_url || getCachedBookCover(lastRead.id) || getCachedBookCover(lastRead.course_code);
                                     const isLight = document.documentElement.classList.contains('theme-light');
                                     const overlayGrad = isLight 
-                                        ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(240, 242, 245, 0.94) 100%)'
-                                        : 'linear-gradient(135deg, rgba(14, 14, 18, 0.70) 0%, rgba(10, 10, 14, 0.85) 100%)';
+                                        ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(240, 242, 245, 0.95) 100%)'
+                                        : 'linear-gradient(135deg, rgba(14, 14, 18, 0.78) 0%, rgba(10, 10, 14, 0.90) 100%)';
                                     return resumeCover ? {
                                         backgroundImage: `${overlayGrad}, url("${resumeCover}")`,
                                         backgroundSize: 'cover',
@@ -287,66 +279,20 @@ const Study = () => {
                                 })()}
                             >
                                 <div className="resume-book-icon">
-                                    <i className="fas fa-book-open"></i>
+                                    <i className="fas fa-bookmark"></i>
                                 </div>
                                 <div className="resume-info">
                                     <div className="resume-tag">
-                                        <span>{lastRead.course_code ? `${lastRead.course_code} • ${t('ml_badge_page', 'Page {p}').replace('{p}', String(lastRead.page || 1))}` : t('curriculum_textbook', 'Curriculum Textbook')}</span>
+                                        <span>{lastRead.course_code ? `${lastRead.course_code} • ${t('ml_badge_page', 'Page {p}').replace('{p}', String(lastRead.page || 1))}` : t('ml_badge_page', 'Page {p}').replace('{p}', String(lastRead.page || 1))}</span>
                                     </div>
                                     <h3 className="resume-title">{lastRead.title}</h3>
-                                    <p className="resume-subtitle">
-                                        {t('resume_study_desc', `Pick up right where you left off on Page ${lastRead.page || 1}`).replace('{page}', lastRead.page || 1)}
-                                    </p>
                                 </div>
                                 <div className="resume-arrow-box">
+                                    <span>{t('resume', 'Resume')}</span>
                                     <i className="fas fa-arrow-right"></i>
                                 </div>
                             </div>
                         )}
-
-
-
-                        {/* Mistake Vault Quick Recall Shortcut */}
-                        <div className="study-drill-card" onClick={() => setIsFlashcardsOpen(true)}>
-                            <div className="drill-icon-box">
-                                <i className="fas fa-bullseye"></i>
-                            </div>
-                            <div className="drill-details">
-                                <div className="drill-tag">
-                                    <span>{t('recall_training', 'Recall Training')}</span>
-                                    {mistakeCount > 0 && <span className="drill-badge">{t('flashcards_due_badge', '{count} Due').replace('{count}', String(mistakeCount))}</span>}
-                                </div>
-                                <h4 className="drill-title">{t('mistake_vault', 'Mistake Vault Quick Drill')}</h4>
-                                <p className="drill-subtitle">
-                                    {mistakeCount > 0 
-                                        ? t('study_mistake_due', '{count} Missed Questions Ready').replace('{count}', String(mistakeCount)) 
-                                        : t('study_mistake_empty', 'Review concepts and questions you missed during practice.')}
-                                </p>
-                            </div>
-                            <button className="drill-action-btn">
-                                <span>{t('practice', 'Practice')}</span>
-                                <i className="fas fa-arrow-right"></i>
-                            </button>
-                        </div>
-                        {/* Step-by-Step Math Visualizer Trigger */}
-                        <div className="study-math-card" onClick={() => setIsMathVisualizerOpen(true)}>
-                            <div className="math-card-icon-box">
-                                <i className="fas fa-square-root-variable"></i>
-                            </div>
-                            <div className="math-card-details">
-                                <div className="math-card-tag">
-                                    <span>{t('math_visualizer_tag', 'Interactive Solver')}</span>
-                                </div>
-                                <h4 className="math-card-title">{t('math_visualizer_title', 'Step-by-Step Math Canvas')}</h4>
-                                <p className="math-card-subtitle">
-                                    {t('math_visualizer_desc', 'Explore interactive math derivations with expandable detail branches.')}
-                                </p>
-                            </div>
-                            <button className="math-card-action-btn">
-                                <span>{t('open', 'Open')}</span>
-                                <i className="fas fa-arrow-right"></i>
-                            </button>
-                        </div>
                     </div>
                 </div>
             </div>
