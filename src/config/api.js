@@ -98,3 +98,67 @@ export const invokeMiron = async (payload) => {
         }).catch(reject);
     });
 };
+export const invokeMironTTSStream = async (
+    payload,
+    { onAudioReady, onAudioChunk, onDone, onError, signal } = {}
+) => {
+    const { data: { session } } = await supabase.auth.getSession();
+
+    const response = await fetch(MIRON_ENDPOINT, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'apikey': API_KEY,
+            ...(session ? { 'Authorization': `Bearer ${session.access_token}` } : {})
+        },
+        body: JSON.stringify({ action: 'tts', ...payload }),
+        signal
+    });
+
+    if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        throw new Error(errText || `TTS failed (${response.status})`);
+    }
+
+    if (!response.body) {
+        throw new Error('TTS stream body is not readable.');
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed || !trimmed.startsWith('data:')) continue;
+            const jsonStr = trimmed.slice(5).trim();
+            if (!jsonStr) continue;
+
+            let event;
+            try {
+                event = JSON.parse(jsonStr);
+            } catch (_) {
+                continue;
+            }
+
+            if (event.type === 'audio_ready' && onAudioReady) {
+                onAudioReady(event.audio_url);
+            } else if (event.type === 'audio_chunk' && onAudioChunk) {
+                onAudioChunk(event.data, event.sampleRate || 24000);
+            } else if (event.type === 'done' && onDone) {
+                onDone(event);
+            } else if (event.type === 'error') {
+                const msg = event.message || 'TTS stream error';
+                if (onError) onError(msg);
+                throw new Error(msg);
+            }
+        }
+    }
+};
