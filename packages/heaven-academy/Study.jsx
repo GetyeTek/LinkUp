@@ -177,6 +177,12 @@ const Study = () => {
         } else if (routePayload.action === 'open_amharic_notes') {
             setIsAmharicNotesOpen(true);
             clearRoutePayload?.();
+        } else if (routePayload.action === 'open_notes_shelf') {
+            let last = 'cheat_sheets';
+            try { last = localStorage.getItem('linkup_last_notes_mode_v1') || 'cheat_sheets'; } catch (e) {}
+            if (last === 'amharic_notes') setIsAmharicNotesOpen(true);
+            else setIsCheatSheetsOpen(true);
+            clearRoutePayload?.();
         } else if (routePayload.action === 'open_math_visualizer') {
             setIsMathVisualizerOpen(true);
             clearRoutePayload?.();
@@ -495,10 +501,26 @@ const Study = () => {
                 <FlashcardPavilion onClose={() => setIsFlashcardsOpen(false)} />
             )}
             {isCheatSheetsOpen && (
-                <CheatSheetPavilion onClose={() => setIsCheatSheetsOpen(false)} />
+                <CheatSheetPavilion
+                    onClose={() => setIsCheatSheetsOpen(false)}
+                    onSwitchMode={(mode) => {
+                        if (mode === 'amharic_notes') {
+                            setIsCheatSheetsOpen(false);
+                            setIsAmharicNotesOpen(true);
+                        }
+                    }}
+                />
             )}
             {isAmharicNotesOpen && (
-                <AmharicNotesPavilion onClose={() => setIsAmharicNotesOpen(false)} />
+                <AmharicNotesPavilion
+                    onClose={() => setIsAmharicNotesOpen(false)}
+                    onSwitchMode={(mode) => {
+                        if (mode === 'cheat_sheets') {
+                            setIsAmharicNotesOpen(false);
+                            setIsCheatSheetsOpen(true);
+                        }
+                    }}
+                />
             )}
             {isMathVisualizerOpen && (
                 <MathVisualizer onClose={() => setIsMathVisualizerOpen(false)} />
