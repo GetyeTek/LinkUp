@@ -659,7 +659,7 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
-        const PROMPT_SCHEMA_VERSION = 13;
+        const PROMPT_SCHEMA_VERSION = 14;
         const STORAGE_KEY = 'omni_cheatsheet_factory_state_v10';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
@@ -826,7 +826,26 @@
             '- {{USER_NAME}} appears naturally & sparingly; EVERY gendered verb/pronoun uses {{g:male|female|neutral}} accurately.',
             '- Vibrant editorial anti-box-soup UI, crisp contrast, viewBox <= 380 for labeled SVGs, reduced-motion safety, 1-line captions on visuals, smart per-zone sentence-case animated hand cues, sticky mnemonics/analogies, and strong exam traps.',
             '- Zero mentions of "Batch 1/2/3/4" or "Turn" inside student-facing HTML; glossary pages look visually distinct as clean, uncluttered dictionaries (zero IPA phonetic clutter) and strictly include data-glossary-list, data-glossary-entry, data-term, and data-glossary-term/meaning/amharic/example hooks.',
-            '- Valid single-line CS_PAGE_META, complete HTML, live set-theme listener, zero gate/dock/framework clutter.'
+            '- Valid single-line CS_PAGE_META, complete HTML, live set-theme listener, zero gate/dock/framework clutter.',
+            '',
+            '=====================================================================',
+            '8. SCALABLE 4:3 MINI-POSTER THUMBNAIL ART (CHAPTER + PER SECTION)',
+            '=====================================================================',
+            'To give every chapter and section its own unmistakable visual cover in LinkUp cards (which shrink as small as 86x64px or expand wide), emit compact, pure-vector SVG covers inside your existing Batch turns — NO extra turns, NO external URLs, NO scripts, NO <style> tags.',
+            '- In Batch 1 ONLY (before your first page), emit ONE Chapter Cover:',
+            '  <!-- CS_CHAPTER_THUMB_START -->',
+            '  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">...artwork...</svg>',
+            '  <!-- CS_CHAPTER_THUMB_END -->',
+            '- Once per NEW section_id right BEFORE that section\'s first page (sibling pages share it! — if emitting a glossary page, optionally add "page_type":"glossary" for a distinct lexicon cover):',
+            '  <!-- CS_SECTION_THUMB_START {"section_id":"1.1"} -->',
+            '  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">...artwork...</svg>',
+            '  <!-- CS_SECTION_THUMB_END -->',
+            '- ARTWORK DESIGN LAWS (CRITICAL):',
+            '  - Strict 4:3 viewBox="0 0 320 240" with focal graphic centered in the middle 75% so nothing crops.',
+            '  - Self-contained baked-in colors & rich gradients (deep obsidian/indigo/emerald/amber canvas + bright luminous focal shapes) so it pops cleanly in BOTH Dark and Light mode cards. NEVER use CSS variables (var(--...)) inside thumbnail SVGs because they render inside isolated <img> tags!',
+            '  - Make every cover genuinely represent that topic visually (e.g., cell cross-section, force vector arrow, supply-demand curve, pyramid, circuit, timeline wave, balance scale, Venn overlap, DNA helix, compass map, glowing lexicon book for Dictionary).',
+            '  - ZERO small text or sentences! At most 0-3 bold giant symbols/numbers/short formula (font-size >= 28px, sans-serif fallback) — otherwise pure iconic shapes so it reads effortlessly even at 86px wide.',
+            '  - Keep each SVG compact (< 4 KB), zero <script>, zero <foreignObject>, zero external hrefs.'
         ].join('\n');
 
         const DEFAULT_SYS_PROMPT = [
@@ -993,7 +1012,26 @@
             '- Tricky lists, sequences, formulas, and look-alike terms include genuinely sticky mnemonics, memory hooks, or familiar everyday analogies.',
             '- Every animation/visual has a 1-line explanation caption; each interactive zone has a sentence-case action label (no ALL CAPS) + ONE animated tapping/sliding hand icon that fades ONLY for that zone after the user interacts with it.',
             '- Zero mentions of "Batch 1/2/3/4" or "Turn" inside student-facing HTML; glossary pages look visually distinct as clean, uncluttered dictionaries (zero IPA phonetic clutter) and strictly include data-glossary-list, data-glossary-entry, data-term, and data-glossary-term/meaning/amharic/example hooks.',
-            '- Live set-theme postMessage listener works in dark & light modes; zero paywall overlays, zoom sliders, or bottom nav docks.'
+            '- Live set-theme postMessage listener works in dark & light modes; zero paywall overlays, zoom sliders, or bottom nav docks.',
+            '',
+            '=====================================================================',
+            '8. SCALABLE 4:3 MINI-POSTER THUMBNAIL ART (CHAPTER + PER SECTION)',
+            '=====================================================================',
+            'To give every chapter and section its own unmistakable visual cover in LinkUp cards (which shrink as small as 86x64px or expand wide), emit compact, pure-vector SVG covers inside your existing Batch turns — NO extra turns, NO external URLs, NO scripts, NO <style> tags.',
+            '- In Batch 1 ONLY (before your first page), emit ONE Chapter Cover:',
+            '  <!-- CS_CHAPTER_THUMB_START -->',
+            '  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">...artwork...</svg>',
+            '  <!-- CS_CHAPTER_THUMB_END -->',
+            '- Once per NEW section_id right BEFORE that section\'s first page (sibling pages share it! — if emitting a glossary page, optionally add "page_type":"glossary" for a distinct lexicon cover):',
+            '  <!-- CS_SECTION_THUMB_START {"section_id":"1.1"} -->',
+            '  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">...artwork...</svg>',
+            '  <!-- CS_SECTION_THUMB_END -->',
+            '- ARTWORK DESIGN LAWS (CRITICAL):',
+            '  - Strict 4:3 viewBox="0 0 320 240" with focal graphic centered in the middle 75% so nothing crops.',
+            '  - Self-contained baked-in colors & rich gradients (deep teal/indigo/slate canvas + bright luminous focal shapes) so it pops cleanly in BOTH Dark and Light mode cards. NEVER use CSS variables (var(--...)) inside thumbnail SVGs because they render inside isolated <img> tags!',
+            '  - Make every cover genuinely represent that topic visually (e.g., force vector, wave, supply-demand cross, logic gate, pyramid, orbit, globe, circuit, balance scale, glowing lexicon book for Dictionary).',
+            '  - ZERO small text or sentences! At most 0-3 bold giant symbols/numbers/short formula (font-size >= 28px, sans-serif fallback) — otherwise pure iconic shapes so it reads effortlessly even at 86px wide.',
+            '  - Keep each SVG compact (< 4 KB), zero <script>, zero <foreignObject>, zero external hrefs.'
         ].join('\n');
 
         const DEFAULT_FLASHCARDS_SYS_PROMPT = [
@@ -1140,7 +1178,7 @@
                 stepNum: 2,
                 attachFile: false,
                 scrape: true,
-                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). Make every page genuinely beautiful, open (no box soup!), mobile-first, high-contrast, rich with inline Amharic clarifying sentences, mnemonics, 1-line explanations for every visual/animation, and smart per-zone sentence-case animated tapping hands. Wrap each standalone HTML page in <!-- CS_PAGE_START -->, its single-line <!-- CS_PAGE_META {...} --> passport, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY the batch HTML pages with no conversational filler.'
+                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). If this is Batch 1, start with ONE bold 4:3 mini-poster Chapter Cover wrapped in <!-- CS_CHAPTER_THUMB_START --> <svg ...> <!-- CS_CHAPTER_THUMB_END -->. Before each NEW section_id in this batch, emit ONE distinct 4:3 SVG cover wrapped in <!-- CS_SECTION_THUMB_START {"section_id":"X.Y"} --> <svg ...> <!-- CS_SECTION_THUMB_END --> (add "page_type":"glossary" for a Dictionary cover; baked-in colors only, NO CSS vars, zero tiny text). Make every page genuinely beautiful, open (no box soup!), mobile-first, high-contrast, rich with inline Amharic clarifying sentences, mnemonics, 1-line explanations for every visual/animation, and smart per-zone sentence-case animated tapping hands. Wrap each standalone HTML page in <!-- CS_PAGE_START -->, its single-line <!-- CS_PAGE_META {...} --> passport, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY the thumbnail blocks and batch HTML pages with no conversational filler.'
             }
         ];
 
@@ -1155,7 +1193,7 @@
                 stepNum: 2,
                 attachFile: false,
                 scrape: true,
-                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). Write rigorously and exhaustively in natural Addis Ababa Amharic seamlessly blended with real English academic terms. Use {{USER_NAME}} warmly & sparingly and wrap EVERY gendered verb/pronoun in {{g:male|female|neutral}}. Match Cheat Sheet vibrant editorial anti-box-soup UI beauty, animations with 1-line captions, mnemonics, exam traps, and smart per-zone sentence-case animated tapping hands. Wrap each standalone HTML page in <!-- CS_PAGE_START -->, its single-line <!-- CS_PAGE_META {...} --> passport, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY the batch HTML pages with no conversational filler.'
+                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). If this is Batch 1, start with ONE bold 4:3 mini-poster Chapter Cover wrapped in <!-- CS_CHAPTER_THUMB_START --> <svg ...> <!-- CS_CHAPTER_THUMB_END -->. Before each NEW section_id in this batch, emit ONE distinct 4:3 SVG cover wrapped in <!-- CS_SECTION_THUMB_START {"section_id":"X.Y"} --> <svg ...> <!-- CS_SECTION_THUMB_END --> (add "page_type":"glossary" for a Dictionary cover; baked-in colors only, NO CSS vars, zero tiny text). Write rigorously and exhaustively in natural Addis Ababa Amharic seamlessly blended with real English academic terms. Use {{USER_NAME}} warmly & sparingly and wrap EVERY gendered verb/pronoun in {{g:male|female|neutral}}. Match Cheat Sheet vibrant editorial anti-box-soup UI beauty, animations with 1-line captions, mnemonics, exam traps, and smart per-zone sentence-case animated tapping hands. Wrap each standalone HTML page in <!-- CS_PAGE_START -->, its single-line <!-- CS_PAGE_META {...} --> passport, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY the thumbnail blocks and batch HTML pages with no conversational filler.'
             }
         ];
 
@@ -1346,6 +1384,12 @@
                         if (prevSchema < 13) {
                             delete parsed.sysPrompt;
                             delete parsed.amSysPrompt;
+                        }
+                        if (prevSchema < 14) {
+                            delete parsed.sysPrompt;
+                            delete parsed.amSysPrompt;
+                            delete parsed.promptSteps;
+                            delete parsed.amPromptSteps;
                         }
                         parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                     }
@@ -1604,6 +1648,8 @@
             const uniquePages = Array.from(pageMap.values()).sort(function(a, b) { return parseInt(a.page, 10) - parseInt(b.page, 10); });
             if (uniquePages.length === 0) throw new Error('manifest.json contains 0 pages');
 
+            const rawSecThumbs = (manifest.section_thumbnails && typeof manifest.section_thumbnails === 'object') ? manifest.section_thumbnails : {};
+            const chapterThumbSvg = sanitizeThumbnailSvg(manifest.chapter_thumbnail_svg || '');
             const rowsToPush = [];
             for (let i = 0; i < uniquePages.length; i++) {
                 const p = uniquePages[i];
@@ -1613,22 +1659,33 @@
                 if (!html || html.trim().length < 100) {
                     throw new Error('Missing or empty HTML file: ' + fileName);
                 }
+                const pageTypeNorm = (String(p.page_type || '').toLowerCase() === 'glossary') ? 'glossary' : 'sheet';
+                const secIdClean = String(p.section_id || '').trim();
+                const resolvedThumb = sanitizeThumbnailSvg(
+                    p.thumbnail_svg ||
+                    (pageTypeNorm === 'glossary' ? rawSecThumbs[secIdClean + '::glossary'] : '') ||
+                    rawSecThumbs[secIdClean] ||
+                    chapterThumbSvg ||
+                    ''
+                );
                 rowsToPush.push({
                     course_code: normCourse,
                     chapter_num: chNum,
                     page_number: pn,
-                    page_type: (String(p.page_type || '').toLowerCase() === 'glossary') ? 'glossary' : 'sheet',
-                    section_id: String(p.section_id || ''),
-                    section_title: String(p.section_title || ('Section ' + (p.section_id || pn))),
+                    page_type: pageTypeNorm,
+                    section_id: secIdClean,
+                    section_title: String(p.section_title || ('Section ' + (secIdClean || pn))),
                     short_title: String(p.short_title || p.section_title || ('Page ' + pn)),
                     book_pages: Array.isArray(p.book_pages) ? p.book_pages.map(Number).filter(function(n) { return !isNaN(n); }) : [],
                     keywords: Array.isArray(p.keywords) ? p.keywords.map(String) : [],
                     html_content: html,
                     byte_size: html.length,
+                    thumbnail_svg: resolvedThumb || null,
                     is_published: true
                 });
             }
 
+            const firstAvailableThumb = rowsToPush.find(function(r) { return r.thumbnail_svg; })?.thumbnail_svg || null;
             const parentPayload = [{
                 course_code: normCourse,
                 chapter_num: chNum,
@@ -1637,6 +1694,7 @@
                 total_pages: rowsToPush.length,
                 plan_summary: manifest.plan_summary || null,
                 model: manifest.model || null,
+                thumbnail_svg: chapterThumbSvg || firstAvailableThumb || null,
                 is_published: true
             }];
             const parentRes = await sbFetch('/rest/v1/' + mInfo.parentTable + '?on_conflict=course_code,chapter_num', {
@@ -2713,6 +2771,63 @@
                 return JSON.parse(m[1].trim().replace(/,\s*([}\]])/g, '$1'));
             } catch (_) { return null; }
         }
+        function sanitizeThumbnailSvg(raw) {
+            if (!raw || typeof raw !== 'string') return '';
+            const m = raw.match(/<svg[\s\S]*?<\/svg>/i);
+            if (!m) return '';
+            let svg = m[0];
+            // Strip dangerous or external elements/attributes
+            svg = svg
+                .replace(/<(script|style|foreignObject|iframe|object|embed|link)\b[\s\S]*?<\/\1>/gi, '')
+                .replace(/<(script|style|foreignObject|iframe|object|embed|link)\b[^>]*\/?>/gi, '')
+                .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+                .replace(/\s(?:xlink:)?href\s*=\s*(?:"\s*(?:javascript:|https?:|\/\/)[^"]*"|'\s*(?:javascript:|https?:|\/\/)[^']*')/gi, '')
+                .replace(/>\s+</g, '><')
+                .replace(/\s{2,}/g, ' ')
+                .trim();
+            if (!/\bxmlns\s*=/i.test(svg)) {
+                svg = svg.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+            }
+            if (!/\bviewBox\s*=/i.test(svg)) {
+                svg = svg.replace(/^<svg\b/i, '<svg viewBox="0 0 320 240"');
+            }
+            if (!/\bpreserveAspectRatio\s*=/i.test(svg)) {
+                svg = svg.replace(/^<svg\b/i, '<svg preserveAspectRatio="xMidYMid slice"');
+            }
+            if (svg.length < 80 || svg.length > 18000) return '';
+            return svg;
+        }
+
+        function extractThumbnailsFromBatch(rawBatch) {
+            const text = String(rawBatch || '');
+            let chapterSvg = '';
+            const sections = new Map();
+
+            const chMatch = text.match(/<!--\s*CS_CHAPTER_THUMB_START\s*-->([\s\S]*?)<!--\s*CS_CHAPTER_THUMB_END\s*-->/i);
+            if (chMatch) {
+                chapterSvg = sanitizeThumbnailSvg(chMatch[1]);
+            }
+
+            const secRegex = /<!--\s*CS_SECTION_THUMB_START\s+(\{[\s\S]*?\})\s*-->([\s\S]*?)<!--\s*CS_SECTION_THUMB_END\s*-->/gi;
+            let sm;
+            while ((sm = secRegex.exec(text)) !== null) {
+                try {
+                    const meta = JSON.parse(sm[1].trim().replace(/,\s*([}\]])/g, '$1'));
+                    const secId = String(meta.section_id || '').trim();
+                    const cleanSvg = sanitizeThumbnailSvg(sm[2]);
+                    if (secId && cleanSvg) {
+                        const isGlossary = String(meta.page_type || '').toLowerCase() === 'glossary';
+                        sections.set(isGlossary ? (secId + '::glossary') : secId, cleanSvg);
+                    }
+                } catch (_) {}
+            }
+
+            const cleanedBatch = text
+                .replace(/<!--\s*CS_CHAPTER_THUMB_START\s*-->[\s\S]*?<!--\s*CS_CHAPTER_THUMB_END\s*-->/gi, '')
+                .replace(/<!--\s*CS_SECTION_THUMB_START\s+\{[\s\S]*?\}\s*-->[\s\S]*?<!--\s*CS_SECTION_THUMB_END\s*-->/gi, '');
+
+            return { chapterSvg: chapterSvg, sections: sections, cleanedBatch: cleanedBatch };
+        }
 
         function splitBatchIntoPages(rawBatch, fallbackStartPage) {
             const pages = [];
@@ -2855,6 +2970,8 @@
             const flashcardMap = new Map();
             let fcChapterTitle = chapter.title;
             let nextFallbackPageNum = 1;
+            let chapterThumbnailSvg = '';
+            const sectionThumbnails = new Map();
 
             while (turnIdx < totalTurns) {
                 if (isAborted) { chapterOk = false; break; }
@@ -2991,7 +3108,25 @@
                                 await Omni.fs.write(rawDir + '/batch_' + pad2(batchNum) + '.md', accOut);
                             }
                             if (state.autoSplit) {
-                                const extracted = splitBatchIntoPages(accOut, nextFallbackPageNum);
+                                const thumbPack = extractThumbnailsFromBatch(accOut);
+                                if (thumbPack.chapterSvg && !chapterThumbnailSvg) {
+                                    chapterThumbnailSvg = thumbPack.chapterSvg;
+                                    chLog('🎨 Captured Chapter Cover SVG (' + (chapterThumbnailSvg.length / 1024).toFixed(1) + ' KB)', 'text-cyan-300');
+                                }
+                                if (thumbPack.sections.size > 0) {
+                                    thumbPack.sections.forEach(function(svg, key) {
+                                        sectionThumbnails.set(key, svg);
+                                    });
+                                    chLog('🎨 Captured ' + thumbPack.sections.size + ' section thumbnail SVG(s) in batch ' + batchNum, 'text-cyan-300');
+                                    // Backfill any earlier saved pages in matching sections
+                                    manifestByPage.forEach(function(entry) {
+                                        const eSec = String(entry.section_id || '').trim();
+                                        const eIsGloss = entry.page_type === 'glossary';
+                                        const better = (eIsGloss && sectionThumbnails.get(eSec + '::glossary')) || sectionThumbnails.get(eSec);
+                                        if (better && !entry.thumbnail_svg) entry.thumbnail_svg = better;
+                                    });
+                                }
+                                const extracted = splitBatchIntoPages(thumbPack.cleanedBatch, nextFallbackPageNum);
                                 if (extracted.length === 0) {
                                     throw new Error('QC Failed: 0 valid CS_PAGE blocks found in batch ' + batchNum);
                                 }
@@ -3016,18 +3151,25 @@
                                     totalKbAccumulator += kb;
                                     if (!alreadySaved) totalPagesAccumulator += 1;
                                     nextFallbackPageNum = Math.max(nextFallbackPageNum, pNum + 1);
+                                    const pType = item.meta.page_type || 'sheet';
+                                    const pSec = String(item.meta.section_id || '').trim();
+                                    const pThumb = (pType === 'glossary' && sectionThumbnails.get(pSec + '::glossary'))
+                                        || sectionThumbnails.get(pSec)
+                                        || chapterThumbnailSvg
+                                        || null;
                                     manifestByPage.set(pNum, {
                                         page: pNum,
                                         file: fileName,
-                                        page_type: item.meta.page_type || 'sheet',
-                                        section_id: item.meta.section_id,
+                                        page_type: pType,
+                                        section_id: pSec,
                                         section_title: item.meta.section_title,
                                         short_title: item.meta.short_title,
                                         book_pages: item.meta.book_pages,
                                         keywords: item.meta.keywords,
-                                        bytes: item.html.length
+                                        bytes: item.html.length,
+                                        thumbnail_svg: pThumb
                                     });
-                                    chLog('💾 Saved ' + fileName + (alreadySaved ? ' (replaced)' : '') + ' [' + (item.meta.section_id || '?') + '] (' + kb.toFixed(1) + ' KB)', 'text-teal-300');
+                                    chLog('💾 Saved ' + fileName + (alreadySaved ? ' (replaced)' : '') + ' [' + (pSec || '?') + ']' + (pThumb ? ' 🎨' : '') + ' (' + kb.toFixed(1) + ' KB)', 'text-teal-300');
                                 }
                                 document.getElementById('stat-pages-saved').textContent = totalPagesAccumulator + ' Pages';
                                 document.getElementById('stat-kb-saved').textContent = totalKbAccumulator.toFixed(1) + ' KB';
@@ -3119,6 +3261,12 @@
 
             if (!isFlashcardMode && chapterOk && state.autoSplit && manifestByPage.size > 0) {
                 const manifestPages = Array.from(manifestByPage.values()).sort(function(a, b) { return a.page - b.page; });
+                const secThumbObj = {};
+                sectionThumbnails.forEach(function(svg, key) { secThumbObj[key] = svg; });
+                const fallbackChapterThumb = chapterThumbnailSvg || (manifestPages.find(function(p) { return p.thumbnail_svg; })?.thumbnail_svg) || null;
+                if (!fallbackChapterThumb) {
+                    chLog('⚠️ No SVG thumbnails emitted for this chapter (pages saved cleanly without covers).', 'text-amber-300');
+                }
                 const manifest = {
                     course_code: courseCode,
                     chapter_num: chapter.number,
@@ -3128,6 +3276,8 @@
                     generated_at: new Date().toISOString(),
                     model: activeModel,
                     plan_summary: (planMeta && planMeta.summary) ? planMeta.summary : '',
+                    chapter_thumbnail_svg: fallbackChapterThumb,
+                    section_thumbnails: secThumbObj,
                     pages: manifestPages
                 };
                 await Omni.fs.write(outDir + '/manifest.json', JSON.stringify(manifest, null, 2));
