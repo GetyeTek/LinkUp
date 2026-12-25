@@ -94,6 +94,8 @@ const MironLiveSession = ({
     fromBook = false,
     isSheetOpen = true,
     restoreNonce = 0,
+    deepLinkItem = null,
+    onConsumeDeepLink = null,
     onMinimizeToBook = null
 }) => {
     const { t } = usePlatform();
@@ -1697,6 +1699,13 @@ const MironLiveSession = ({
             return;
         }
     };
+    // Consume external deep-links (e.g. from Discover v2 Single River)
+    useEffect(() => {
+        if (!deepLinkItem) return;
+        setViewState('full');
+        handleSelectRelatedItem(deepLinkItem);
+        onConsumeDeepLink?.();
+    }, [deepLinkItem]);
 // Script Simulation Engine
     const handleStartSimulation = async (rawScript) => {
         const raw = (rawScript || '').trim();
