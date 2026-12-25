@@ -10,7 +10,8 @@
     -webkit-overflow-scrolling: touch;
 }
 .preview-shelf .book-container::-webkit-scrollbar { display: none; }
-.preview-shelf .preview-card-slot { flex: 0 0 23%; min-width: 76px; max-width: 96px; }
+.preview-shelf .preview-card-slot { flex: 0 0 22.5%; min-width: 72px; max-width: 88px; }
+.preview-shelf-row + .preview-shelf-row { margin-top: 1.15rem; }
 
 @media (min-width: 900px) {
     .book-container {
@@ -27,6 +28,9 @@
 }
 
 @media (min-width: 900px) {
+    .preview-shelf-row + .preview-shelf-row {
+        margin-top: 1.5rem;
+    }
     .preview-shelf .book-container {
         display: grid;
         overflow-x: visible;
@@ -36,6 +40,10 @@
         max-width: 1200px;
         margin: 0 auto -0.5rem auto;
         width: 100%;
+    }
+    .preview-shelf .preview-tools-row .book-container {
+        grid-template-columns: repeat(4, minmax(0, 160px));
+        justify-content: center;
     }
     .preview-shelf .preview-card-slot {
         flex: none;
