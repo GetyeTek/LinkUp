@@ -9,11 +9,11 @@ import FlashcardPavilion from './components/FlashcardPavilion.jsx';
 import CheatSheetPavilion from './components/CheatSheetPavilion.jsx';
 import AmharicNotesPavilion from './components/AmharicNotesPavilion.jsx';
 import MathVisualizer from './components/MathVisualizer/MathVisualizer.jsx';
-import { usePlatform, getCachedBookCover, MironVoiceIcon } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, getCachedBookCover, MironVoiceIcon } from '@linkup-platform/sdk-core';
 import './Study.css';
 
 const Study = () => {
-    const { shell, user: userProfile, unreadCount, routePayload, clearRoutePayload, t } = usePlatform();
+    const { shell, sessionUser, user: userProfile, unreadCount, routePayload, clearRoutePayload, t } = usePlatform();
     const onOpenActivity = shell.openActivity;
     const [isLibraryOpen, setIsLibraryOpen] = useState(false);
     const [activeExamFromBook, setActiveExamFromBook] = useState(null);
@@ -33,6 +33,7 @@ const Study = () => {
     const [isAmharicNotesOpen, setIsAmharicNotesOpen] = useState(false);
     const [isMathVisualizerOpen, setIsMathVisualizerOpen] = useState(false);
     const [lastRead, setLastRead] = useState(null);
+    const [obsStats, setObsStats] = useState(null);
     const searchInputRef = useRef(null);
     const wavePathRef = useRef(null);
 
@@ -145,7 +146,27 @@ const Study = () => {
         }
     }, [isSearchActive]);
 
-    // 3. Resume Routing
+    // 3. Live Study Momentum & Resume Routing
+    useEffect(() => {
+        if (!sessionUser?.id) return;
+        const cacheKey = `linkup_obs_stats_${sessionUser.id}`;
+        try {
+            const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+            if (cached?.data) {
+                setObsStats(cached.data);
+                if (Date.now() - (cached.ts || 0) < 2 * 60 * 1000) return;
+            }
+        } catch (e) {}
+
+        supabase.rpc('get_personal_observatory_data', { p_user_id: sessionUser.id })
+            .then(({ data, error }) => {
+                if (!error && data) {
+                    setObsStats(data);
+                    try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data })); } catch (e) {}
+                }
+            })
+            .catch(() => {});
+    }, [sessionUser?.id]);
 
     useEffect(() => {
         if (!routePayload?.action) return;
@@ -293,6 +314,106 @@ const Study = () => {
                                 </div>
                             </div>
                         )}
+
+                        {/* Study Pulse Bento HUD */}
+                        {(() => {
+                            const todayIdx = (new Date().getDay() + 6) % 7;
+                            const fallbackDays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => ({
+                                day: d,
+                                hours: 0,
+                                active_seconds: 0,
+                                is_today: i === todayIdx
+                            }));
+                            const weeklyBars = obsStats?.weekly_velocity?.length ? obsStats.weekly_velocity : fallbackDays;
+                            const totalWeekHours = weeklyBars.reduce((acc, b) => acc + Math.min(Number(b.hours) || 0, 16), 0);
+                            const activeDays = weeklyBars.filter(b => (b.active_seconds || 0) > 0 || (Number(b.hours) || 0) > 0).length;
+                            const maxBarHours = Math.max(...weeklyBars.map(b => Math.min(Number(b.hours) || 0, 16)), 1.5);
+                            const streak = obsStats?.current_streak || 0;
+                            const score = obsStats?.mastery_rating || 0;
+                            const rank = obsStats?.my_standing && !obsStats.my_standing.is_hidden ? obsStats.my_standing.rank : null;
+                            const quickCourses = books
+                                .filter(b => !b.isExamTrigger && !b.isFlashcardTrigger && !b.isCheatSheetTrigger && !b.isAmharicNotesTrigger)
+                                .slice(0, 8);
+
+                            return (
+                                <div className="study-pulse-shell">
+                                    <div className="study-bento-hud">
+                                        <div className="bento-rhythm-card">
+                                            <div className="bento-rhythm-head">
+                                                <div>
+                                                    <span className="bento-kicker">{t('observatory_weekly_consistency', 'Weekly Rhythm')}</span>
+                                                    <div className="bento-rhythm-metric">
+                                                        <strong>{totalWeekHours.toFixed(1)}h</strong>
+                                                        <span>{activeDays}/7d</span>
+                                                    </div>
+                                                </div>
+                                                <span className="bento-pulse-dot" aria-hidden="true"></span>
+                                            </div>
+                                            <div className="bento-bars-row">
+                                                {weeklyBars.map((b, idx) => {
+                                                    const h = Math.min(Number(b.hours) || 0, 16);
+                                                    const pct = h > 0 ? Math.max(20, Math.round((h / maxBarHours) * 100)) : 12;
+                                                    return (
+                                                        <div key={idx} className={`bento-bar-col ${b.is_today ? 'is-today' : ''} ${h > 0 ? 'has-activity' : ''}`}>
+                                                            <div className="bento-bar-track">
+                                                                <div className="bento-bar-fill" style={{ height: `${pct}%` }}></div>
+                                                            </div>
+                                                            <span className="bento-bar-day">{(b.day || '').slice(0, 1)}</span>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+
+                                        <div className="bento-metrics-stack">
+                                            <div className="bento-mini-tile is-streak">
+                                                <div className="bento-mini-icon">
+                                                    <i className="fas fa-fire"></i>
+                                                </div>
+                                                <div className="bento-mini-meta">
+                                                    <span className="bento-mini-val">{streak}d</span>
+                                                    <span className="bento-mini-lbl">{t('observatory_streak', 'Day Streak')}</span>
+                                                </div>
+                                            </div>
+
+                                            <div className="bento-mini-tile is-score">
+                                                <div className="bento-mini-icon">
+                                                    <i className="fas fa-trophy"></i>
+                                                </div>
+                                                <div className="bento-mini-meta">
+                                                    <span className="bento-mini-val">{score}</span>
+                                                    <span className="bento-mini-lbl">
+                                                        {rank ? `#${rank} ${t('obs_pts', 'pts')}` : t('observatory_score', 'Study Score')}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {quickCourses.length > 0 && (
+                                        <div className="study-quick-jump">
+                                            <div className="quick-jump-label">{t('quick_jump', 'Quick Jump')}</div>
+                                            <div className="quick-jump-rail">
+                                                {quickCourses.map((course) => (
+                                                    <button
+                                                        key={course.id}
+                                                        type="button"
+                                                        className={`quick-jump-pill ${lastRead?.id === course.id ? 'is-active' : ''}`}
+                                                        onClick={() => {
+                                                            setTargetPage(undefined);
+                                                            setActiveBook(course);
+                                                        }}
+                                                    >
+                                                        <span className="quick-pill-dot"></span>
+                                                        <span className="quick-pill-text">{course.course_code || course.title}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })()}
                     </div>
                 </div>
             </div>
