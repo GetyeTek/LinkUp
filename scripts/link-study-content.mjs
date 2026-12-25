@@ -66,6 +66,12 @@ function stripHtmlAndCues(text) {
         .replace(/\s+/g, ' ')
         .trim();
 }
+function svgToDataUri(rawSvg) {
+    if (!rawSvg || typeof rawSvg !== 'string') return null;
+    const trimmed = rawSvg.trim();
+    if (!/^<svg\b/i.test(trimmed) || !/<\/svg>\s*$/i.test(trimmed)) return null;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`;
+}
 
 function normKeywords(arr, maxLen = 25) {
     const out = [];
@@ -415,14 +421,14 @@ const SOURCE_ADAPTERS = [
             const parents = await fetchAllRows(() =>
                 supabase
                     .from('amharic_notes')
-                    .select('id, course_code, chapter_num, chapter_title, is_published, is_free_override')
+                    .select('id, course_code, chapter_num, chapter_title, is_published, is_free_override, thumbnail_svg')
                     .eq('is_published', true)
             );
             const parentMap = new Map(parents.map(p => [p.id, p]));
             const rows = await fetchAllRows(() =>
                 supabase
                     .from('amharic_note_pages')
-                    .select('id, note_id, course_code, chapter_num, page_number, page_type, section_id, section_title, short_title, html_content, keywords, book_pages, is_published, is_free_override')
+                    .select('id, note_id, course_code, chapter_num, page_number, page_type, section_id, section_title, short_title, html_content, keywords, book_pages, is_published, is_free_override, thumbnail_svg')
                     .eq('is_published', true)
             );
             return rows
@@ -454,7 +460,7 @@ const SOURCE_ADAPTERS = [
                             section_order: Number(r.page_number) || 0,
                             title,
                             subtitle: `Ch ${r.chapter_num} • ${r.page_type === 'glossary' ? 'Dictionary' : `Page ${r.page_number}`}`,
-                            thumbnail_url: null,
+                            thumbnail_url: svgToDataUri(r.thumbnail_svg || parent.thumbnail_svg),
                             duration_seconds: null,
                             book_pages: normPages(r.book_pages),
                             keywords: normKeywords([...kw, r.section_title, title]),
@@ -488,14 +494,14 @@ const SOURCE_ADAPTERS = [
             const parents = await fetchAllRows(() =>
                 supabase
                     .from('cheat_sheets')
-                    .select('id, course_code, chapter_num, chapter_title, is_published, is_free_override')
+                    .select('id, course_code, chapter_num, chapter_title, is_published, is_free_override, thumbnail_svg')
                     .eq('is_published', true)
             );
             const parentMap = new Map(parents.map(p => [p.id, p]));
             const rows = await fetchAllRows(() =>
                 supabase
                     .from('cheat_sheet_pages')
-                    .select('id, sheet_id, course_code, chapter_num, page_number, page_type, section_id, section_title, short_title, html_content, keywords, book_pages, is_published, is_free_override')
+                    .select('id, sheet_id, course_code, chapter_num, page_number, page_type, section_id, section_title, short_title, html_content, keywords, book_pages, is_published, is_free_override, thumbnail_svg')
                     .eq('is_published', true)
             );
             return rows
@@ -527,7 +533,7 @@ const SOURCE_ADAPTERS = [
                             section_order: Number(r.page_number) || 0,
                             title,
                             subtitle: `Ch ${r.chapter_num} • ${r.page_type === 'glossary' ? 'Dictionary' : `Sheet ${r.page_number}`}`,
-                            thumbnail_url: null,
+                            thumbnail_url: svgToDataUri(r.thumbnail_svg || parent.thumbnail_svg),
                             duration_seconds: null,
                             book_pages: normPages(r.book_pages),
                             keywords: normKeywords([...kw, r.section_title, title]),
