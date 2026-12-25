@@ -391,3 +391,47 @@
     color: #475569;
     border-color: rgba(15, 23, 42, 0.12);
 }
+/* Unified Shelf Mode Switcher */
+.anp-mode-switch-wrap {
+    flex-shrink: 0;
+    padding: 8px 14px 0;
+}
+.anp-mode-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--surface-dark, #141a23);
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+    max-width: 832px;
+    margin: 0 auto;
+}
+.anp-mode-tab {
+    border: 0;
+    border-radius: 9px;
+    padding: 7px 10px;
+    background: transparent;
+    color: var(--text-secondary-dark, #94a3b8);
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.18s ease;
+}
+.anp-mode-tab.active {
+    background: rgba(251, 191, 36, 0.2);
+    color: #fde68a;
+}
+.anp-overlay.is-light .anp-mode-switch {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.1);
+}
+.anp-overlay.is-light .anp-mode-tab.active {
+    background: rgba(217, 119, 6, 0.14);
+    color: #b45309;
+}
