@@ -171,7 +171,7 @@
 .expand-footer::before { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, var(--bg-dark) 30%, transparent 100%); pointer-events: none; }
 .show-all-btn { background-color: var(--surface-dark); color: var(--text-secondary-dark); border: 1px solid rgba(255,255,255,0.1); border-radius: 9999px; padding: 0.5rem 1rem; font-size: 0.8rem; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 0.5rem; position: relative; z-index: 2; }
 /* --- RESUME STUDY DESK ANCHOR CARD --- */
-.resume-study-card {
+#study-content .resume-study-card {
     background: linear-gradient(135deg, rgba(66, 215, 184, 0.08) 0%, var(--surface-dark) 100%);
     border: 1px solid rgba(66, 215, 184, 0.25);
     border-radius: 14px;
@@ -185,17 +185,17 @@
     transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.resume-study-card:hover {
+#study-content .resume-study-card:hover {
     border-color: var(--accent-teal);
     transform: translateY(-2px);
     box-shadow: 0 12px 26px rgba(66, 215, 184, 0.18);
 }
 
-.resume-study-card:active {
+#study-content .resume-study-card:active {
     transform: scale(0.985);
 }
 
-.resume-book-icon {
+#study-content .resume-book-icon {
     width: 36px;
     height: 36px;
     border-radius: 10px;
@@ -209,14 +209,14 @@
     box-shadow: 0 0 12px rgba(66, 215, 184, 0.18);
 }
 
-.resume-info {
+#study-content .resume-info {
     flex: 1;
     display: flex;
     flex-direction: column;
     min-width: 0;
 }
 
-.resume-tag {
+#study-content .resume-tag {
     font-family: 'Roboto Mono', monospace;
     font-size: 0.68rem;
     font-weight: 700;
@@ -229,7 +229,7 @@
     text-overflow: ellipsis;
 }
 
-.resume-title {
+#study-content .resume-title {
     font-size: 0.94rem;
     font-weight: 600;
     color: var(--text-primary-dark);
@@ -240,24 +240,27 @@
     text-overflow: ellipsis;
 }
 
-.resume-arrow-box {
-    height: 30px;
-    padding: 0 11px;
+#study-content .resume-arrow-box {
+    width: auto;
+    min-width: 0;
+    height: 32px;
+    padding: 0 12px;
     border-radius: 99px;
     background: rgba(66, 215, 184, 0.14);
     border: 1px solid rgba(66, 215, 184, 0.28);
     color: var(--accent-teal);
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    font-size: 0.74rem;
+    gap: 6px;
+    font-size: 0.75rem;
     font-weight: 700;
+    white-space: nowrap;
     flex-shrink: 0;
     transition: all 0.2s;
 }
 
-.resume-study-card:hover .resume-arrow-box {
+#study-content .resume-study-card:hover .resume-arrow-box {
     background: var(--accent-teal);
     border-color: var(--accent-teal);
     color: #0c0c0c;
@@ -308,7 +311,7 @@
     white-space: nowrap;
 }
 
-.theme-light .resume-study-card {
+.theme-light #study-content .resume-study-card {
     background: linear-gradient(135deg, rgba(13, 148, 136, 0.08) 0%, var(--surface-dark) 100%);
     box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);
 }
@@ -326,10 +329,10 @@
     color: var(--text-primary-dark);
 }
 
-.theme-light .resume-arrow-box {
-    background: rgba(0, 0, 0, 0.04);
-    border-color: rgba(0, 0, 0, 0.1);
-    color: var(--text-secondary-dark);
+.theme-light #study-content .resume-arrow-box {
+    background: rgba(13, 148, 136, 0.12);
+    border-color: rgba(13, 148, 136, 0.28);
+    color: var(--accent-teal);
 }
 .library-filters .chip:hover {
     background: rgba(255, 255, 255, 0.1);
