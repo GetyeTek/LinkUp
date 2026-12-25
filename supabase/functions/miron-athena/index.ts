@@ -568,6 +568,124 @@ function extractTextFromBlockArray(blocks: any[]) {
   }).filter(Boolean).join('\n');
 }
 
+function cleanTextForSpeech(rawText: string, lang: string = 'am'): string {
+  if (!rawText) return '';
+  const isAm = lang === 'am';
+
+  let text = String(rawText)
+    .replace(/\[QUIZ_\d+\]/gi, isAm ? ' ከዚህ በታች ያለውን አጭር ጥያቄ ሞክርና ራስህን ፈትሽ። ' : ' Try the quick quiz below to test yourself. ')
+    .replace(/\[FLASHCARD_\d+\]/gi, isAm ? ' ለማስታወስ እንዲረዳህ ከዚህ በታች ፍላሽ ካርዶችን አዘጋጅቼልሃለሁ። ' : ' I have added interactive flashcards below for you to review. ')
+    .replace(/\[SNAPSHOT_\d+\]/gi, isAm ? ' ከዚህ በታች የመጽሐፉን ገጽ አያይዤልሃለሁ። ' : ' I have attached the textbook page snapshot below for you to look at. ')
+    .replace(/\[BOARD_[a-zA-Z0-9_\-]+\]/gi, isAm ? ' ከዚህ በታች ያለውን ስዕላዊ ሰሌዳ ተመልከት። ' : ' Check out the visual diagram on the board below. ');
+
+  // Replace fenced code blocks with clean spoken cue or inline text
+  text = text.replace(/```[\s\S]*?```/g, (block) => {
+    const inner = block.replace(/^```[^\n]*\n?/, '').replace(/```$/, '').trim();
+    if (!inner || inner.length > 260) return isAm ? ' (ኮድ ወይም ምሳሌ ከዚህ በታች ተመልከት) ' : ' (see the code example in the chat) ';
+    return ` ${inner} `;
+  });
+
+  // Markdown links [label](url) -> label, bare URLs removed
+  text = text
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '');
+
+  // Spoken math normalization before stripping LaTeX delimiters
+  const normalizeMathExpr = (expr: string): string => {
+    let m = expr
+      .replace(/\\(?:text|mathrm|mathbf|mathit|operatorname)\{([^{}]*)\}/g, '$1')
+      .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, ' $1 over $2 ')
+      .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, ' $1 over $2 ')
+      .replace(/\\sqrt\{([^{}]+)\}/g, ' square root of $1 ')
+      .replace(/\\times|\\cdot/g, ' times ')
+      .replace(/\\div/g, ' divided by ')
+      .replace(/\\pm/g, ' plus or minus ')
+      .replace(/\\leq|\\le/g, ' less than or equal to ')
+      .replace(/\\geq|\\ge/g, ' greater than or equal to ')
+      .replace(/\\neq|\\ne/g, ' not equal to ')
+      .replace(/\\approx/g, ' approximately ')
+      .replace(/\\Rightarrow|\\implies/g, ' implies ')
+      .replace(/\\rightarrow|\\to/g, ' to ')
+      .replace(/\\infty/g, ' infinity ')
+      .replace(/\\Delta/g, ' delta ')
+      .replace(/\\theta/g, ' theta ')
+      .replace(/\\alpha/g, ' alpha ')
+      .replace(/\\beta/g, ' beta ')
+      .replace(/\\gamma/g, ' gamma ')
+      .replace(/\\lambda/g, ' lambda ')
+      .replace(/\\mu/g, ' mu ')
+      .replace(/\\sigma/g, ' sigma ')
+      .replace(/\\omega/g, ' omega ')
+      .replace(/\\pi/g, ' pi ')
+      .replace(/\^2\b/g, ' squared ')
+      .replace(/\^3\b/g, ' cubed ')
+      .replace(/\^\{([^{}]+)\}/g, ' to the power of $1 ')
+      .replace(/_\{([^{}]+)\}/g, ' $1 ')
+      .replace(/\\(?:left|right|vec|hat|bar|tilde|dot|ddot|quad|qquad|,|;|!)/g, ' ')
+      .replace(/\\[a-zA-Z]+/g, ' ')
+      .replace(/[{}]/g, ' ');
+    return m;
+  };
+
+  text = text
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => ` ${normalizeMathExpr(expr)} `)
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => ` ${normalizeMathExpr(expr)} `)
+    .replace(/(?<!\\)\$([^\$\n]+?)(?<!\\)\$/g, (_, expr) => ` ${normalizeMathExpr(expr)} `)
+    .replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => ` ${normalizeMathExpr(expr)} `);
+
+  // Strip remaining markdown syntax and stray formatting characters
+  text = text
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/(\*\*|__|\*|_|~~|`)/g, '')
+    .replace(/\|/g, ', ')
+    .replace(/---+/g, ' ')
+    .replace(/[•▪◦]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Guard only against absurdly huge payloads well beyond 10+ minutes of audio
+  if (text.length > 24000) {
+    text = text.slice(0, 24000);
+  }
+  return text;
+}
+
+function base64ToUint8Array(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function buildWavFromPcmChunks(chunks: Uint8Array[], sampleRate = 24000): Uint8Array {
+  const dataSize = chunks.reduce((sum, c) => sum + c.length, 0);
+  const wav = new Uint8Array(44 + dataSize);
+  const view = new DataView(wav.buffer);
+  const writeStr = (offset: number, s: string) => {
+    for (let i = 0; i < s.length; i++) wav[offset + i] = s.charCodeAt(i);
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+  let offset = 44;
+  for (const c of chunks) {
+    wav.set(c, offset);
+    offset += c.length;
+  }
+  return wav;
+}
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -606,7 +724,218 @@ serve(async (req) => {
 
     mark('auth_done');
     const userId = user.id;
-    const { history, prompt, context, mode, lang, sex, name, provider, thread_id } = await req.json();
+    const body = await req.json();
+    const { action, text: ttsRawText, message_id: ttsMessageId, voice: ttsVoice, history, prompt, context, mode, lang, sex, name, provider, thread_id } = body;
+
+    // --- FREE STREAMING TTS MODE (Gemini 3.8 Flash TTS) ---
+    if (action === 'tts') {
+      const isUuid = typeof ttsMessageId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ttsMessageId);
+      let sourceText = typeof ttsRawText === 'string' ? ttsRawText : '';
+
+      if (isUuid) {
+        const { data: existingMsg } = await supabase
+          .from('miron_messages')
+          .select('audio_url, text')
+          .eq('id', ttsMessageId)
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        if (existingMsg?.audio_url) {
+          const cachedStream = new ReadableStream({
+            start(ctrl) {
+              const enc = new TextEncoder();
+              ctrl.enqueue(enc.encode(`data: ${JSON.stringify({ type: 'audio_ready', audio_url: existingMsg.audio_url })}\n\n`));
+              ctrl.enqueue(enc.encode(`data: ${JSON.stringify({ type: 'done', audio_url: existingMsg.audio_url })}\n\n`));
+              ctrl.close();
+            }
+          });
+          return new Response(cachedStream, {
+            headers: {
+              ...corsHeaders,
+              "Content-Type": "text/event-stream; charset=utf-8",
+              "Cache-Control": "no-cache, no-transform"
+            }
+          });
+        }
+        if (!sourceText && existingMsg?.text) sourceText = existingMsg.text;
+      }
+
+      const cleanedSpeech = cleanTextForSpeech(sourceText, lang || 'am');
+      if (!cleanedSpeech) {
+        return new Response(JSON.stringify({ error: "BAD_REQUEST", message: "No speakable text provided." }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" }
+        });
+      }
+
+      const voiceName = typeof ttsVoice === 'string' && ttsVoice.trim() ? ttsVoice.trim() : 'Aoede';
+      const TTS_MODEL = 'gemini-3.8-flash-tts';
+      const ttsStream = new ReadableStream({
+        async start(ctrl) {
+          const enc = new TextEncoder();
+          const sendTtsEvent = (type: string, data: any = {}) => {
+            try {
+              ctrl.enqueue(enc.encode(`data: ${JSON.stringify({ type, ...data })}\n\n`));
+            } catch (_) {}
+          };
+
+          const pcmChunks: Uint8Array[] = [];
+          let detectedRate = 24000;
+          let emittedAudio = false;
+          let lastErr: Error | null = null;
+
+          try {
+            for (let attempt = 1; attempt <= 4; attempt++) {
+              const { data: leased, error: leaseErr } = await supabase.rpc('lease_gemini_api_key', {
+                p_cost: 0,
+                p_user_id: null,
+                p_exclude_selective: false
+              });
+              const keyRow = Array.isArray(leased) ? leased[0] : leased;
+              if (leaseErr || !keyRow?.api_key) {
+                throw new Error(leaseErr?.message || 'No active Gemini API keys available for TTS.');
+              }
+
+              const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/${TTS_MODEL}:streamGenerateContent?alt=sse&key=${keyRow.api_key}`;
+              const ttsPayload = {
+                contents: [{ parts: [{ text: cleanedSpeech }] }],
+                generationConfig: {
+                  responseModalities: ["AUDIO"],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: { voiceName }
+                    }
+                  }
+                }
+              };
+
+              const res = await fetch(ttsUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(ttsPayload)
+              });
+
+              if (res.status === 429) {
+                await supabase.rpc('cooldown_gemini_api_key', { p_id: keyRow.id, p_seconds: 120 }).then(() => {}, () => {});
+                lastErr = new Error('TTS key rate limited (429)');
+                continue;
+              }
+
+              if (!res.ok) {
+                const errBody = await res.text().catch(() => '');
+                lastErr = new Error(`Gemini TTS (${res.status}): ${redactSecrets(errBody).slice(0, 180)}`);
+                if ([500, 502, 503, 504].includes(res.status) && attempt < 4) continue;
+                throw lastErr;
+              }
+
+              if (!res.body) throw new Error('Gemini TTS stream body missing.');
+
+              const reader = res.body.getReader();
+              const dec = new TextDecoder();
+              let sseBuf = '';
+              let streamErrMsg: string | null = null;
+
+              while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                sseBuf += dec.decode(value, { stream: true });
+                const lines = sseBuf.split('\n');
+                sseBuf = lines.pop() || '';
+
+                for (const line of lines) {
+                  const trimmed = line.trim();
+                  if (!trimmed.startsWith('data:')) continue;
+                  const jsonStr = trimmed.slice(5).trim();
+                  if (!jsonStr) continue;
+
+                  let parsed: any;
+                  try { parsed = JSON.parse(jsonStr); } catch (_) { continue; }
+                  if (parsed.error) {
+                    streamErrMsg = parsed.error.message || JSON.stringify(parsed.error);
+                    break;
+                  }
+
+                  const parts = parsed.candidates?.[0]?.content?.parts || [];
+                  for (const part of parts) {
+                    const b64 = part?.inlineData?.data;
+                    if (typeof b64 === 'string' && b64.length > 0) {
+                      const mime = String(part?.inlineData?.mimeType || '');
+                      const rateMatch = mime.match(/rate=(\d+)/i);
+                      if (rateMatch) detectedRate = parseInt(rateMatch[1], 10) || 24000;
+                      const rawBytes = base64ToUint8Array(b64);
+                      pcmChunks.push(rawBytes);
+                      emittedAudio = true;
+                      sendTtsEvent('audio_chunk', { data: b64, sampleRate: detectedRate });
+                    }
+                  }
+                }
+                if (streamErrMsg) break;
+              }
+
+              if (streamErrMsg) {
+                lastErr = new Error(streamErrMsg);
+                if (!emittedAudio && attempt < 4) continue;
+                throw lastErr;
+              }
+
+              if (!emittedAudio) {
+                lastErr = new Error('Gemini TTS returned no audio.');
+                if (attempt < 4) continue;
+                throw lastErr;
+              }
+
+              break;
+            }
+
+            if (!emittedAudio) throw lastErr || new Error('Gemini TTS failed.');
+
+            let savedAudioUrl: string | null = null;
+            try {
+              const wavBytes = buildWavFromPcmChunks(pcmChunks, detectedRate);
+              const fileName = isUuid ? `${ttsMessageId}.wav` : `${crypto.randomUUID()}.wav`;
+              const storagePath = `${userId}/${fileName}`;
+              const { error: uploadErr } = await supabase.storage
+                .from('miron-chat-audio')
+                .upload(storagePath, wavBytes, {
+                  contentType: 'audio/wav',
+                  upsert: true
+                });
+
+              if (!uploadErr) {
+                savedAudioUrl = `https://linkup-gateway.getyeteklu2.workers.dev/storage/v1/object/public/miron-chat-audio/${storagePath}`;
+                if (isUuid) {
+                  await supabase
+                    .from('miron_messages')
+                    .update({ audio_url: savedAudioUrl })
+                    .eq('id', ttsMessageId)
+                    .eq('user_id', userId);
+                }
+              } else {
+                console.warn('[Miron TTS] Storage upload skipped:', uploadErr.message);
+              }
+            } catch (saveErr: any) {
+              console.warn('[Miron TTS] Save failed:', saveErr?.message || saveErr);
+            }
+
+            sendTtsEvent('done', { audio_url: savedAudioUrl });
+          } catch (ttsErr: any) {
+            console.error('[Miron TTS Error]', ttsErr?.message || ttsErr);
+            sendTtsEvent('error', { message: ttsErr?.message || 'Failed to generate audio.' });
+          } finally {
+            ctrl.close();
+          }
+        }
+      });
+
+      return new Response(ttsStream, {
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "Connection": "keep-alive",
+          "X-Accel-Buffering": "no"
+        }
+      });
+    }
     // Gemini Mode (DB toggle): forces Gemini first and walks the model ladder; NVIDIA is the last resort
     const geminiLadderState = await loadGeminiLadderState(supabase).catch(() => null);
     const geminiModeOn = Boolean(geminiLadderState?.config?.enabled && geminiLadderState?.models?.length > 0);
