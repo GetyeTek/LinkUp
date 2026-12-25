@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase, getCachedBookCover, usePlatform } from '@linkup-platform/sdk-core';
 import CheatSheetViewer from './CheatSheetViewer.jsx';
 import './AmharicNotesPavilion.css';
@@ -72,6 +72,48 @@ const AmharicNotesPavilion = ({ onClose, onSwitchMode = null }) => {
     };
 
     const isDictionaryView = filterType === 'glossary' || Boolean(searchQuery.trim());
+
+    // Hybrid search display: keep Dictionary per-page; bundle multi-hit sibling matches into 1 clean Section card
+    const displaySearchResults = useMemo(() => {
+        if (filterType === 'glossary') {
+            return searchResults.map((hit) => ({ ...hit, _matchCount: 1, _isGrouped: false }));
+        }
+        const map = new Map();
+        const ordered = [];
+        searchResults.forEach((hit) => {
+            const secKey = `${hit.course_code}::${hit.chapter_num}::${hit.section_id || hit.section_title || hit.page_number}`;
+            if (!map.has(secKey)) {
+                const entry = {
+                    ...hit,
+                    _matchCount: 1,
+                    _isGrouped: false,
+                    _allLocked: !!hit.is_locked,
+                    _pagesSet: new Set(Array.isArray(hit.book_pages) ? hit.book_pages : [])
+                };
+                map.set(secKey, entry);
+                ordered.push(entry);
+            } else {
+                const existing = map.get(secKey);
+                existing._matchCount += 1;
+                existing._isGrouped = true;
+                if (hit.page_number < existing.page_number) {
+                    existing.page_number = hit.page_number;
+                }
+                if (!hit.is_locked) existing._allLocked = false;
+                if (hit.page_type !== 'glossary' && existing.page_type === 'glossary' && hit.thumbnail_svg) {
+                    existing.thumbnail_svg = hit.thumbnail_svg;
+                }
+                if (Array.isArray(hit.book_pages)) {
+                    hit.book_pages.forEach((bp) => existing._pagesSet.add(bp));
+                }
+            }
+        });
+        return ordered.map((item) => ({
+            ...item,
+            is_locked: item._isGrouped ? item._allLocked : item.is_locked,
+            book_pages: Array.from(item._pagesSet).sort((a, b) => a - b)
+        }));
+    }, [searchResults, filterType]);
 
     useEffect(() => {
         const q = searchQuery.trim();
@@ -195,14 +237,14 @@ const AmharicNotesPavilion = ({ onClose, onSwitchMode = null }) => {
                             {searching
                                 ? 'Searching...'
                                 : filterType === 'glossary'
-                                    ? `${searchResults.length} Dictionary ${searchResults.length === 1 ? 'entry' : 'entries'}`
-                                    : `${searchResults.length} matching note${searchResults.length === 1 ? '' : 's'}`}
+                                    ? `${displaySearchResults.length} Dictionary ${displaySearchResults.length === 1 ? 'entry' : 'entries'}`
+                                    : `${displaySearchResults.length} matching ${displaySearchResults.length === 1 ? 'result' : 'results'}`}
                         </span>
                         {searching ? (
                             <div style={{ textAlign: 'center', padding: '2.5rem', color: '#fbbf24' }}>
                                 <i className="fas fa-circle-notch fa-spin fa-lg"></i>
                             </div>
-                        ) : searchResults.length === 0 ? (
+                        ) : displaySearchResults.length === 0 ? (
                             <div className="anp-empty">
                                 <i className={filterType === 'glossary' ? 'fas fa-spell-check' : 'fas fa-search'}></i>
                                 <p>
@@ -212,7 +254,7 @@ const AmharicNotesPavilion = ({ onClose, onSwitchMode = null }) => {
                                 </p>
                             </div>
                         ) : (
-                            searchResults.map((hit) => (
+                            displaySearchResults.map((hit) => (
                                 <div
                                     key={hit.id}
                                     className="anp-chapter-card"
@@ -235,17 +277,17 @@ const AmharicNotesPavilion = ({ onClose, onSwitchMode = null }) => {
                                                     {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
                                                 </span>
                                                 <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
-                                                    {hit.page_type === 'glossary' && (
+                                                    {hit.page_type === 'glossary' && !hit._isGrouped && (
                                                         <span className="anp-badge">Dictionary</span>
                                                     )}
                                                     <span className="anp-badge">
-                                                        {hit.is_locked ? <><i className="fas fa-lock"></i> Gold</> : `Page ${hit.page_number}`}
+                                                        {hit.is_locked ? <><i className="fas fa-lock"></i> Gold</> : hit._isGrouped ? `${hit._matchCount} pages` : `Page ${hit.page_number}`}
                                                     </span>
                                                 </div>
                                             </div>
-                                            <div className="anp-ch-title">{hit.short_title || hit.section_title}</div>
+                                            <div className="anp-ch-title">{hit._isGrouped ? (hit.section_title || hit.short_title) : (hit.short_title || hit.section_title)}</div>
                                             <div className="anp-ch-foot">
-                                                <span>{hit.section_title}</span>
+                                                <span>{hit._isGrouped ? hit.chapter_title : hit.section_title}</span>
                                                 {Array.isArray(hit.book_pages) && hit.book_pages.length > 0 && (
                                                     <span>Book p.{hit.book_pages.join(', ')}</span>
                                                 )}
