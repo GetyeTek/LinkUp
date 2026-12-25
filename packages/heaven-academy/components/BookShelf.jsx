@@ -5,7 +5,16 @@ import BookCard from './BookCard.jsx';
 
 const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigger, onFlashcardTrigger, onCheatSheetTrigger, onAmharicNotesTrigger, onUniversityClick }) => {
     const { t } = usePlatform();
-    const handleAction = (item) => {
+    const [itemsPerRow, setItemsPerRow] = React.useState(window.innerWidth >= 900 ? 6 : 3);
+
+    React.useEffect(() => {
+        const handleResize = () => setItemsPerRow(window.innerWidth >= 900 ? 6 : 3);
+        window.addEventListener('resize', handleResize);
+        return () => window.removeEventListener('resize', handleResize);
+    }, []);
+
+    const handleAction = (e, item) => {
+        e.stopPropagation();
         if (item.isExamTrigger && onExamTrigger) onExamTrigger();
         else if (item.isFlashcardTrigger && onFlashcardTrigger) onFlashcardTrigger();
         else if (item.isCheatSheetTrigger && onCheatSheetTrigger) onCheatSheetTrigger();
@@ -14,15 +23,29 @@ const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigge
         else if (!isUniversity && onBookClick) onBookClick(item);
     };
 
+    const isToolItem = (item) => Boolean(
+        item.isExamTrigger ||
+        item.isFlashcardTrigger ||
+        item.isCheatSheetTrigger ||
+        item.isAmharicNotesTrigger
+    );
+
     if (previewMode) {
-        return (
-            <div className="bookshelf-perspective preview-shelf">
+        const toolItems = items.filter(isToolItem);
+        const bookItems = items.filter(item => !isToolItem(item));
+        const storyOne = toolItems.length > 0 ? toolItems : items.slice(0, 4);
+        const storyTwo = toolItems.length > 0 ? bookItems.slice(0, 10) : items.slice(4, 14);
+
+        const renderPreviewRow = (rowItems, rowClass = '', emptyText = null) => (
+            <div className={`preview-shelf-row ${rowClass}`}>
                 <div className="book-container">
-                    {items.length === 0 ? (
-                        <div style={{color:'rgba(255,255,255,0.5)', width:'100%', textAlign:'center', paddingTop:'2rem'}}>{t('common_loading', 'Loading...')}</div>
+                    {rowItems.length === 0 ? (
+                        <div style={{ color: 'rgba(255,255,255,0.5)', width: '100%', textAlign: 'center', paddingTop: '2rem', fontSize: '0.85rem' }}>
+                            {emptyText || t('common_loading', 'Loading...')}
+                        </div>
                     ) : (
-                        items.map((item, i) => (
-                            <div className={`book-group preview-card-slot ${i >= 6 ? 'mobile-scroll-extra' : ''}`} key={i}>
+                        rowItems.map((item, i) => (
+                            <div className={`book-group preview-card-slot ${i >= 6 ? 'mobile-scroll-extra' : ''}`} key={item.id || i}>
                                 <BookCard 
                                     item={item} 
                                     isUniversity={false} 
@@ -31,7 +54,7 @@ const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigge
                                     isCheatSheetTrigger={item.isCheatSheetTrigger}
                                     isAmharicNotesTrigger={item.isAmharicNotesTrigger}
                                     previewMode={true}
-                                    onClick={() => handleAction(item)}
+                                    onClick={(e) => handleAction(e, item)}
                                 />
                             </div>
                         ))
@@ -40,15 +63,20 @@ const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigge
                 <div className="shelf-wood"></div>
             </div>
         );
+
+        return (
+            <div className="bookshelf-perspective preview-shelf">
+                {items.length === 0 ? (
+                    renderPreviewRow([], '', t('common_loading', 'Loading...'))
+                ) : (
+                    <>
+                        {renderPreviewRow(storyOne, toolItems.length > 0 ? 'preview-tools-row' : '')}
+                        {storyTwo.length > 0 && renderPreviewRow(storyTwo, 'preview-books-row')}
+                    </>
+                )}
+            </div>
+        );
     }
-
-    const [itemsPerRow, setItemsPerRow] = React.useState(window.innerWidth >= 900 ? 6 : 3);
-
-    React.useEffect(() => {
-        const handleResize = () => setItemsPerRow(window.innerWidth >= 900 ? 6 : 3);
-        window.addEventListener('resize', handleResize);
-        return () => window.removeEventListener('resize', handleResize);
-    }, []);
 
     const rows = [];
     for (let i = 0; i < items.length; i += itemsPerRow) {
@@ -68,7 +96,7 @@ const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigge
                 <div key={rowIndex} style={{ marginBottom: '2rem' }}>
                     <div className="book-container">
                         {row.map((item, index) => (
-                            <div className="book-group" key={index}>
+                            <div className="book-group" key={item.id || index}>
                                 <BookCard 
                                     item={item} 
                                     isUniversity={isUniversity} 
@@ -76,7 +104,7 @@ const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigge
                                     isFlashcardTrigger={item.isFlashcardTrigger}
                                     isCheatSheetTrigger={item.isCheatSheetTrigger}
                                     isAmharicNotesTrigger={item.isAmharicNotesTrigger}
-                                    onClick={() => handleAction(item)}
+                                    onClick={(e) => handleAction(e, item)}
                                 />
                             </div>
                         ))}
@@ -87,5 +115,4 @@ const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigge
         </div>
     );
 };
-
 export default BookShelf;
