@@ -412,7 +412,7 @@ const SOURCE_ADAPTERS = [
         }
     },
 
-    // 3. Amharic Note Pages
+    // 3. Amharic Notes (grouped per chapter + section so Related Feed matches Flashcards & Deep Dives!)
     {
         name: 'amharic_note_pages',
         sourceTable: 'amharic_note_pages',
@@ -431,61 +431,116 @@ const SOURCE_ADAPTERS = [
                     .select('id, note_id, course_code, chapter_num, page_number, page_type, section_id, section_title, short_title, html_content, keywords, book_pages, is_published, is_free_override, thumbnail_svg')
                     .eq('is_published', true)
             );
-            return rows
-                .filter(r => parentMap.has(r.note_id))
-                .filter(r => !TARGET_COURSE || normCourse(r.course_code) === TARGET_COURSE)
-                .map(r => {
-                    const parent = parentMap.get(r.note_id);
-                    const cc = normCourse(r.course_code);
-                    const plainBody = stripHtmlAndCues(r.html_content).slice(0, 1700);
-                    const kw = normKeywords(r.keywords);
-                    const title = r.short_title || r.section_title || `Page ${r.page_number}`;
-                    const embedText = [
-                        `${cc.replace(/_/g, ' ')} Chapter ${r.chapter_num} ${parent.chapter_title || ''}`,
-                        `${r.section_id ? r.section_id + ' ' : ''}${r.section_title || ''} — ${title}`,
-                        kw.join(', '),
-                        plainBody
-                    ].join('\n');
+            const groups = new Map();
+            for (const r of rows) {
+                const parent = parentMap.get(r.note_id);
+                if (!parent) continue;
+                const cc = normCourse(r.course_code);
+                if (TARGET_COURSE && cc !== TARGET_COURSE) continue;
+                const chNum = Number(r.chapter_num) || Number(parent.chapter_num) || 1;
+                const secTag = String(r.section_id || extractSectionTag(r.section_title) || '').trim();
+                const secKey = secTag || String(r.section_title || `p${r.page_number}`).trim();
+                const gKey = `${cc}::ch${chNum}::${secKey}`;
+                if (!groups.has(gKey)) {
+                    groups.set(gKey, {
+                        gKey,
+                        rawCourseCode: r.course_code,
+                        cc,
+                        chNum,
+                        chapterTitle: parent.chapter_title || `Chapter ${chNum}`,
+                        sectionTag: secTag,
+                        sectionTitle: r.section_title || r.short_title || `Section ${secKey}`,
+                        chapterThumb: parent.thumbnail_svg || null,
+                        sectionThumb: null,
+                        chapterFreeOverride: parent.is_free_override,
+                        firstPageFreeOverride: r.is_free_override,
+                        firstPageNum: Number(r.page_number) || 1,
+                        pages: [],
+                        keywords: [],
+                        shortTitles: [],
+                        bodySnippets: [],
+                        count: 0,
+                        hasGlossary: false,
+                        allGlossary: true
+                    });
+                }
+                const g = groups.get(gKey);
+                const pn = Number(r.page_number) || 1;
+                if (pn < g.firstPageNum) {
+                    g.firstPageNum = pn;
+                    g.firstPageFreeOverride = r.is_free_override;
+                }
+                g.count += 1;
+                if (r.page_type === 'glossary') g.hasGlossary = true;
+                else g.allGlossary = false;
+                if (!g.sectionThumb && r.thumbnail_svg) {
+                    // Prefer teaching page cover over glossary cover when both exist
+                    if (r.page_type !== 'glossary' || !g.sectionThumb) g.sectionThumb = r.thumbnail_svg;
+                } else if (r.page_type !== 'glossary' && r.thumbnail_svg && g.sectionThumb !== r.thumbnail_svg) {
+                    g.sectionThumb = r.thumbnail_svg;
+                }
+                if (Array.isArray(r.book_pages)) g.pages.push(...r.book_pages);
+                if (Array.isArray(r.keywords)) g.keywords.push(...r.keywords);
+                if (r.short_title) g.shortTitles.push(r.short_title);
+                if (g.bodySnippets.length < 3 && r.html_content) {
+                    g.bodySnippets.push(stripHtmlAndCues(r.html_content).slice(0, 620));
+                }
+            }
 
-                    return {
-                        item: {
-                            item_type: 'amharic_note',
-                            source_table: 'amharic_note_pages',
-                            source_id: String(r.id),
-                            sub_key: '',
-                            course_code: cc,
-                            chapter_num: r.chapter_num || parent.chapter_num || null,
-                            chapter_title: parent.chapter_title || null,
-                            section_tag: r.section_id || extractSectionTag(r.section_title),
-                            section_order: Number(r.page_number) || 0,
-                            title,
-                            subtitle: `Ch ${r.chapter_num} • ${r.page_type === 'glossary' ? 'Dictionary' : `Page ${r.page_number}`}`,
-                            thumbnail_url: svgToDataUri(r.thumbnail_svg || parent.thumbnail_svg),
-                            duration_seconds: null,
-                            book_pages: normPages(r.book_pages),
-                            keywords: normKeywords([...kw, r.section_title, title]),
-                            search_text: `${cc} ${parent.chapter_title || ''} ${r.section_id || ''} ${r.section_title || ''} ${title} ${kw.join(' ')}`.toLowerCase(),
-                            deep_link: {
-                                action: 'open_amharic_note',
-                                course_code: r.course_code,
-                                chapter_num: r.chapter_num,
-                                chapter_title: parent.chapter_title || '',
-                                page_number: r.page_number
-                            },
-                            meta: {
-                                page_number: r.page_number,
-                                page_type: r.page_type || 'note',
-                                chapter_free_override: parent.is_free_override,
-                                page_free_override: r.is_free_override
-                            }
+            return Array.from(groups.values()).map(g => {
+                const kw = normKeywords([...g.keywords, g.sectionTitle, ...g.shortTitles]);
+                const pages = normPages(g.pages);
+                const unitLabel = g.allGlossary ? 'Dictionary' : `${g.count} ${g.count === 1 ? 'Page' : 'Pages'}`;
+                const embedText = [
+                    `${g.cc.replace(/_/g, ' ')} Chapter ${g.chNum} ${g.chapterTitle}`,
+                    `${g.sectionTag ? g.sectionTag + ' ' : ''}${g.sectionTitle}`,
+                    g.shortTitles.join(' • '),
+                    kw.join(', '),
+                    g.bodySnippets.join('\n')
+                ].join('\n');
+
+                return {
+                    item: {
+                        item_type: 'amharic_note',
+                        source_table: 'amharic_note_pages',
+                        source_id: g.gKey,
+                        sub_key: '',
+                        course_code: g.cc,
+                        chapter_num: g.chNum,
+                        chapter_title: g.chapterTitle,
+                        section_tag: g.sectionTag,
+                        section_order: g.chNum * 100 + g.firstPageNum,
+                        title: g.sectionTitle,
+                        subtitle: `Ch ${g.chNum}${g.sectionTag ? ` • ${g.sectionTag}` : ''} • ${unitLabel}`,
+                        thumbnail_url: svgToDataUri(g.sectionThumb || g.chapterThumb),
+                        duration_seconds: null,
+                        book_pages: pages,
+                        keywords: kw,
+                        search_text: `${g.cc} ${g.chapterTitle} ${g.sectionTag} ${g.sectionTitle} ${g.shortTitles.join(' ')} ${kw.join(' ')}`.toLowerCase(),
+                        deep_link: {
+                            action: 'open_amharic_note',
+                            course_code: g.rawCourseCode,
+                            chapter_num: g.chNum,
+                            chapter_title: g.chapterTitle,
+                            page_number: g.firstPageNum,
+                            section_id: g.sectionTag || null
                         },
-                        embedText
-                    };
-                });
+                        meta: {
+                            page_number: g.firstPageNum,
+                            page_count: g.count,
+                            section_id: g.sectionTag || null,
+                            has_glossary: g.hasGlossary,
+                            chapter_free_override: g.chapterFreeOverride,
+                            page_free_override: g.firstPageFreeOverride
+                        }
+                    },
+                    embedText
+                };
+            });
         }
     },
 
-    // 4. Cheat Sheet Pages
+    // 4. Cheat Sheets (grouped per chapter + section so Related Feed matches Flashcards & Deep Dives!)
     {
         name: 'cheat_sheet_pages',
         sourceTable: 'cheat_sheet_pages',
@@ -504,57 +559,111 @@ const SOURCE_ADAPTERS = [
                     .select('id, sheet_id, course_code, chapter_num, page_number, page_type, section_id, section_title, short_title, html_content, keywords, book_pages, is_published, is_free_override, thumbnail_svg')
                     .eq('is_published', true)
             );
-            return rows
-                .filter(r => parentMap.has(r.sheet_id))
-                .filter(r => !TARGET_COURSE || normCourse(r.course_code) === TARGET_COURSE)
-                .map(r => {
-                    const parent = parentMap.get(r.sheet_id);
-                    const cc = normCourse(r.course_code);
-                    const plainBody = stripHtmlAndCues(r.html_content).slice(0, 1700);
-                    const kw = normKeywords(r.keywords);
-                    const title = r.short_title || r.section_title || `Sheet ${r.page_number}`;
-                    const embedText = [
-                        `${cc.replace(/_/g, ' ')} Chapter ${r.chapter_num} ${parent.chapter_title || ''}`,
-                        `${r.section_id ? r.section_id + ' ' : ''}${r.section_title || ''} — ${title}`,
-                        kw.join(', '),
-                        plainBody
-                    ].join('\n');
+            const groups = new Map();
+            for (const r of rows) {
+                const parent = parentMap.get(r.sheet_id);
+                if (!parent) continue;
+                const cc = normCourse(r.course_code);
+                if (TARGET_COURSE && cc !== TARGET_COURSE) continue;
+                const chNum = Number(r.chapter_num) || Number(parent.chapter_num) || 1;
+                const secTag = String(r.section_id || extractSectionTag(r.section_title) || '').trim();
+                const secKey = secTag || String(r.section_title || `p${r.page_number}`).trim();
+                const gKey = `${cc}::ch${chNum}::${secKey}`;
+                if (!groups.has(gKey)) {
+                    groups.set(gKey, {
+                        gKey,
+                        rawCourseCode: r.course_code,
+                        cc,
+                        chNum,
+                        chapterTitle: parent.chapter_title || `Chapter ${chNum}`,
+                        sectionTag: secTag,
+                        sectionTitle: r.section_title || r.short_title || `Section ${secKey}`,
+                        chapterThumb: parent.thumbnail_svg || null,
+                        sectionThumb: null,
+                        chapterFreeOverride: parent.is_free_override,
+                        firstPageFreeOverride: r.is_free_override,
+                        firstPageNum: Number(r.page_number) || 1,
+                        pages: [],
+                        keywords: [],
+                        shortTitles: [],
+                        bodySnippets: [],
+                        count: 0,
+                        hasGlossary: false,
+                        allGlossary: true
+                    });
+                }
+                const g = groups.get(gKey);
+                const pn = Number(r.page_number) || 1;
+                if (pn < g.firstPageNum) {
+                    g.firstPageNum = pn;
+                    g.firstPageFreeOverride = r.is_free_override;
+                }
+                g.count += 1;
+                if (r.page_type === 'glossary') g.hasGlossary = true;
+                else g.allGlossary = false;
+                if (!g.sectionThumb && r.thumbnail_svg) {
+                    if (r.page_type !== 'glossary' || !g.sectionThumb) g.sectionThumb = r.thumbnail_svg;
+                } else if (r.page_type !== 'glossary' && r.thumbnail_svg && g.sectionThumb !== r.thumbnail_svg) {
+                    g.sectionThumb = r.thumbnail_svg;
+                }
+                if (Array.isArray(r.book_pages)) g.pages.push(...r.book_pages);
+                if (Array.isArray(r.keywords)) g.keywords.push(...r.keywords);
+                if (r.short_title) g.shortTitles.push(r.short_title);
+                if (g.bodySnippets.length < 3 && r.html_content) {
+                    g.bodySnippets.push(stripHtmlAndCues(r.html_content).slice(0, 620));
+                }
+            }
 
-                    return {
-                        item: {
-                            item_type: 'cheat_sheet',
-                            source_table: 'cheat_sheet_pages',
-                            source_id: String(r.id),
-                            sub_key: '',
-                            course_code: cc,
-                            chapter_num: r.chapter_num || parent.chapter_num || null,
-                            chapter_title: parent.chapter_title || null,
-                            section_tag: r.section_id || extractSectionTag(r.section_title),
-                            section_order: Number(r.page_number) || 0,
-                            title,
-                            subtitle: `Ch ${r.chapter_num} • ${r.page_type === 'glossary' ? 'Dictionary' : `Sheet ${r.page_number}`}`,
-                            thumbnail_url: svgToDataUri(r.thumbnail_svg || parent.thumbnail_svg),
-                            duration_seconds: null,
-                            book_pages: normPages(r.book_pages),
-                            keywords: normKeywords([...kw, r.section_title, title]),
-                            search_text: `${cc} ${parent.chapter_title || ''} ${r.section_id || ''} ${r.section_title || ''} ${title} ${kw.join(' ')}`.toLowerCase(),
-                            deep_link: {
-                                action: 'open_cheat_sheet',
-                                course_code: r.course_code,
-                                chapter_num: r.chapter_num,
-                                chapter_title: parent.chapter_title || '',
-                                page_number: r.page_number
-                            },
-                            meta: {
-                                page_number: r.page_number,
-                                page_type: r.page_type || 'sheet',
-                                chapter_free_override: parent.is_free_override,
-                                page_free_override: r.is_free_override
-                            }
+            return Array.from(groups.values()).map(g => {
+                const kw = normKeywords([...g.keywords, g.sectionTitle, ...g.shortTitles]);
+                const pages = normPages(g.pages);
+                const unitLabel = g.allGlossary ? 'Dictionary' : `${g.count} ${g.count === 1 ? 'Sheet' : 'Sheets'}`;
+                const embedText = [
+                    `${g.cc.replace(/_/g, ' ')} Chapter ${g.chNum} ${g.chapterTitle}`,
+                    `${g.sectionTag ? g.sectionTag + ' ' : ''}${g.sectionTitle}`,
+                    g.shortTitles.join(' • '),
+                    kw.join(', '),
+                    g.bodySnippets.join('\n')
+                ].join('\n');
+
+                return {
+                    item: {
+                        item_type: 'cheat_sheet',
+                        source_table: 'cheat_sheet_pages',
+                        source_id: g.gKey,
+                        sub_key: '',
+                        course_code: g.cc,
+                        chapter_num: g.chNum,
+                        chapter_title: g.chapterTitle,
+                        section_tag: g.sectionTag,
+                        section_order: g.chNum * 100 + g.firstPageNum,
+                        title: g.sectionTitle,
+                        subtitle: `Ch ${g.chNum}${g.sectionTag ? ` • ${g.sectionTag}` : ''} • ${unitLabel}`,
+                        thumbnail_url: svgToDataUri(g.sectionThumb || g.chapterThumb),
+                        duration_seconds: null,
+                        book_pages: pages,
+                        keywords: kw,
+                        search_text: `${g.cc} ${g.chapterTitle} ${g.sectionTag} ${g.sectionTitle} ${g.shortTitles.join(' ')} ${kw.join(' ')}`.toLowerCase(),
+                        deep_link: {
+                            action: 'open_cheat_sheet',
+                            course_code: g.rawCourseCode,
+                            chapter_num: g.chNum,
+                            chapter_title: g.chapterTitle,
+                            page_number: g.firstPageNum,
+                            section_id: g.sectionTag || null
                         },
-                        embedText
-                    };
-                });
+                        meta: {
+                            page_number: g.firstPageNum,
+                            page_count: g.count,
+                            section_id: g.sectionTag || null,
+                            has_glossary: g.hasGlossary,
+                            chapter_free_override: g.chapterFreeOverride,
+                            page_free_override: g.firstPageFreeOverride
+                        }
+                    },
+                    embedText
+                };
+            });
         }
     },
 
