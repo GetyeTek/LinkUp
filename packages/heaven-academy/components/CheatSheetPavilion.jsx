@@ -2,6 +2,12 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { supabase, getCachedBookCover, usePlatform } from '@linkup-platform/sdk-core';
 import CheatSheetViewer from './CheatSheetViewer.jsx';
 import './CheatSheetPavilion.css';
+const svgToDataUri = (svg) => {
+    if (!svg || typeof svg !== 'string') return null;
+    const trimmed = svg.trim();
+    if (!/^<svg\b/i.test(trimmed)) return null;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`;
+};
 
 const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
     const { theme, t } = usePlatform();
@@ -214,27 +220,36 @@ const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
                                         pageNumber: hit.page_number
                                     })}
                                 >
-                                    <div className="csp-ch-top">
-                                        <span className="csp-ch-num">
-                                            {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
-                                        </span>
-                                        <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
-                                            {hit.page_type === 'glossary' && (
-                                                <span className="csp-badge gold">Dictionary</span>
-                                            )}
-                                            {hit.is_locked ? (
-                                                <span className="csp-badge gold"><i className="fas fa-lock"></i> Gold</span>
-                                            ) : (
-                                                <span className="csp-badge teal">Sheet {hit.page_number}</span>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <div className="csp-ch-title">{hit.short_title || hit.section_title}</div>
-                                    <div className="csp-ch-foot">
-                                        <span>{hit.section_title}</span>
-                                        {Array.isArray(hit.book_pages) && hit.book_pages.length > 0 && (
-                                            <span>Book p.{hit.book_pages.join(', ')}</span>
+                                    <div className="csp-ch-row">
+                                        {svgToDataUri(hit.thumbnail_svg) && (
+                                            <div className="csp-thumb-box">
+                                                <img src={svgToDataUri(hit.thumbnail_svg)} alt={hit.short_title || hit.section_title} loading="lazy" />
+                                            </div>
                                         )}
+                                        <div className="csp-ch-content">
+                                            <div className="csp-ch-top">
+                                                <span className="csp-ch-num">
+                                                    {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
+                                                </span>
+                                                <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                                                    {hit.page_type === 'glossary' && (
+                                                        <span className="csp-badge gold">Dictionary</span>
+                                                    )}
+                                                    {hit.is_locked ? (
+                                                        <span className="csp-badge gold"><i className="fas fa-lock"></i> Gold</span>
+                                                    ) : (
+                                                        <span className="csp-badge teal">Sheet {hit.page_number}</span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <div className="csp-ch-title">{hit.short_title || hit.section_title}</div>
+                                            <div className="csp-ch-foot">
+                                                <span>{hit.section_title}</span>
+                                                {Array.isArray(hit.book_pages) && hit.book_pages.length > 0 && (
+                                                    <span>Book p.{hit.book_pages.join(', ')}</span>
+                                                )}
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             ))
@@ -266,23 +281,32 @@ const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
                                         pageNumber: 1
                                     })}
                                 >
-                                    <div className="csp-ch-top">
-                                        <span className="csp-ch-num">Chapter {ch.chapter_num}</span>
-                                        {ch.locked_pages > 0 ? (
-                                            <span className="csp-badge gold">
-                                                {ch.free_pages > 0 ? `${ch.free_pages} Free • ` : ''}{ch.locked_pages} Gold
-                                            </span>
-                                        ) : (
-                                            <span className="csp-badge teal">{ch.total_pages} Sheets</span>
+                                    <div className="csp-ch-row">
+                                        {svgToDataUri(ch.thumbnail_svg) && (
+                                            <div className="csp-thumb-box is-chapter">
+                                                <img src={svgToDataUri(ch.thumbnail_svg)} alt={ch.chapter_title} loading="lazy" />
+                                            </div>
                                         )}
-                                    </div>
-                                    <div className="csp-ch-title">{ch.chapter_title}</div>
-                                    {ch.plan_summary && (
-                                        <div className="csp-ch-summary">{ch.plan_summary}</div>
-                                    )}
-                                    <div className="csp-ch-foot">
-                                        <span>{ch.total_pages} visual sheets</span>
-                                        {ch.section_count > 0 && <span>{ch.section_count} sections</span>}
+                                        <div className="csp-ch-content">
+                                            <div className="csp-ch-top">
+                                                <span className="csp-ch-num">Chapter {ch.chapter_num}</span>
+                                                {ch.locked_pages > 0 ? (
+                                                    <span className="csp-badge gold">
+                                                        {ch.free_pages > 0 ? `${ch.free_pages} Free • ` : ''}{ch.locked_pages} Gold
+                                                    </span>
+                                                ) : (
+                                                    <span className="csp-badge teal">{ch.total_pages} Sheets</span>
+                                                )}
+                                            </div>
+                                            <div className="csp-ch-title">{ch.chapter_title}</div>
+                                            {ch.plan_summary && (
+                                                <div className="csp-ch-summary">{ch.plan_summary}</div>
+                                            )}
+                                            <div className="csp-ch-foot">
+                                                <span>{ch.total_pages} visual sheets</span>
+                                                {ch.section_count > 0 && <span>{ch.section_count} sections</span>}
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             ))
