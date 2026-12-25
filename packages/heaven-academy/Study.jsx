@@ -156,13 +156,29 @@ const Study = () => {
     }, []);
 
     useEffect(() => {
-        if (routePayload?.action === 'resume_book' && routePayload.book_id) {
+        if (!routePayload?.action) return;
+        if (routePayload.action === 'resume_book' && routePayload.book_id) {
             setTargetPage(routePayload.page || 1);
             setActiveBook({
                 id: routePayload.book_id,
                 title: routePayload.title,
                 course_code: routePayload.course_code
             });
+            clearRoutePayload?.();
+        } else if (routePayload.action === 'open_exams') {
+            setIsExamPavilionOpen(true);
+            clearRoutePayload?.();
+        } else if (routePayload.action === 'open_flashcards') {
+            setIsFlashcardsOpen(true);
+            clearRoutePayload?.();
+        } else if (routePayload.action === 'open_cheat_sheets') {
+            setIsCheatSheetsOpen(true);
+            clearRoutePayload?.();
+        } else if (routePayload.action === 'open_amharic_notes') {
+            setIsAmharicNotesOpen(true);
+            clearRoutePayload?.();
+        } else if (routePayload.action === 'open_math_visualizer') {
+            setIsMathVisualizerOpen(true);
             clearRoutePayload?.();
         }
     }, [routePayload, clearRoutePayload]);
