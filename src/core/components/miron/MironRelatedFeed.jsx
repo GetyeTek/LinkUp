@@ -2,6 +2,11 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@linkup-platform/sdk-core';
 import { proxyUrl, formatTime } from './useMironLecture.js';
 import './MironRelatedFeed.css';
+const resolveThumbSrc = (raw) => {
+    if (!raw) return null;
+    if (/^data:image\//i.test(raw)) return raw;
+    return proxyUrl(raw);
+};
 
 const TYPE_META = {
     micro_episode: { label: 'Episode', short: 'Episodes', icon: 'fa-film', tone: 'is-micro' },
@@ -118,7 +123,7 @@ const MironRelatedFeed = ({
                 <div className={`mrf-media ${hasThumb ? 'has-img' : 'is-icon-tile'}`}>
                     {hasThumb ? (
                         <img
-                            src={proxyUrl(item.thumbnail_url)}
+                            src={resolveThumbSrc(item.thumbnail_url)}
                             alt={item.title}
                             loading="lazy"
                         />
