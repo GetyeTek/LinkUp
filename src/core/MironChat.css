@@ -216,6 +216,59 @@
     color: var(--accent-teal);
     background: rgba(66, 215, 184, 0.1);
 }
+.athena-tts-btn {
+    background: rgba(66, 215, 184, 0.08);
+    border: 1px solid rgba(66, 215, 184, 0.22);
+    color: var(--accent-teal);
+    font-size: 0.74rem;
+    font-family: 'Poppins', sans-serif;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    padding: 4px 10px;
+    border-radius: 99px;
+    transition: all 0.2s ease;
+}
+
+.athena-tts-btn:hover {
+    background: rgba(66, 215, 184, 0.18);
+    border-color: rgba(66, 215, 184, 0.45);
+}
+
+.athena-tts-btn.is-loading {
+    opacity: 0.85;
+}
+
+.athena-tts-btn.is-playing {
+    background: rgba(66, 215, 184, 0.18);
+    border-color: var(--accent-teal);
+    box-shadow: 0 0 12px rgba(66, 215, 184, 0.25);
+}
+
+.tts-eq-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 11px;
+}
+
+.tts-eq-bars span {
+    width: 2.5px;
+    background: var(--accent-teal);
+    border-radius: 2px;
+    animation: ttsEqDance 0.75s ease-in-out infinite;
+}
+
+.tts-eq-bars span:nth-child(1) { height: 6px; animation-delay: 0s; }
+.tts-eq-bars span:nth-child(2) { height: 11px; animation-delay: 0.2s; }
+.tts-eq-bars span:nth-child(3) { height: 7px; animation-delay: 0.4s; }
+
+@keyframes ttsEqDance {
+    0%, 100% { transform: scaleY(0.45); }
+    50% { transform: scaleY(1); }
+}
 /* --- TEMPORARY LATENCY TELEMETRY BUTTON & MODAL --- */
 .athena-telemetry-btn {
     background: rgba(66, 215, 184, 0.08);
