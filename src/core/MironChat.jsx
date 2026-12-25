@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { marked } from 'https://esm.sh/marked';
 import katex from 'https://esm.sh/katex@0.16.11';
-import { invokeMiron, invokeMironStream } from '../config/api.js';
+import { invokeMiron, invokeMironStream, invokeMironTTSStream } from '../config/api.js';
 import { supabase, getComponent, usePlatform, telemetry, MironVoiceIcon } from '@linkup-platform/sdk-core';
 import DOMPurify from 'dompurify';
 
@@ -58,7 +58,9 @@ import MironThreadSidebar from './components/MironThreadSidebar.jsx';
 import './MironChat.css';
 const MathVisualizer = React.lazy(() => import('../../packages/heaven-academy/components/MathVisualizer/MathVisualizer.jsx'));
 
-const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInlineCardRate, sendMessage, setActiveBoardPayload, onOpenMathLesson, onOpenTelemetry, t }) => {
+const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInlineCardRate, sendMessage, setActiveBoardPayload, onOpenMathLesson, onOpenTelemetry, ttsActiveId, ttsStatus, onToggleTts, t }) => {
+    const isTtsActive = ttsActiveId === m.id;
+    const msgTtsStatus = isTtsActive ? ttsStatus : 'idle';
     let flashcardDeckRendered = false;
     const parts = (m.text || '').split(/(\[SNAPSHOT_\d+\]|\[QUIZ_\d+\]|\[BOARD_[a-zA-Z0-9_\-]+\]|\[FLASHCARD_\d+\])/g);
 
@@ -210,6 +212,33 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
             </div>
             {!m.isStreaming && m.text && (
                 <div className="athena-bubble-actions">
+                    {m.side === 'miron' && (
+                        <button
+                            type="button"
+                            className={`athena-tts-btn ${msgTtsStatus === 'loading' ? 'is-loading' : ''} ${msgTtsStatus === 'playing' ? 'is-playing' : ''} ${m.audio_url ? 'is-cached' : ''}`}
+                            onClick={() => onToggleTts?.(m)}
+                            title={msgTtsStatus === 'playing' || msgTtsStatus === 'loading' ? t('common_stop', 'Stop') : t('miron_listen', 'Listen')}
+                        >
+                            {msgTtsStatus === 'loading' ? (
+                                <>
+                                    <i className="fa-solid fa-circle-notch fa-spin"></i>
+                                    <span>{t('miron_tts_loading', 'Loading...')}</span>
+                                </>
+                            ) : msgTtsStatus === 'playing' ? (
+                                <>
+                                    <span className="tts-eq-bars" aria-hidden="true">
+                                        <span></span><span></span><span></span>
+                                    </span>
+                                    <span>{t('common_stop', 'Stop')}</span>
+                                </>
+                            ) : (
+                                <>
+                                    <i className={`fa-solid ${m.audio_url ? 'fa-volume-high' : 'fa-headphones'}`}></i>
+                                    <span>{m.audio_url ? t('miron_tts_play', 'Play') : t('miron_tts_listen', 'Listen')}</span>
+                                </>
+                            )}
+                        </button>
+                    )}
                     <button 
                         className={`athena-copy-btn ${copiedId === m.id ? 'copied' : ''}`}
                         onClick={() => handleCopyMessage(m.id, m.text)}
@@ -241,16 +270,20 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
 }, (prevProps, nextProps) => {
     const wasCopied = prevProps.copiedId === prevProps.m.id;
     const isCopied = nextProps.copiedId === nextProps.m.id;
+    const prevTts = prevProps.ttsActiveId === prevProps.m.id ? prevProps.ttsStatus : 'idle';
+    const nextTts = nextProps.ttsActiveId === nextProps.m.id ? nextProps.ttsStatus : 'idle';
     return (
         prevProps.m.id === nextProps.m.id &&
         prevProps.m.text === nextProps.m.text &&
+        prevProps.m.audio_url === nextProps.m.audio_url &&
         prevProps.m.status === nextProps.m.status &&
         prevProps.m.statusKind === nextProps.m.statusKind &&
         prevProps.m.isStreaming === nextProps.m.isStreaming &&
         prevProps.m.isHighTraffic === nextProps.m.isHighTraffic &&
         prevProps.m.ui_command === nextProps.m.ui_command &&
         prevProps.m.telemetry === nextProps.m.telemetry &&
-        wasCopied === isCopied
+        wasCopied === isCopied &&
+        prevTts === nextTts
     );
 });
 
@@ -336,6 +369,198 @@ const MironChat = ({
     const [isThreadCopied, setIsThreadCopied] = useState(false);
     const [activeTelemetry, setActiveTelemetry] = useState(null);
     const [telemetryCopied, setTelemetryCopied] = useState(false);
+    const [ttsActiveId, setTtsActiveId] = useState(null);
+    const [ttsStatus, setTtsStatus] = useState('idle');
+    const ttsAbortRef = useRef(null);
+    const ttsAudioElRef = useRef(null);
+    const ttsCtxRef = useRef(null);
+    const ttsNextTimeRef = useRef(0);
+    const ttsSourcesRef = useRef(new Set());
+    const ttsStreamDoneRef = useRef(false);
+
+    const stopMironTts = () => {
+        if (ttsAbortRef.current) {
+            try { ttsAbortRef.current.abort(); } catch (_) {}
+            ttsAbortRef.current = null;
+        }
+        if (ttsAudioElRef.current) {
+            try {
+                ttsAudioElRef.current.pause();
+                ttsAudioElRef.current.src = '';
+            } catch (_) {}
+            ttsAudioElRef.current = null;
+        }
+        ttsSourcesRef.current.forEach((src) => {
+            try {
+                src.stop();
+                src.disconnect();
+            } catch (_) {}
+        });
+        ttsSourcesRef.current.clear();
+        if (ttsCtxRef.current) {
+            ttsNextTimeRef.current = ttsCtxRef.current.currentTime;
+        } else {
+            ttsNextTimeRef.current = 0;
+        }
+        ttsStreamDoneRef.current = false;
+        setTtsActiveId(null);
+        setTtsStatus('idle');
+    };
+
+    useEffect(() => {
+        if (!isOpen) stopMironTts();
+    }, [isOpen]);
+
+    useEffect(() => {
+        return () => stopMironTts();
+    }, []);
+
+    const scheduleTtsPcmChunk = (base64Data, sampleRate = 24000, msgId) => {
+        if (!base64Data) return;
+        if (!ttsCtxRef.current) {
+            ttsCtxRef.current = new (window.AudioContext || window.webkitAudioContext)({ sampleRate });
+        }
+        const ctx = ttsCtxRef.current;
+        if (ctx.state === 'suspended') ctx.resume();
+
+        const raw = atob(base64Data);
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        const pcm16 = new Int16Array(bytes.buffer);
+        const sampleCount = pcm16.length;
+        if (sampleCount === 0) return;
+
+        const float32 = new Float32Array(sampleCount);
+        for (let i = 0; i < sampleCount; i++) float32[i] = pcm16[i] / 32768.0;
+
+        const fadeSamples = Math.min(36, Math.floor(sampleCount / 4));
+        for (let i = 0; i < fadeSamples; i++) {
+            const f = i / fadeSamples;
+            float32[i] *= f;
+            float32[sampleCount - 1 - i] *= f;
+        }
+
+        const buffer = ctx.createBuffer(1, sampleCount, sampleRate);
+        buffer.getChannelData(0).set(float32);
+
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctx.destination);
+        ttsSourcesRef.current.add(source);
+
+        source.onended = () => {
+            ttsSourcesRef.current.delete(source);
+            if (ttsStreamDoneRef.current && ttsSourcesRef.current.size === 0) {
+                setTtsActiveId(prev => (prev === msgId ? null : prev));
+                setTtsStatus(prev => (ttsSourcesRef.current.size === 0 ? 'idle' : prev));
+            }
+        };
+
+        const now = ctx.currentTime;
+        if (ttsNextTimeRef.current < now) {
+            ttsNextTimeRef.current = now + 0.12;
+        }
+        source.start(ttsNextTimeRef.current);
+        ttsNextTimeRef.current += buffer.duration;
+    };
+
+    const playSavedAudioUrl = (url, msgId) => {
+        if (!url) return;
+        const audio = new Audio(url);
+        ttsAudioElRef.current = audio;
+        setTtsActiveId(msgId);
+        setTtsStatus('playing');
+        audio.onended = () => {
+            if (ttsAudioElRef.current === audio) {
+                ttsAudioElRef.current = null;
+                setTtsActiveId(null);
+                setTtsStatus('idle');
+            }
+        };
+        audio.onerror = () => {
+            if (ttsAudioElRef.current === audio) {
+                ttsAudioElRef.current = null;
+                setTtsActiveId(null);
+                setTtsStatus('idle');
+            }
+        };
+        audio.play().catch(() => {
+            setTtsActiveId(null);
+            setTtsStatus('idle');
+        });
+    };
+
+    const handleToggleTts = async (msg) => {
+        if (!msg?.id) return;
+        if (ttsActiveId === msg.id && (ttsStatus === 'loading' || ttsStatus === 'playing')) {
+            stopMironTts();
+            return;
+        }
+
+        stopMironTts();
+
+        if (msg.audio_url) {
+            playSavedAudioUrl(msg.audio_url, msg.id);
+            return;
+        }
+
+        if (!ttsCtxRef.current) {
+            ttsCtxRef.current = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+        }
+        if (ttsCtxRef.current.state === 'suspended') {
+            ttsCtxRef.current.resume().catch(() => {});
+        }
+
+        const ctrl = new AbortController();
+        ttsAbortRef.current = ctrl;
+        ttsStreamDoneRef.current = false;
+        setTtsActiveId(msg.id);
+        setTtsStatus('loading');
+
+        let receivedChunk = false;
+
+        try {
+            await invokeMironTTSStream(
+                {
+                    message_id: msg.id,
+                    text: msg.text,
+                    lang
+                },
+                {
+                    signal: ctrl.signal,
+                    onAudioReady: (audioUrl) => {
+                        if (ctrl.signal.aborted) return;
+                        setMessages(prev => prev.map(item => item.id === msg.id ? { ...item, audio_url: audioUrl } : item));
+                        playSavedAudioUrl(audioUrl, msg.id);
+                    },
+                    onAudioChunk: (b64, sampleRate) => {
+                        if (ctrl.signal.aborted) return;
+                        if (!receivedChunk) {
+                            receivedChunk = true;
+                            setTtsStatus('playing');
+                        }
+                        scheduleTtsPcmChunk(b64, sampleRate, msg.id);
+                    },
+                    onDone: (ev) => {
+                        if (ctrl.signal.aborted) return;
+                        ttsStreamDoneRef.current = true;
+                        if (ev?.audio_url) {
+                            setMessages(prev => prev.map(item => item.id === msg.id ? { ...item, audio_url: ev.audio_url } : item));
+                        }
+                        if (receivedChunk && ttsSourcesRef.current.size === 0) {
+                            setTtsActiveId(null);
+                            setTtsStatus('idle');
+                        }
+                    }
+                }
+            );
+        } catch (err) {
+            if (!ctrl.signal.aborted) {
+                console.warn('[Miron TTS] Playback failed:', err?.message || err);
+                stopMironTts();
+            }
+        }
+    };
 
     // 1. Fetch Threads on Mount & Handle Conversation Handoffs
     useEffect(() => {
@@ -549,7 +774,8 @@ const MironChat = ({
                 snapshots: m.snapshots,
                 quizzes: m.quizzes,
                 flashcards: m.flashcards,
-                ui_command: m.ui_command
+                ui_command: m.ui_command,
+                audio_url: m.audio_url || null
             })));
         } catch (err) {
             console.error("[MironChat] Messages fetch error:", err);
@@ -1167,6 +1393,9 @@ const MironChat = ({
                             setActiveBoardPayload={setActiveBoardPayload}
                             onOpenMathLesson={setActiveMathLesson}
                             onOpenTelemetry={setActiveTelemetry}
+                            ttsActiveId={ttsActiveId}
+                            ttsStatus={ttsStatus}
+                            onToggleTts={handleToggleTts}
                             t={t}
                         />
                     ))
