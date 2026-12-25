@@ -26,6 +26,12 @@ const escapeHtmlText = (str) => String(str || '')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+const svgToDataUri = (svg) => {
+    if (!svg || typeof svg !== 'string') return null;
+    const trimmed = svg.trim();
+    if (!/^<svg\b/i.test(trimmed)) return null;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`;
+};
 
 const personalizeNoteHtml = (rawHtml, userProfile) => {
     if (!rawHtml) return '';
@@ -352,6 +358,15 @@ const CheatSheetViewer = ({
                     </div>
                 ) : pageData?.is_locked ? (
                     <div className="csv-lock-screen">
+                        {svgToDataUri(pageData?.thumbnail_svg || activeMeta?.thumbnail_svg || outline?.thumbnail_svg) && (
+                            <div style={{ width: '160px', aspectRatio: '4 / 3', borderRadius: '14px', overflow: 'hidden', border: '1px solid rgba(255,255,255,0.16)', boxShadow: '0 10px 26px rgba(0,0,0,0.45)', marginBottom: '6px' }}>
+                                <img
+                                    src={svgToDataUri(pageData?.thumbnail_svg || activeMeta?.thumbnail_svg || outline?.thumbnail_svg)}
+                                    alt={activeMeta?.short_title || 'Locked preview'}
+                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                />
+                            </div>
+                        )}
                         <div className="csv-lock-orb">
                             <i className="fas fa-lock"></i>
                         </div>
@@ -464,8 +479,15 @@ const CheatSheetViewer = ({
                         <div className="csv-drawer-body">
                             {groupedSections.map((group) => (
                                 <div className="csv-sec-group" key={group.key}>
-                                    <div className="csv-sec-group-title">
-                                        {formatSectionHeading(group.section_id, group.section_title)}
+                                    <div className="csv-sec-group-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                        {svgToDataUri(group.pages[0]?.thumbnail_svg || outline?.thumbnail_svg) && (
+                                            <img
+                                                src={svgToDataUri(group.pages[0]?.thumbnail_svg || outline?.thumbnail_svg)}
+                                                alt=""
+                                                style={{ width: '36px', height: '27px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0, border: '1px solid rgba(255,255,255,0.14)' }}
+                                            />
+                                        )}
+                                        <span>{formatSectionHeading(group.section_id, group.section_title)}</span>
                                     </div>
                                     {group.pages.map((p) => {
                                         const bp = Array.isArray(p.book_pages) && p.book_pages.length
