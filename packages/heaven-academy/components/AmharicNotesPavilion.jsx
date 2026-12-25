@@ -2,6 +2,12 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { supabase, getCachedBookCover, usePlatform } from '@linkup-platform/sdk-core';
 import CheatSheetViewer from './CheatSheetViewer.jsx';
 import './AmharicNotesPavilion.css';
+const svgToDataUri = (svg) => {
+    if (!svg || typeof svg !== 'string') return null;
+    const trimmed = svg.trim();
+    if (!/^<svg\b/i.test(trimmed)) return null;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`;
+};
 
 const AM_NOTE_RPCS = {
     outline: 'get_amharic_note_chapter_outline',
@@ -217,25 +223,34 @@ const AmharicNotesPavilion = ({ onClose, onSwitchMode = null }) => {
                                         pageNumber: hit.page_number
                                     })}
                                 >
-                                    <div className="anp-ch-top">
-                                        <span className="anp-ch-num">
-                                            {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
-                                        </span>
-                                        <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
-                                            {hit.page_type === 'glossary' && (
-                                                <span className="anp-badge">Dictionary</span>
-                                            )}
-                                            <span className="anp-badge">
-                                                {hit.is_locked ? <><i className="fas fa-lock"></i> Gold</> : `Page ${hit.page_number}`}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div className="anp-ch-title">{hit.short_title || hit.section_title}</div>
-                                    <div className="anp-ch-foot">
-                                        <span>{hit.section_title}</span>
-                                        {Array.isArray(hit.book_pages) && hit.book_pages.length > 0 && (
-                                            <span>Book p.{hit.book_pages.join(', ')}</span>
+                                    <div className="anp-ch-row">
+                                        {svgToDataUri(hit.thumbnail_svg) && (
+                                            <div className="anp-thumb-box">
+                                                <img src={svgToDataUri(hit.thumbnail_svg)} alt={hit.short_title || hit.section_title} loading="lazy" />
+                                            </div>
                                         )}
+                                        <div className="anp-ch-content">
+                                            <div className="anp-ch-top">
+                                                <span className="anp-ch-num">
+                                                    {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
+                                                </span>
+                                                <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                                                    {hit.page_type === 'glossary' && (
+                                                        <span className="anp-badge">Dictionary</span>
+                                                    )}
+                                                    <span className="anp-badge">
+                                                        {hit.is_locked ? <><i className="fas fa-lock"></i> Gold</> : `Page ${hit.page_number}`}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="anp-ch-title">{hit.short_title || hit.section_title}</div>
+                                            <div className="anp-ch-foot">
+                                                <span>{hit.section_title}</span>
+                                                {Array.isArray(hit.book_pages) && hit.book_pages.length > 0 && (
+                                                    <span>Book p.{hit.book_pages.join(', ')}</span>
+                                                )}
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             ))
@@ -267,23 +282,32 @@ const AmharicNotesPavilion = ({ onClose, onSwitchMode = null }) => {
                                         pageNumber: 1
                                     })}
                                 >
-                                    <div className="anp-ch-top">
-                                        <span className="anp-ch-num">Chapter {ch.chapter_num}</span>
-                                        <span className="anp-badge">
-                                            {ch.locked_pages > 0
-                                                ? `${ch.free_pages > 0 ? `${ch.free_pages} Free • ` : ''}${ch.locked_pages} Gold`
-                                                : `${ch.total_pages} Pages`}
-                                        </span>
-                                    </div>
-                                    <div className="anp-ch-title">{ch.chapter_title}</div>
-                                    {ch.plan_summary && (
-                                        <div className="anp-course-meta" style={{ lineHeight: 1.45, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                                            {ch.plan_summary}
+                                    <div className="anp-ch-row">
+                                        {svgToDataUri(ch.thumbnail_svg) && (
+                                            <div className="anp-thumb-box is-chapter">
+                                                <img src={svgToDataUri(ch.thumbnail_svg)} alt={ch.chapter_title} loading="lazy" />
+                                            </div>
+                                        )}
+                                        <div className="anp-ch-content">
+                                            <div className="anp-ch-top">
+                                                <span className="anp-ch-num">Chapter {ch.chapter_num}</span>
+                                                <span className="anp-badge">
+                                                    {ch.locked_pages > 0
+                                                        ? `${ch.free_pages > 0 ? `${ch.free_pages} Free • ` : ''}${ch.locked_pages} Gold`
+                                                        : `${ch.total_pages} Pages`}
+                                                </span>
+                                            </div>
+                                            <div className="anp-ch-title">{ch.chapter_title}</div>
+                                            {ch.plan_summary && (
+                                                <div className="anp-course-meta" style={{ lineHeight: 1.45, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                                                    {ch.plan_summary}
+                                                </div>
+                                            )}
+                                            <div className="anp-ch-foot">
+                                                <span>{ch.total_pages} study pages</span>
+                                                {ch.section_count > 0 && <span>{ch.section_count} sections</span>}
+                                            </div>
                                         </div>
-                                    )}
-                                    <div className="anp-ch-foot">
-                                        <span>{ch.total_pages} study pages</span>
-                                        {ch.section_count > 0 && <span>{ch.section_count} sections</span>}
                                     </div>
                                 </div>
                             ))
