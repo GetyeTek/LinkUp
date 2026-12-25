@@ -14,19 +14,34 @@ export const getBookColor = (title) => {
 
 const BookCard = ({ item, isUniversity, isExamTrigger, isFlashcardTrigger, isCheatSheetTrigger, isAmharicNotesTrigger, previewMode, onClick }) => {
     const { t } = usePlatform();
-    const hasCover = Boolean(item.cover_url);
+    const [coverFailed, setCoverFailed] = React.useState(false);
+
+    React.useEffect(() => {
+        setCoverFailed(false);
+    }, [item.cover_url]);
+
+    const hasCover = Boolean(item.cover_url) && !coverFailed;
     const shouldShowCover = hasCover && !isUniversity;
+    const isSpecialCard = Boolean(isUniversity || isExamTrigger || isFlashcardTrigger || isCheatSheetTrigger || isAmharicNotesTrigger);
+    const cardStyle = (!shouldShowCover && !isSpecialCard)
+        ? { backgroundImage: getBookColor(item.title || item.name || '') }
+        : undefined;
 
     return (
         <div 
             className={`book-immersive ${isExamTrigger ? 'is-stack' : ''} ${isFlashcardTrigger ? 'is-flashcard-stack' : ''} ${isCheatSheetTrigger ? 'is-cheatsheet-stack' : ''} ${isAmharicNotesTrigger ? 'is-amnotes-stack' : ''} ${isUniversity ? 'is-heritage' : ''} ${previewMode ? 'preview-mode' : ''}`}
-            style={{ 
-                backgroundImage: shouldShowCover 
-                    ? `url("${item.cover_url}")` 
-                    : (isUniversity || isExamTrigger || isFlashcardTrigger || isCheatSheetTrigger || isAmharicNotesTrigger ? 'none' : getBookColor(item.title || item.name || '')),
-            }}
+            style={cardStyle}
             onClick={onClick}
         >
+            {shouldShowCover && (
+                <img
+                    src={item.cover_url}
+                    alt={item.title || item.name || ''}
+                    className="book-cover-img"
+                    loading="lazy"
+                    onError={() => setCoverFailed(true)}
+                />
+            )}
             {isExamTrigger ? (
                 !hasCover ? (
                     <div className="exam-stack-content">
@@ -79,14 +94,8 @@ const BookCard = ({ item, isUniversity, isExamTrigger, isFlashcardTrigger, isChe
                         </div>
                     </div>
                 </div>
-            ) : (
-                <div className="info-overlay">
-                    <h3 className="title">{item.title}</h3>
-                    <div className="progress-bar"><div className="progress" style={{ width: '0%' }}></div></div>
-                </div>
-            )}
+            ) : null}
         </div>
     );
 };
-
 export default BookCard;
