@@ -471,6 +471,9 @@
                 <button id="btn-sb-push-all" type="button" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-3.5 py-2 rounded-lg font-black">
                     ☁️ Push All Saved Chapters
                 </button>
+                <button id="btn-sb-backfill-thumbs" type="button" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3.5 py-2 rounded-lg font-black">
+                    🎨 Backfill Missing Covers
+                </button>
             </div>
         </div>
 </section>
@@ -2079,6 +2082,165 @@
                 Omni.toast('Upload error — check logs');
             } finally {
                 btn.disabled = false; btn.textContent = '☁️ Push All Saved Chapters';
+            }
+        };
+        // One-Click Backfill Missing Covers (patches ONLY thumbnail_svg directly in Supabase — zero HTML touched!)
+        document.getElementById('btn-sb-backfill-thumbs').onclick = async function() {
+            const cfg = getSupabaseConfig();
+            if (!cfg.ready) { Omni.toast('Paste Supabase URL & Service Role Key first!'); return; }
+            const runMode = state.activeMode;
+            if (runMode === 'flashcards') {
+                Omni.toast('Switch to Cheat Sheets or Amharic Notes to backfill covers');
+                return;
+            }
+            if (isFactoryRunning) { Omni.toast('Stop the current run first'); return; }
+
+            const mInfo = getModeInfo(runMode);
+            const btn = this;
+            btn.disabled = true; btn.textContent = 'Scanning...';
+            isFactoryRunning = true; isAborted = false;
+            btnMasterLaunch.classList.add('hidden');
+            btnEmergencyAbort.classList.remove('hidden');
+            setFactoryStatus('Backfilling', 'bg-amber-950 text-amber-300 border-amber-700');
+            switchDeck('mission');
+
+            let warmSession = null;
+            let updatedChapters = 0, updatedPages = 0, failed = 0;
+
+            try {
+                await refreshProfileHealth();
+                const parentRes = await sbFetch('/rest/v1/' + mInfo.parentTable + '?select=id,course_code,chapter_num,chapter_title,thumbnail_svg&is_published=eq.true&order=course_code.asc,chapter_num.asc', { method: 'GET' });
+                const allParents = await parentRes.json();
+                if (!Array.isArray(allParents) || allParents.length === 0) {
+                    log('THUMBS', 'No published chapters found in ' + mInfo.parentTable, 'text-amber-300');
+                    Omni.toast('No chapters found');
+                    return;
+                }
+
+                // Collect only chapters missing a chapter cover or with any page missing a cover
+                const workList = [];
+                for (let i = 0; i < allParents.length; i++) {
+                    const ch = allParents[i];
+                    const pgRes = await sbFetch('/rest/v1/' + mInfo.pageTable + '?select=id,section_id,section_title,short_title,page_type,thumbnail_svg&' + mInfo.fkCol + '=eq.' + encodeURIComponent(ch.id) + '&order=page_number.asc', { method: 'GET' });
+                    const pgs = await pgRes.json();
+                    if (!Array.isArray(pgs) || pgs.length === 0) continue;
+                    const missingAny = !ch.thumbnail_svg || pgs.some(function(p) { return !p.thumbnail_svg; });
+                    if (missingAny) workList.push({ chapter: ch, pages: pgs });
+                }
+
+                if (workList.length === 0) {
+                    log('THUMBS', '✅ All ' + allParents.length + ' ' + mInfo.label + ' chapters already have covers!', 'text-emerald-300 font-bold');
+                    Omni.toast('All chapters already have covers!');
+                    return;
+                }
+
+                const leased = new Set();
+                const prof = acquireNextFreeHealthyProfile(leased, null);
+                if (!prof) {
+                    log('THUMBS', '🛑 No healthy AI Studio profile available.', 'text-rose-400 font-bold');
+                    return;
+                }
+                const activeModel = getActiveModelForProfile(prof.id);
+                log('THUMBS', '🎨 Backfilling covers for ' + workList.length + ' ' + mInfo.label + ' chapter(s) using ' + prof.name + '...', 'text-cyan-300 font-bold');
+
+                warmSession = await Omni.studio.createSession({ profile: prof.id, model: activeModel, temporaryChat: true });
+                await warmSession.configure({
+                    thinkingLevel: 'Low',
+                    temporaryChat: true,
+                    sysTitle: 'LinkUp SVG Cover Artist',
+                    sysPrompt: 'You are an expert educational vector illustrator. Output ONLY compact, self-contained 4:3 SVG mini-poster covers wrapped in the requested HTML comment tags — zero prose, zero markdown fences, zero <script>, zero <style>, zero <foreignObject>, zero external URLs, zero CSS variables (use baked-in rich hex colors & linearGradient/radialGradient only). Keep focal graphics centered inside the middle 75% of viewBox="0 0 320 240" with preserveAspectRatio="xMidYMid slice". ZERO tiny text or sentences (at most 0-3 giant bold symbols/formula >= 28px). Every cover must look bold, luminous, distinct, and pop in both dark and light app cards.',
+                    model: activeModel
+                });
+
+                for (let i = 0; i < workList.length; i++) {
+                    if (isAborted) break;
+                    const { chapter, pages } = workList[i];
+                    const secMap = new Map();
+                    pages.forEach(function(p) {
+                        const secId = String(p.section_id || '').trim() || ('sec_' + (secMap.size + 1));
+                        if (!secMap.has(secId)) {
+                            secMap.set(secId, {
+                                section_id: secId,
+                                section_title: p.section_title || p.short_title || ('Section ' + secId),
+                                topics: [],
+                                hasGlossary: false
+                            });
+                        }
+                        const info = secMap.get(secId);
+                        if (p.short_title && info.topics.length < 4 && !info.topics.includes(p.short_title)) info.topics.push(p.short_title);
+                        if (p.page_type === 'glossary') info.hasGlossary = true;
+                    });
+                    const sectionsList = Array.from(secMap.values());
+                    const secLines = sectionsList.map(function(s) {
+                        return '- section_id "' + s.section_id + '": ' + s.section_title + (s.topics.length ? (' (' + s.topics.join('; ') + ')') : '') + (s.hasGlossary ? ' [has glossary]' : '');
+                    }).join('\n');
+
+                    const prompt = 'Create scalable 4:3 SVG covers for ' + chapter.course_code.replace(/_/g, ' ') + ' Chapter ' + chapter.chapter_num + ': ' + chapter.chapter_title + '.\n\n' +
+                        '1) ONE Chapter Cover wrapped in:\n<!-- CS_CHAPTER_THUMB_START -->\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">...</svg>\n<!-- CS_CHAPTER_THUMB_END -->\n\n' +
+                        '2) ONE distinct Section Cover for EACH section below wrapped in:\n<!-- CS_SECTION_THUMB_START {"section_id":"EXACT_ID"} -->\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">...</svg>\n<!-- CS_SECTION_THUMB_END -->\n\n' +
+                        'Sections:\n' + secLines + '\n\n' +
+                        'Output ONLY the comment-wrapped SVG blocks with no extra text.';
+
+                    btn.textContent = 'Cover ' + (i + 1) + '/' + workList.length + '...';
+                    document.getElementById('label-chapter-prog').textContent = 'Covers: ' + (i + 1) + '/' + workList.length + ' (' + chapter.course_code + ' Ch ' + chapter.chapter_num + ')';
+                    try {
+                        if (i > 0 && warmSession.newChat) await warmSession.newChat();
+                        const res = await warmSession.send({ prompt: prompt, attachments: [], label: 'Covers ' + chapter.course_code + ' Ch ' + chapter.chapter_num });
+                        const pack = extractThumbnailsFromBatch(res?.output || '');
+                        const fallbackFirst = pack.sections.values().next().value || '';
+                        const finalChapterSvg = pack.chapterSvg || fallbackFirst || '';
+
+                        if (!finalChapterSvg && pack.sections.size === 0) {
+                            failed++;
+                            log('THUMBS', '⚠️ No valid SVGs parsed for ' + chapter.course_code + ' Ch ' + chapter.chapter_num, 'text-amber-300');
+                            continue;
+                        }
+
+                        // PATCH ONLY thumbnail_svg on parent row (never touch other columns!)
+                        if (finalChapterSvg) {
+                            await sbFetch('/rest/v1/' + mInfo.parentTable + '?id=eq.' + encodeURIComponent(chapter.id), {
+                                method: 'PATCH',
+                                headers: { 'Prefer': 'return=minimal' },
+                                body: JSON.stringify({ thumbnail_svg: finalChapterSvg })
+                            });
+                        }
+
+                        // PATCH ONLY thumbnail_svg on each page row belonging to each section
+                        let chPatchedPages = 0;
+                        for (let sIdx = 0; sIdx < sectionsList.length; sIdx++) {
+                            const sec = sectionsList[sIdx];
+                            const secSvg = pack.sections.get(sec.section_id) || finalChapterSvg;
+                            if (!secSvg) continue;
+                            await sbFetch('/rest/v1/' + mInfo.pageTable + '?' + mInfo.fkCol + '=eq.' + encodeURIComponent(chapter.id) + '&section_id=eq.' + encodeURIComponent(sec.section_id), {
+                                method: 'PATCH',
+                                headers: { 'Prefer': 'return=minimal' },
+                                body: JSON.stringify({ thumbnail_svg: secSvg })
+                            });
+                            chPatchedPages += pages.filter(function(p) { return String(p.section_id || '').trim() === sec.section_id; }).length;
+                        }
+
+                        updatedChapters++;
+                        updatedPages += chPatchedPages;
+                        log('THUMBS', '✅ ' + chapter.course_code + ' Ch ' + chapter.chapter_num + ': chapter cover + ' + pack.sections.size + ' section cover(s) patched (' + chPatchedPages + ' pg)!', 'text-emerald-300 font-bold');
+                    } catch (err) {
+                        failed++;
+                        log('THUMBS', '❌ ' + chapter.course_code + ' Ch ' + chapter.chapter_num + ': ' + err.message, 'text-rose-400');
+                    }
+                }
+
+                refreshSupabaseBadge('Backfilled ' + updatedChapters + ' Ch', 'bg-emerald-950 text-emerald-300 border-emerald-600');
+                log('THUMBS', '🏁 Backfill complete: ' + updatedChapters + ' chapter(s), ' + updatedPages + ' page(s) covered' + (failed ? (', ' + failed + ' failed') : '') + '. Run link-study-content.yml to refresh Related Feed!', 'text-emerald-300 font-bold');
+                Omni.toast('Covered ' + updatedChapters + ' ch!');
+            } catch (e) {
+                log('THUMBS', '💥 Backfill error: ' + e.message, 'text-rose-400');
+                Omni.toast('Backfill error — check logs');
+            } finally {
+                if (warmSession) { try { await warmSession.close(); } catch (_) {} }
+                isFactoryRunning = false;
+                btnMasterLaunch.classList.remove('hidden');
+                btnEmergencyAbort.classList.add('hidden');
+                setFactoryStatus('Idle', 'bg-slate-800/80 text-slate-300 border-white/10');
+                btn.disabled = false; btn.textContent = '🎨 Backfill Missing Covers';
             }
         };
         document.getElementById('input-model').onchange = function() { state.model = this.value.trim(); saveState(); };
