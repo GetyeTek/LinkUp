@@ -1184,7 +1184,7 @@ const App = () => {
                           setMironDeepLink(null);
                         }} 
                         mironAvatarUrl={mironAvatarUrl} 
-                      /></MironLiveSession>
+                      />
                   )}
 
                   <BottomNavigation activeTab={activeTab} setActiveTab={handleTabChange} hasActiveLive={hasActiveLive} connectUnreadCount={connectUnreadCount} />
