@@ -14,10 +14,10 @@
     flex-direction: column;
     justify-content: flex-end;
     padding-top: 0.65rem;
-    padding-bottom: 1.65rem;
+    padding-bottom: 0;
 }
-.library-fade-overlay { position: absolute; bottom: 0; left: 0; right: 0; height: 32%; z-index: 20; pointer-events: none; mask-image: linear-gradient(to top, transparent, black 50%); -webkit-mask-image: linear-gradient(to top, transparent, black 50%); }
-.expand-prompt { position: absolute; bottom: 0.55rem; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 0.4rem; font-size: 0.7rem; color: var(--text-secondary-dark); background-color: rgba(0,0,0,0.42); backdrop-filter: blur(6px); padding: 0.2rem 0.65rem; border-radius: 9999px; }
+.library-fade-overlay { position: absolute; bottom: 0; left: 0; right: 0; height: 24%; z-index: 20; pointer-events: none; mask-image: linear-gradient(to top, transparent, black 50%); -webkit-mask-image: linear-gradient(to top, transparent, black 50%); }
+.expand-prompt { position: absolute; bottom: 0.2rem; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 0.35rem; font-size: 0.68rem; font-weight: 600; color: #f3f4f6; background-color: rgba(12, 12, 14, 0.76); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(8px); padding: 0.18rem 0.65rem; border-radius: 9999px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); white-space: nowrap; }
 .expand-prompt .material-symbols-outlined { font-size: 0.875rem; }
 .study-section { padding: 1rem; }
 
@@ -260,6 +260,292 @@
     transition: all 0.2s;
 }
 
+/* --- STUDY PULSE BENTO HUD & QUICK JUMP --- */
+.study-pulse-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    margin-top: 0.15rem;
+}
+
+.study-bento-hud {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 0.75rem;
+    align-items: stretch;
+}
+
+.bento-rhythm-card {
+    background: radial-gradient(circle at top left, rgba(66, 215, 184, 0.12), transparent 62%), var(--surface-dark);
+    border: 1px solid var(--border-color);
+    border-radius: 18px;
+    padding: 0.85rem 0.9rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.75rem;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+}
+
+.bento-rhythm-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.bento-kicker {
+    display: block;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    color: var(--text-secondary-dark);
+}
+
+.bento-rhythm-metric {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    margin-top: 2px;
+}
+
+.bento-rhythm-metric strong {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--text-primary-dark);
+    line-height: 1.1;
+}
+
+.bento-rhythm-metric span {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--accent-teal);
+    background: rgba(66, 215, 184, 0.12);
+    padding: 1px 6px;
+    border-radius: 99px;
+}
+
+.bento-pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent-teal);
+    box-shadow: 0 0 10px rgba(66, 215, 184, 0.7);
+    margin-top: 3px;
+    flex-shrink: 0;
+}
+
+.bento-bars-row {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 0.32rem;
+    align-items: end;
+    height: 58px;
+}
+
+.bento-bar-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    height: 100%;
+}
+
+.bento-bar-track {
+    width: 100%;
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.bento-bar-fill {
+    width: 100%;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.12);
+    transition: height 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bento-bar-col.has-activity .bento-bar-fill {
+    background: linear-gradient(180deg, rgba(66, 215, 184, 0.85) 0%, rgba(13, 148, 136, 0.45) 100%);
+}
+
+.bento-bar-col.is-today .bento-bar-fill {
+    background: linear-gradient(180deg, #5eead4 0%, var(--accent-teal) 100%);
+    box-shadow: 0 0 12px rgba(66, 215, 184, 0.45);
+}
+
+.bento-bar-day {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.58rem;
+    font-weight: 600;
+    color: var(--text-secondary-dark);
+}
+
+.bento-bar-col.is-today .bento-bar-day {
+    color: var(--accent-teal);
+    font-weight: 800;
+}
+
+.bento-metrics-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.bento-mini-tile {
+    flex: 1;
+    background: var(--surface-dark);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 0.68rem 0.78rem;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+}
+
+.bento-mini-tile.is-streak {
+    background: radial-gradient(circle at right top, rgba(255, 171, 64, 0.14), transparent 68%), var(--surface-dark);
+    border-color: rgba(255, 171, 64, 0.22);
+}
+
+.bento-mini-tile.is-score {
+    background: radial-gradient(circle at right top, rgba(250, 204, 21, 0.12), transparent 68%), var(--surface-dark);
+    border-color: rgba(250, 204, 21, 0.2);
+}
+
+.bento-mini-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.bento-mini-tile.is-streak .bento-mini-icon {
+    background: rgba(255, 171, 64, 0.16);
+    color: #ffab40;
+}
+
+.bento-mini-tile.is-score .bento-mini-icon {
+    background: rgba(250, 204, 21, 0.14);
+    color: #facc15;
+}
+
+.bento-mini-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.bento-mini-val {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-primary-dark);
+    line-height: 1.15;
+}
+
+.bento-mini-lbl {
+    font-size: 0.66rem;
+    color: var(--text-secondary-dark);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.study-quick-jump {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.quick-jump-label {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--text-secondary-dark);
+    padding-left: 2px;
+}
+
+.quick-jump-rail {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 0.25rem;
+}
+
+.quick-jump-rail::-webkit-scrollbar {
+    display: none;
+}
+
+.quick-jump-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    background: var(--surface-dark);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary-dark);
+    border-radius: 99px;
+    padding: 0.44rem 0.8rem;
+    font-family: 'Poppins', sans-serif;
+    font-size: 0.76rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.quick-jump-pill:hover,
+.quick-jump-pill.is-active {
+    border-color: var(--accent-teal);
+    background: rgba(66, 215, 184, 0.1);
+}
+
+.quick-jump-pill:active {
+    transform: scale(0.96);
+}
+
+.quick-pill-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-secondary-dark);
+    opacity: 0.7;
+}
+
+.quick-jump-pill.is-active .quick-pill-dot {
+    background: var(--accent-teal);
+    opacity: 1;
+    box-shadow: 0 0 8px rgba(66, 215, 184, 0.65);
+}
+
+.theme-light .bento-rhythm-card,
+.theme-light .bento-mini-tile,
+.theme-light .quick-jump-pill {
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+}
+
+.theme-light .bento-bar-track {
+    background: rgba(0, 0, 0, 0.05);
+}
+
+.theme-light .bento-bar-fill {
+    background: rgba(0, 0, 0, 0.1);
+}
 #study-content .resume-study-card:hover .resume-arrow-box {
     background: var(--accent-teal);
     border-color: var(--accent-teal);
@@ -440,8 +726,8 @@
     }
     .preview-shelf-inner {
         height: auto;
-        min-height: 280px;
-        padding-bottom: 2rem;
+        min-height: 0;
+        padding-bottom: 0;
     }
 
     /* Action Desk Row */
@@ -462,6 +748,19 @@
         height: 100%;
         min-height: 84px;
         box-sizing: border-box;
+    }
+    .study-pulse-shell {
+        grid-column: 1 / -1;
+        margin-top: 0.25rem;
+    }
+
+    .study-bento-hud {
+        grid-template-columns: 1.6fr 1fr;
+        gap: 1.25rem;
+    }
+
+    .bento-metrics-stack {
+        flex-direction: row;
     }
 
     .guidance-path { grid-column: span 12; margin-top: 1rem; }
