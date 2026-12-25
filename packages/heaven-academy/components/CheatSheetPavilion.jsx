@@ -3,9 +3,13 @@ import { supabase, getCachedBookCover, usePlatform } from '@linkup-platform/sdk-
 import CheatSheetViewer from './CheatSheetViewer.jsx';
 import './CheatSheetPavilion.css';
 
-const CheatSheetPavilion = ({ onClose }) => {
+const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
     const { theme, t } = usePlatform();
     const isLight = theme === 'light';
+
+    useEffect(() => {
+        try { localStorage.setItem('linkup_last_notes_mode_v1', 'cheat_sheets'); } catch (e) {}
+    }, []);
 
     const [courses, setCourses] = useState([]);
     const [loadingCourses, setLoadingCourses] = useState(true);
@@ -116,6 +120,24 @@ const CheatSheetPavilion = ({ onClose }) => {
                         : t('cheat_sheets', 'Cheat Sheets')}
                 </h2>
             </header>
+            {onSwitchMode && !selectedCourse && (
+                <div className="csp-mode-switch-wrap">
+                    <div className="csp-mode-switch" role="tablist" aria-label="Study shelf switcher">
+                        <button type="button" className="csp-mode-tab active" role="tab" aria-selected="true">
+                            <i className="fas fa-bolt"></i> Cheat Sheets
+                        </button>
+                        <button
+                            type="button"
+                            className="csp-mode-tab"
+                            role="tab"
+                            aria-selected="false"
+                            onClick={() => onSwitchMode('amharic_notes')}
+                        >
+                            <i className="fas fa-book-open"></i> Amharic Notes
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* Instant Search Bar + Dictionary Filter Pill */}
             <div className="csp-search-wrap">
