@@ -200,7 +200,68 @@
     text-transform: uppercase;
 }
 
+/* Cover Image & Fallback Typography Cover */
+.book-cover-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+    display: block;
+}
+
+.book-typography-cover {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    padding: 0.45rem;
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+}
+
+.btc-gold-frame {
+    width: 100%;
+    height: 100%;
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    border-radius: 2px;
+    padding: 0.45rem 0.35rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    text-align: center;
+    background: rgba(0, 0, 0, 0.2);
+}
+
+.btc-course-code {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.52rem;
+    font-weight: 700;
+    color: var(--accent-teal);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.btc-title {
+    font-family: 'Newsreader', serif;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #f8fafc;
+    line-height: 1.2;
+    margin: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.btc-ornament {
+    font-size: 0.65rem;
+    color: rgba(212, 175, 55, 0.7);
+}
+
 /* Preview Modifiers */
-.book-immersive.preview-mode { display: flex; align-items: flex-end; padding: 10px; }
-.book-immersive.preview-mode .info-overlay { opacity: 1; transform: none; background: linear-gradient(to top, rgba(0,0,0,0.9), transparent); }
-.book-immersive.preview-mode h3.title { font-size: 0.7rem; white-space: normal; line-height: 1.2; }
+.book-immersive.preview-mode { overflow: hidden; }
