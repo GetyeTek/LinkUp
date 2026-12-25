@@ -8,9 +8,13 @@ const AM_NOTE_RPCS = {
     page: 'get_amharic_note_page'
 };
 
-const AmharicNotesPavilion = ({ onClose }) => {
+const AmharicNotesPavilion = ({ onClose, onSwitchMode = null }) => {
     const { theme, t } = usePlatform();
     const isLight = theme === 'light';
+
+    useEffect(() => {
+        try { localStorage.setItem('linkup_last_notes_mode_v1', 'amharic_notes'); } catch (e) {}
+    }, []);
 
     const [courses, setCourses] = useState([]);
     const [loadingCourses, setLoadingCourses] = useState(true);
@@ -117,6 +121,24 @@ const AmharicNotesPavilion = ({ onClose }) => {
                     </h2>
                 </div>
             </header>
+            {onSwitchMode && !selectedCourse && (
+                <div className="anp-mode-switch-wrap">
+                    <div className="anp-mode-switch" role="tablist" aria-label="Study shelf switcher">
+                        <button
+                            type="button"
+                            className="anp-mode-tab"
+                            role="tab"
+                            aria-selected="false"
+                            onClick={() => onSwitchMode('cheat_sheets')}
+                        >
+                            <i className="fas fa-bolt"></i> Cheat Sheets
+                        </button>
+                        <button type="button" className="anp-mode-tab active" role="tab" aria-selected="true">
+                            <i className="fas fa-book-open"></i> Amharic Notes
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <div className="anp-search-wrap">
                 <div className="anp-search-box">
