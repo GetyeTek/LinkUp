@@ -54,7 +54,6 @@ const BookShelf = ({ items, isUniversity, previewMode, onBookClick, onExamTrigge
                                     isCheatSheetTrigger={item.isCheatSheetTrigger}
                                     isAmharicNotesTrigger={item.isAmharicNotesTrigger}
                                     previewMode={true}
-                                    onClick={(e) => handleAction(e, item)}
                                 />
                             </div>
                         ))
