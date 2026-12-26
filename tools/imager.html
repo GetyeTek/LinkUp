@@ -238,6 +238,9 @@
                     <button id="btn-sync-publish-cloud" class="hidden bg-cyan-950 hover:bg-cyan-900 text-cyan-200 border border-cyan-700/70 text-xs font-bold px-2.5 py-1.5 rounded-lg transition" title="Sync published micro_lessons status from Supabase">
                         ☁️ Sync Cloud
                     </button>
+                    <button id="btn-backfill-director-meta" class="hidden bg-amber-950 hover:bg-amber-900 text-amber-200 border border-amber-600/70 text-xs font-bold px-2.5 py-1.5 rounded-lg transition" title="Backfill chapter_title, section_id, book_pages & English keywords for already-directed scripts (audio-safe)">
+                        🏷️ Backfill Meta
+                    </button>
                     <button id="btn-toggle-manual-paste" class="bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition">
                         📋 Manual JSON
                     </button>
@@ -5056,11 +5059,13 @@
             const pBanner = document.getElementById('params-mode-banner');
             const pLabel = document.getElementById('params-mode-label');
             const syncCloudBtn = document.getElementById('btn-sync-publish-cloud');
+            const backfillMetaBtn = document.getElementById('btn-backfill-director-meta');
             if (pImg) pImg.classList.toggle('hidden', mode !== 'image');
             if (pBnd) pBnd.classList.toggle('hidden', !isBounds);
             if (pDir) pDir.classList.toggle('hidden', !isDirector);
             if (pPub) pPub.classList.toggle('hidden', !isPublish);
             if (syncCloudBtn) syncCloudBtn.classList.toggle('hidden', !isPublish);
+            if (backfillMetaBtn) backfillMetaBtn.classList.toggle('hidden', !(isDirector || isPublish));
             if (pBanner && pLabel) {
                 pBanner.className = 'bg-[#161B22] border rounded-xl px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ' +
                     (isPublish ? 'border-cyan-500/40' : (isDirector ? 'border-emerald-500/40' : (isBounds ? 'border-indigo-500/40' : 'border-sky-500/30')));
@@ -6996,7 +7001,376 @@
                 applyModeUI();
             }
         }
-        // =========================================================================
+                // Fast Parallel Metadata-Only Backfill for Already-Directed Scripts (100% Audio-Safe!)
+        function buildBackfillScriptExcerpt(rawScript) {
+            const clean = String(rawScript || '')
+                .replace(/\[\[(?:cue|call):[^\]]*\]\]/gi, ' ')
+                .replace(/<\s*(?:short\s+pause|long\s+pause|pause|laugh(?:s|ing)?|chuckle(?:s|ing)?|giggle(?:s|ing)?|sigh(?:s|ing)?|breath(?:e|ing)?|deep\s+breath|inhale|exhale|gasp(?:s|ing)?|yawn(?:s|ing)?|cough(?:s|ing)?|throat[\s\-]clearing|whisper(?:s|ing)?|snort(?:s|ing)?|hum(?:s|ming)?|pause\s+\d+(?:\.\d+)?s?)\s*>/gi, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            if (clean.length <= 2400) return clean;
+            const head = clean.slice(0, 1000);
+            const midStart = Math.max(1000, Math.floor(clean.length / 2) - 350);
+            const mid = clean.slice(midStart, midStart + 700);
+            const tail = clean.slice(-700);
+            return head + '\n...\n' + mid + '\n...\n' + tail;
+        }
+
+        function buildBackfillVisualSummary(directedData) {
+            const lines = [];
+            const htmlAssets = Array.isArray(directedData.html_assets) ? directedData.html_assets : [];
+            const htmlTitles = htmlAssets.map(h => String(h && h.title || '').trim()).filter(Boolean);
+            if (htmlTitles.length > 0) {
+                lines.push('HTML Scenes: ' + htmlTitles.join(' | '));
+            }
+            const bImgs = (directedData.bounds_manifest && Array.isArray(directedData.bounds_manifest.images))
+                ? directedData.bounds_manifest.images : [];
+            const nodeSnips = [];
+            bImgs.forEach(function(im) {
+                (Array.isArray(im && im.nodes) ? im.nodes : []).forEach(function(n) {
+                    const lbl = String(n && n.label || '').trim();
+                    const sum = String(n && n.summary || '').trim();
+                    if (lbl || sum) nodeSnips.push(lbl + (sum ? (': ' + sum) : ''));
+                });
+            });
+            if (nodeSnips.length > 0) {
+                lines.push('Illustrated Concepts: ' + nodeSnips.join(' | ').slice(0, 1400));
+            }
+            return lines.join('\n') || '(none)';
+        }
+
+        function hasCompleteDirectorMetadata(d) {
+            if (!d || typeof d !== 'object') return false;
+            const hasChTitle = !!(d.chapter_title && String(d.chapter_title).trim());
+            const hasSec = !!(d.section_id && String(d.section_id).trim());
+            const hasPages = Array.isArray(d.book_pages) && d.book_pages.length > 0;
+            const hasKw = Array.isArray(d.keywords) && d.keywords.length > 0;
+            return hasChTitle && hasSec && hasPages && hasKw;
+        }
+
+        async function runDirectorMetadataBackfill() {
+            if (isFactoryRunning) { Omni.toast('Stop the current run first!'); return; }
+            const dirRoot = getDirectorOutputRoot();
+            const creds = getPublishCreds();
+            const hasSupabase = !!(creds.supaUrl && creds.supaKey);
+
+            if (!window.Omni || !window.Omni.python) {
+                Omni.toast('Python bridge unavailable');
+                return;
+            }
+
+            isFactoryRunning = true;
+            isAborted = false;
+            sessionVerifyLockedProfiles.clear();
+            await refreshProfileHealth();
+            switchDeck('mission');
+            btnMasterLaunch.classList.add('hidden');
+            btnEmergencyAbort.classList.remove('hidden');
+            setFactoryStatus('Scanning Directed JSONs...', 'bg-amber-900 text-amber-200 border-amber-600');
+
+            const warmWorkerSessions = {};
+            let patchedLocal = 0;
+            let patchedDb = 0;
+            let skippedComplete = 0;
+            let failed = 0;
+            let missingDbRow = 0;
+
+            try {
+                // 1. Discover every Video_Directed/<COURSE>/*.json on disk
+                const pyList = [
+                    'import os, json',
+                    'root = ' + JSON.stringify(dirRoot),
+                    'files = []',
+                    'if os.path.isdir(root):',
+                    '    for cc in sorted(os.listdir(root)):',
+                    '        cdir = os.path.join(root, cc)',
+                    '        if not os.path.isdir(cdir):',
+                    '            continue',
+                    '        for fn in sorted(os.listdir(cdir)):',
+                    '            if fn.lower().endswith(".json"):',
+                    '                files.append({"course_code": cc.upper(), "fileName": fn, "path": os.path.join(cdir, fn)})',
+                    'print("META_FILES:" + json.dumps(files))'
+                ].join('\n');
+                const listOut = await runPythonCapture(pyList);
+                const listLine = String(listOut || '').split(/\r?\n/).find(l => l.startsWith('META_FILES:'));
+                if (!listLine) throw new Error('Could not scan ' + dirRoot);
+                const allFiles = JSON.parse(listLine.slice(11));
+
+                if (allFiles.length === 0) {
+                    log('META', 'No directed JSON files found in ' + dirRoot, 'text-amber-300');
+                    Omni.toast('No directed JSONs found');
+                    return;
+                }
+
+                // 2. Keep only scripts missing any of chapter_title, section_id, book_pages, keywords
+                const workQueue = [];
+                for (let i = 0; i < allFiles.length; i++) {
+                    const f = allFiles[i];
+                    try {
+                        const raw = await Omni.fs.read(f.path);
+                        if (!raw) continue;
+                        const data = JSON.parse(raw);
+                        if (hasCompleteDirectorMetadata(data)) {
+                            skippedComplete++;
+                        } else {
+                            workQueue.push({ file: f, data: data });
+                        }
+                    } catch (_) {}
+                }
+
+                log('META', '🏷️ Scanned ' + allFiles.length + ' directed script(s): ' + workQueue.length + ' need metadata, ' + skippedComplete + ' already complete.' + (hasSupabase ? ' (Supabase live PATCH enabled)' : ' (Local JSON only — add DB creds in Params for instant DB sync!)'), 'text-amber-300 font-bold');
+
+                if (workQueue.length === 0) {
+                    Omni.toast('All ' + allFiles.length + ' scripts already have full metadata!');
+                    return;
+                }
+
+                // Cache chapter TOC lookups so 12 episodes in the same chapter read the .md file only ONCE
+                const tocCache = new Map();
+                async function getCachedToc(courseCode, chNum) {
+                    const key = courseCode + '__' + chNum;
+                    if (tocCache.has(key)) return tocCache.get(key);
+                    const info = await loadChapterTocForJob({ course_code: courseCode, chapter: chNum });
+                    tocCache.set(key, info);
+                    return info;
+                }
+
+                const total = workQueue.length;
+                let doneCount = 0;
+                const limit = Math.max(1, parseInt(state.concurrencyLimit, 10) || 1);
+                const slots = Math.min(limit, total);
+                const cardsGrid = document.getElementById('worker-cards-grid');
+                cardsGrid.innerHTML = '';
+                const slotUIs = [];
+                for (let i = 0; i < slots; i++) {
+                    const card = document.createElement('div');
+                    card.className = 'bg-[#161B22] border border-amber-800/70 rounded-xl p-3 space-y-1.5';
+                    card.innerHTML = '<div class="flex items-center justify-between text-xs"><span class="font-bold text-white flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>Meta ' + (i + 1) + '</span><span class="slot-badge text-[10px] text-gray-400">Idle</span></div><div class="slot-task text-[11px] text-amber-300 font-semibold truncate">Waiting...</div><div class="slot-prog text-[10px] text-gray-400 truncate">Ready</div>';
+                    cardsGrid.appendChild(card);
+                    slotUIs.push({ badge: card.querySelector('.slot-badge'), task: card.querySelector('.slot-task'), prog: card.querySelector('.slot-prog') });
+                }
+
+                setFactoryStatus('Backfilling Metadata', 'bg-amber-900 text-amber-200 border-amber-600');
+                document.getElementById('stat-active-workers').innerText = slots + ' Active';
+                document.getElementById('label-job-prog').innerText = 'Meta Backfill: 0/' + total + ' Scripts';
+                document.getElementById('label-img-prog').innerText = '0 of ' + total + ' (0%)';
+                document.getElementById('bar-img-prog').style.width = '0%';
+
+                const leased = new Set();
+                async function metaWorkerLoop(slotIdx) {
+                    let assignedId = null;
+                    const ui = slotUIs[slotIdx];
+                    while (workQueue.length > 0 && !isAborted) {
+                        await refreshProfileHealth();
+                        if (assignedId && !isProfileHealthyForDirector(assignedId)) {
+                            if (warmWorkerSessions[assignedId]) { try { await warmWorkerSessions[assignedId].close(); } catch (_) {} warmWorkerSessions[assignedId] = null; }
+                            assignedId = null;
+                        }
+                        const profile = acquireNextFreeHealthyDirectorProfile(leased, assignedId);
+                        if (!profile) {
+                            if (getEnabledProfiles().filter(p => isProfileHealthyForDirector(p.id)).length === 0) {
+                                log('META', '🛑 All profiles hit quota or verification lock! Re-run later to resume cleanly.', 'text-rose-400 font-bold');
+                                break;
+                            }
+                            await new Promise(r => setTimeout(r, 900));
+                            continue;
+                        }
+                        assignedId = profile.id;
+                        const task = workQueue.shift();
+                        if (!task) { leased.delete(profile.id); break; }
+
+                        const { file, data } = task;
+                        const cc = String(data.course_code || file.course_code || '').trim().toUpperCase();
+                        const chNum = parseInt(data.chapter_number, 10) || 1;
+                        const scNum = parseInt(data.script_number, 10) || 1;
+                        const secTitle = String(data.section_title || file.fileName).trim();
+                        const label = cc + ' Ch' + chNum + ' Sc' + scNum;
+                        let activeModel = getActiveDirectorModelForProfile(profile.id);
+
+                        if (ui) { ui.badge.innerText = profile.name; ui.task.innerText = label; ui.prog.innerText = 'Loading TOC & classifying...'; }
+
+                        try {
+                            const tocInfo = await getCachedToc(cc, chNum);
+                            const tocText = tocInfo ? tocInfo.tocText : '(No TOC file found — leave section_id empty unless stated in the title/script.)';
+                            const excerpt = buildBackfillScriptExcerpt(data.script_raw || '');
+                            const visualSummary = buildBackfillVisualSummary(data);
+
+                            let session = warmWorkerSessions[profile.id] || null;
+                            if (!session) {
+                                session = await Omni.studio.createSession({ profile: profile.id, model: activeModel, temporaryChat: true });
+                                warmWorkerSessions[profile.id] = session;
+                            } else if (session.newChat) {
+                                await session.newChat();
+                            }
+                            await session.configure({
+                                thinkingLevel: 'Low',
+                                temporaryChat: true,
+                                model: activeModel,
+                                sysTitle: 'MicroLesson Metadata Classifier',
+                                sysPrompt: 'You are a surgical textbook taxonomy classifier. Given a lean Chapter TOC, episode title, clean voiceover script excerpt, and English diagram/HTML summaries, output ONLY ONE raw valid JSON object (no prose, no markdown explanation) matching the exact schema. Match section_id/section_ids strictly verbatim from the provided TOC (never invent fake IDs like "Ep 1"). Provide 6-10 crisp lowercase ENGLISH exam keywords actually covered in this episode.'
+                            });
+
+                            const prompt = [
+                                'Classify this episode accurately using ALL clues below.',
+                                'Course: ' + cc + ' | Chapter: ' + chNum + ' | Script: ' + scNum,
+                                'Episode Title: ' + secTitle,
+                                '',
+                                '--- CHAPTER TABLE OF CONTENTS ---',
+                                tocText,
+                                '',
+                                '--- VISUAL DIAGRAMS & HTML SCENES (ENGLISH) ---',
+                                visualSummary,
+                                '',
+                                '--- VOICEOVER SCRIPT EXCERPT (START / MIDDLE / END) ---',
+                                excerpt,
+                                '',
+                                'Output ONLY this exact raw JSON object:',
+                                '{',
+                                '  "chapter_title": "Clean chapter title from TOC (without Chapter X: prefix)",',
+                                '  "section_id": "Primary exact section id from TOC (e.g. 2.1)",',
+                                '  "section_ids": ["Exact matching section id(s) from TOC"],',
+                                '  "book_pages": [10, 14],',
+                                '  "keywords": ["6 to 10 crisp lowercase english exam terms"]',
+                                '}'
+                            ].join('\n');
+
+                            const res = await session.send({ prompt: prompt, attachments: [], label: 'Meta ' + label });
+                            const rawMeta = extractBoundsJsonObject(res && res.output ? res.output : '');
+                            const richMeta = resolveRichMetadata(rawMeta, tocInfo, { course_code: cc, chapter: chNum, section: secTitle });
+
+                            if (!richMeta.chapter_title && !richMeta.section_id && richMeta.keywords.length === 0) {
+                                throw new Error('Classifier returned empty metadata');
+                            }
+
+                            // 1) Patch local Video_Directed JSON immediately (never touches script_raw, html_assets, bounds_manifest!)
+                            data.chapter_title = richMeta.chapter_title;
+                            data.section_id = richMeta.section_id;
+                            data.section_ids = richMeta.section_ids;
+                            data.book_pages = richMeta.book_pages;
+                            data.keywords = richMeta.keywords;
+                            data.metadata = richMeta;
+                            if (!data.asset_summary || typeof data.asset_summary !== 'object') data.asset_summary = {};
+                            data.asset_summary.section_ids = richMeta.section_ids;
+                            data.asset_summary.book_pages = richMeta.book_pages;
+                            data.asset_summary.keywords = richMeta.keywords;
+                            data.updated_at = new Date().toISOString();
+                            await Omni.fs.write(file.path, JSON.stringify(data, null, 2));
+                            patchedLocal++;
+
+                            // 2) Patch ONLY metadata columns on Supabase micro_lessons row ON THE SPOT (100% audio-safe!)
+                            let dbNote = 'local';
+                            if (hasSupabase) {
+                                const findUrl = creds.supaUrl + '/rest/v1/micro_lessons?course_code=eq.' + encodeURIComponent(cc) +
+                                    '&chapter_number=eq.' + chNum + '&script_number=eq.' + scNum +
+                                    '&select=id,asset_summary&limit=1';
+                                const fRes = await fetch(findUrl, {
+                                    headers: { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey }
+                                });
+                                if (!fRes.ok) throw new Error('DB lookup HTTP ' + fRes.status);
+                                const rows = await fRes.json();
+                                if (Array.isArray(rows) && rows[0]) {
+                                    const row = rows[0];
+                                    const mergedSummary = Object.assign(
+                                        {},
+                                        (row.asset_summary && typeof row.asset_summary === 'object') ? row.asset_summary : {},
+                                        {
+                                            section_ids: richMeta.section_ids,
+                                            book_pages: richMeta.book_pages,
+                                            keywords: richMeta.keywords
+                                        }
+                                    );
+                                    const pRes = await fetch(creds.supaUrl + '/rest/v1/micro_lessons?id=eq.' + encodeURIComponent(row.id), {
+                                        method: 'PATCH',
+                                        headers: {
+                                            'Authorization': 'Bearer ' + creds.supaKey,
+                                            'apikey': creds.supaKey,
+                                            'Content-Type': 'application/json'
+                                        },
+                                        body: JSON.stringify({
+                                            chapter_title: richMeta.chapter_title,
+                                            section_id: richMeta.section_id,
+                                            section_ids: richMeta.section_ids,
+                                            book_pages: richMeta.book_pages,
+                                            keywords: richMeta.keywords,
+                                            metadata: richMeta,
+                                            asset_summary: mergedSummary,
+                                            updated_at: new Date().toISOString()
+                                        })
+                                    });
+                                    if (!pRes.ok) throw new Error('DB PATCH HTTP ' + pRes.status);
+                                    patchedDb++;
+                                    dbNote = 'local + DB ✓';
+                                } else {
+                                    missingDbRow++;
+                                    dbNote = 'local (not in DB yet)';
+                                }
+                            }
+
+                            doneCount++;
+                            const pct = Math.round((doneCount / total) * 100);
+                            document.getElementById('label-job-prog').innerText = 'Meta Backfill: ' + doneCount + '/' + total + ' (' + cc + ')';
+                            document.getElementById('label-img-prog').innerText = doneCount + ' of ' + total + ' (' + pct + '%)';
+                            document.getElementById('bar-img-prog').style.width = pct + '%';
+                            log(profile.name, '✅ ' + label + ' → sec=' + (richMeta.section_id || '?') + ' p=[' + richMeta.book_pages.join(',') + '] kw=' + richMeta.keywords.length + ' (' + dbNote + ')', 'text-emerald-300');
+                        } catch (err) {
+                            const errType = detectImageErrorType(err.message);
+                            if (errType === 'QUOTA') {
+                                const qInfo = markProfileDirectorQuotaExhausted(profile.id, activeModel, err.message);
+                                if (warmWorkerSessions[profile.id]) { try { await warmWorkerSessions[profile.id].close(); } catch (_) {} warmWorkerSessions[profile.id] = null; }
+                                assignedId = null;
+                                workQueue.unshift(task);
+                                log(profile.name, qInfo.canFallback ? ('⚠️ Quota hit — failing over to fallback model') : ('🔴 Quota hit — rotating profile'), 'text-amber-300');
+                            } else if (errType === 'VERIFY') {
+                                quarantineProfileVerify(profile.id, err.message);
+                                if (warmWorkerSessions[profile.id]) { try { await warmWorkerSessions[profile.id].close(); } catch (_) {} warmWorkerSessions[profile.id] = null; }
+                                assignedId = null;
+                                workQueue.unshift(task);
+                            } else {
+                                task._metaFails = (task._metaFails || 0) + 1;
+                                if (task._metaFails <= 1) {
+                                    workQueue.push(task);
+                                    log(profile.name, '⚠️ Retry queued for ' + label + ': ' + err.message, 'text-amber-300');
+                                } else {
+                                    failed++;
+                                    log(profile.name, '❌ Failed ' + label + ': ' + err.message, 'text-rose-400');
+                                }
+                            }
+                        } finally {
+                            leased.delete(profile.id);
+                        }
+                    }
+                    if (ui) { ui.badge.innerText = 'Done'; ui.task.innerText = 'Finished'; ui.prog.innerText = 'Idle'; }
+                }
+
+                const runners = [];
+                for (let s = 0; s < slots; s++) runners.push(metaWorkerLoop(s));
+                await Promise.all(runners);
+
+                if (isAborted) {
+                    setFactoryStatus('Aborted', 'bg-rose-900 text-rose-300 border-rose-700');
+                } else {
+                    setFactoryStatus('Meta Backfill Complete', 'bg-emerald-900 text-emerald-300 border-emerald-700');
+                    log('META', '🏁 Backfill finished! Local updated: ' + patchedLocal + ' | DB patched: ' + patchedDb + ' | Skipped complete: ' + skippedComplete + (missingDbRow ? (' | Not in DB yet: ' + missingDbRow) : '') + (failed ? (' | Failed: ' + failed) : '') + '. Run link-study-content.yml next!', 'text-emerald-300 font-extrabold');
+                    Omni.toast('🏷️ Updated ' + patchedLocal + ' script(s)!');
+                    Omni.vibrate(200);
+                }
+            } catch (e) {
+                log('META', '💥 Backfill error: ' + e.message, 'text-rose-400');
+                Omni.toast('Meta backfill error — check logs');
+            } finally {
+                for (const s of Object.values(warmWorkerSessions)) {
+                    if (s) { try { await s.close(); } catch (_) {} }
+                }
+                isFactoryRunning = false;
+                btnMasterLaunch.classList.remove('hidden');
+                btnEmergencyAbort.classList.add('hidden');
+                document.getElementById('stat-active-workers').innerText = '0 Active';
+                applyModeUI();
+            }
+        }
+
+        document.getElementById('btn-backfill-director-meta').onclick = runDirectorMetadataBackfill;
+// =========================================================================
         // 10C. MODE #4: PUBLISH ENGINE (TRINITY QC + WEBP + GITHUB RELEASES + SUPABASE)
         // =========================================================================
         function getPublishCreds() {
