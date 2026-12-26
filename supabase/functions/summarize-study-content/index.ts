@@ -3,9 +3,18 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-const DEFAULT_MODEL = (Deno.env.get("SUMMARY_MODEL") || "gemini-3.1-flash-lite").trim();
-const DEFAULT_BATCH_SIZE = Math.max(1, Math.min(12, parseInt(Deno.env.get("SUMMARY_BATCH_SIZE") || "6", 10) || 6));
-const MAX_KEY_ROTATIONS = 6;
+const DEFAULT_MODEL = (Deno.env.get("SUMMARY_MODEL") || "").trim();
+const DEFAULT_BATCH_SIZE = Math.max(1, Math.min(12, parseInt(Deno.env.get("SUMMARY_BATCH_SIZE") || "5", 10) || 5));
+const KEYS_PER_MODEL = 2;
+const FALLBACK_LADDER = [
+  { model_id: "gemini-flash-lite-latest", needs_non_selective: false },
+  { model_id: "gemini-2.5-flash-lite", needs_non_selective: true },
+  { model_id: "gemini-3.1-flash-lite-preview", needs_non_selective: false },
+  { model_id: "gemini-3.1-flash-lite", needs_non_selective: false },
+  { model_id: "gemini-3.5-flash-lite", needs_non_selective: false },
+  { model_id: "gemini-2.5-flash", needs_non_selective: true },
+  { model_id: "gemini-3-flash-preview", needs_non_selective: false },
+];
 const REQUEST_TIMEOUT_MS = 32000;
 const MAX_SOURCE_CHARS = 9000;
 
@@ -100,21 +109,25 @@ function isUuidLike(s: string): boolean {
 }
 
 function classifyGeminiError(status: number, body: string): {
-  kind: "quota_hard" | "quota_rate" | "bad_key" | "transient" | "bad_request";
+  kind: "quota_hard" | "quota_rate" | "bad_key" | "transient" | "bad_model" | "bad_request";
   cooldownSec: number;
   detail: string;
 } {
   const compact = String(body || "").replace(/\s+/g, " ").trim();
   const low = compact.toLowerCase();
 
+  if (status === 404 || (status === 400 && /not found|not supported for generatecontent|unknown model|invalid model/i.test(low))) {
+    return { kind: "bad_model", cooldownSec: 0, detail: compact.slice(0, 260) };
+  }
   if (status === 429 || low.includes("resource_exhausted") || low.includes("quota")) {
     const isHard = /limit\s*[:=]\s*0\b/i.test(compact) || /perday|daily/i.test(compact);
     const delayMatch = compact.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i)
       || compact.match(/retry in\s+(\d+(?:\.\d+)?)s/i);
-    const parsedDelay = delayMatch ? Math.ceil(parseFloat(delayMatch[1])) : 45;
+    // Keep generic quota cooldown at 120s so dead keys don't loop every 30s AND live Miron traffic isn't starved
+    const parsedDelay = delayMatch ? Math.min(120, Math.max(30, Math.ceil(parseFloat(delayMatch[1])))) : 120;
     return {
       kind: isHard ? "quota_hard" : "quota_rate",
-      cooldownSec: isHard ? 1800 : Math.min(90, Math.max(20, parsedDelay)),
+      cooldownSec: isHard ? 900 : parsedDelay,
       detail: compact.slice(0, 260),
     };
   }
@@ -124,7 +137,7 @@ function classifyGeminiError(status: number, body: string): {
   if (status === 400) {
     return { kind: "bad_request", cooldownSec: 0, detail: compact.slice(0, 260) };
   }
-  return { kind: "transient", cooldownSec: 15, detail: compact.slice(0, 260) };
+  return { kind: "transient", cooldownSec: 20, detail: compact.slice(0, 260) };
 }
 
 function wordCount(str: string): number {
@@ -356,128 +369,187 @@ async function fetchSourceContent(supabase: any, item: any): Promise<{ text: str
   return { text: fallback, extraNote: "Metadata fallback" };
 }
 
-async function callGeminiWithRetry(
+async function loadLightestFirstLadder(supabase: any, overrideModel: string): Promise<Array<{ model_id: string; needs_non_selective: boolean }>> {
+  let rows: any[] = [];
+  try {
+    const { data, error } = await supabase
+      .from("gemini_model_ladder")
+      .select("model_id, power_rank, needs_non_selective, cooldown_until, enabled")
+      .eq("enabled", true)
+      .order("power_rank", { ascending: false }); // Bottom-up: lightest models first!
+    if (!error && Array.isArray(data) && data.length > 0) {
+      const nowMs = Date.now();
+      const ready = data.filter((r: any) => !r.cooldown_until || new Date(r.cooldown_until).getTime() <= nowMs);
+      rows = ready.length > 0 ? ready : data;
+    }
+  } catch {}
+
+  const list = (rows.length > 0 ? rows : FALLBACK_LADDER).map((r: any) => ({
+    model_id: String(r.model_id).trim(),
+    needs_non_selective: Boolean(r.needs_non_selective) || /^gemini-2\.5-flash/i.test(String(r.model_id)),
+  }));
+
+  if (overrideModel) {
+    const filtered = list.filter((m) => m.model_id !== overrideModel);
+    return [
+      { model_id: overrideModel, needs_non_selective: /^gemini-2\.5-flash/i.test(overrideModel) },
+      ...filtered,
+    ];
+  }
+  return list;
+}
+
+async function callGeminiWithLadder(
   supabase: any,
   systemPrompt: string,
   userPrompt: string,
   minWords: number,
-  modelId: string
+  ladder: Array<{ model_id: string; needs_non_selective: boolean }>,
+  deadModelsInRun: Set<string>
 ): Promise<{ summary: string; modelUsed: string; noKeysLeft?: boolean }> {
   let lastError = "Unknown error";
-  let useThinkingConfig = true;
-  let shortOutputRetries = 0;
+  let anyKeyLeasedEver = false;
+  const triedKeyModelPairs = new Set<string>();
 
-  for (let attempt = 1; attempt <= MAX_KEY_ROTATIONS; attempt++) {
-    const { data: leased, error: leaseErr } = await supabase.rpc("lease_gemini_api_key", {
-      p_cost: 0,
-      p_user_id: null,
-      p_exclude_selective: false,
-    });
+  for (const modelSpec of ladder) {
+    const modelId = modelSpec.model_id;
+    if (deadModelsInRun.has(modelId)) continue;
 
-    if (leaseErr || !Array.isArray(leased) || leased.length === 0) {
-      const msg = leaseErr?.message || "NO_API_KEYS_AVAILABLE";
-      return { summary: "", modelUsed: modelId, noKeysLeft: true };
-    }
+    // Gemini 2.5 Flash variants do NOT work on selective keys; all other models can use all 249 keys
+    const excludeSelective = Boolean(modelSpec.needs_non_selective) || /^gemini-2\.5-flash/i.test(modelId);
+    let useThinkingConfig = true;
+    let shortOutputRetries = 0;
+    let quotaHitsOnModel = 0;
 
-    const keyObj = leased[0];
-    const keyId = keyObj.id ?? keyObj.selected_id;
-    const apiKey = keyObj.api_key ?? keyObj.found_key;
-    if (!apiKey) {
-      lastError = "Leased key row missing api_key";
-      continue;
-    }
-
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const bodyPayload: any = {
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text: shortOutputRetries > 0
-                ? `${userPrompt}\n\nIMPORTANT: Your previous draft was too short. Write the full concrete summary naming specific concepts, distinctions, and exam traps.`
-                : userPrompt,
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.25,
-        maxOutputTokens: 280,
-      },
-    };
-    if (useThinkingConfig) {
-      bodyPayload.generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(bodyPayload),
-        signal: controller.signal,
+    for (let kTry = 1; kTry <= KEYS_PER_MODEL; kTry++) {
+      const { data: leased, error: leaseErr } = await supabase.rpc("lease_gemini_api_key", {
+        p_cost: 0,
+        p_user_id: null,
+        p_exclude_selective: excludeSelective,
       });
 
-      if (!res.ok) {
-        const errBody = await res.text();
-        const info = classifyGeminiError(res.status, errBody);
-        lastError = `HTTP ${res.status} (${info.kind}): ${info.detail}`;
-
-        // Automatic fallback if thinkingConfig field is rejected on this endpoint
-        if (info.kind === "bad_request" && useThinkingConfig && /thinking/i.test(info.detail)) {
-          useThinkingConfig = false;
-          attempt--;
-          continue;
-        }
-        if (info.cooldownSec > 0 && keyId !== undefined && keyId !== null) {
-          try {
-            await supabase.rpc("cooldown_gemini_api_key", { p_id: keyId, p_seconds: info.cooldownSec });
-          } catch {}
-        }
-        if (info.kind === "bad_request") {
-          throw new Error(lastError);
-        }
-        const backoff = info.kind === "transient" ? Math.min(5000, 1200 * attempt) : 450;
-        await sleep(backoff);
-        continue;
+      if (leaseErr || !Array.isArray(leased) || leased.length === 0) {
+        lastError = leaseErr?.message || "NO_API_KEYS_AVAILABLE";
+        break; // Try next model on ladder (e.g. non-2.5 models unlock 139 extra selective keys!)
       }
 
-      const json = await res.json();
-      const candText = (json?.candidates?.[0]?.content?.parts || [])
-        .filter((p: any) => !p.thought && typeof p.text === "string")
-        .map((p: any) => p.text)
-        .join(" ");
-      const cleaned = sanitizeSummaryOutput(candText);
+      anyKeyLeasedEver = true;
+      const keyObj = leased[0];
+      const keyId = keyObj.id ?? keyObj.selected_id;
+      const apiKey = keyObj.api_key ?? keyObj.found_key;
+      if (!apiKey) continue;
 
-      if (wordCount(cleaned) < minWords) {
-        shortOutputRetries++;
-        lastError = `Summary too short (${wordCount(cleaned)} words < ${minWords})`;
-        if (shortOutputRetries <= 2) {
-          await sleep(600);
-          continue;
-        }
-        if (wordCount(cleaned) >= 12) {
-          return { summary: cleaned, modelUsed: modelId };
-        }
-        throw new Error(lastError);
+      const pairKey = `${keyId}::${modelId}`;
+      if (triedKeyModelPairs.has(pairKey)) {
+        break; // Pool cycled back to same key for this model — move up the ladder immediately
+      }
+      triedKeyModelPairs.add(pairKey);
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const bodyPayload: any = {
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: shortOutputRetries > 0
+                  ? `${userPrompt}\n\nIMPORTANT: Your previous draft was too short. Write the full concrete summary naming specific concepts, distinctions, and exam traps.`
+                  : userPrompt,
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.25,
+          maxOutputTokens: 280,
+        },
+      };
+      if (useThinkingConfig) {
+        bodyPayload.generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
       }
 
-      return { summary: cleaned, modelUsed: modelId };
-    } catch (err: any) {
-      const msg = err?.name === "AbortError" ? `Timeout after ${REQUEST_TIMEOUT_MS}ms` : String(err?.message || err);
-      lastError = msg;
-      if (msg.startsWith("HTTP 400")) throw err;
-      await sleep(Math.min(4500, 1000 * attempt));
-    } finally {
-      clearTimeout(timer);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(bodyPayload),
+          signal: controller.signal,
+        });
+
+        if (!res.ok) {
+          const errBody = await res.text();
+          const info = classifyGeminiError(res.status, errBody);
+          lastError = `[${modelId}] HTTP ${res.status} (${info.kind}): ${info.detail}`;
+
+          if (info.kind === "bad_model") {
+            deadModelsInRun.add(modelId);
+            break; // Model unavailable — never punish key, jump immediately to next ladder model
+          }
+          if (info.kind === "bad_request" && useThinkingConfig && /thinking/i.test(info.detail)) {
+            useThinkingConfig = false;
+            triedKeyModelPairs.delete(pairKey);
+            kTry--;
+            continue;
+          }
+          if (info.cooldownSec > 0 && keyId !== undefined && keyId !== null) {
+            try {
+              await supabase.rpc("cooldown_gemini_api_key", { p_id: keyId, p_seconds: info.cooldownSec });
+            } catch {}
+          }
+          if (info.kind === "quota_hard" || info.kind === "quota_rate") {
+            quotaHitsOnModel++;
+            if (quotaHitsOnModel >= KEYS_PER_MODEL) {
+              deadModelsInRun.add(modelId);
+            }
+          }
+          if (info.kind === "bad_request") {
+            break;
+          }
+          await sleep(info.kind === "transient" ? 1100 : 300);
+          continue;
+        }
+
+        const json = await res.json();
+        const candText = (json?.candidates?.[0]?.content?.parts || [])
+          .filter((p: any) => !p.thought && typeof p.text === "string")
+          .map((p: any) => p.text)
+          .join(" ");
+        const cleaned = sanitizeSummaryOutput(candText);
+
+        if (wordCount(cleaned) < minWords) {
+          shortOutputRetries++;
+          lastError = `[${modelId}] Summary too short (${wordCount(cleaned)} words < ${minWords})`;
+          if (shortOutputRetries <= 1) {
+            triedKeyModelPairs.delete(pairKey);
+            kTry--;
+            await sleep(400);
+            continue;
+          }
+          if (wordCount(cleaned) >= 12) {
+            return { summary: cleaned, modelUsed: modelId };
+          }
+          continue;
+        }
+
+        return { summary: cleaned, modelUsed: modelId };
+      } catch (err: any) {
+        const msg = err?.name === "AbortError" ? `[${modelId}] Timeout after ${REQUEST_TIMEOUT_MS}ms` : String(err?.message || err);
+        lastError = msg;
+        await sleep(900);
+      } finally {
+        clearTimeout(timer);
+      }
     }
   }
 
-  throw new Error(`All ${MAX_KEY_ROTATIONS} retries exhausted. Last error: ${lastError}`);
+  if (!anyKeyLeasedEver) {
+    return { summary: "", modelUsed: "", noKeysLeft: true };
+  }
+  throw new Error(`Ladder exhausted. Last error: ${lastError}`);
 }
 
 serve(async (req) => {
@@ -559,7 +631,7 @@ serve(async (req) => {
       }
 
       const { systemPrompt, userPrompt, minWords } = buildPromptForItem(item, text, extraNote);
-      const out = await callGeminiWithRetry(supabase, systemPrompt, userPrompt, minWords, modelId);
+      const out = await callGeminiWithLadder(supabase, systemPrompt, userPrompt, minWords, ladder, deadModelsInRun);
 
       if (out.noKeysLeft) {
         haltedNoKeys = true;
