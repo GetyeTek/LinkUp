@@ -941,10 +941,21 @@ async function run() {
                 const texts = chunk.map(w => w.embedText);
                 const vectors = await embedBatchWithPool(texts);
 
-                const upsertPayload = chunk.map((w, idx) => ({
-                    ...w.item,
-                    embedding: `[${vectors[idx].join(',')}]`
-                }));
+                const upsertPayload = chunk.map((w, idx) => {
+                    const row = {
+                        ...w.item,
+                        embedding: `[${vectors[idx].join(',')}]`
+                    };
+                    // Preserve existing AI-generated summaries unless the source explicitly supplies a new one
+                    if (w.item.summary && String(w.item.summary).trim()) {
+                        row.summary = String(w.item.summary).trim();
+                        row.summary_status = 'done';
+                        row.summary_updated_at = new Date().toISOString();
+                    } else {
+                        delete row.summary;
+                    }
+                    return row;
+                });
 
                 const { data: savedRows, error: upErr } = await supabase
                     .from('study_content_items')
