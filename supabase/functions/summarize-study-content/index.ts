@@ -508,7 +508,12 @@ async function callGeminiWithLadder(
           continue;
         }
 
-        const json = await res.json();
+                const { error: usageErr } = await supabase.rpc("bump_gemini_key_usage", {
+          p_key_id: keyId,
+          p_model: modelId,
+        });
+        if (usageErr) console.warn("usage counter failed:", usageErr.message);
+const json = await res.json();
         const candText = (json?.candidates?.[0]?.content?.parts || [])
           .filter((p: any) => !p.thought && typeof p.text === "string")
           .map((p: any) => p.text)
