@@ -323,7 +323,7 @@ const SOURCE_ADAPTERS = [
                         : (Array.isArray(metaObj.section_ids) && metaObj.section_ids.length > 0
                             ? metaObj.section_ids
                             : (Array.isArray(sumObj.section_ids) ? sumObj.section_ids : []));
-                    const sectionTag = String(r.section_id || metaObj.section_id || secIds[0] || extractSectionTag(r.section_title) || '').trim();
+                    const sectionTag = String(r.section_id || metaObj.section_id || secIds[0] || extractSectionTag(r.section_title) || '').trim().replace(/[.:\s]+$/, '').trim();
 
                     const pagesRaw = (Array.isArray(r.book_pages) && r.book_pages.length > 0)
                         ? r.book_pages
