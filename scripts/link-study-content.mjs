@@ -336,6 +336,7 @@ const SOURCE_ADAPTERS = [
                             ? metaObj.keywords
                             : (Array.isArray(sumObj.keywords) ? sumObj.keywords : []));
                     const kw = normKeywords([...kwRaw, r.section_title, r.chapter_title]);
+                    const epSummary = String(metaObj.summary || sumObj.summary || '').replace(/\s+/g, ' ').trim() || null;
 
                     // Mine crisp English diagram node labels & summaries so even older Amharic episodes match English sheets accurately!
                     const visualEnglish = imgs
@@ -368,6 +369,7 @@ const SOURCE_ADAPTERS = [
                             subtitle: `${chNum ? `Ch ${chNum}` : cc.replace(/_/g, ' ')}${sectionTag ? ` • ${sectionTag}` : ''}`,
                             thumbnail_url: thumb,
                             duration_seconds: Math.round(Number(r.duration_seconds) || 0) || null,
+                            summary: epSummary,
                             book_pages: bookPages,
                             keywords: kw,
                             search_text: `${cc} ${r.chapter_title || ''} ${sectionTag} ${r.section_title || ''} ${kw.join(' ')}`.toLowerCase(),
@@ -489,7 +491,7 @@ const SOURCE_ADAPTERS = [
             const parents = await fetchAllRows(() =>
                 supabase
                     .from('amharic_notes')
-                    .select('id, course_code, chapter_num, chapter_title, is_published, is_free_override, thumbnail_svg')
+                    .select('id, course_code, chapter_num, chapter_title, is_published, is_free_override, thumbnail_svg, metadata')
                     .eq('is_published', true)
             );
             const parentMap = new Map(parents.map(p => [p.id, p]));
@@ -518,6 +520,7 @@ const SOURCE_ADAPTERS = [
                         chapterTitle: parent.chapter_title || `Chapter ${chNum}`,
                         sectionTag: secTag,
                         sectionTitle: r.section_title || r.short_title || `Section ${secKey}`,
+                        sectionSummary: (parent.metadata?.section_summaries?.[secTag]) || (parent.metadata?.section_summaries?.[r.section_title]) || null,
                         chapterThumb: parent.thumbnail_svg || null,
                         sectionThumb: null,
                         chapterFreeOverride: parent.is_free_override,
@@ -582,6 +585,7 @@ const SOURCE_ADAPTERS = [
                         subtitle: `Ch ${g.chNum}${g.sectionTag ? ` • ${g.sectionTag}` : ''} • ${unitLabel}`,
                         thumbnail_url: svgToDataUri(g.sectionThumb || g.chapterThumb),
                         duration_seconds: null,
+                        summary: g.sectionSummary || null,
                         book_pages: pages,
                         keywords: kw,
                         search_text: `${g.cc} ${g.chapterTitle} ${g.sectionTag} ${g.sectionTitle} ${g.shortTitles.join(' ')} ${kw.join(' ')}`.toLowerCase(),
@@ -617,7 +621,7 @@ const SOURCE_ADAPTERS = [
             const parents = await fetchAllRows(() =>
                 supabase
                     .from('cheat_sheets')
-                    .select('id, course_code, chapter_num, chapter_title, is_published, is_free_override, thumbnail_svg')
+                    .select('id, course_code, chapter_num, chapter_title, is_published, is_free_override, thumbnail_svg, metadata')
                     .eq('is_published', true)
             );
             const parentMap = new Map(parents.map(p => [p.id, p]));
@@ -646,6 +650,7 @@ const SOURCE_ADAPTERS = [
                         chapterTitle: parent.chapter_title || `Chapter ${chNum}`,
                         sectionTag: secTag,
                         sectionTitle: r.section_title || r.short_title || `Section ${secKey}`,
+                        sectionSummary: (parent.metadata?.section_summaries?.[secTag]) || (parent.metadata?.section_summaries?.[r.section_title]) || null,
                         chapterThumb: parent.thumbnail_svg || null,
                         sectionThumb: null,
                         chapterFreeOverride: parent.is_free_override,
@@ -709,6 +714,7 @@ const SOURCE_ADAPTERS = [
                         subtitle: `Ch ${g.chNum}${g.sectionTag ? ` • ${g.sectionTag}` : ''} • ${unitLabel}`,
                         thumbnail_url: svgToDataUri(g.sectionThumb || g.chapterThumb),
                         duration_seconds: null,
+                        summary: g.sectionSummary || null,
                         book_pages: pages,
                         keywords: kw,
                         search_text: `${g.cc} ${g.chapterTitle} ${g.sectionTag} ${g.sectionTitle} ${g.shortTitles.join(' ')} ${kw.join(' ')}`.toLowerCase(),
@@ -741,12 +747,27 @@ const SOURCE_ADAPTERS = [
         sourceTable: 'course_flashcards',
         itemType: 'flashcard_group',
         async load() {
-            const rows = await fetchAllRows(() =>
-                supabase
-                    .from('course_flashcards')
-                    .select('id, course_code, chapter_num, chapter_title, section_id, section_title, ref_page, book_pages, keywords, front, back, is_published')
-                    .eq('is_published', true)
-            );
+            const [rows, progRows] = await Promise.all([
+                fetchAllRows(() =>
+                    supabase
+                        .from('course_flashcards')
+                        .select('id, course_code, chapter_num, chapter_title, section_id, section_title, difficulty, ref_page, book_pages, keywords, front, back, is_published')
+                        .eq('is_published', true)
+                ),
+                fetchAllRows(() =>
+                    supabase
+                        .from('book_flashcard_progress')
+                        .select('course_code, chapter_title, metadata')
+                )
+            ]);
+            const progMetaMap = new Map();
+            for (const pr of progRows) {
+                if (pr && pr.metadata) {
+                    const k = `${normCourse(pr.course_code)}::${String(pr.chapter_title || '').trim().toLowerCase()}`;
+                    progMetaMap.set(k, pr.metadata);
+                }
+            }
+
             const groups = new Map();
             for (const r of rows) {
                 const cc = normCourse(r.course_code);
@@ -761,16 +782,19 @@ const SOURCE_ADAPTERS = [
                         cc,
                         chNum: chNum || null,
                         chapterTitle: r.chapter_title || (chNum ? `Chapter ${chNum}` : cc.replace(/_/g, ' ')),
-                        sectionId: r.section_id || extractSectionTag(r.section_title),
+                        sectionId: String(r.section_id || extractSectionTag(r.section_title) || '').trim().replace(/[.:\s]+$/, ''),
                         sectionTitle: r.section_title || r.chapter_title || 'Key Concepts',
                         pages: [],
                         keywords: [],
                         samples: [],
+                        difficultyCounts: { core: 0, tricky: 0, exam_boss: 0 },
                         count: 0
                     });
                 }
                 const g = groups.get(gKey);
                 g.count += 1;
+                const diff = String(r.difficulty || 'core').toLowerCase();
+                if (g.difficultyCounts[diff] !== undefined) g.difficultyCounts[diff] += 1;
                 if (r.ref_page) g.pages.push(r.ref_page);
                 if (Array.isArray(r.book_pages)) g.pages.push(...r.book_pages);
                 if (Array.isArray(r.keywords)) g.keywords.push(...r.keywords);
@@ -782,6 +806,8 @@ const SOURCE_ADAPTERS = [
             return Array.from(groups.values()).map(g => {
                 const kw = normKeywords(g.keywords);
                 const pages = normPages(g.pages);
+                const pMeta = progMetaMap.get(`${g.cc}::${g.chapterTitle.toLowerCase()}`) || null;
+                const secSum = (pMeta?.section_summaries?.[g.sectionId]) || (pMeta?.section_summaries?.[g.sectionTitle]) || null;
                 const embedText = [
                     `${g.cc.replace(/_/g, ' ')} Chapter ${g.chNum || ''} ${g.chapterTitle}`,
                     `Flashcards: ${g.sectionId ? g.sectionId + ' ' : ''}${g.sectionTitle}`,
@@ -804,6 +830,7 @@ const SOURCE_ADAPTERS = [
                         subtitle: `${g.count} Flashcards • ${g.chNum ? `Ch ${g.chNum}` : g.cc.replace(/_/g, ' ')}`,
                         thumbnail_url: null,
                         duration_seconds: null,
+                        summary: secSum || null,
                         book_pages: pages,
                         keywords: normKeywords([...kw, g.chapterTitle, g.sectionTitle]),
                         search_text: `${g.cc} ${g.chapterTitle} ${g.sectionId || ''} ${g.sectionTitle} ${kw.join(' ')}`.toLowerCase(),
@@ -814,7 +841,7 @@ const SOURCE_ADAPTERS = [
                             chapter_num: g.chNum,
                             section_id: g.sectionId || null
                         },
-                        meta: { card_count: g.count }
+                        meta: { card_count: g.count, difficulty_counts: g.difficultyCounts }
                     },
                     embedText
                 };
@@ -950,6 +977,8 @@ async function run() {
                     if (w.item.summary && String(w.item.summary).trim()) {
                         row.summary = String(w.item.summary).trim();
                         row.summary_status = 'done';
+                        row.summary_model = 'playbook';
+                        row.summary_error = null;
                         row.summary_updated_at = new Date().toISOString();
                     } else {
                         delete row.summary;
