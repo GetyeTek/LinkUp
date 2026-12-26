@@ -2261,7 +2261,10 @@
             state.autoActivateReadyByMode[mode] = this.checked;
             saveState();
             if (this.checked) {
-                if (mode === 'bounds') await syncBoundsResultsFromDisk(true);
+                if (mode === 'bounds') {
+                    await syncZipsFromDisk(null);
+                    await syncBoundsResultsFromDisk(true);
+                }
                 else if (mode === 'director') await scanDirectorAssets(true);
                 else if (mode === 'publish') { await scanDirectorAssets(true); await syncPublishStatusFromSupabase(true); }
                 const s = getModeReadySummary(mode);
@@ -2626,9 +2629,15 @@
             return isCourseEnabled(courseCode);
         }
 
+        function isScriptActiveForMode(job, mode) {
+            const m = mode || state.factoryMode || 'image';
+            if (m !== 'image' && isReadyOverrideActive(m)) return true;
+            return isScriptEnabled(job);
+        }
+
         function getModeReadySummary(mode) {
             const m = mode || state.factoryMode || 'image';
-            const jobs = getAllJobs().filter(j => isScriptEnabled(j));
+            const jobs = getAllJobs().filter(j => isScriptActiveForMode(j, m));
             const books = new Set();
             let count = 0;
             jobs.forEach(function(j) {
@@ -3529,12 +3538,20 @@
 
                 chJobs.forEach(function(job) {
                     const enabled = isScriptEnabled(job);
+                    const modeNow = state.factoryMode || 'image';
+                    const readyOverrideOn = (modeNow !== 'image' && isReadyOverrideActive(modeNow));
+                    const isModeReady = readyOverrideOn && (
+                        (modeNow === 'bounds' && getJobZipReadiness(job).isFull && !isJobBoundsDone(job)) ||
+                        (modeNow === 'director' && getDirectorReadiness(job).isReady && !isJobDirectorDone(job)) ||
+                        (modeNow === 'publish' && getPublishReadiness(job).isReady && !isJobPublishDone(job))
+                    );
+                    const effectiveEnabled = enabled || isModeReady;
                     const isCustom = isScriptManualOverride(job);
                     const counts = getJobProgressCounts(job);
 
                     const row = document.createElement('div');
                     row.className = 'px-3 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition hover:bg-[#1C2330] ' +
-                        (enabled ? 'bg-[#0D1117]/60' : 'bg-[#0D1117]/30 opacity-65');
+                        (effectiveEnabled ? 'bg-[#0D1117]/60' : 'bg-[#0D1117]/30 opacity-65');
 
                     row.onclick = async function() {
                         state.selectedJobId = job.id;
@@ -3550,7 +3567,9 @@
                     const cb = document.createElement('input');
                     cb.type = 'checkbox';
                     cb.className = 'accent-sky-500 mt-0.5 shrink-0';
-                    cb.checked = enabled;
+                    cb.checked = effectiveEnabled;
+                    cb.disabled = isModeReady && !enabled;
+                    cb.title = (isModeReady && !enabled) ? 'Activated by Ready Only toggle' : '';
                     cb.onclick = function(e) { e.stopPropagation(); };
                     cb.onchange = function() {
                         if (!state.scriptEnabledOverrides) state.scriptEnabledOverrides = {};
@@ -3566,7 +3585,7 @@
                     fileLine.className = 'flex items-center gap-1.5 flex-wrap text-xs';
 
                     const fnSpan = document.createElement('span');
-                    fnSpan.className = 'font-mono font-bold ' + (enabled ? 'text-white' : 'text-gray-400 line-through');
+                    fnSpan.className = 'font-mono font-bold ' + (effectiveEnabled ? 'text-white' : 'text-gray-400 line-through');
                     fnSpan.textContent = job.fileName || ('Ch_' + job.chapter + '_Script_' + job.script + '.json');
                     fileLine.appendChild(fnSpan);
 
@@ -3948,7 +3967,7 @@
         };
 
         function runSingleCourse(courseCode) {
-            const courseJobs = getAllJobs().filter(j => j.course_code === courseCode && isScriptEnabled(j));
+            const courseJobs = getAllJobs().filter(j => j.course_code === courseCode && isScriptActiveForMode(j, state.factoryMode));
             if (state.factoryMode === 'publish') {
                 const pendingPub = courseJobs.filter(j => getPublishReadiness(j).isReady && !isJobPublishDone(j));
                 if (pendingPub.length === 0) {
@@ -4746,6 +4765,11 @@
                         const sk = getJobStateKey(task.job);
                         if (!state.itemCrossOffs[sk]) state.itemCrossOffs[sk] = {};
                         state.itemCrossOffs[sk][task.item.key] = true;
+                        const newBase = cleanImgBase(task.item.filename);
+                        if (!lastScanZipBases[task.job.course_code]) lastScanZipBases[task.job.course_code] = [];
+                        if (!lastScanZipBases[task.job.course_code].includes(newBase)) {
+                            lastScanZipBases[task.job.course_code].push(newBase);
+                        }
                         task.job.completed = task.job.items.every(it => state.itemCrossOffs[sk][it.key] === true);
                         saveState();
 
@@ -4995,7 +5019,7 @@
             let readyBatches = 0;
             let over15Scripts = 0;
             jobs.forEach(function(j) {
-                if (!isScriptEnabled(j)) return;
+                if (!isScriptActiveForMode(j, 'bounds')) return;
                 enabledScripts++;
                 const r = getJobZipReadiness(j);
                 const p = getBoundsBatchPlan(j);
@@ -6002,7 +6026,7 @@
             if (Array.isArray(customTargetJobs) && customTargetJobs.length > 0) {
                 candidates = customTargetJobs.slice();
             } else if (isReadyOverrideActive('bounds') || state.autoAdvanceJobs) {
-                candidates = getAllJobs().filter(j => isCourseActiveForMode(j.course_code, 'bounds') && isScriptEnabled(j) && !isJobBoundsDone(j));
+                candidates = getAllJobs().filter(j => isCourseActiveForMode(j.course_code, 'bounds') && isScriptActiveForMode(j, 'bounds') && !isJobBoundsDone(j));
             } else {
                 const sel = getSelectedJob();
                 if (sel) candidates = [sel];
@@ -6216,7 +6240,7 @@
             const jobs = getAllJobs().filter(j => j.course_code === courseCode);
             let enabledScripts = 0, readyScripts = 0, waitingScripts = 0, doneScripts = 0;
             jobs.forEach(function(j) {
-                if (!isScriptEnabled(j)) return;
+                if (!isScriptActiveForMode(j, 'director')) return;
                 enabledScripts++;
                 if (isJobDirectorDone(j)) doneScripts++;
                 else if (getDirectorReadiness(j).isReady) readyScripts++;
@@ -6970,7 +6994,7 @@
 
             let candidates = [];
             if (Array.isArray(customTargetJobs) && customTargetJobs.length > 0) candidates = customTargetJobs.slice();
-            else if (isReadyOverrideActive('director') || state.autoAdvanceJobs) candidates = getAllJobs().filter(j => isCourseActiveForMode(j.course_code, 'director') && isScriptEnabled(j) && !isJobDirectorDone(j));
+            else if (isReadyOverrideActive('director') || state.autoAdvanceJobs) candidates = getAllJobs().filter(j => isCourseActiveForMode(j.course_code, 'director') && isScriptActiveForMode(j, 'director') && !isJobDirectorDone(j));
             else {
                 const sel = getSelectedJob();
                 if (sel) candidates = [sel];
@@ -7632,7 +7656,7 @@
             const jobs = getAllJobs().filter(j => j.course_code === courseCode);
             let enabledScripts = 0, readyScripts = 0, waitingScripts = 0, doneScripts = 0;
             jobs.forEach(function(j) {
-                if (!isScriptEnabled(j)) return;
+                if (!isScriptActiveForMode(j, 'publish')) return;
                 enabledScripts++;
                 if (isJobPublishDone(j)) doneScripts++;
                 else if (getPublishReadiness(j).isReady) readyScripts++;
@@ -8250,7 +8274,7 @@
 
             let candidates = [];
             if (Array.isArray(customTargetJobs) && customTargetJobs.length > 0) candidates = customTargetJobs.slice();
-            else if (isReadyOverrideActive('publish') || state.autoAdvanceJobs) candidates = getAllJobs().filter(j => isCourseActiveForMode(j.course_code, 'publish') && isScriptEnabled(j) && !isJobPublishDone(j));
+            else if (isReadyOverrideActive('publish') || state.autoAdvanceJobs) candidates = getAllJobs().filter(j => isCourseActiveForMode(j.course_code, 'publish') && isScriptActiveForMode(j, 'publish') && !isJobPublishDone(j));
             else {
                 const sel = getSelectedJob();
                 if (sel) candidates = [sel];
