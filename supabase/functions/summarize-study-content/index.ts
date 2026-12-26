@@ -566,11 +566,15 @@ serve(async (req) => {
     body = await req.json();
   } catch {}
   const batchSize = Math.max(1, Math.min(12, parseInt(String(body?.batch_size || DEFAULT_BATCH_SIZE), 10) || DEFAULT_BATCH_SIZE));
-  const modelId = String(body?.model || DEFAULT_MODEL).trim();
+  const concurrency = Math.max(1, Math.min(10, parseInt(String(body?.concurrency || 5), 10) || 5));
+  const overrideModel = String(body?.model || DEFAULT_MODEL).trim();
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false },
   });
+
+  const ladder = await loadLightestFirstLadder(supabase, overrideModel);
+  const deadModelsInRun = new Set<string>();
 
   const { data: claimedRows, error: claimErr } = await supabase.rpc("acquire_study_summary_jobs", {
     p_limit: batchSize,
@@ -595,10 +599,9 @@ serve(async (req) => {
   let failed = 0;
   let haltedNoKeys = false;
   const details: any[] = [];
+  let cursor = 0;
 
-  for (let i = 0; i < jobs.length; i++) {
-    const item = jobs[i];
-
+  async function processOne(item: any) {
     if (haltedNoKeys) {
       // Release untouched claimed rows back to pending cleanly
       await supabase
@@ -610,7 +613,7 @@ serve(async (req) => {
           updated_at: new Date().toISOString(),
         })
         .eq("id", item.id);
-      continue;
+      return;
     }
 
     try {
@@ -627,7 +630,7 @@ serve(async (req) => {
           .eq("id", item.id);
         skipped++;
         details.push({ id: item.id, type: item.item_type, status: "skipped" });
-        continue;
+        return;
       }
 
       const { systemPrompt, userPrompt, minWords } = buildPromptForItem(item, text, extraNote);
@@ -646,7 +649,7 @@ serve(async (req) => {
           })
           .eq("id", item.id);
         details.push({ id: item.id, type: item.item_type, status: "requeued_no_keys" });
-        continue;
+        return;
       }
 
       await supabase
@@ -665,6 +668,7 @@ serve(async (req) => {
       details.push({
         id: item.id,
         type: item.item_type,
+        model: out.modelUsed,
         status: "done",
         words: wordCount(out.summary),
       });
@@ -684,11 +688,23 @@ serve(async (req) => {
     }
   }
 
+  const workerCount = Math.min(concurrency, jobs.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (cursor < jobs.length) {
+      const idx = cursor++;
+      if (idx >= jobs.length) break;
+      await processOne(jobs[idx]);
+    }
+  });
+  await Promise.all(workers);
+
   return new Response(
     JSON.stringify({
       ok: true,
-      model: modelId,
+      ladder_order: ladder.map((l) => l.model_id),
+      dead_models: Array.from(deadModelsInRun),
       claimed: jobs.length,
+      concurrency: workerCount,
       succeeded,
       skipped,
       failed,
