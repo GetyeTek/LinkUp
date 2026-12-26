@@ -94,6 +94,39 @@ function normPages(arr) {
     }
     return Array.from(set).sort((a, b) => a - b);
 }
+function expandPageRanges(rawInput) {
+    const set = new Set();
+    const addRange = (a, b) => {
+        const start = Math.max(1, Math.min(a, b));
+        const end = Math.max(a, b);
+        if (end - start > 120) { set.add(start); set.add(end); return; }
+        for (let p = start; p <= end; p++) set.add(p);
+    };
+    const handleOne = (val) => {
+        if (typeof val === 'number' && !isNaN(val) && val > 0) {
+            set.add(Math.round(val));
+        } else if (typeof val === 'string') {
+            for (const part of val.split(/[,;]+/)) {
+                const rm = part.trim().match(/^(\d+)\s*[-–—]\s*(\d+)$/);
+                if (rm) addRange(parseInt(rm[1], 10), parseInt(rm[2], 10));
+                else {
+                    const n = parseInt(part.trim(), 10);
+                    if (!isNaN(n) && n > 0) set.add(n);
+                }
+            }
+        }
+    };
+    if (Array.isArray(rawInput)) {
+        if (rawInput.length === 2 && rawInput.every(x => typeof x === 'number' && x > 0) && rawInput[1] >= rawInput[0] && (rawInput[1] - rawInput[0]) <= 80) {
+            addRange(Math.round(rawInput[0]), Math.round(rawInput[1]));
+        } else {
+            rawInput.forEach(handleOne);
+        }
+    } else if (rawInput !== null && rawInput !== undefined) {
+        handleOne(rawInput);
+    }
+    return Array.from(set).sort((a, b) => a - b);
+}
 
 function extractChapterNum(str) {
     const s = String(str || '').trim();
@@ -269,7 +302,7 @@ const SOURCE_ADAPTERS = [
             const rows = await fetchAllRows(() => {
                 let q = supabase
                     .from('micro_lessons')
-                    .select('id, course_code, chapter_number, script_number, chapter_title, section_title, duration_seconds, bounds_manifest, script_raw, status')
+                    .select('id, course_code, chapter_number, script_number, chapter_title, section_id, section_ids, section_title, book_pages, keywords, metadata, duration_seconds, bounds_manifest, asset_summary, script_raw, status')
                     .eq('status', 'ready');
                 return q;
             });
@@ -277,16 +310,48 @@ const SOURCE_ADAPTERS = [
                 .filter(r => !TARGET_COURSE || normCourse(r.course_code) === TARGET_COURSE)
                 .map(r => {
                     const bm = parseJsonSafe(r.bounds_manifest);
+                    const metaObj = parseJsonSafe(r.metadata) || {};
+                    const sumObj = parseJsonSafe(r.asset_summary) || {};
                     const imgs = Array.isArray(bm?.images) ? bm.images : [];
                     const thumb = imgs.find(im => im?.image_url)?.image_url || null;
                     const cleanScript = stripHtmlAndCues(r.script_raw);
                     const cc = normCourse(r.course_code);
                     const chNum = Number(r.chapter_number) || extractChapterNum(r.chapter_title);
+
+                    const secIds = Array.isArray(r.section_ids) && r.section_ids.length > 0
+                        ? r.section_ids
+                        : (Array.isArray(metaObj.section_ids) && metaObj.section_ids.length > 0
+                            ? metaObj.section_ids
+                            : (Array.isArray(sumObj.section_ids) ? sumObj.section_ids : []));
+                    const sectionTag = String(r.section_id || metaObj.section_id || secIds[0] || extractSectionTag(r.section_title) || '').trim();
+
+                    const pagesRaw = (Array.isArray(r.book_pages) && r.book_pages.length > 0)
+                        ? r.book_pages
+                        : (metaObj.book_pages || sumObj.book_pages || []);
+                    const bookPages = expandPageRanges(pagesRaw);
+
+                    const kwRaw = (Array.isArray(r.keywords) && r.keywords.length > 0)
+                        ? r.keywords
+                        : (Array.isArray(metaObj.keywords) && metaObj.keywords.length > 0
+                            ? metaObj.keywords
+                            : (Array.isArray(sumObj.keywords) ? sumObj.keywords : []));
+                    const kw = normKeywords([...kwRaw, r.section_title, r.chapter_title]);
+
+                    // Mine crisp English diagram node labels & summaries so even older Amharic episodes match English sheets accurately!
+                    const visualEnglish = imgs
+                        .flatMap(im => (Array.isArray(im?.nodes) ? im.nodes : []))
+                        .map(n => `${n?.label || ''}: ${n?.summary || ''}`.trim())
+                        .filter(Boolean)
+                        .join(' | ')
+                        .slice(0, 700);
+
                     const embedText = [
                         `${cc.replace(/_/g, ' ')} Chapter ${chNum || ''} ${r.chapter_title || ''}`,
-                        `Episode ${r.script_number || ''}: ${r.section_title || ''}`,
-                        cleanScript.slice(0, 1800)
-                    ].join('\n');
+                        `${sectionTag ? sectionTag + ' ' : ''}${r.section_title || ''}`,
+                        kwRaw.join(', '),
+                        visualEnglish,
+                        cleanScript.slice(0, 1200)
+                    ].filter(Boolean).join('\n');
 
                     return {
                         item: {
@@ -297,15 +362,15 @@ const SOURCE_ADAPTERS = [
                             course_code: cc,
                             chapter_num: chNum || null,
                             chapter_title: r.chapter_title || (chNum ? `Chapter ${chNum}` : null),
-                            section_tag: extractSectionTag(r.section_title) || (r.script_number ? `Ep ${r.script_number}` : ''),
+                            section_tag: sectionTag,
                             section_order: Number(r.script_number) || 0,
                             title: r.section_title || `Episode ${r.script_number || 1}`,
-                            subtitle: `${chNum ? `Ch ${chNum}` : cc.replace(/_/g, ' ')} • Ep ${r.script_number || 1}`,
+                            subtitle: `${chNum ? `Ch ${chNum}` : cc.replace(/_/g, ' ')}${sectionTag ? ` • ${sectionTag}` : ''}`,
                             thumbnail_url: thumb,
                             duration_seconds: Math.round(Number(r.duration_seconds) || 0) || null,
-                            book_pages: [],
-                            keywords: normKeywords([r.chapter_title, r.section_title]),
-                            search_text: `${cc} ${r.chapter_title || ''} ${r.section_title || ''}`.toLowerCase(),
+                            book_pages: bookPages,
+                            keywords: kw,
+                            search_text: `${cc} ${r.chapter_title || ''} ${sectionTag} ${r.section_title || ''} ${kw.join(' ')}`.toLowerCase(),
                             deep_link: {
                                 action: 'play_micro',
                                 lesson_id: r.id,
@@ -314,7 +379,10 @@ const SOURCE_ADAPTERS = [
                                 chapter_title: r.chapter_title || null,
                                 start_time: 0
                             },
-                            meta: { script_number: r.script_number || null }
+                            meta: {
+                                script_number: r.script_number || null,
+                                section_ids: secIds
+                            }
                         },
                         embedText
                     };
