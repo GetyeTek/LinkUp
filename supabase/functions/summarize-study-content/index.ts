@@ -16,12 +16,39 @@ const corsHeaders = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function isAuthorized(req: Request): boolean {
-  if (!SUPABASE_SERVICE_ROLE_KEY) return false;
+const verifiedAdminCache = new Map<string, number>();
+
+async function isAuthorized(req: Request): Promise<boolean> {
   const auth = (req.headers.get("authorization") || "").trim();
   const apikey = (req.headers.get("apikey") || "").trim();
   const bearer = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
-  return bearer === SUPABASE_SERVICE_ROLE_KEY || apikey === SUPABASE_SERVICE_ROLE_KEY;
+
+  if (SUPABASE_SERVICE_ROLE_KEY && (bearer === SUPABASE_SERVICE_ROLE_KEY || apikey === SUPABASE_SERVICE_ROLE_KEY)) {
+    return true;
+  }
+
+  const candidate = apikey.startsWith("sb_secret_") ? apikey : (bearer || apikey);
+  if (!candidate || !SUPABASE_URL) return false;
+
+  const now = Date.now();
+  const cachedUntil = verifiedAdminCache.get(candidate) || 0;
+  if (cachedUntil > now) return true;
+
+  try {
+    const verifyHeaders: Record<string, string> = { apikey: candidate };
+    if (!candidate.startsWith("sb_secret_")) {
+      verifyHeaders["Authorization"] = `Bearer ${candidate}`;
+    }
+    const res = await fetch(`${SUPABASE_URL.replace(/\/+$/, "")}/auth/v1/admin/users?per_page=1`, {
+      method: "GET",
+      headers: verifyHeaders,
+    });
+    if (res.ok) {
+      verifiedAdminCache.set(candidate, now + 10 * 60 * 1000);
+      return true;
+    }
+  } catch {}
+  return false;
 }
 
 function cleanText(raw: unknown): string {
@@ -455,7 +482,7 @@ async function callGeminiWithRetry(
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (!isAuthorized(req)) {
+  if (!(await isAuthorized(req))) {
     return new Response(JSON.stringify({ error: "Unauthorized: service_role required." }), {
       status: 401,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
