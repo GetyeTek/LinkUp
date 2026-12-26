@@ -1663,7 +1663,8 @@
             '- Identify EXACTLY which section(s) from the TOC this voiceover script teaches based on the script title and content, and copy the exact section ID(s) verbatim (e.g. "2.1", or ["2.5","2.6"] if it genuinely spans multiple sections). Never invent a fake ID like "Ep 1".',
             '- Copy the clean chapter_title (without "Chapter X:" prefix) from the TOC.',
             '- Give book_pages as a [start, end] integer range (e.g. [10, 14]) or exact pages covered by those TOC section(s).',
-            '- Provide 6-10 crisp lowercase ENGLISH exam keywords actually taught inside this script (core concepts, terms, formulas, theorists, contrasts — NOT generic words like "chapter" or "introduction").'
+            '- Provide 6-10 crisp lowercase ENGLISH exam keywords actually taught inside this script (core concepts, terms, formulas, theorists, contrasts — NOT generic words like "chapter" or "introduction").',
+            '- Provide "summary": a 55-90 word dense plain-English summary naming exact concepts, analogies/examples, and exam takeaways explained in this episode (zero markdown, zero filler openers like "This episode covers").'
         ].join('\n');
 
         const DEFAULT_DIRECTOR_TURN1_PROMPT = [
@@ -1683,7 +1684,8 @@
             '    "section_id": "2.1",',
             '    "section_ids": ["2.1"],',
             '    "book_pages": [10, 14],',
-            '    "keywords": ["term one", "term two", "term three", "term four", "term five", "term six"]',
+            '    "keywords": ["term one", "term two", "term three", "term four", "term five", "term six"],',
+            '    "summary": "55-90 word dense plain-English summary naming exact concepts, examples/analogies, and exam takeaways taught in this episode (no filler openers)."',
             '  },',
             '  "html_plan": [',
             '    {',
@@ -1998,13 +2000,13 @@
             }
             if (!state.directorSysPrompt || !String(state.directorSysPrompt).trim() ||
                 (state.directorSysPrompt.startsWith('You are an elite educational video director') &&
-                 !state.directorSysPrompt.includes('CHAPTER TOC MAPPING & RICH METADATA'))) {
+                 !state.directorSysPrompt.includes('Provide "summary":'))) {
                 state.directorSysPrompt = DEFAULT_DIRECTOR_SYS_PROMPT;
             }
             if (!state.directorTurn1Prompt || !String(state.directorTurn1Prompt).trim() ||
                 ((state.directorTurn1Prompt.startsWith('Choreograph the voiceover script below') ||
                   state.directorTurn1Prompt.startsWith('Choreograph this micro-lesson')) &&
-                 !state.directorTurn1Prompt.includes('{{chapter_toc}}'))) {
+                 !state.directorTurn1Prompt.includes('"summary":'))) {
                 state.directorTurn1Prompt = DEFAULT_DIRECTOR_TURN1_PROMPT;
             }
             if (!state.directorTurn2Prompt || !String(state.directorTurn2Prompt).trim() ||
@@ -6370,12 +6372,15 @@
                     .filter(k => k.length >= 2)
             )).slice(0, 14);
 
+            const epSummary = String(m.summary || '').replace(/\s+/g, ' ').trim() || null;
+
             return {
                 chapter_title: chapterTitle,
                 section_id: sectionId,
                 section_ids: sectionIds,
                 book_pages: bookPages,
                 keywords: keywords,
+                summary: epSummary,
                 toc_source_file: (tocInfo && tocInfo.sourceFile) || null
             };
         }
