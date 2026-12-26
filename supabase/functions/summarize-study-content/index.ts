@@ -123,11 +123,11 @@ function classifyGeminiError(status: number, body: string): {
     const isHard = /limit\s*[:=]\s*0\b/i.test(compact) || /perday|daily/i.test(compact);
     const delayMatch = compact.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i)
       || compact.match(/retry in\s+(\d+(?:\.\d+)?)s/i);
-    // Keep generic quota cooldown at 120s so dead keys don't loop every 30s AND live Miron traffic isn't starved
-    const parsedDelay = delayMatch ? Math.min(120, Math.max(30, Math.ceil(parseFloat(delayMatch[1])))) : 120;
+    // Bench exhausted keys for 15 minutes (900s) so other 200+ keys take their turn without poison-pill recycling
+    const parsedDelay = delayMatch ? Math.max(60, Math.ceil(parseFloat(delayMatch[1]))) : 900;
     return {
       kind: isHard ? "quota_hard" : "quota_rate",
-      cooldownSec: isHard ? 900 : parsedDelay,
+      cooldownSec: Math.min(1800, Math.max(300, parsedDelay)),
       detail: compact.slice(0, 260),
     };
   }
@@ -413,13 +413,13 @@ async function callGeminiWithLadder(
 
   for (const modelSpec of ladder) {
     const modelId = modelSpec.model_id;
+    // Only skip genuinely invalid models (404/not found), NEVER skip on 429 quota!
     if (deadModelsInRun.has(modelId)) continue;
 
-    // Gemini 2.5 Flash variants do NOT work on selective keys; all other models can use all 249 keys
+    // Gemini 2.5 Flash variants do NOT work on selective keys; all other models use all 249 keys
     const excludeSelective = Boolean(modelSpec.needs_non_selective) || /^gemini-2\.5-flash/i.test(modelId);
     let useThinkingConfig = true;
     let shortOutputRetries = 0;
-    let quotaHitsOnModel = 0;
 
     for (let kTry = 1; kTry <= KEYS_PER_MODEL; kTry++) {
       const { data: leased, error: leaseErr } = await supabase.rpc("lease_gemini_api_key", {
@@ -430,7 +430,7 @@ async function callGeminiWithLadder(
 
       if (leaseErr || !Array.isArray(leased) || leased.length === 0) {
         lastError = leaseErr?.message || "NO_API_KEYS_AVAILABLE";
-        break; // Try next model on ladder (e.g. non-2.5 models unlock 139 extra selective keys!)
+        break; // Step to next model on ladder (non-2.5 models unlock 139 selective keys!)
       }
 
       anyKeyLeasedEver = true;
@@ -441,7 +441,7 @@ async function callGeminiWithLadder(
 
       const pairKey = `${keyId}::${modelId}`;
       if (triedKeyModelPairs.has(pairKey)) {
-        break; // Pool cycled back to same key for this model — move up the ladder immediately
+        break; // Reached already-tested key on this model, step up ladder for this task
       }
       triedKeyModelPairs.add(pairKey);
 
@@ -485,9 +485,10 @@ async function callGeminiWithLadder(
           const info = classifyGeminiError(res.status, errBody);
           lastError = `[${modelId}] HTTP ${res.status} (${info.kind}): ${info.detail}`;
 
+          // ONLY 404/unsupported marks a model dead; 429 quota is a KEY issue, NOT a dead model!
           if (info.kind === "bad_model") {
             deadModelsInRun.add(modelId);
-            break; // Model unavailable — never punish key, jump immediately to next ladder model
+            break;
           }
           if (info.kind === "bad_request" && useThinkingConfig && /thinking/i.test(info.detail)) {
             useThinkingConfig = false;
@@ -500,16 +501,10 @@ async function callGeminiWithLadder(
               await supabase.rpc("cooldown_gemini_api_key", { p_id: keyId, p_seconds: info.cooldownSec });
             } catch {}
           }
-          if (info.kind === "quota_hard" || info.kind === "quota_rate") {
-            quotaHitsOnModel++;
-            if (quotaHitsOnModel >= KEYS_PER_MODEL) {
-              deadModelsInRun.add(modelId);
-            }
-          }
           if (info.kind === "bad_request") {
             break;
           }
-          await sleep(info.kind === "transient" ? 1100 : 300);
+          await sleep(info.kind === "transient" ? 800 : 250);
           continue;
         }
 
@@ -539,7 +534,7 @@ async function callGeminiWithLadder(
       } catch (err: any) {
         const msg = err?.name === "AbortError" ? `[${modelId}] Timeout after ${REQUEST_TIMEOUT_MS}ms` : String(err?.message || err);
         lastError = msg;
-        await sleep(900);
+        await sleep(600);
       } finally {
         clearTimeout(timer);
       }
