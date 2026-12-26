@@ -251,10 +251,16 @@
                 <div id="pipeline-breadcrumbs" class="flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
                     <span class="text-sky-400 font-bold">📚 All Books</span>
                 </div>
-                <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-gray-300 bg-[#0D1117] border border-gray-800 px-2.5 py-1 rounded-lg shrink-0">
-                    <input type="checkbox" id="check-chaining-enabled" class="accent-sky-500" checked />
-                    <span>Auto-Advance All Books</span>
-                </label>
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <label id="wrap-activate-ready-mode" class="flex items-center gap-1.5 cursor-pointer text-[11px] bg-[#0D1117] border border-emerald-700/60 px-2.5 py-1 rounded-lg shrink-0" title="Independently activate all unfinished tasks for this mode that satisfy 100% of its requirements">
+                        <input type="checkbox" id="check-activate-ready-mode" class="accent-emerald-400" />
+                        <span id="lbl-activate-ready-mode" class="font-bold text-emerald-300">⚡ Ready Only</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 cursor-pointer text-[11px] text-gray-300 bg-[#0D1117] border border-gray-800 px-2.5 py-1 rounded-lg shrink-0">
+                        <input type="checkbox" id="check-chaining-enabled" class="accent-sky-500" checked />
+                        <span>Auto-Advance All Books</span>
+                    </label>
+                </div>
             </div>
         </div>
 
@@ -1827,7 +1833,8 @@
             publishMaxEdgePx: 1440,
             publishPreserveReadyAudio: true,
             publishForceReupload: false,
-            publishCrossOffs: {}
+            publishCrossOffs: {},
+            autoActivateReadyByMode: { image: false, bounds: false, director: false, publish: false }
         };
 
         // Discovered phone jobs stay in RAM so localStorage never overflows on large course libraries
@@ -2016,6 +2023,9 @@
             }
             ensureDailyImageQuotaFresh();
             applyStateToUI();
+            if (!state.autoActivateReadyByMode || typeof state.autoActivateReadyByMode !== 'object') {
+                state.autoActivateReadyByMode = { image: false, bounds: false, director: false, publish: false };
+            }
         }
 
         function applyStateToUI() {
@@ -2243,6 +2253,24 @@
         document.getElementById('input-output-dest').onchange = function() { state.outputDest = this.value.trim(); saveState(); };
         document.getElementById('check-save-loose-copy').onchange = function() { state.saveLooseCopy = this.checked; saveState(); };
         document.getElementById('check-chaining-enabled').onchange = function() { state.autoAdvanceJobs = this.checked; saveState(); };
+        document.getElementById('check-activate-ready-mode').onchange = async function() {
+            const mode = state.factoryMode || 'image';
+            if (!state.autoActivateReadyByMode || typeof state.autoActivateReadyByMode !== 'object') {
+                state.autoActivateReadyByMode = { image: false, bounds: false, director: false, publish: false };
+            }
+            state.autoActivateReadyByMode[mode] = this.checked;
+            saveState();
+            if (this.checked) {
+                if (mode === 'bounds') await syncBoundsResultsFromDisk(true);
+                else if (mode === 'director') await scanDirectorAssets(true);
+                else if (mode === 'publish') { await scanDirectorAssets(true); await syncPublishStatusFromSupabase(true); }
+                const s = getModeReadySummary(mode);
+                Omni.toast('Activated ' + s.count + ' ready ' + mode + ' task(s) across ' + s.bookCount + ' book(s)');
+            } else {
+                Omni.toast('Ready Only OFF for ' + mode + ' (restored manual book selection)');
+            }
+            applyModeUI();
+        };
         document.getElementById('check-preserve-session').onchange = function() { state.preserveSession = this.checked; saveState(); };
         document.getElementById('input-turn-delay').onchange = function() { state.turnDelayMs = Math.max(0, parseInt(this.value, 10) || 0); saveState(); };
         document.getElementById('input-model').onchange = function() { state.model = this.value.trim(); saveState(); };
@@ -2587,6 +2615,40 @@
 
         function isCourseEnabled(courseCode) {
             return !state.courseEnabled || state.courseEnabled[courseCode] !== false;
+        }
+        function isReadyOverrideActive(mode) {
+            const m = mode || state.factoryMode || 'image';
+            return !!(state.autoActivateReadyByMode && state.autoActivateReadyByMode[m] === true);
+        }
+
+        function isCourseActiveForMode(courseCode, mode) {
+            if (isReadyOverrideActive(mode)) return true;
+            return isCourseEnabled(courseCode);
+        }
+
+        function getModeReadySummary(mode) {
+            const m = mode || state.factoryMode || 'image';
+            const jobs = getAllJobs().filter(j => isScriptEnabled(j));
+            const books = new Set();
+            let count = 0;
+            jobs.forEach(function(j) {
+                let ok = false;
+                if (m === 'publish') {
+                    ok = getPublishReadiness(j).isReady && !isJobPublishDone(j);
+                } else if (m === 'director') {
+                    ok = getDirectorReadiness(j).isReady && !isJobDirectorDone(j);
+                } else if (m === 'bounds') {
+                    ok = getJobZipReadiness(j).isFull && !isJobBoundsDone(j);
+                } else {
+                    const c = getJobProgressCounts(j);
+                    ok = c.total > 0 && c.done < c.total;
+                }
+                if (ok) {
+                    count++;
+                    books.add(j.course_code);
+                }
+            });
+            return { count: count, bookCount: books.size };
         }
 
         function isScriptEnabled(job) {
@@ -3105,7 +3167,7 @@
             courseCodes.forEach(function(cc) {
                 const s = getCourseSummary(cc);
                 grandTotalImgs += s.totalImages;
-                if (isCourseEnabled(cc)) {
+                if (isCourseActiveForMode(cc, 'image')) {
                     grandActiveImgs += s.activeImages;
                     grandDoneActiveImgs += s.doneActiveImages;
                     const pendingScriptsInBook = s.jobs.filter(j => isScriptEnabled(j) && Math.max(0, getJobProgressCounts(j).total - getJobProgressCounts(j).done) > 0).length;
@@ -3205,7 +3267,8 @@
 
             filtered.forEach(function(cc) {
                 const s = getCourseSummary(cc);
-                const enabled = isCourseEnabled(cc);
+                const readyModeOn = isReadyOverrideActive(state.factoryMode);
+                const enabled = readyModeOn ? true : isCourseEnabled(cc);
                 const pct = s.enabledTotalImages > 0 ? Math.round((s.doneActiveImages / s.enabledTotalImages) * 100) : 0;
 
                 const card = document.createElement('div');
@@ -3230,6 +3293,8 @@
                 cb.type = 'checkbox';
                 cb.className = 'accent-sky-500 shrink-0';
                 cb.checked = enabled;
+                cb.disabled = readyModeOn;
+                cb.title = readyModeOn ? 'Controlled by Ready Only toggle for this mode' : 'Enable/disable course';
                 cb.onclick = function(e) { e.stopPropagation(); };
                 cb.onchange = function() {
                     if (!state.courseEnabled) state.courseEnabled = {};
@@ -4744,9 +4809,9 @@
             let targetJobs = [];
             if (Array.isArray(customTargetJobs) && customTargetJobs.length > 0) {
                 targetJobs = customTargetJobs.slice();
-            } else if (state.autoAdvanceJobs) {
+            } else if (isReadyOverrideActive('image') || state.autoAdvanceJobs) {
                 targetJobs = getAllJobs().filter(function(j) {
-                    if (!isCourseEnabled(j.course_code)) return false;
+                    if (!isCourseActiveForMode(j.course_code, 'image')) return false;
                     if (!isScriptEnabled(j)) return false;
                     const c = getJobProgressCounts(j);
                     return c.total > 0 && c.done < c.total;
@@ -4950,7 +5015,7 @@
         function getBoundsGlobalSummary(courseCodes) {
             let readyScripts = 0, waitingScripts = 0, doneScripts = 0, readyBatches = 0;
             courseCodes.forEach(function(cc) {
-                if (!isCourseEnabled(cc)) return;
+                if (!isCourseActiveForMode(cc, 'bounds')) return;
                 const cs = getBoundsCourseSummary(cc);
                 readyScripts += cs.readyScripts;
                 waitingScripts += cs.waitingScripts;
@@ -5111,6 +5176,21 @@
 
             const resetQuotaBtn = document.getElementById('btn-reset-img-quotas');
             if (resetQuotaBtn) resetQuotaBtn.innerText = isDirector ? '🔄 Reset Director Quotas' : (isBounds ? '🔄 Reset Text Quotas' : '🔄 Reset Image Quotas');
+            const readyChk = document.getElementById('check-activate-ready-mode');
+            const readyLbl = document.getElementById('lbl-activate-ready-mode');
+            const readyWrap = document.getElementById('wrap-activate-ready-mode');
+            const readyOn = isReadyOverrideActive(mode);
+            const rStat = getModeReadySummary(mode);
+            if (readyChk) readyChk.checked = readyOn;
+            if (readyLbl) {
+                const icon = isPublish ? '☁️' : (isDirector ? '🎬' : (isBounds ? '📐' : '⚡'));
+                readyLbl.innerText = icon + ' Ready Only (' + rStat.count + ')';
+                readyLbl.className = 'font-bold ' + (readyOn ? 'text-emerald-300' : 'text-gray-300');
+            }
+            if (readyWrap) {
+                readyWrap.className = 'flex items-center gap-1.5 cursor-pointer text-[11px] px-2.5 py-1 rounded-lg shrink-0 border transition ' +
+                    (readyOn ? 'bg-emerald-950/60 border-emerald-500/70' : 'bg-[#0D1117] border-gray-800 hover:border-gray-700');
+            }
 
             updateBoundsOverrideWarning();
             renderProfileCards();
@@ -5921,8 +6001,8 @@
             let candidates = [];
             if (Array.isArray(customTargetJobs) && customTargetJobs.length > 0) {
                 candidates = customTargetJobs.slice();
-            } else if (state.autoAdvanceJobs) {
-                candidates = getAllJobs().filter(j => isCourseEnabled(j.course_code) && isScriptEnabled(j) && !isJobBoundsDone(j));
+            } else if (isReadyOverrideActive('bounds') || state.autoAdvanceJobs) {
+                candidates = getAllJobs().filter(j => isCourseActiveForMode(j.course_code, 'bounds') && isScriptEnabled(j) && !isJobBoundsDone(j));
             } else {
                 const sel = getSelectedJob();
                 if (sel) candidates = [sel];
@@ -6148,7 +6228,7 @@
         function getDirectorGlobalSummary(courseCodes) {
             let readyScripts = 0, waitingScripts = 0, doneScripts = 0;
             courseCodes.forEach(function(cc) {
-                if (!isCourseEnabled(cc)) return;
+                if (!isCourseActiveForMode(cc, 'director')) return;
                 const s = getDirectorCourseSummary(cc);
                 readyScripts += s.readyScripts;
                 waitingScripts += s.waitingScripts;
@@ -6890,7 +6970,7 @@
 
             let candidates = [];
             if (Array.isArray(customTargetJobs) && customTargetJobs.length > 0) candidates = customTargetJobs.slice();
-            else if (state.autoAdvanceJobs) candidates = getAllJobs().filter(j => isCourseEnabled(j.course_code) && isScriptEnabled(j) && !isJobDirectorDone(j));
+            else if (isReadyOverrideActive('director') || state.autoAdvanceJobs) candidates = getAllJobs().filter(j => isCourseActiveForMode(j.course_code, 'director') && isScriptEnabled(j) && !isJobDirectorDone(j));
             else {
                 const sel = getSelectedJob();
                 if (sel) candidates = [sel];
@@ -7564,7 +7644,7 @@
         function getPublishGlobalSummary(courseCodes) {
             let readyScripts = 0, waitingScripts = 0, doneScripts = 0;
             courseCodes.forEach(function(cc) {
-                if (!isCourseEnabled(cc)) return;
+                if (!isCourseActiveForMode(cc, 'publish')) return;
                 const s = getPublishCourseSummary(cc);
                 readyScripts += s.readyScripts;
                 waitingScripts += s.waitingScripts;
@@ -8170,7 +8250,7 @@
 
             let candidates = [];
             if (Array.isArray(customTargetJobs) && customTargetJobs.length > 0) candidates = customTargetJobs.slice();
-            else if (state.autoAdvanceJobs) candidates = getAllJobs().filter(j => isCourseEnabled(j.course_code) && isScriptEnabled(j) && !isJobPublishDone(j));
+            else if (isReadyOverrideActive('publish') || state.autoAdvanceJobs) candidates = getAllJobs().filter(j => isCourseActiveForMode(j.course_code, 'publish') && isScriptEnabled(j) && !isJobPublishDone(j));
             else {
                 const sel = getSelectedJob();
                 if (sel) candidates = [sel];
