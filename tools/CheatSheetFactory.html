@@ -176,7 +176,14 @@
                 </div>
             </div>
 
-            <div id="overlay-perm-banner" class="hidden flex items-center justify-between bg-amber-950/50 border border-amber-700/60 px-3 py-2 rounded-xl text-xs gap-2">
+                        <label class="panel-inner flex items-center justify-between px-3 py-2.5 cursor-pointer text-xs">
+                <div>
+                    <div class="font-bold text-slate-200">🔁 Auto Mode Cycle</div>
+                    <div class="text-[10px] text-slate-500">Amharic → Cheat Sheets → Flashcards</div>
+                </div>
+                <input type="checkbox" id="check-auto-mode-cycle" class="accent-teal-400">
+            </label>
+<div id="overlay-perm-banner" class="hidden flex items-center justify-between bg-amber-950/50 border border-amber-700/60 px-3 py-2 rounded-xl text-xs gap-2">
                 <span class="text-amber-200">⚠️ Allow "Display over other apps" for background stability &amp; Night Dimmer.</span>
                 <button id="btn-grant-overlay" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1 rounded-lg font-bold text-[11px] shrink-0">
                     Grant
@@ -1220,6 +1227,7 @@
             amOutputDest: '/storage/emulated/0/Download/Chapters/AmharicNotes_Results',
             concurrencyLimit: 5,
             multiCourseEnabled: true,
+            autoModeCycle: false,
             preserveSession: true,
             autoSplit: true,
             saveRawBatches: true,
@@ -1443,6 +1451,7 @@
             document.getElementById('fleet-concurrency-note').innerText = (state.concurrencyLimit || 5) + ' Workers';
             document.getElementById('check-chaining-enabled').checked = state.multiCourseEnabled !== false;
             document.getElementById('check-preserve-session').checked = state.preserveSession !== false;
+            document.getElementById('check-auto-mode-cycle').checked = !!state.autoModeCycle;
             document.getElementById('check-auto-split').checked = state.autoSplit !== false;
             document.getElementById('check-save-raw-batches').checked = state.saveRawBatches !== false;
             document.getElementById('check-auto-upload').checked = state.autoUpload !== false;
@@ -1588,6 +1597,7 @@
             saveState();
         };
         document.getElementById('check-chaining-enabled').onchange = function() { state.multiCourseEnabled = this.checked; saveState(); };
+        document.getElementById('check-auto-mode-cycle').onchange = function() { state.autoModeCycle = this.checked; saveState(); };
         document.getElementById('check-preserve-session').onchange = function() { state.preserveSession = this.checked; saveState(); };
         document.getElementById('check-auto-split').onchange = function() { state.autoSplit = this.checked; saveState(); };
         document.getElementById('check-save-raw-batches').onchange = function() { state.saveRawBatches = this.checked; saveState(); };
@@ -3657,7 +3667,41 @@
             await Promise.all(runners);
         }
 
-        async function launchFactory(singleJob) {
+                const MODE_CYCLE_ORDER = ['amharic_notes', 'cheat_sheets', 'flashcards'];
+
+        function getLaunchTargets() {
+            if (!state.multiCourseEnabled) {
+                return state.courses.filter(function(c) { return c.code === state.selectedCourseCode; });
+            }
+            const enabled = state.courses.filter(function(c) { return c.enabled !== false; });
+            const pending = enabled.filter(function(c) { return !isCourseDone(c, state.activeMode); });
+            return pending.length > 0 ? pending : enabled;
+        }
+
+        async function runModeCycle(firstTargets, warmSessions) {
+            const start = Math.max(0, MODE_CYCLE_ORDER.indexOf(state.activeMode));
+            for (let i = 0; i < MODE_CYCLE_ORDER.length && !isAborted; i++) {
+                if (i > 0) {
+                    await refreshProfileHealth();
+                    if (getHealthyEnabledProfiles().length === 0) {
+                        log(null, '🛑 All keys exhausted, mode cycle stopped.', 'text-rose-400 font-bold');
+                        return;
+                    }
+                    // Fresh sessions so the previous mode's system prompt never leaks over
+                    for (const k of Object.keys(warmSessions)) {
+                        if (warmSessions[k]) { try { await warmSessions[k].close(); } catch (_) {} }
+                        delete warmSessions[k];
+                    }
+                    state.activeMode = MODE_CYCLE_ORDER[(start + i) % MODE_CYCLE_ORDER.length];
+                    scannedCourseChapters = {};
+                    saveState();
+                    applyStateToUI();
+                    log(null, '🔁 Switching to ' + getModeInfo().label + '...', 'text-cyan-300 font-bold');
+                }
+                await runGlobalQueue(i === 0 ? firstTargets : getLaunchTargets(), warmSessions, null);
+            }
+        }
+async function launchFactory(singleJob) {
             if (isFactoryRunning) { Omni.toast('Factory already running!'); return; }
             const isSingle = !!(singleJob && singleJob.courseCode && singleJob.chapter);
             let targets = [];
@@ -3668,10 +3712,7 @@
                 targets = [{ code: singleJob.courseCode, completed: false }];
             } else {
                 if (state.courses.length === 0) await autoDiscoverCourses(true);
-                const enabled = state.courses.filter(function(c) { return c.enabled !== false && !isCourseDone(c, state.activeMode); });
-                targets = state.multiCourseEnabled
-                    ? (enabled.length > 0 ? enabled : state.courses.filter(function(c) { return c.enabled !== false; }))
-                    : state.courses.filter(function(c) { return c.code === state.selectedCourseCode; });
+                targets = getLaunchTargets();
                 if (targets.length === 0) { Omni.toast('No active courses found!'); return; }
             }
 
@@ -3691,7 +3732,8 @@
 
             const warmSessions = {};
             try {
-                await runGlobalQueue(targets, warmSessions, directJobs);
+                if (state.autoModeCycle && !isSingle) await runModeCycle(targets, warmSessions);
+                else await runGlobalQueue(targets, warmSessions, directJobs);
                 if (isAborted) setFactoryStatus('Aborted', 'bg-rose-950 text-rose-300 border-rose-700');
                 else {
                     setFactoryStatus('Complete', 'bg-emerald-950 text-emerald-300 border-emerald-700');
