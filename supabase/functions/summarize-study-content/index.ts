@@ -484,6 +484,11 @@ async function callGeminiWithLadder(
           const errBody = await res.text();
           const info = classifyGeminiError(res.status, errBody);
           lastError = `[${modelId}] HTTP ${res.status} (${info.kind}): ${info.detail}`;
+          if (res.status === 429) {
+            const quotaId = errBody.match(/"quotaId"\s*:\s*"([^"]+)"/)?.[1];
+            const quotaValue = errBody.match(/"quotaValue"\s*:\s*"([^"]+)"/)?.[1];
+            console.warn(`429 key=${keyId} model=${modelId} quota=${quotaId} limit=${quotaValue}`);
+          }
 
           // ONLY 404/unsupported marks a model dead; 429 quota is a KEY issue, NOT a dead model!
           if (info.kind === "bad_model") {
