@@ -1653,11 +1653,19 @@
             '- Use container-relative units (cqw/cqh inside clamp()) + %, flex/grid, SVG viewBox. Avoid viewport-tied vw units.',
             '- For every element listed in a scene\'s steps[], add attribute data-step="<step_id>" and default CSS hidden state: opacity: 0; transform: translateY(10px) scale(0.96); transition: opacity 0.48s ease, transform 0.48s cubic-bezier(.22,.8,.36,1);',
             '- Reveal state MUST use: [data-step][data-revealed="true"], [data-step].ml-step-on { opacity: 1 !important; transform: translateY(0) scale(1) !important; }',
-            '- 100% self-contained: NO external CDNs, fonts, or image URLs. Scope all selectors under .ml-scene-<id>.'
+            '- 100% self-contained: NO external CDNs, fonts, or image URLs. Scope all selectors under .ml-scene-<id>.',
+            '',
+            'CHAPTER TOC MAPPING & RICH METADATA (TURN 1 JSON):',
+            '- You will receive the lean Chapter Table of Contents (TOC) only (NOT the textbook body).',
+            '- Identify EXACTLY which section(s) from the TOC this voiceover script teaches based on the script title and content, and copy the exact section ID(s) verbatim (e.g. "2.1", or ["2.5","2.6"] if it genuinely spans multiple sections). Never invent a fake ID like "Ep 1".',
+            '- Copy the clean chapter_title (without "Chapter X:" prefix) from the TOC.',
+            '- Give book_pages as a [start, end] integer range (e.g. [10, 14]) or exact pages covered by those TOC section(s).',
+            '- Provide 6-10 crisp lowercase ENGLISH exam keywords actually taught inside this script (core concepts, terms, formulas, theorists, contrasts — NOT generic words like "chapter" or "introduction").'
         ].join('\n');
 
         const DEFAULT_DIRECTOR_TURN1_PROMPT = [
             'Choreograph this micro-lesson using the exact image prompts JSON and bounds JSON below.',
+            'Use the lean Chapter Table of Contents below strictly to identify the exact chapter_title, section_id/section_ids, and book_pages range where this script belongs — do NOT invent off-script textbook facts!',
             'Treat the base script below as creative guidance — rewrite and polish phrasing freely for the best video pacing without drifting off-topic, insert clean category intro HTML scenes (or [[cue:clear_stage]]) when pivoting between major topics so old visuals never linger, add subtle Gemini 3.8 <short pause>/<chuckle>/<breath> cues where natural, and ALWAYS finish with a short progressive HTML-backed full recap of everything learned.',
             '',
             'Course: {{course}} | Chapter: {{chapter_num}} | Script: {{script}}',
@@ -1667,6 +1675,13 @@
             '1. A ```text block containing the polished voiceover script with ONLY the allowed [[cue:...]] tags (and optional <...> vocal tags) placed on exact spoken beats.',
             '2. A ```json block matching this exact schema:',
             '{',
+            '  "metadata": {',
+            '    "chapter_title": "Exact Chapter Title from TOC",',
+            '    "section_id": "2.1",',
+            '    "section_ids": ["2.1"],',
+            '    "book_pages": [10, 14],',
+            '    "keywords": ["term one", "term two", "term three", "term four", "term five", "term six"]',
+            '  },',
             '  "html_plan": [',
             '    {',
             '      "id": "unique_snake_case_id",',
@@ -1682,6 +1697,9 @@
             '  ]',
             '}',
             '(Note: if a scene is a single unified animation with no progressive reveals, set "progressive": false and "steps": [].)',
+            '',
+            '--- CHAPTER TABLE OF CONTENTS (FOR EXACT METADATA MAPPING) ---',
+            '{{chapter_toc}}',
             '',
             '--- IMAGE PROMPTS JSON ---',
             '{{prompts_json}}',
@@ -1977,13 +1995,13 @@
             }
             if (!state.directorSysPrompt || !String(state.directorSysPrompt).trim() ||
                 (state.directorSysPrompt.startsWith('You are an elite educational video director') &&
-                 !state.directorSysPrompt.includes('MANDATORY END RECAP'))) {
+                 !state.directorSysPrompt.includes('CHAPTER TOC MAPPING & RICH METADATA'))) {
                 state.directorSysPrompt = DEFAULT_DIRECTOR_SYS_PROMPT;
             }
             if (!state.directorTurn1Prompt || !String(state.directorTurn1Prompt).trim() ||
                 ((state.directorTurn1Prompt.startsWith('Choreograph the voiceover script below') ||
                   state.directorTurn1Prompt.startsWith('Choreograph this micro-lesson')) &&
-                 !state.directorTurn1Prompt.includes('full recap'))) {
+                 !state.directorTurn1Prompt.includes('{{chapter_toc}}'))) {
                 state.directorTurn1Prompt = DEFAULT_DIRECTOR_TURN1_PROMPT;
             }
             if (!state.directorTurn2Prompt || !String(state.directorTurn2Prompt).trim() ||
@@ -6146,6 +6164,213 @@
             }
             return { title: fallbackTitle || '', body: String(rawTxt || '').trim() };
         }
+        // Chapters Root & Lean TOC Extractor (matches *_#### course folders + 2_*.md / 02_*.md)
+        function getChaptersSourceRoot() {
+            const sRoot = String(state.scriptsRoot || '/storage/emulated/0/Download/Chapters/Scripts_Output').replace(/\/+$/, '');
+            const stripped = sRoot.replace(/\/Scripts_Output$/i, '');
+            return stripped || '/storage/emulated/0/Download/Chapters';
+        }
+
+        function expandBookPages(rawInput) {
+            const out = new Set();
+            const addRange = function(a, b) {
+                const start = Math.max(1, Math.min(a, b));
+                const end = Math.max(a, b);
+                if (end - start > 120) { out.add(start); out.add(end); return; }
+                for (let p = start; p <= end; p++) out.add(p);
+            };
+            const handleOne = function(v) {
+                if (typeof v === 'number' && isFinite(v) && v > 0) {
+                    out.add(Math.round(v));
+                } else if (typeof v === 'string') {
+                    const parts = v.split(/[,;]+/);
+                    parts.forEach(function(part) {
+                        const rm = part.trim().match(/^(\d+)\s*[-–—]\s*(\d+)$/);
+                        if (rm) addRange(parseInt(rm[1], 10), parseInt(rm[2], 10));
+                        else {
+                            const nm = part.trim().match(/^\d+$/);
+                            if (nm) {
+                                const n = parseInt(nm[0], 10);
+                                if (n > 0) out.add(n);
+                            }
+                        }
+                    });
+                }
+            };
+            if (Array.isArray(rawInput)) {
+                if (rawInput.length === 2 && rawInput.every(x => typeof x === 'number' && isFinite(x) && x > 0) && rawInput[1] >= rawInput[0] && (rawInput[1] - rawInput[0]) <= 80) {
+                    addRange(Math.round(rawInput[0]), Math.round(rawInput[1]));
+                } else {
+                    rawInput.forEach(handleOne);
+                }
+            } else {
+                handleOne(rawInput);
+            }
+            return Array.from(out).sort((a, b) => a - b);
+        }
+
+        function parseChapterTocMarkdown(tocBlock, lastPageNum) {
+            const text = String(tocBlock || '');
+            let chapterTitle = '';
+            const hMatch = text.match(/^#\s*(?:chapter|unit)\s*\d+\s*[:.\-–—]\s*(.+)$/im);
+            if (hMatch) chapterTitle = hMatch[1].trim();
+
+            const rawSections = [];
+            const lines = text.split(/\r?\n/);
+            lines.forEach(function(line) {
+                // Match TOC bullets like "  - 2.1. Carbohydrates (p. 10)" or "- 2.6 Water (p. 20)"
+                const m = line.match(/^\s*[-*]\s*(\d+(?:\.\d+)+)\.?\s+(.+?)\s*\(\s*p\.?\s*(\d+)(?:\s*[-–—]\s*(\d+))?\s*\)\s*$/i);
+                if (m) {
+                    rawSections.push({
+                        section_id: m[1].trim(),
+                        title: m[2].trim(),
+                        start_page: parseInt(m[3], 10),
+                        explicit_end_page: m[4] ? parseInt(m[4], 10) : null
+                    });
+                }
+            });
+
+            // Compute exact inclusive page range for each TOC section using next section's start page
+            const sections = rawSections.map(function(sec, idx) {
+                let endPage = sec.explicit_end_page;
+                if (!endPage) {
+                    const nextSec = rawSections[idx + 1];
+                    if (nextSec) {
+                        endPage = nextSec.start_page > sec.start_page ? (nextSec.start_page - 1) : sec.start_page;
+                    } else if (lastPageNum && lastPageNum >= sec.start_page) {
+                        endPage = lastPageNum;
+                    } else {
+                        endPage = sec.start_page;
+                    }
+                }
+                const pages = [];
+                if (endPage >= sec.start_page && (endPage - sec.start_page) <= 80) {
+                    for (let p = sec.start_page; p <= endPage; p++) pages.push(p);
+                } else {
+                    pages.push(sec.start_page);
+                }
+                return {
+                    section_id: sec.section_id,
+                    title: sec.title,
+                    start_page: sec.start_page,
+                    end_page: endPage,
+                    book_pages: pages
+                };
+            });
+
+            return { chapterTitle: chapterTitle, lastPage: lastPageNum || null, tocText: text.trim(), sections: sections };
+        }
+
+        async function loadChapterTocForJob(job) {
+            if (!window.Omni || !window.Omni.python) return null;
+            const rootDir = getChaptersSourceRoot();
+            const courseCode = String(job.course_code || '').trim().toUpperCase();
+            const targetCh = parseInt(job.chapter, 10);
+            if (!courseCode || !isFinite(targetCh)) return null;
+
+            try {
+                const pyCode = [
+                    'import os, re, json',
+                    'root = ' + JSON.stringify(rootDir),
+                    'course = ' + JSON.stringify(courseCode),
+                    'target_ch = ' + JSON.stringify(targetCh),
+                    'course_dir = None',
+                    'if os.path.isdir(root):',
+                    '    for entry in os.listdir(root):',
+                    '        clean = entry.strip()',
+                    '        if not os.path.isdir(os.path.join(root, entry)):',
+                    '            continue',
+                    '        if clean.upper() == course and re.match(r"^[A-Za-z]{2,8}_\\d{4}$", clean):',
+                    '            course_dir = os.path.join(root, entry)',
+                    '            break',
+                    '    if not course_dir:',
+                    '        direct = os.path.join(root, course)',
+                    '        if os.path.isdir(direct):',
+                    '            course_dir = direct',
+                    'found_file = None',
+                    'if course_dir:',
+                    '    for fn in sorted(os.listdir(course_dir)):',
+                    '        m = re.match(r"^(\\d+)_(.+)\\.(md|txt)$", fn, re.I)',
+                    '        if m and int(m.group(1)) == target_ch:',
+                    '            found_file = os.path.join(course_dir, fn)',
+                    '            break',
+                    'if not found_file:',
+                    '    print("TOC_MISSING")',
+                    'else:',
+                    '    with open(found_file, "r", encoding="utf-8", errors="replace") as f:',
+                    '        full_txt = f.read()',
+                    '    parts = re.split(r"\\r?\\n---\\s*\\r?\\n", full_txt, maxsplit=1)',
+                    '    header_toc = parts[0].strip()',
+                    '    page_nums = [int(x) for x in re.findall(r"\\[Page\\s+(\\d+)\\]", full_txt, re.I)]',
+                    '    last_pg = max(page_nums) if page_nums else None',
+                    '    print("TOC_OK:" + json.dumps({"file": os.path.basename(found_file), "toc": header_toc[:3500], "lastPage": last_pg}, ensure_ascii=False))'
+                ].join('\n');
+
+                const pyOut = await runPythonCapture(pyCode);
+                const line = String(pyOut || '').split(/\r?\n/).find(l => l.startsWith('TOC_OK:'));
+                if (!line) return null;
+                const info = JSON.parse(line.slice(7));
+                const parsed = parseChapterTocMarkdown(info.toc, info.lastPage);
+                parsed.sourceFile = info.file;
+                return parsed;
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function resolveRichMetadata(rawMeta, tocInfo, job) {
+            const m = (rawMeta && typeof rawMeta === 'object') ? rawMeta : {};
+            const secById = new Map();
+            if (tocInfo && Array.isArray(tocInfo.sections)) {
+                tocInfo.sections.forEach(s => secById.set(String(s.section_id).trim(), s));
+            }
+
+            let sectionIds = [];
+            if (Array.isArray(m.section_ids)) {
+                sectionIds = m.section_ids.map(s => String(s || '').trim()).filter(Boolean);
+            }
+            const primaryRaw = String(m.section_id || '').trim();
+            if (primaryRaw && !sectionIds.includes(primaryRaw)) {
+                sectionIds.unshift(primaryRaw);
+            }
+            // Fallback from section_title leading number if AI left it blank
+            if (sectionIds.length === 0) {
+                const tm = String(job.section || '').trim().match(/^(\d+(?:\.\d+)*)/);
+                if (tm) sectionIds.push(tm[1]);
+            }
+            sectionIds = Array.from(new Set(sectionIds));
+            const sectionId = sectionIds[0] || null;
+
+            const chapterTitle = String(m.chapter_title || (tocInfo && tocInfo.chapterTitle) || '').trim() || null;
+
+            // Compute exact expanded book_pages: TOC range lookup takes priority when section IDs match!
+            const tocPagesSet = new Set();
+            sectionIds.forEach(function(sid) {
+                const hit = secById.get(sid);
+                if (hit && Array.isArray(hit.book_pages)) {
+                    hit.book_pages.forEach(p => tocPagesSet.add(p));
+                }
+            });
+            const aiPages = expandBookPages(m.book_pages !== undefined ? m.book_pages : m.page_range);
+            const bookPages = tocPagesSet.size > 0
+                ? Array.from(tocPagesSet).sort((a, b) => a - b)
+                : aiPages;
+
+            const keywords = Array.from(new Set(
+                (Array.isArray(m.keywords) ? m.keywords : [])
+                    .map(k => String(k || '').trim().toLowerCase().replace(/\s+/g, ' '))
+                    .filter(k => k.length >= 2)
+            )).slice(0, 14);
+
+            return {
+                chapter_title: chapterTitle,
+                section_id: sectionId,
+                section_ids: sectionIds,
+                book_pages: bookPages,
+                keywords: keywords,
+                toc_source_file: (tocInfo && tocInfo.sourceFile) || null
+            };
+        }
 
         async function scanDirectorAssets(silent) {
             if (!window.Omni || !window.Omni.python) return;
@@ -6337,6 +6562,7 @@
             }
             const cuedScript = txtMatch[1].trim();
             const metaPlan = JSON.parse(jsonMatch[1].trim());
+            const rawMetadata = (metaPlan.metadata && typeof metaPlan.metadata === 'object') ? metaPlan.metadata : {};
             const htmlPlan = Array.isArray(metaPlan.html_plan) ? metaPlan.html_plan : [];
             const extImages = Array.isArray(metaPlan.external_images) ? metaPlan.external_images : [];
 
@@ -6414,7 +6640,7 @@
             if (/በዚህ\s*ምስል\s*ላይ|በስክሪኑ\s*ላይ|here\s+in\s+this\s+image|as\s+you\s+(?:can\s+)?see\s+on\s+(?:the\s+)?screen|on\s+the\s+left\s+side\s+of\s+the\s+image/i.test(cuedScript)) {
                 lazyWarnings.push('Detected screen-narrating phrase (e.g. "in this image" / "በዚህ ምስል ላይ")');
             }
-            return { cuedScript, htmlPlan, extImages, cueCount, preservation: lengthCheck, warnings: lazyWarnings };
+            return { cuedScript, rawMetadata, htmlPlan, extImages, cueCount, preservation: lengthCheck, warnings: lazyWarnings };
         }
 
         function parseTurn2DirectorHtmlResponse(rawOutput, htmlPlan) {
@@ -6487,6 +6713,13 @@
             const stripped = stripScriptTitleLine(rawScriptTxt, job.section);
             const boundsManifest = JSON.parse(rawBoundsJson);
             const promptsManifest = JSON.parse(rawPromptsJson);
+            const tocInfo = await loadChapterTocForJob(job);
+            if (tocInfo) {
+                dLog('📑 Loaded lean TOC from ' + tocInfo.sourceFile + ' (' + tocInfo.sections.length + ' section(s), last p.' + (tocInfo.lastPage || '?') + ')', 'text-sky-300');
+            } else {
+                dLog('ℹ️ No chapter TOC .md found for ' + jobLabel + ' — continuing script-only.', 'text-gray-400');
+            }
+            const tocTextForPrompt = tocInfo ? tocInfo.tocText : '(No TOC file found — infer chapter_title and section_id only if stated in the script, otherwise leave empty strings/arrays.)';
 
             let session = warmMap[profileId] || null;
             const sysTitle = (state.directorSysTitle || '').trim() || 'MicroLesson Video Director v1';
@@ -6551,13 +6784,15 @@
                         .replace(/\{\{chapter_num\}\}/gi, String(job.chapter))
                         .replace(/\{\{script\}\}/gi, String(job.script))
                         .replace(/\{\{section\}\}/gi, stripped.title)
+                        .replace(/\{\{chapter_toc\}\}/gi, tocTextForPrompt)
                         .replace(/\{\{prompts_json\}\}/gi, JSON.stringify({ body: promptsManifest.body || [] }, null, 2))
                         .replace(/\{\{bounds_json\}\}/gi, JSON.stringify({ images: boundsManifest.images || [] }, null, 2))
                         .replace(/\{\{script_body\}\}/gi, stripped.body);
 
                     const t1Raw = await sendWithCont(t1Prompt, jobLabel + ' (Turn 1 Cues)');
                     const t1Parsed = parseTurn1DirectorResponse(t1Raw, stripped.body, boundsManifest);
-                    dLog('✅ Turn 1 valid: ' + t1Parsed.cueCount + ' cue(s) • ' + t1Parsed.htmlPlan.length + ' HTML • ' + t1Parsed.extImages.length + ' ext img(s) • ' + Math.round(t1Parsed.preservation.ratio * 100) + '% length', 'text-cyan-300');
+                    const richMeta = resolveRichMetadata(t1Parsed.rawMetadata, tocInfo, job);
+                    dLog('✅ Turn 1 valid: ' + t1Parsed.cueCount + ' cue(s) • ' + t1Parsed.htmlPlan.length + ' HTML • ' + t1Parsed.extImages.length + ' ext • ' + Math.round(t1Parsed.preservation.ratio * 100) + '% len | sec=' + (richMeta.section_id || '?') + ' p=[' + richMeta.book_pages.join(',') + '] kw=' + richMeta.keywords.length, 'text-cyan-300');
                     if (t1Parsed.warnings && t1Parsed.warnings.length > 0) {
                         dLog('⚠️ Style warning: ' + t1Parsed.warnings.join('; '), 'text-amber-300');
                     }
@@ -6580,7 +6815,13 @@
                         course_code: job.course_code,
                         chapter_number: Number(job.chapter),
                         script_number: Number(job.script),
+                        chapter_title: richMeta.chapter_title,
+                        section_id: richMeta.section_id,
+                        section_ids: richMeta.section_ids,
                         section_title: stripped.title,
+                        book_pages: richMeta.book_pages,
+                        keywords: richMeta.keywords,
+                        metadata: richMeta,
                         source_script_file: scriptBase + '.txt',
                         script_raw: t1Parsed.cuedScript,
                         bounds_manifest: boundsManifest,
@@ -6591,7 +6832,10 @@
                             image_count: (boundsManifest.images || []).length,
                             html_count: htmlAssets.length,
                             external_image_count: t1Parsed.extImages.length,
-                            script_length_ratio: t1Parsed.preservation.ratio
+                            script_length_ratio: t1Parsed.preservation.ratio,
+                            section_ids: richMeta.section_ids,
+                            book_pages: richMeta.book_pages,
+                            keywords: richMeta.keywords
                         },
                         updated_at: new Date().toISOString()
                     };
@@ -7105,129 +7349,200 @@
             const masterZipPath = outputDir + '/' + qc.courseCode + '.zip';
             const tmpDir = outputDir + '/.tmp_pub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
 
-            // 2. Extract all script images from master course ZIP once so we can inspect dims & compress only what needs uploading
+            // 2. Check existing Supabase row FIRST (reuses cached dims + speeds up skips)
+            const checkUrl = creds.supaUrl + '/rest/v1/micro_lessons?course_code=eq.' + encodeURIComponent(qc.courseCode) +
+                '&chapter_number=eq.' + qc.chNum + '&script_number=eq.' + qc.scNum +
+                '&select=id,status,script_raw,audio_url,bounds_manifest&limit=1';
+            const existingRes = await fetch(checkUrl, {
+                headers: { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey }
+            });
+            if (!existingRes.ok) throw new Error('Supabase lookup failed (' + existingRes.status + ')');
+            const existingRows = await existingRes.json();
+            const existingRow = Array.isArray(existingRows) && existingRows[0] ? existingRows[0] : null;
+            const prevDimsMap = new Map();
+            if (existingRow && existingRow.bounds_manifest && Array.isArray(existingRow.bounds_manifest.images)) {
+                existingRow.bounds_manifest.images.forEach(function(im) {
+                    if (im && im.archive_file && im.width && im.height) {
+                        prevDimsMap.set(String(im.archive_file), { width: im.width, height: im.height });
+                    }
+                });
+            }
+
+            // 3. Separate already-uploaded images (0ms skip!) from images that actually need upload
             const neededSpecs = qc.bManifest.images.map(function(im, idx) {
                 const cleanBase = cleanImgBase(im.filename || im.archive_file);
-                return { idx, cleanBase, filename: im.filename, arcName: cleanBase + '.' + ext };
+                const arcName = cleanBase + '.' + ext;
+                const existingAsset = ghRelState.assets[arcName];
+                const canSkip = Boolean(existingAsset && existingAsset.size > 5120 && !forceReupload);
+                return { idx, cleanBase, filename: im.filename, arcName, origIm: im, existingAsset, canSkip };
             });
+            const toUpload = neededSpecs.filter(s => !s.canSkip);
 
             let uploadedCount = 0;
-            let skippedCount = 0;
+            let skippedCount = neededSpecs.length - toUpload.length;
             let totalCompressedBytes = 0;
-            const enrichedImages = [];
+            const uploadMetaMap = new Map();
 
             try {
-                const specPath = tmpDir + '/extract_spec.json';
-                await Omni.fs.write(specPath, JSON.stringify({
-                    master_zip: masterZipPath,
-                    tmp_dir: tmpDir,
-                    items: neededSpecs
-                }));
+                if (toUpload.length > 0) {
+                    if (uiSlot) uiSlot.prog.innerText = 'Extracting ' + toUpload.length + ' image(s)...';
+                    const specPath = tmpDir + '/extract_spec.json';
+                    await Omni.fs.write(specPath, JSON.stringify({
+                        master_zip: masterZipPath,
+                        tmp_dir: tmpDir,
+                        items: toUpload.map(s => ({ idx: s.idx, cleanBase: s.cleanBase, filename: s.filename }))
+                    }));
 
-                const pyExt = [
-                    'import os, json, base64, zipfile',
-                    'with open(' + JSON.stringify(specPath) + ', "r", encoding="utf-8") as f:',
-                    '    spec = json.load(f)',
-                    'os.makedirs(spec["tmp_dir"], exist_ok=True)',
-                    'with zipfile.ZipFile(spec["master_zip"], "r") as zin:',
-                    '    by_base = {}',
-                    '    for name in zin.namelist():',
-                    '        if name == "manifest.json" or name.lower().endswith(".json"):',
-                    '            continue',
-                    '        by_base[os.path.splitext(os.path.basename(name))[0].lower()] = name',
-                    '    out_map = {}',
-                    '    for it in spec["items"]:',
-                    '        src_name = by_base.get(it["cleanBase"].lower())',
-                    '        if not src_name:',
-                    '            raise Exception("Missing in master ZIP: " + it["cleanBase"])',
-                    '        ext = os.path.splitext(src_name)[1].lower()',
-                    '        mime = "image/jpeg" if ext in (".jpg", ".jpeg") else ("image/webp" if ext == ".webp" else "image/png")',
-                    '        raw_p = os.path.join(spec["tmp_dir"], f"src_{it[\'idx\']}.b64")',
-                    '        with open(raw_p, "w", encoding="utf-8") as bf:',
-                    '            bf.write("data:" + mime + ";base64," + base64.b64encode(zin.read(src_name)).decode("ascii"))',
-                    '        out_map[it["cleanBase"]] = raw_p',
-                    '    print("PUB_EXT:" + json.dumps(out_map))'
-                ].join('\n');
+                    const pyExt = [
+                        'import os, json, base64, zipfile',
+                        'with open(' + JSON.stringify(specPath) + ', "r", encoding="utf-8") as f:',
+                        '    spec = json.load(f)',
+                        'os.makedirs(spec["tmp_dir"], exist_ok=True)',
+                        'with zipfile.ZipFile(spec["master_zip"], "r") as zin:',
+                        '    by_base = {}',
+                        '    for name in zin.namelist():',
+                        '        if name == "manifest.json" or name.lower().endswith(".json"):',
+                        '            continue',
+                        '        by_base[os.path.splitext(os.path.basename(name))[0].lower()] = name',
+                        '    out_map = {}',
+                        '    for it in spec["items"]:',
+                        '        src_name = by_base.get(it["cleanBase"].lower())',
+                        '        if not src_name:',
+                        '            raise Exception("Missing in master ZIP: " + it["cleanBase"])',
+                        '        ext = os.path.splitext(src_name)[1].lower()',
+                        '        mime = "image/jpeg" if ext in (".jpg", ".jpeg") else ("image/webp" if ext == ".webp" else "image/png")',
+                        '        raw_p = os.path.join(spec["tmp_dir"], "src_" + str(it["idx"]) + ".b64")',
+                        '        with open(raw_p, "w", encoding="utf-8") as bf:',
+                        '            bf.write("data:" + mime + ";base64," + base64.b64encode(zin.read(src_name)).decode("ascii"))',
+                        '        out_map[it["cleanBase"]] = raw_p',
+                        '    print("PUB_EXT:" + json.dumps(out_map))'
+                    ].join('\n');
 
-                const extOut = await runPythonCapture(pyExt);
-                const extLine = String(extOut || '').split(/\r?\n/).find(l => l.startsWith('PUB_EXT:'));
-                if (!extLine) throw new Error('Extract failed: ' + String(extOut || '').slice(0, 200));
-                const extractedPaths = JSON.parse(extLine.slice(8));
+                    const extOut = await runPythonCapture(pyExt);
+                    const extLine = String(extOut || '').split(/\r?\n/).find(l => l.startsWith('PUB_EXT:'));
+                    if (!extLine) throw new Error('Extract failed: ' + String(extOut || '').slice(0, 200));
+                    const extractedPaths = JSON.parse(extLine.slice(8));
 
-                for (let i = 0; i < qc.bManifest.images.length; i++) {
-                    if (isAborted) throw new Error('Aborted by user');
-                    const origIm = qc.bManifest.images[i];
-                    const spec = neededSpecs[i];
-                    const existingAsset = ghRelState.assets[spec.arcName];
-                    const rawDataUrl = await Omni.fs.read(extractedPaths[spec.cleanBase]);
-                    const comp = await compressImageDataUrl(rawDataUrl, format, quality, maxEdge);
-                    const compB64Body = comp.dataUrl.includes(',') ? comp.dataUrl.split(',')[1] : comp.dataUrl;
-                    const compApproxBytes = Math.floor(compB64Body.length * 0.75);
-
-                    if (compApproxBytes < 5000) {
-                        throw new Error('QC Failed: Compressed image "' + spec.arcName + '" is suspiciously tiny (' + compApproxBytes + ' bytes).');
+                    // Parallel Canvas compression in chunks of 3 (fast without RAM spikes!)
+                    if (uiSlot) uiSlot.prog.innerText = 'Compressing ' + toUpload.length + ' image(s)...';
+                    const uploadBatchSpecs = [];
+                    const COMP_CHUNK = 3;
+                    for (let i = 0; i < toUpload.length; i += COMP_CHUNK) {
+                        if (isAborted) throw new Error('Aborted by user');
+                        const slice = toUpload.slice(i, i + COMP_CHUNK);
+                        const results = await Promise.all(slice.map(async function(spec) {
+                            const rawDataUrl = await Omni.fs.read(extractedPaths[spec.cleanBase]);
+                            const comp = await compressImageDataUrl(rawDataUrl, format, quality, maxEdge);
+                            const compB64Body = comp.dataUrl.includes(',') ? comp.dataUrl.split(',')[1] : comp.dataUrl;
+                            const compApproxBytes = Math.floor(compB64Body.length * 0.75);
+                            if (compApproxBytes < 5000) {
+                                throw new Error('QC Failed: Compressed image "' + spec.arcName + '" is tiny (' + compApproxBytes + ' bytes).');
+                            }
+                            const compPath = tmpDir + '/up_' + spec.idx + '.b64';
+                            await Omni.fs.write(compPath, comp.dataUrl);
+                            return {
+                                arc_name: spec.arcName,
+                                b64_path: compPath,
+                                del_id: (spec.existingAsset && spec.existingAsset.id) ? spec.existingAsset.id : null,
+                                width: comp.width,
+                                height: comp.height
+                            };
+                        }));
+                        results.forEach(r => uploadBatchSpecs.push(r));
                     }
 
-                    let finalByteSize = compApproxBytes;
-                    if (existingAsset && existingAsset.size > 5120 && !forceReupload) {
-                        skippedCount++;
-                        finalByteSize = existingAsset.size;
-                    } else {
-                        if (uiSlot) uiSlot.prog.innerText = 'Uploading ' + (i + 1) + '/' + qc.bManifest.images.length + ': ' + spec.arcName;
-                        const compPath = tmpDir + '/up_' + i + '.b64';
-                        await Omni.fs.write(compPath, comp.dataUrl);
+                    // ONE SINGLE Python subprocess with 5 parallel upload threads!
+                    if (uiSlot) uiSlot.prog.innerText = 'Uploading ' + uploadBatchSpecs.length + ' image(s) (5x parallel)...';
+                    const upManifestPath = tmpDir + '/upload_manifest.json';
+                    await Omni.fs.write(upManifestPath, JSON.stringify({
+                        repo: creds.repo,
+                        token: creds.ghToken,
+                        rel_id: ghRelState.releaseId,
+                        mime_type: mimeType,
+                        items: uploadBatchSpecs
+                    }));
 
-                        const pyUp = [
-                            'import os, json, base64, urllib.request, urllib.parse, urllib.error',
-                            'repo = ' + JSON.stringify(creds.repo),
-                            'token = ' + JSON.stringify(creds.ghToken),
-                            'rel_id = ' + JSON.stringify(ghRelState.releaseId),
-                            'arc_name = ' + JSON.stringify(spec.arcName),
-                            'mime_type = ' + JSON.stringify(mimeType),
-                            'del_id = ' + (existingAsset && existingAsset.id ? JSON.stringify(existingAsset.id) : 'None'),
-                            'b64_path = ' + JSON.stringify(compPath),
-                            'if del_id:',
-                            '    del_req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/assets/{del_id}", headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "User-Agent": "LinkUp-Imager"}, method="DELETE")',
-                            '    try:',
-                            '        urllib.request.urlopen(del_req, timeout=30).close()',
-                            '    except Exception:',
-                            '        pass',
-                            'with open(b64_path, "r", encoding="utf-8") as f:',
-                            '    raw = f.read().strip()',
-                            'if "," in raw:',
-                            '    raw = raw.split(",", 1)[1]',
-                            'img_bytes = base64.b64decode(raw)',
-                            'if len(img_bytes) < 5000:',
-                            '    raise Exception("Corrupt compressed binary < 5000 bytes")',
-                            'up_url = f"https://uploads.github.com/repos/{repo}/releases/{rel_id}/assets?name=" + urllib.parse.quote(arc_name)',
-                            'up_req = urllib.request.Request(up_url, data=img_bytes, headers={"Authorization": "Bearer " + token, "Content-Type": mime_type, "Accept": "application/vnd.github+json", "User-Agent": "LinkUp-Imager"}, method="POST")',
-                            'with urllib.request.urlopen(up_req, timeout=90) as r:',
-                            '    res = json.loads(r.read().decode("utf-8"))',
-                            'print("GH_UP:" + json.dumps({"id": res.get("id"), "size": res.get("size", len(img_bytes))}))'
-                        ].join('\n');
+                    const pyBulkUp = [
+                        'import os, json, base64, urllib.request, urllib.parse, urllib.error',
+                        'from concurrent.futures import ThreadPoolExecutor, as_completed',
+                        'with open(' + JSON.stringify(upManifestPath) + ', "r", encoding="utf-8") as f:',
+                        '    cfg = json.load(f)',
+                        'repo = cfg["repo"]',
+                        'token = cfg["token"]',
+                        'rel_id = cfg["rel_id"]',
+                        'mime_type = cfg["mime_type"]',
+                        'def upload_one(item):',
+                        '    arc_name = item["arc_name"]',
+                        '    del_id = item.get("del_id")',
+                        '    if del_id:',
+                        '        del_req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/assets/{del_id}", headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "User-Agent": "LinkUp-Imager"}, method="DELETE")',
+                        '        try:',
+                        '            urllib.request.urlopen(del_req, timeout=25).close()',
+                        '        except Exception:',
+                        '            pass',
+                        '    with open(item["b64_path"], "r", encoding="utf-8") as bf:',
+                        '        raw = bf.read().strip()',
+                        '    if "," in raw:',
+                        '        raw = raw.split(",", 1)[1]',
+                        '    img_bytes = base64.b64decode(raw)',
+                        '    if len(img_bytes) < 5000:',
+                        '        raise Exception("Corrupt compressed binary < 5000 bytes: " + arc_name)',
+                        '    up_url = f"https://uploads.github.com/repos/{repo}/releases/{rel_id}/assets?name=" + urllib.parse.quote(arc_name)',
+                        '    up_req = urllib.request.Request(up_url, data=img_bytes, headers={"Authorization": "Bearer " + token, "Content-Type": mime_type, "Accept": "application/vnd.github+json", "User-Agent": "LinkUp-Imager"}, method="POST")',
+                        '    last_err = None',
+                        '    for _ in range(2):',
+                        '        try:',
+                        '            with urllib.request.urlopen(up_req, timeout=90) as r:',
+                        '                res = json.loads(r.read().decode("utf-8"))',
+                        '                return {"arc_name": arc_name, "id": res.get("id"), "size": res.get("size", len(img_bytes)), "width": item["width"], "height": item["height"]}',
+                        '        except Exception as e:',
+                        '            last_err = e',
+                        '    raise Exception("Upload failed for " + arc_name + ": " + str(last_err))',
+                        'results = []',
+                        'errors = []',
+                        'with ThreadPoolExecutor(max_workers=5) as ex:',
+                        '    futs = [ex.submit(upload_one, it) for it in cfg["items"]]',
+                        '    for fut in as_completed(futs):',
+                        '        try:',
+                        '            results.append(fut.result())',
+                        '        except Exception as e:',
+                        '            errors.append(str(e))',
+                        'if errors:',
+                        '    print("GH_BULK_ERR:" + json.dumps(errors))',
+                        'else:',
+                        '    print("GH_BULK_OK:" + json.dumps(results))'
+                    ].join('\n');
 
-                        const upOut = await runPythonCapture(pyUp);
-                        const upLine = String(upOut || '').split(/\r?\n/).find(l => l.startsWith('GH_UP:'));
-                        if (!upLine) throw new Error('GitHub upload failed for ' + spec.arcName + ': ' + String(upOut || '').slice(0, 220));
-                        const upInfo = JSON.parse(upLine.slice(6));
-                        ghRelState.assets[spec.arcName] = { id: upInfo.id, size: upInfo.size };
-                        finalByteSize = upInfo.size;
+                    const bulkOut = await runPythonCapture(pyBulkUp);
+                    const errLine = String(bulkOut || '').split(/\r?\n/).find(l => l.startsWith('GH_BULK_ERR:'));
+                    if (errLine) throw new Error('Parallel upload errors: ' + errLine.slice(12).slice(0, 260));
+                    const okLine = String(bulkOut || '').split(/\r?\n/).find(l => l.startsWith('GH_BULK_OK:'));
+                    if (!okLine) throw new Error('Parallel upload failed: ' + String(bulkOut || '').slice(0, 220));
+                    const upResults = JSON.parse(okLine.slice(11));
+                    upResults.forEach(function(ur) {
+                        ghRelState.assets[ur.arc_name] = { id: ur.id, size: ur.size };
+                        uploadMetaMap.set(ur.arc_name, { size: ur.size, width: ur.width, height: ur.height });
                         uploadedCount++;
-                    }
-
-                    totalCompressedBytes += finalByteSize;
-                    enrichedImages.push({
-                        filename: origIm.filename,
-                        archive_file: spec.arcName,
-                        image_url: creds.gatewayUrl + '/media/' + ghRelState.courseLower + '/' + encodeURIComponent(spec.arcName),
-                        width: comp.width,
-                        height: comp.height,
-                        size_bytes: finalByteSize,
-                        nodes: origIm.nodes
                     });
                 }
 
-                // 3. Build Lean Enriched Bounds Manifest (No prompts, no local bloat)
+                const enrichedImages = neededSpecs.map(function(spec) {
+                    const upMeta = uploadMetaMap.get(spec.arcName);
+                    const prevDim = prevDimsMap.get(spec.arcName);
+                    const finalByteSize = upMeta ? upMeta.size : ((spec.existingAsset && spec.existingAsset.size) || 0);
+                    totalCompressedBytes += finalByteSize;
+                    return {
+                        filename: spec.origIm.filename,
+                        archive_file: spec.arcName,
+                        image_url: creds.gatewayUrl + '/media/' + ghRelState.courseLower + '/' + encodeURIComponent(spec.arcName),
+                        width: (upMeta && upMeta.width) || (prevDim && prevDim.width) || spec.origIm.width || null,
+                        height: (upMeta && upMeta.height) || (prevDim && prevDim.height) || spec.origIm.height || null,
+                        size_bytes: finalByteSize,
+                        nodes: spec.origIm.nodes
+                    };
+                });
+
+                // 4. Build Lean Enriched Bounds Manifest (No prompts, no local bloat)
                 const leanBoundsManifest = {
                     course_code: qc.courseCode,
                     chapter: qc.chNum,
@@ -7239,25 +7554,41 @@
                     images: enrichedImages
                 };
 
+                const dMeta = (directedData.metadata && typeof directedData.metadata === 'object') ? directedData.metadata : {};
+                const pubChapterTitle = String(directedData.chapter_title || dMeta.chapter_title || '').trim() || null;
+                const pubSectionIds = Array.isArray(directedData.section_ids) ? directedData.section_ids : (Array.isArray(dMeta.section_ids) ? dMeta.section_ids : []);
+                const pubSectionId = String(directedData.section_id || dMeta.section_id || pubSectionIds[0] || '').trim() || null;
+                const pubBookPages = expandBookPages(directedData.book_pages || dMeta.book_pages);
+                const pubKeywords = Array.isArray(directedData.keywords) ? directedData.keywords : (Array.isArray(dMeta.keywords) ? dMeta.keywords : []);
+
                 const baseSummary = (directedData.asset_summary && typeof directedData.asset_summary === 'object')
                     ? Object.assign({}, directedData.asset_summary)
                     : {};
                 baseSummary.total_image_bytes = totalCompressedBytes;
+                baseSummary.section_ids = pubSectionIds;
+                baseSummary.book_pages = pubBookPages;
+                baseSummary.keywords = pubKeywords;
 
-                // 4. Audio-Safe Supabase Upsert
+                // 5. Audio-Safe Supabase Upsert with dedicated rich metadata columns
                 if (uiSlot) uiSlot.prog.innerText = 'Syncing micro_lessons DB...';
-                const checkUrl = creds.supaUrl + '/rest/v1/micro_lessons?course_code=eq.' + encodeURIComponent(qc.courseCode) +
-                    '&chapter_number=eq.' + qc.chNum + '&script_number=eq.' + qc.scNum +
-                    '&select=id,status,script_raw,audio_url&limit=1';
-                const existingRes = await fetch(checkUrl, {
-                    headers: { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey }
-                });
-                if (!existingRes.ok) throw new Error('Supabase lookup failed (' + existingRes.status + ')');
-                const existingRows = await existingRes.json();
-                const existingRow = Array.isArray(existingRows) && existingRows[0] ? existingRows[0] : null;
-
                 const isScriptSame = Boolean(existingRow && String(existingRow.script_raw || '').trim() === qc.scriptRaw);
                 const preserveAudio = Boolean(state.publishPreserveReadyAudio !== false && existingRow && existingRow.status === 'ready' && existingRow.audio_url && isScriptSame);
+
+                const sharedMetaCols = {
+                    chapter_title: pubChapterTitle,
+                    section_id: pubSectionId,
+                    section_ids: pubSectionIds,
+                    section_title: qc.sectionTitle,
+                    book_pages: pubBookPages,
+                    keywords: pubKeywords,
+                    metadata: dMeta,
+                    source_script_file: directedData.source_script_file || (getScriptBaseName(job) + '.txt'),
+                    bounds_manifest: leanBoundsManifest,
+                    html_assets: qc.htmlAssets,
+                    external_image_requests: qc.extReqs,
+                    asset_summary: baseSummary,
+                    updated_at: new Date().toISOString()
+                };
 
                 let finalDbStatus = 'pending';
                 if (preserveAudio) {
@@ -7268,15 +7599,7 @@
                             'apikey': creds.supaKey,
                             'Content-Type': 'application/json'
                         },
-                        body: JSON.stringify({
-                            section_title: qc.sectionTitle,
-                            source_script_file: directedData.source_script_file || (getScriptBaseName(job) + '.txt'),
-                            bounds_manifest: leanBoundsManifest,
-                            html_assets: qc.htmlAssets,
-                            external_image_requests: qc.extReqs,
-                            asset_summary: baseSummary,
-                            updated_at: new Date().toISOString()
-                        })
+                        body: JSON.stringify(sharedMetaCols)
                     });
                     if (!patchRes.ok) throw new Error('Supabase PATCH failed: ' + (await patchRes.text()).slice(0, 180));
                     finalDbStatus = existingRow.status;
@@ -7289,22 +7612,14 @@
                             'Content-Type': 'application/json',
                             'Prefer': 'resolution=merge-duplicates'
                         },
-                        body: JSON.stringify({
+                        body: JSON.stringify(Object.assign({
                             course_code: qc.courseCode,
                             chapter_number: qc.chNum,
                             script_number: qc.scNum,
-                            chapter_title: directedData.chapter_title ? String(directedData.chapter_title).trim() : null,
-                            section_title: qc.sectionTitle,
-                            source_script_file: directedData.source_script_file || (getScriptBaseName(job) + '.txt'),
                             script_raw: qc.scriptRaw,
-                            bounds_manifest: leanBoundsManifest,
-                            html_assets: qc.htmlAssets,
-                            external_image_requests: qc.extReqs,
-                            asset_summary: baseSummary,
                             status: 'pending',
-                            error_message: null,
-                            updated_at: new Date().toISOString()
-                        })
+                            error_message: null
+                        }, sharedMetaCols))
                     });
                     if (!upsertRes.ok) throw new Error('Supabase upsert failed: ' + (await upsertRes.text()).slice(0, 180));
                 }
