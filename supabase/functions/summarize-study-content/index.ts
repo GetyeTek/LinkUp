@@ -1,0 +1,601 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const DEFAULT_MODEL = (Deno.env.get("SUMMARY_MODEL") || "gemini-3.1-flash-lite").trim();
+const DEFAULT_BATCH_SIZE = Math.max(1, Math.min(12, parseInt(Deno.env.get("SUMMARY_BATCH_SIZE") || "6", 10) || 6));
+const MAX_KEY_ROTATIONS = 6;
+const REQUEST_TIMEOUT_MS = 32000;
+const MAX_SOURCE_CHARS = 9000;
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function isAuthorized(req: Request): boolean {
+  if (!SUPABASE_SERVICE_ROLE_KEY) return false;
+  const auth = (req.headers.get("authorization") || "").trim();
+  const apikey = (req.headers.get("apikey") || "").trim();
+  const bearer = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
+  return bearer === SUPABASE_SERVICE_ROLE_KEY || apikey === SUPABASE_SERVICE_ROLE_KEY;
+}
+
+function cleanText(raw: unknown): string {
+  return String(raw || "")
+    .replace(/\[\[(?:cue|call):[^\]]*\]\]/gi, " ")
+    .replace(/<\s*(?:short\s+pause|long\s+pause|pause|laugh(?:s|ing)?|chuckle(?:s|ing)?|giggle(?:s|ing)?|sigh(?:s|ing)?|breath(?:e|ing)?|deep\s+breath|inhale|exhale|gasp(?:s|ing)?|yawn(?:s|ing)?|cough(?:s|ing)?|throat[\s\-]clearing|whisper(?:s|ing)?|snort(?:s|ing)?|hum(?:s|ming)?|pause\s+\d+(?:\.\d+)?s?)\s*>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
+    .replace(/<svg\b[\s\S]*?<\/svg>/gi, " [visual diagram] ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseJsonSafe(raw: unknown): any {
+  if (!raw) return null;
+  if (typeof raw === "object") return raw;
+  try {
+    return JSON.parse(String(raw));
+  } catch {
+    return null;
+  }
+}
+
+function normCourseUnderscore(code: unknown): string {
+  return String(code || "").trim().toUpperCase().replace(/\s+/g, "_");
+}
+
+function normCourseSpace(code: unknown): string {
+  return String(code || "").trim().toUpperCase().replace(/_+/g, " ").replace(/\s+/g, " ");
+}
+
+function clipForPrompt(text: string, maxChars = MAX_SOURCE_CHARS): string {
+  if (text.length <= maxChars) return text;
+  const head = Math.floor(maxChars * 0.6);
+  const tail = maxChars - head - 20;
+  return `${text.slice(0, head)}\n[...]\n${text.slice(-tail)}`;
+}
+
+function isUuidLike(s: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+}
+
+function classifyGeminiError(status: number, body: string): {
+  kind: "quota_hard" | "quota_rate" | "bad_key" | "transient" | "bad_request";
+  cooldownSec: number;
+  detail: string;
+} {
+  const compact = String(body || "").replace(/\s+/g, " ").trim();
+  const low = compact.toLowerCase();
+
+  if (status === 429 || low.includes("resource_exhausted") || low.includes("quota")) {
+    const isHard = /limit\s*[:=]\s*0\b/i.test(compact) || /perday|daily/i.test(compact);
+    const delayMatch = compact.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i)
+      || compact.match(/retry in\s+(\d+(?:\.\d+)?)s/i);
+    const parsedDelay = delayMatch ? Math.ceil(parseFloat(delayMatch[1])) : 45;
+    return {
+      kind: isHard ? "quota_hard" : "quota_rate",
+      cooldownSec: isHard ? 1800 : Math.min(90, Math.max(20, parsedDelay)),
+      detail: compact.slice(0, 260),
+    };
+  }
+  if (status === 401 || (status === 403 && !low.includes("billing")) || low.includes("api_key_invalid") || low.includes("api key not valid")) {
+    return { kind: "bad_key", cooldownSec: 1800, detail: compact.slice(0, 260) };
+  }
+  if (status === 400) {
+    return { kind: "bad_request", cooldownSec: 0, detail: compact.slice(0, 260) };
+  }
+  return { kind: "transient", cooldownSec: 15, detail: compact.slice(0, 260) };
+}
+
+function wordCount(str: string): number {
+  return String(str || "").trim().split(/\s+/).filter(Boolean).length;
+}
+
+function sanitizeSummaryOutput(raw: string): string {
+  return String(raw || "")
+    .replace(/^```[\s\S]*?\n/, "")
+    .replace(/\n?```$/, "")
+    .replace(/^["'“”]+|["'“”]+$/g, "")
+    .replace(/^(?:summary|description|overview)\s*:\s*/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function buildPromptForItem(item: any, sourceText: string, extraNote: string): {
+  systemPrompt: string;
+  userPrompt: string;
+  minWords: number;
+} {
+  let targetRange = "55 to 90 words (3 to 4 crisp, dense sentences)";
+  let formatGuidance = "State the exact core concepts, definitions, mechanisms, and exam takeaways explained.";
+  let minWords = 28;
+
+  if (item.item_type === "cheat_sheet") {
+    targetRange = "60 to 100 words (3 to 4 crisp, dense sentences)";
+    formatGuidance = "Highlight the exact visual concepts, key formulas/laws, side-by-side contrasts, exam traps, and note if a Dictionary/glossary of key terms is included.";
+    minWords = 30;
+  } else if (item.item_type === "amharic_note") {
+    targetRange = "60 to 100 words (3 to 4 crisp, dense sentences)";
+    formatGuidance = "This is an exhaustive Addis Ababa Amharic study note blended with English academic terms. Summarize in clear ENGLISH: the exact concepts taught, distinctions/formulas/traps covered, whether it includes Dictionary terms, and note that it is explained in natural Amharic.";
+    minWords = 30;
+  } else if (item.item_type === "micro_episode") {
+    targetRange = "55 to 90 words (3 to 4 crisp, dense sentences)";
+    formatGuidance = "This is a short animated Amharic video lesson. Summarize in clear ENGLISH the exact topics explained, notable examples or analogies used, and key exam takeaways so an AI tutor knows when to recommend watching it.";
+    minWords = 26;
+  } else if (item.item_type === "book_audio_section") {
+    targetRange = "55 to 90 words (3 to 4 crisp, dense sentences)";
+    formatGuidance = "This is a textbook deep-dive audio lecture segment. Summarize in clear ENGLISH the exact concepts, reasoning steps, examples, and exam nuances walked through.";
+    minWords = 26;
+  } else if (item.item_type === "flashcard_group") {
+    targetRange = "45 to 75 words (2 to 4 crisp, dense sentences)";
+    formatGuidance = "This is an active-recall flashcard deck for this section. Summarize the exact concepts, look-alike contrasts, formulas/rules, and tricky exam traps drilled by these cards.";
+    minWords = 22;
+  }
+
+  const systemPrompt = [
+    "You are LinkUp's curriculum cataloger writing ultra-useful study-resource descriptions for an AI study-plan tutor.",
+    "STRICT RULES:",
+    `- Output ONLY pure plain-English prose of ${targetRange}.`,
+    "- ZERO filler openers (FORBIDDEN: 'This section covers', 'In this episode', 'This cheat sheet explores', 'Students will learn'). Start directly with the real concepts/content.",
+    "- ZERO markdown bullets, headings, bold markers, quotes, or JSON.",
+    "- Be concrete and accurate: name specific terms, processes, theories, formulas, contrasts, or exam traps that actually appear in the source text. Never invent facts not in the source.",
+  ].join("\n");
+
+  const headerLines = [
+    `Material Type: ${item.item_type}`,
+    `Course: ${item.course_code} | Chapter: ${item.chapter_num ?? "?"} (${item.chapter_title || "Untitled"})`,
+    `Section: ${item.section_tag || "—"} | Title: ${item.title || "Untitled"}`,
+    item.duration_seconds ? `Duration: ${Math.max(1, Math.round(item.duration_seconds / 60))} min` : "",
+    Array.isArray(item.book_pages) && item.book_pages.length ? `Book Pages: ${item.book_pages.join(", ")}` : "",
+    extraNote ? `Extra Info: ${extraNote}` : "",
+  ].filter(Boolean).join("\n");
+
+  const userPrompt = [
+    headerLines,
+    `Goal: ${formatGuidance}`,
+    "",
+    "--- SOURCE CONTENT ---",
+    clipForPrompt(sourceText),
+    "",
+    "Write the concise, concept-dense plain-English summary now:",
+  ].join("\n");
+
+  return { systemPrompt, userPrompt, minWords };
+}
+
+async function fetchSourceContent(supabase: any, item: any): Promise<{ text: string; extraNote: string }> {
+  const table = String(item.source_table || "");
+  const sourceId = String(item.source_id || "");
+  const meta = parseJsonSafe(item.meta) || {};
+  const ccUnder = normCourseUnderscore(item.course_code);
+  const ccSpace = normCourseSpace(item.course_code);
+
+  if (table === "micro_lessons") {
+    const { data, error } = await supabase
+      .from("micro_lessons")
+      .select("section_title, script_raw, bounds_manifest, keywords, duration_seconds")
+      .eq("id", sourceId)
+      .maybeSingle();
+    if (error) throw new Error(`micro_lessons fetch: ${error.message}`);
+    if (!data) return { text: "", extraNote: "" };
+    const bm = parseJsonSafe(data.bounds_manifest);
+    const visuals = (Array.isArray(bm?.images) ? bm.images : [])
+      .flatMap((im: any) => (Array.isArray(im?.nodes) ? im.nodes : []))
+      .map((n: any) => `${n?.label || ""}: ${n?.summary || ""}`.trim())
+      .filter(Boolean)
+      .join(" | ")
+      .slice(0, 1500);
+    const kw = Array.isArray(data.keywords) ? data.keywords.join(", ") : "";
+    const parts = [
+      kw ? `Keywords: ${kw}` : "",
+      visuals ? `Illustrated Concepts: ${visuals}` : "",
+      cleanText(data.script_raw),
+    ].filter(Boolean);
+    return { text: parts.join("\n\n"), extraNote: kw ? `Keywords: ${kw}` : "" };
+  }
+
+  if (table === "book_audio_lessons") {
+    const { data, error } = await supabase
+      .from("book_audio_lessons")
+      .select("section_title, chapter_title, duration_seconds, sections_manifest, script_raw")
+      .eq("id", sourceId)
+      .maybeSingle();
+    if (error) throw new Error(`book_audio_lessons fetch: ${error.message}`);
+    if (!data) return { text: "", extraNote: "" };
+    const fullClean = cleanText(data.script_raw);
+    const manifest = parseJsonSafe(data.sections_manifest);
+    const secIdx = Number(meta.section_index ?? (item.sub_key !== "" ? Number(item.sub_key) : 0));
+    const totalDur = Math.max(1, Number(data.duration_seconds) || 1);
+
+    let sliceText = fullClean;
+    if (Array.isArray(manifest) && manifest[secIdx]) {
+      const sec = manifest[secIdx];
+      const startTime = Math.max(0, Number(sec.start_time) || 0);
+      const endTime = Math.min(totalDur, Number(sec.end_time) || totalDur);
+      const startRatio = Math.max(0, Math.min(1, startTime / totalDur));
+      const endRatio = Math.max(startRatio + 0.08, Math.min(1, endTime / totalDur));
+      const from = Math.floor(fullClean.length * startRatio);
+      const to = Math.min(fullClean.length, Math.ceil(fullClean.length * endRatio));
+      sliceText = fullClean.slice(from, to) || fullClean;
+    }
+    return { text: sliceText, extraNote: "" };
+  }
+
+  if (table === "cheat_sheet_pages" || table === "amharic_note_pages") {
+    let rows: any[] = [];
+    if (isUuidLike(sourceId)) {
+      const { data, error } = await supabase
+        .from(table)
+        .select("page_number, page_type, section_id, section_title, short_title, keywords, html_content")
+        .eq("id", sourceId);
+      if (error) throw new Error(`${table} fetch by id: ${error.message}`);
+      rows = data || [];
+    } else {
+      let query = supabase
+        .from(table)
+        .select("page_number, page_type, section_id, section_title, short_title, keywords, html_content")
+        .in("course_code", [ccUnder, ccSpace])
+        .eq("chapter_num", item.chapter_num)
+        .eq("is_published", true)
+        .order("page_number", { ascending: true });
+      if (item.section_tag) {
+        query = query.eq("section_id", item.section_tag);
+      } else if (item.title) {
+        query = query.eq("section_title", item.title);
+      }
+      const { data, error } = await query;
+      if (error) throw new Error(`${table} fetch by section: ${error.message}`);
+      rows = data || [];
+      if (rows.length === 0 && meta.page_number) {
+        const fallback = await supabase
+          .from(table)
+          .select("page_number, page_type, section_id, section_title, short_title, keywords, html_content")
+          .in("course_code", [ccUnder, ccSpace])
+          .eq("chapter_num", item.chapter_num)
+          .eq("page_number", meta.page_number);
+        rows = fallback.data || [];
+      }
+    }
+    if (rows.length === 0) return { text: "", extraNote: "" };
+
+    const hasGlossary = rows.some((r) => String(r.page_type || "").toLowerCase() === "glossary");
+    const pageBudget = Math.max(900, Math.floor(MAX_SOURCE_CHARS / Math.max(1, rows.length)));
+    const combined = rows
+      .map((r) => {
+        const label = `[${r.page_type === "glossary" ? "Dictionary Sheet" : `Sheet ${r.page_number}`}: ${r.short_title || r.section_title || ""}]`;
+        return `${label} ${cleanText(r.html_content).slice(0, pageBudget)}`;
+      })
+      .join("\n\n");
+    const kwList = Array.from(new Set(rows.flatMap((r) => (Array.isArray(r.keywords) ? r.keywords : [])))).slice(0, 18);
+    const extraNote = `${rows.length} page(s)${hasGlossary ? " (includes Dictionary/glossary sheet)" : ""}${kwList.length ? ` | Keywords: ${kwList.join(", ")}` : ""}`;
+    return { text: combined, extraNote };
+  }
+
+  if (table === "course_flashcards") {
+    let query = supabase
+      .from("course_flashcards")
+      .select("card_type, difficulty, front, back, keywords, section_id, section_title")
+      .in("course_code", [ccSpace, ccUnder])
+      .eq("is_published", true);
+    if (item.chapter_num !== null && item.chapter_num !== undefined) {
+      query = query.eq("chapter_num", item.chapter_num);
+    }
+    if (item.section_tag) {
+      query = query.eq("section_id", item.section_tag);
+    } else if (item.title) {
+      query = query.eq("section_title", item.title);
+    }
+    const { data, error } = await query.limit(60);
+    if (error) throw new Error(`course_flashcards fetch: ${error.message}`);
+    const cards = data || [];
+    if (cards.length === 0) return { text: "", extraNote: "" };
+
+    const diffCounts: Record<string, number> = {};
+    const typeCounts: Record<string, number> = {};
+    const kwSet = new Set<string>();
+    for (const c of cards) {
+      const d = String(c.difficulty || "core");
+      const t = String(c.card_type || "qa");
+      diffCounts[d] = (diffCounts[d] || 0) + 1;
+      typeCounts[t] = (typeCounts[t] || 0) + 1;
+      if (Array.isArray(c.keywords)) c.keywords.forEach((k: string) => kwSet.add(String(k)));
+    }
+    const sampled = cards.slice(0, 30).map((c: any, idx: number) =>
+      `${idx + 1}. [${c.card_type || "qa"}/${c.difficulty || "core"}] Q: ${cleanText(c.front)} -> A: ${cleanText(c.back)}`
+    ).join("\n");
+    const extraNote = `${cards.length} cards | Difficulty: ${JSON.stringify(diffCounts)} | Types: ${Object.keys(typeCounts).join(", ")}${kwSet.size ? ` | Keywords: ${Array.from(kwSet).slice(0, 15).join(", ")}` : ""}`;
+    return { text: sampled, extraNote };
+  }
+
+  // Generic future-proof fallback using indexed metadata
+  const fallback = [
+    item.title,
+    item.subtitle,
+    Array.isArray(item.keywords) ? `Keywords: ${item.keywords.join(", ")}` : "",
+  ].filter(Boolean).join("\n");
+  return { text: fallback, extraNote: "Metadata fallback" };
+}
+
+async function callGeminiWithRetry(
+  supabase: any,
+  systemPrompt: string,
+  userPrompt: string,
+  minWords: number,
+  modelId: string
+): Promise<{ summary: string; modelUsed: string; noKeysLeft?: boolean }> {
+  let lastError = "Unknown error";
+  let useThinkingConfig = true;
+  let shortOutputRetries = 0;
+
+  for (let attempt = 1; attempt <= MAX_KEY_ROTATIONS; attempt++) {
+    const { data: leased, error: leaseErr } = await supabase.rpc("lease_gemini_api_key", {
+      p_cost: 0,
+      p_user_id: null,
+      p_exclude_selective: false,
+    });
+
+    if (leaseErr || !Array.isArray(leased) || leased.length === 0) {
+      const msg = leaseErr?.message || "NO_API_KEYS_AVAILABLE";
+      return { summary: "", modelUsed: modelId, noKeysLeft: true };
+    }
+
+    const keyObj = leased[0];
+    const keyId = keyObj.id ?? keyObj.selected_id;
+    const apiKey = keyObj.api_key ?? keyObj.found_key;
+    if (!apiKey) {
+      lastError = "Leased key row missing api_key";
+      continue;
+    }
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const bodyPayload: any = {
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: shortOutputRetries > 0
+                ? `${userPrompt}\n\nIMPORTANT: Your previous draft was too short. Write the full concrete summary naming specific concepts, distinctions, and exam traps.`
+                : userPrompt,
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.25,
+        maxOutputTokens: 280,
+      },
+    };
+    if (useThinkingConfig) {
+      bodyPayload.generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyPayload),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        const errBody = await res.text();
+        const info = classifyGeminiError(res.status, errBody);
+        lastError = `HTTP ${res.status} (${info.kind}): ${info.detail}`;
+
+        // Automatic fallback if thinkingConfig field is rejected on this endpoint
+        if (info.kind === "bad_request" && useThinkingConfig && /thinking/i.test(info.detail)) {
+          useThinkingConfig = false;
+          attempt--;
+          continue;
+        }
+        if (info.cooldownSec > 0 && keyId !== undefined && keyId !== null) {
+          try {
+            await supabase.rpc("cooldown_gemini_api_key", { p_id: keyId, p_seconds: info.cooldownSec });
+          } catch {}
+        }
+        if (info.kind === "bad_request") {
+          throw new Error(lastError);
+        }
+        const backoff = info.kind === "transient" ? Math.min(5000, 1200 * attempt) : 450;
+        await sleep(backoff);
+        continue;
+      }
+
+      const json = await res.json();
+      const candText = (json?.candidates?.[0]?.content?.parts || [])
+        .filter((p: any) => !p.thought && typeof p.text === "string")
+        .map((p: any) => p.text)
+        .join(" ");
+      const cleaned = sanitizeSummaryOutput(candText);
+
+      if (wordCount(cleaned) < minWords) {
+        shortOutputRetries++;
+        lastError = `Summary too short (${wordCount(cleaned)} words < ${minWords})`;
+        if (shortOutputRetries <= 2) {
+          await sleep(600);
+          continue;
+        }
+        if (wordCount(cleaned) >= 12) {
+          return { summary: cleaned, modelUsed: modelId };
+        }
+        throw new Error(lastError);
+      }
+
+      return { summary: cleaned, modelUsed: modelId };
+    } catch (err: any) {
+      const msg = err?.name === "AbortError" ? `Timeout after ${REQUEST_TIMEOUT_MS}ms` : String(err?.message || err);
+      lastError = msg;
+      if (msg.startsWith("HTTP 400")) throw err;
+      await sleep(Math.min(4500, 1000 * attempt));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  throw new Error(`All ${MAX_KEY_ROTATIONS} retries exhausted. Last error: ${lastError}`);
+}
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (!isAuthorized(req)) {
+    return new Response(JSON.stringify({ error: "Unauthorized: service_role required." }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  let body: any = {};
+  try {
+    body = await req.json();
+  } catch {}
+  const batchSize = Math.max(1, Math.min(12, parseInt(String(body?.batch_size || DEFAULT_BATCH_SIZE), 10) || DEFAULT_BATCH_SIZE));
+  const modelId = String(body?.model || DEFAULT_MODEL).trim();
+
+  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    auth: { persistSession: false },
+  });
+
+  const { data: claimedRows, error: claimErr } = await supabase.rpc("acquire_study_summary_jobs", {
+    p_limit: batchSize,
+  });
+
+  if (claimErr) {
+    return new Response(JSON.stringify({ ok: false, error: claimErr.message }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  const jobs = Array.isArray(claimedRows) ? claimedRows : [];
+  if (jobs.length === 0) {
+    return new Response(JSON.stringify({ ok: true, claimed: 0, message: "All active items already summarized." }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  let succeeded = 0;
+  let skipped = 0;
+  let failed = 0;
+  let haltedNoKeys = false;
+  const details: any[] = [];
+
+  for (let i = 0; i < jobs.length; i++) {
+    const item = jobs[i];
+
+    if (haltedNoKeys) {
+      // Release untouched claimed rows back to pending cleanly
+      await supabase
+        .from("study_content_items")
+        .update({
+          summary_status: "pending",
+          summary_locked_until: null,
+          summary_attempts: Math.max(0, (item.summary_attempts || 1) - 1),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", item.id);
+      continue;
+    }
+
+    try {
+      const { text, extraNote } = await fetchSourceContent(supabase, item);
+      if (!text || text.trim().length < 25) {
+        await supabase
+          .from("study_content_items")
+          .update({
+            summary_status: "skipped",
+            summary_error: "Insufficient readable source content",
+            summary_locked_until: null,
+            summary_updated_at: new Date().toISOString(),
+          })
+          .eq("id", item.id);
+        skipped++;
+        details.push({ id: item.id, type: item.item_type, status: "skipped" });
+        continue;
+      }
+
+      const { systemPrompt, userPrompt, minWords } = buildPromptForItem(item, text, extraNote);
+      const out = await callGeminiWithRetry(supabase, systemPrompt, userPrompt, minWords, modelId);
+
+      if (out.noKeysLeft) {
+        haltedNoKeys = true;
+        await supabase
+          .from("study_content_items")
+          .update({
+            summary_status: "pending",
+            summary_error: "No active Gemini API keys available (will retry next cron)",
+            summary_locked_until: null,
+            summary_attempts: Math.max(0, (item.summary_attempts || 1) - 1),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", item.id);
+        details.push({ id: item.id, type: item.item_type, status: "requeued_no_keys" });
+        continue;
+      }
+
+      await supabase
+        .from("study_content_items")
+        .update({
+          summary: out.summary,
+          summary_status: "done",
+          summary_error: null,
+          summary_model: out.modelUsed,
+          summary_locked_until: null,
+          summary_updated_at: new Date().toISOString(),
+        })
+        .eq("id", item.id);
+
+      succeeded++;
+      details.push({
+        id: item.id,
+        type: item.item_type,
+        status: "done",
+        words: wordCount(out.summary),
+      });
+    } catch (err: any) {
+      failed++;
+      const errMsg = String(err?.message || err).slice(0, 500);
+      await supabase
+        .from("study_content_items")
+        .update({
+          summary_status: "failed",
+          summary_error: errMsg,
+          summary_locked_until: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", item.id);
+      details.push({ id: item.id, type: item.item_type, status: "failed", error: errMsg });
+    }
+  }
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      model: modelId,
+      claimed: jobs.length,
+      succeeded,
+      skipped,
+      failed,
+      halted_no_keys: haltedNoKeys,
+      details,
+    }),
+    { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+  );
+});
