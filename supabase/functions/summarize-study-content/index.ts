@@ -501,7 +501,10 @@ async function callGeminiWithLadder(
             kTry--;
             continue;
           }
-          if (info.cooldownSec > 0 && keyId !== undefined && keyId !== null) {
+                    if (res.status === 429) {
+            await supabase.from("gemini_429_log").insert({ key_id: keyId, model_id: modelId, body: errBody.slice(0, 3000) });
+          }
+if (info.cooldownSec > 0 && keyId !== undefined && keyId !== null) {
             try {
               await supabase.rpc("cooldown_gemini_api_key", { p_id: keyId, p_seconds: info.cooldownSec });
             } catch {}
