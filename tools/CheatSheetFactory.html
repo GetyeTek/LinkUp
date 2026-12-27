@@ -669,7 +669,7 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
-        const PROMPT_SCHEMA_VERSION = 19;
+        const PROMPT_SCHEMA_VERSION = 20;
         const STORAGE_KEY = 'omni_cheatsheet_factory_state_v10';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
@@ -876,16 +876,16 @@
             '1. TWO-LAYER BILINGUAL CLARITY (ENGLISH + TAP-TO-PEEK & WRAP-UP AMHARIC)',
             '=====================================================================',
             '- Crisp Exam English: Write bullets and comparisons in clean, unbroken English preserving exact textbook terms, bolded MCQ trigger words, and standout qualifiers (not, only, except, at least 2, opposite).',
-            '- Layer 1 — Bottom Amharic Wrap-Up: At the bottom of each card or section, add one fresh, natural 1-line Addis Ababa Amharic intuition summarizing the big takeaway cleanly.',
-            '- Layer 2 — Inline Tap-to-Peek Popovers: On unfamiliar academic terms, subtle phrases, or tricky rules inside English bullets, wrap them inline as <button type="button" class="am-peek" data-am="Crisp Amharic meaning/intuition">term or phrase</button> styled with a subtle dashed underline (border-bottom: 1.5px dashed var(--cs-am)). Include the lightweight viewport-clamped floating popover (#amPopover) that opens smoothly on tap and closes when tapping anywhere else, scrolling, or pressing Escape.',
+            '- Layer 1 — Generous Bottom Amharic Wrap-Up: At the bottom of every card or band, write a rich, natural 2-to-3 sentence Addis Ababa Amharic explanation that warmly walks through all the main concepts, contrasts, and exam traps in that block (blending exact English technical terms inline where natural) so an average student gets the complete intuition effortlessly.',
+            '- Layer 2 — Generous Inline Tap-to-Peek Popovers (Assume Average ESL Reader): Write for an average Ethiopian freshman student — generously tag every academic term, intermediate/advanced English word (e.g. ostracism, gossip, ridicule, exile, asylum, execution, cohabitation, arbitrary, utilitarian, autonomous, perpetuates), formal verb, or subtle phrase inline as <button type="button" class="am-peek" data-am="Crisp Amharic meaning/intuition">word or phrase</button> styled with a subtle dashed underline (border-bottom: 1.5px dashed var(--cs-am)). Dashed underlines add zero visual clutter, so tag thoroughly across every card! Include the lightweight viewport-clamped floating popover (#amPopover) that opens smoothly on tap and closes when tapping anywhere else, scrolling, or pressing Escape.',
             '- Load Plus Jakarta Sans, Inter, JetBrains Mono, and Noto Sans Ethiopic from Google Fonts (with graceful fallbacks).',
             '',
             '=====================================================================',
             '2. CREATIVE VISUAL DESIGN & SEAMLESS RESPONSIVE SCALING',
             '=====================================================================',
             '- Creative Layout Freedom: Choose the cleanest visual structure for each concept — open hairline bands, soft tinted panels, split columns, equation rows, responsive CSS grid timelines, left-rail trap strips, compact plain-label SVGs, or an occasional sleek hairline table where direct column comparison shines.',
-            '- Seamless Multi-Device Scaling: Use fluid clamp() typography and responsive CSS grids (wrapping smoothly to 1-2 columns on narrow phones) so pages scale cleanly across phones, tablets, and desktops with zero horizontal overflow.',
-            '- Clean Hero Opening: Start each page directly with an elevated hero featuring a subtle radial glow, the Topic Title, a crisp 1-line English summary + Amharic intuition, and (on pages with underlined terms) a tiny tip: "Tip: tap any dashed-underline term for instant Amharic meaning". Keep course codes, unit/chapter labels, and book page numbers inside the invisible CS_PAGE_META tag.',
+            '- Seamless Multi-Device Scaling & Phone-Readable Visuals: Use fluid clamp() typography and responsive CSS grids so pages scale cleanly across phones, tablets, and desktops with zero horizontal overflow. Keep any inline <svg> containing text compact (viewBox width <= 380 with readable >= 11px labels), and build multi-column comparison flows (2-3 side-by-side blocks) as responsive HTML/CSS cards so text always stays full-size on narrow phones.',
+            '- Clean Hero Opening: Start each page directly with an elevated hero featuring a subtle radial glow, the Topic Title, a crisp English summary + Amharic intuition, and a tiny tip: "Tip: tap any dashed-underline term for instant Amharic meaning". Keep course codes, unit/chapter labels, and book page numbers inside the invisible CS_PAGE_META tag.',
             '- Instant 2-Second Visuals: Every diagram, timeline, or chart uses plain everyday human labels so the meaning clicks immediately at a glance.',
             '- Selective 1-to-2 Word Mnemonics: Craft a single catchy acronym word (or memorable 2-word hook) ONLY where a multi-item list genuinely benefits from memory help.',
             '- 100% Open Content + Quick Self-Check: Keep all study cards, comparisons, and visuals immediately visible on scroll. Reserve interactivity for the inline Tap-to-Peek Amharic terms and one clean tap-a-choice Quick Self-Check on the final page (4 to 6 high-yield MCQ or True/False trap questions with instant right/wrong feedback, live score pill, and 1-line English + Amharic verdict).',
@@ -946,8 +946,8 @@
             '5. FINAL SELF-AUDIT BEFORE EMITTING EACH BATCH',
             '=====================================================================',
             '- 3-5 compact, high-yield pages prioritizing exam-tested concepts in scannable short bullets and varied visual layouts.',
-            '- Clean English bullets + inline Tap-to-Peek Amharic popovers on unfamiliar terms + fresh 1-line Amharic wrap-up at the bottom of each block.',
-            '- Seamless responsive scaling across mobile and desktop, calm Title/Sentence Case typography, selective 1-2 word mnemonics, clean Hero opening, 100% open content + tap-a-choice Quick Self-Check on the final page.',
+            '- Clean English bullets + generous ESL-friendly Tap-to-Peek Amharic underlines across all cards + rich 2-3 sentence Amharic wrap-ups at the bottom of each band.',
+            '- Seamless responsive scaling (compact <= 380px SVGs or responsive HTML/CSS grids for multi-column flows), calm Title/Sentence Case typography, selective 1-2 word mnemonics, clean Hero opening, 100% open content + tap-a-choice Quick Self-Check on the final page.',
             '- Valid CS_PAGE_START / single-line CS_PAGE_META / complete HTML / CS_PAGE_END, live set-theme listener, dark & light contrast verified.',
             '',
             '=====================================================================',
@@ -1107,13 +1107,13 @@
                 stepNum: 1,
                 attachFile: true,
                 scrape: true,
-                template: 'Read the attached textbook chapter Markdown file ({{course}} Chapter {{chapter_num}}: {{title}}). Plan a lean, high-yield 3-to-5 page Exam Study Sheet deck across 1-2 batches (2-3 compact pages per batch) prioritizing exam-likely distinctions, definitions, traps, and representative examples. Balance short scannable bullets with varied visual layouts, selective 1-2 word mnemonics, clean English + Tap-to-Peek Amharic term popovers + 1-line Amharic block wrap-ups, and a tap-a-choice Quick Self-Check on the final page. Output ONLY Turn 1 Battle Plan starting at line 1 with ```json:plan (chapter_title, total_pages, batches_count, summary, section_summaries, batches).'
+                template: 'Read the attached textbook chapter Markdown file ({{course}} Chapter {{chapter_num}}: {{title}}). Plan a lean, high-yield 3-to-5 page Exam Study Sheet deck across 1-2 batches (2-3 compact pages per batch) prioritizing exam-likely distinctions, definitions, traps, and representative examples. Balance short scannable bullets with varied visual layouts, selective 1-2 word mnemonics, generous ESL-friendly Tap-to-Peek Amharic term popovers + rich 2-3 sentence Amharic block wrap-ups, and a tap-a-choice Quick Self-Check on the final page. Output ONLY Turn 1 Battle Plan starting at line 1 with ```json:plan (chapter_title, total_pages, batches_count, summary, section_summaries, batches).'
             },
             {
                 stepNum: 2,
                 attachFile: false,
                 scrape: true,
-                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). If Batch 1, start with ONE bold 4:3 Chapter Cover wrapped in <!-- CS_CHAPTER_THUMB_START --> <svg ...> <!-- CS_CHAPTER_THUMB_END -->. Before each NEW section_id in this batch, emit ONE distinct 4:3 Section Cover wrapped in <!-- CS_SECTION_THUMB_START {"section_id":"X.Y"} --> <svg ...> <!-- CS_SECTION_THUMB_END --> (baked-in colors only). Build every page as a compact, mobile-to-desktop responsive sheet: clean Hero opening (title + summary + tap-to-peek tip), creative varied layouts, plain-label 2-second visuals, short high-yield bullets, inline Tap-to-Peek Amharic popovers (.am-peek + #amPopover) on unfamiliar terms, 1-line Addis Ababa Amharic wrap-ups, selective 1-2 word acronyms, dark/light theme support, and a tap-a-choice Quick Self-Check on the final page. Wrap each HTML page in <!-- CS_PAGE_START -->, single-line <!-- CS_PAGE_META {"page_type":"sheet",...} -->, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY thumbnails and wrapped HTML pages.'
+                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). If Batch 1, start with ONE bold 4:3 Chapter Cover wrapped in <!-- CS_CHAPTER_THUMB_START --> <svg ...> <!-- CS_CHAPTER_THUMB_END -->. Before each NEW section_id in this batch, emit ONE distinct 4:3 Section Cover wrapped in <!-- CS_SECTION_THUMB_START {"section_id":"X.Y"} --> <svg ...> <!-- CS_SECTION_THUMB_END --> (baked-in colors only). Build every page as a compact, mobile-to-desktop responsive sheet: clean Hero opening (title + summary + tap-to-peek tip), creative varied layouts, phone-readable visuals (compact <=380px SVGs or responsive HTML/CSS multi-column cards), short high-yield bullets, generous Tap-to-Peek Amharic popovers (.am-peek + #amPopover) assuming an average freshman ESL reader, rich 2-3 sentence Addis Ababa Amharic wrap-ups per band, selective 1-2 word acronyms, dark/light theme support, and a tap-a-choice Quick Self-Check on the final page. Wrap each HTML page in <!-- CS_PAGE_START -->, single-line <!-- CS_PAGE_META {"page_type":"sheet",...} -->, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY thumbnails and wrapped HTML pages.'
             }
         ];
 
@@ -1336,6 +1336,12 @@
                             if (parsed.completedByMode) parsed.completedByMode.cheat_sheets = {};
                         }
                         if (prevSchema < 19) {
+                            delete parsed.sysPrompt;
+                            delete parsed.promptSteps;
+                            parsed.chapterCrossOffs = {};
+                            if (parsed.completedByMode) parsed.completedByMode.cheat_sheets = {};
+                        }
+                        if (prevSchema < 20) {
                             delete parsed.sysPrompt;
                             delete parsed.promptSteps;
                             parsed.chapterCrossOffs = {};
