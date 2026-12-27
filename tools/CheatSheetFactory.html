@@ -669,7 +669,7 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
-        const PROMPT_SCHEMA_VERSION = 20;
+        const PROMPT_SCHEMA_VERSION = 21;
         const STORAGE_KEY = 'omni_cheatsheet_factory_state_v10';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
@@ -877,7 +877,7 @@
             '=====================================================================',
             '- Crisp Exam English: Write bullets and comparisons in clean, unbroken English preserving exact textbook terms, bolded MCQ trigger words, and standout qualifiers (not, only, except, at least 2, opposite).',
             '- Layer 1 — Generous Bottom Amharic Wrap-Up: At the bottom of every card or band, write a rich, natural 2-to-3 sentence Addis Ababa Amharic explanation that warmly walks through all the main concepts, contrasts, and exam traps in that block (blending exact English technical terms inline where natural) so an average student gets the complete intuition effortlessly.',
-            '- Layer 2 — Generous Inline Tap-to-Peek Popovers (Assume Average ESL Reader): Write for an average Ethiopian freshman student — generously tag every academic term, intermediate/advanced English word (e.g. ostracism, gossip, ridicule, exile, asylum, execution, cohabitation, arbitrary, utilitarian, autonomous, perpetuates), formal verb, or subtle phrase inline as <button type="button" class="am-peek" data-am="Crisp Amharic meaning/intuition">word or phrase</button> styled with a subtle dashed underline (border-bottom: 1.5px dashed var(--cs-am)). Dashed underlines add zero visual clutter, so tag thoroughly across every card! Include the lightweight viewport-clamped floating popover (#amPopover) that opens smoothly on tap and closes when tapping anywhere else, scrolling, or pressing Escape.',
+            '- Layer 2 — Generous Inline Tap-to-Peek Popovers (Assume Average ESL Reader): Write for an average Ethiopian freshman student — generously tag every academic term, intermediate/advanced English word (e.g. ostracism, gossip, ridicule, exile, asylum, execution, cohabitation, arbitrary, utilitarian, autonomous, perpetuates), formal verb, or subtle phrase inline as <button type="button" class="am-peek" data-am="Natural Amharic meaning or clear 1-2 sentence clarification">word or phrase</button> styled with a subtle dashed underline (border-bottom: 1.5px dashed var(--cs-am)). Feel completely free to underline multiple separate words/phrases within the same sentence or line whenever they deserve clarification, and give rich, genuinely helpful Amharic explanations in data-am whenever a concept benefits from fuller context. Include the lightweight floating popover (#amPopover) that sets content first, anchors tightly 6px directly above or below the exact tapped line rect (using getClientRects() nearest the tap + offsetHeight, clamped to viewport edges so it always hugs the tapped word), and closes when tapping anywhere else, scrolling, or pressing Escape.',
             '- Load Plus Jakarta Sans, Inter, JetBrains Mono, and Noto Sans Ethiopic from Google Fonts (with graceful fallbacks).',
             '',
             '=====================================================================',
@@ -1113,7 +1113,7 @@
                 stepNum: 2,
                 attachFile: false,
                 scrape: true,
-                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). If Batch 1, start with ONE bold 4:3 Chapter Cover wrapped in <!-- CS_CHAPTER_THUMB_START --> <svg ...> <!-- CS_CHAPTER_THUMB_END -->. Before each NEW section_id in this batch, emit ONE distinct 4:3 Section Cover wrapped in <!-- CS_SECTION_THUMB_START {"section_id":"X.Y"} --> <svg ...> <!-- CS_SECTION_THUMB_END --> (baked-in colors only). Build every page as a compact, mobile-to-desktop responsive sheet: clean Hero opening (title + summary + tap-to-peek tip), creative varied layouts, phone-readable visuals (compact <=380px SVGs or responsive HTML/CSS multi-column cards), short high-yield bullets, generous Tap-to-Peek Amharic popovers (.am-peek + #amPopover) assuming an average freshman ESL reader, rich 2-3 sentence Addis Ababa Amharic wrap-ups per band, selective 1-2 word acronyms, dark/light theme support, and a tap-a-choice Quick Self-Check on the final page. Wrap each HTML page in <!-- CS_PAGE_START -->, single-line <!-- CS_PAGE_META {"page_type":"sheet",...} -->, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY thumbnails and wrapped HTML pages.'
+                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). If Batch 1, start with ONE bold 4:3 Chapter Cover wrapped in <!-- CS_CHAPTER_THUMB_START --> <svg ...> <!-- CS_CHAPTER_THUMB_END -->. Before each NEW section_id in this batch, emit ONE distinct 4:3 Section Cover wrapped in <!-- CS_SECTION_THUMB_START {"section_id":"X.Y"} --> <svg ...> <!-- CS_SECTION_THUMB_END --> (baked-in colors only). Build every page as a compact, mobile-to-desktop responsive sheet: clean Hero opening (title + summary + tap-to-peek tip), creative varied layouts, phone-readable visuals (compact <=380px SVGs or responsive HTML/CSS multi-column cards), short high-yield bullets, generous Tap-to-Peek Amharic popovers (.am-peek + #amPopover, tagging multiple deserving words even in the same line, giving clear 1-2 sentence Amharic clarifications when helpful, and anchoring 6px right beside the tapped line rect via getClientRects() + offsetHeight), rich 2-3 sentence Addis Ababa Amharic wrap-ups per band, selective 1-2 word acronyms, dark/light theme support, and a tap-a-choice Quick Self-Check on the final page. Wrap each HTML page in <!-- CS_PAGE_START -->, single-line <!-- CS_PAGE_META {"page_type":"sheet",...} -->, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY thumbnails and wrapped HTML pages.'
             }
         ];
 
@@ -1342,6 +1342,12 @@
                             if (parsed.completedByMode) parsed.completedByMode.cheat_sheets = {};
                         }
                         if (prevSchema < 20) {
+                            delete parsed.sysPrompt;
+                            delete parsed.promptSteps;
+                            parsed.chapterCrossOffs = {};
+                            if (parsed.completedByMode) parsed.completedByMode.cheat_sheets = {};
+                        }
+                        if (prevSchema < 21) {
                             delete parsed.sysPrompt;
                             delete parsed.promptSteps;
                             parsed.chapterCrossOffs = {};
