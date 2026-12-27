@@ -7749,12 +7749,28 @@
                 return;
             }
             try {
-                const res = await fetch(creds.supaUrl + '/rest/v1/micro_lessons?select=course_code,chapter_number,script_number,status,audio_url,bounds_manifest&limit=1000', {
-                    headers: { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey }
-                });
+                const [res, imgRes] = await Promise.all([
+                    fetch(creds.supaUrl + '/rest/v1/micro_lessons?select=course_code,chapter_number,script_number,status,audio_url,bounds_manifest&limit=1000', {
+                        headers: { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey }
+                    }),
+                    fetch(creds.supaUrl + '/rest/v1/micro_lesson_images?select=course_code,chapter_number,script_number&limit=5000', {
+                        headers: { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey }
+                    }).catch(function() { return null; })
+                ]);
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 const rows = await res.json();
                 if (!Array.isArray(rows)) return;
+
+                const imgCountMap = new Map();
+                if (imgRes && imgRes.ok) {
+                    const imgRows = await imgRes.json();
+                    if (Array.isArray(imgRows)) {
+                        imgRows.forEach(function(ir) {
+                            const ik = String(ir.course_code || '').toUpperCase() + '__ch' + ir.chapter_number + '__sc' + ir.script_number;
+                            imgCountMap.set(ik, (imgCountMap.get(ik) || 0) + 1);
+                        });
+                    }
+                }
 
                 const remoteMap = new Map();
                 rows.forEach(function(r) {
@@ -7763,6 +7779,7 @@
                 });
 
                 let syncedCount = 0;
+                let needsBackfill = 0;
                 if (!state.publishCrossOffs) state.publishCrossOffs = {};
                 getAllJobs().forEach(function(job) {
                     const sk = getJobStateKey(job);
@@ -7771,10 +7788,14 @@
                         const imgs = (r.bounds_manifest && Array.isArray(r.bounds_manifest.images)) ? r.bounds_manifest.images : [];
                         const hasAllUrls = imgs.length > 0 && imgs.every(im => im && typeof im.image_url === 'string' && im.image_url.length > 10);
                         if (hasAllUrls) {
+                            const syncedImgs = imgCountMap.get(sk) || 0;
+                            const imagesSynced = syncedImgs >= imgs.length;
+                            if (!imagesSynced) needsBackfill++;
                             state.publishCrossOffs[sk] = {
                                 done: true,
                                 dbStatus: r.status,
                                 hasAudio: Boolean(r.audio_url),
+                                imagesSynced: imagesSynced,
                                 syncedAt: new Date().toISOString()
                             };
                             syncedCount++;
@@ -7784,8 +7805,9 @@
                 saveState();
                 renderPipelineUI();
                 if (!silent) {
-                    log(null, '☁️ Cloud Sync complete: ' + syncedCount + ' published episode(s) verified in micro_lessons.', 'text-cyan-300');
-                    Omni.toast('Synced ' + syncedCount + ' published episode(s)');
+                    const bfNote = needsBackfill > 0 ? (' (' + needsBackfill + ' pending image-table backfill)') : ' (all images synced)';
+                    log(null, '☁️ Cloud Sync complete: ' + syncedCount + ' published episode(s) verified in micro_lessons' + bfNote + '.', 'text-cyan-300');
+                    Omni.toast('Synced ' + syncedCount + ' episode(s)' + (needsBackfill > 0 ? (' • ' + needsBackfill + ' to backfill') : ''));
                 }
             } catch (err) {
                 if (!silent) Omni.toast('Cloud sync failed: ' + err.message);
@@ -7944,6 +7966,270 @@
             return JSON.parse(line.slice(7));
         }
 
+        let publishZipManifestCache = {};
+
+        async function readZipImageManifestCached(courseCode, masterZipPath) {
+            const cc = String(courseCode || '').toUpperCase();
+            if (publishZipManifestCache[cc]) return publishZipManifestCache[cc];
+            const emptyRes = { byBase: new Map(), sectionMeta: null };
+            if (!window.Omni || !window.Omni.python || !masterZipPath) return emptyRes;
+            try {
+                const pyOut = await runPythonCapture([
+                    'import os, json, zipfile',
+                    'zp = ' + JSON.stringify(masterZipPath),
+                    'if not os.path.isfile(zp):',
+                    '    print("ZM_NONE")',
+                    'else:',
+                    '    with zipfile.ZipFile(zp, "r") as z:',
+                    '        if "manifest.json" not in z.namelist():',
+                    '            print("ZM_NONE")',
+                    '        else:',
+                    '            print("ZM_OK:" + z.read("manifest.json").decode("utf-8", errors="replace"))'
+                ].join('\n'));
+                const okLine = String(pyOut || '').split(/\r?\n/).find(l => l.startsWith('ZM_OK:'));
+                if (!okLine) {
+                    publishZipManifestCache[cc] = emptyRes;
+                    return emptyRes;
+                }
+                const manifest = JSON.parse(okLine.slice(6));
+                const byBase = new Map();
+                (Array.isArray(manifest.images) ? manifest.images : []).forEach(function(im) {
+                    const b = cleanImgBase(im.filename || im.archive_file).toLowerCase();
+                    if (b) byBase.set(b, im);
+                });
+                const secMap = new Map();
+                (Array.isArray(manifest.sections) ? manifest.sections : []).forEach(function(sec) {
+                    if (sec && sec.job_key) secMap.set(String(sec.job_key), sec);
+                });
+                const res = { byBase: byBase, secMap: secMap };
+                publishZipManifestCache[cc] = res;
+                return res;
+            } catch (_) {
+                publishZipManifestCache[cc] = emptyRes;
+                return emptyRes;
+            }
+        }
+
+        async function loadImageGenerationSpecs(job, masterZipPath) {
+            await ensureJobsLoaded([job]);
+            const zipManifest = await readZipImageManifestCached(job.course_code, masterZipPath);
+            const secRecord = zipManifest.secMap ? zipManifest.secMap.get(getJobStateKey(job)) : null;
+            const sysInstruction = String(job.system_instruction || (secRecord && secRecord.system_instruction) || '').trim();
+            const sysPresetTitle = String((secRecord && secRecord.sys_preset_title) || '').trim() || null;
+
+            const specsByBase = new Map();
+            (Array.isArray(job.items) ? job.items : []).forEach(function(it, idx) {
+                const base = cleanImgBase(it.filename).toLowerCase();
+                const zm = zipManifest.byBase ? zipManifest.byBase.get(base) : null;
+                specsByBase.set(base, {
+                    index: it.index || (idx + 1),
+                    filename: it.filename,
+                    prompt: it.prompt || (zm && zm.prompt) || '',
+                    system_instruction: sysInstruction,
+                    sys_preset_title: sysPresetTitle,
+                    model: (zm && zm.model) || (secRecord && secRecord.model) || null,
+                    output_format: (zm && zm.output_format) || (secRecord && secRecord.output_format) || null,
+                    aspect_ratio: (zm && zm.aspect_ratio) || (secRecord && secRecord.aspect_ratio) || null,
+                    resolution: (zm && zm.resolution) || (secRecord && secRecord.resolution) || null,
+                    temperature: (secRecord && secRecord.temperature) || null,
+                    source_created_at: (zm && zm.created_at) || null
+                });
+            });
+            return { specsByBase: specsByBase, sysInstruction: sysInstruction, sysPresetTitle: sysPresetTitle };
+        }
+
+        async function upsertMicroLessonImages(creds, microLessonId, qc, metaCtx, enrichedImages, genSpecs, releaseInfo) {
+            if (!Array.isArray(enrichedImages) || enrichedImages.length === 0) return 0;
+            const courseLower = releaseInfo.courseLower || qc.courseCode.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_\-]/g, '');
+            const releaseTag = releaseInfo.tag || ('media-' + courseLower);
+            const nowIso = new Date().toISOString();
+
+            const rows = enrichedImages.map(function(im, idx) {
+                const base = cleanImgBase(im.filename || im.archive_file).toLowerCase();
+                const g = (genSpecs && genSpecs.specsByBase && genSpecs.specsByBase.get(base)) || {};
+                const arcName = String(im.archive_file || (cleanImgBase(im.filename) + '.webp'));
+                const mimeType = arcName.toLowerCase().endsWith('.jpg') || arcName.toLowerCase().endsWith('.jpeg')
+                    ? 'image/jpeg'
+                    : (arcName.toLowerCase().endsWith('.png') ? 'image/png' : 'image/webp');
+                const nodes = Array.isArray(im.nodes) ? im.nodes : [];
+
+                return {
+                    micro_lesson_id: microLessonId || null,
+                    course_code: qc.courseCode,
+                    chapter_number: qc.chNum,
+                    script_number: qc.scNum,
+                    image_index: g.index || (idx + 1),
+                    filename: im.filename || arcName,
+                    archive_file: arcName,
+                    image_url: im.image_url,
+                    storage_path: 'media/' + courseLower + '/' + arcName,
+                    release_tag: releaseTag,
+                    mime_type: mimeType,
+                    width: im.width || null,
+                    height: im.height || null,
+                    size_bytes: im.size_bytes || null,
+                    prompt_json: {
+                        filename: im.filename || arcName,
+                        index: g.index || (idx + 1),
+                        prompt: g.prompt || '',
+                        system_instruction: g.system_instruction || (genSpecs && genSpecs.sysInstruction) || '',
+                        sys_preset_title: g.sys_preset_title || (genSpecs && genSpecs.sysPresetTitle) || null,
+                        model: g.model || null,
+                        output_format: g.output_format || null,
+                        aspect_ratio: g.aspect_ratio || null,
+                        resolution: g.resolution || null,
+                        temperature: g.temperature || null,
+                        source_created_at: g.source_created_at || null
+                    },
+                    bounds_json: {
+                        filename: im.filename || arcName,
+                        archive_file: arcName,
+                        node_count: nodes.length,
+                        nodes: nodes
+                    },
+                    chapter_title: metaCtx.chapter_title || null,
+                    section_id: metaCtx.section_id || null,
+                    section_ids: Array.isArray(metaCtx.section_ids) ? metaCtx.section_ids : [],
+                    section_title: qc.sectionTitle,
+                    book_pages: Array.isArray(metaCtx.book_pages) ? metaCtx.book_pages : [],
+                    keywords: Array.isArray(metaCtx.keywords) ? metaCtx.keywords : [],
+                    metadata: {
+                        summary: metaCtx.summary || null,
+                        toc_source_file: metaCtx.toc_source_file || null,
+                        source_script_file: metaCtx.source_script_file || null,
+                        source_prompts_file: metaCtx.source_prompts_file || null,
+                        model: g.model || null,
+                        aspect_ratio: g.aspect_ratio || null,
+                        resolution: g.resolution || null,
+                        output_format: g.output_format || null
+                    },
+                    updated_at: nowIso
+                };
+            });
+
+            const res = await fetch(creds.supaUrl + '/rest/v1/micro_lesson_images?on_conflict=course_code,chapter_number,script_number,archive_file', {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer ' + creds.supaKey,
+                    'apikey': creds.supaKey,
+                    'Content-Type': 'application/json',
+                    'Prefer': 'resolution=merge-duplicates'
+                },
+                body: JSON.stringify(rows)
+            });
+            if (!res.ok) {
+                throw new Error('micro_lesson_images upsert failed: ' + (await res.text()).slice(0, 180));
+            }
+            return rows.length;
+        }
+
+        async function findBackfillNeededEpisodes(creds, scopeJobs, excludeReadyJobs) {
+            const excludeSet = new Set((excludeReadyJobs || []).map(j => getJobStateKey(j)));
+            const [mlRes, imgRes] = await Promise.all([
+                fetch(creds.supaUrl + '/rest/v1/micro_lessons?select=id,course_code,chapter_number,script_number,chapter_title,section_id,section_ids,section_title,book_pages,keywords,metadata,source_script_file,bounds_manifest,status,audio_url&limit=1000', {
+                    headers: { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey }
+                }),
+                fetch(creds.supaUrl + '/rest/v1/micro_lesson_images?select=course_code,chapter_number,script_number&limit=5000', {
+                    headers: { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey }
+                })
+            ]);
+            if (!mlRes.ok) throw new Error('Supabase micro_lessons check failed (' + mlRes.status + ')');
+            if (!imgRes.ok) throw new Error('Supabase micro_lesson_images check failed (' + imgRes.status + ')');
+
+            const mlRows = await mlRes.json();
+            const imgRows = await imgRes.json();
+
+            const remoteMap = new Map();
+            (Array.isArray(mlRows) ? mlRows : []).forEach(function(r) {
+                const k = String(r.course_code || '').toUpperCase() + '__ch' + r.chapter_number + '__sc' + r.script_number;
+                remoteMap.set(k, r);
+            });
+
+            const existingCounts = new Map();
+            (Array.isArray(imgRows) ? imgRows : []).forEach(function(ir) {
+                const k = String(ir.course_code || '').toUpperCase() + '__ch' + ir.chapter_number + '__sc' + ir.script_number;
+                existingCounts.set(k, (existingCounts.get(k) || 0) + 1);
+            });
+
+            const tasks = [];
+            (scopeJobs || []).forEach(function(job) {
+                const sk = getJobStateKey(job);
+                if (excludeSet.has(sk)) return;
+                const r = remoteMap.get(sk);
+                if (!r || !r.bounds_manifest || !Array.isArray(r.bounds_manifest.images)) return;
+                const imgs = r.bounds_manifest.images;
+                const hasAllUrls = imgs.length > 0 && imgs.every(im => im && typeof im.image_url === 'string' && im.image_url.length > 10);
+                if (!hasAllUrls) return;
+                if ((existingCounts.get(sk) || 0) < imgs.length) {
+                    tasks.push({ job: job, remoteRow: r });
+                }
+            });
+            return tasks;
+        }
+
+        async function executeBackfillImagesForEpisode(job, remoteRow, creds, uiSlot) {
+            const courseCode = String(remoteRow.course_code || job.course_code || '').trim().toUpperCase();
+            const chNum = parseInt(remoteRow.chapter_number || job.chapter, 10);
+            const scNum = parseInt(remoteRow.script_number || job.script, 10);
+            const sectionTitle = String(remoteRow.section_title || job.section || '').trim();
+            const outputDir = (state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '');
+            const masterZipPath = outputDir + '/' + courseCode + '.zip';
+
+            if (uiSlot) uiSlot.prog.innerText = 'Reading local prompt & bounds JSON...';
+            const genSpecs = await loadImageGenerationSpecs(job, masterZipPath);
+
+            // Prefer local _bounds.json nodes if available on phone, falling back cleanly to published bounds_manifest
+            const dr = getDirectorReadiness(job);
+            const localNodesByBase = new Map();
+            if (dr.hasBounds && dr.boundsPath) {
+                try {
+                    const rawB = await Omni.fs.read(dr.boundsPath);
+                    const parsedB = JSON.parse(rawB);
+                    (Array.isArray(parsedB.images) ? parsedB.images : []).forEach(function(im) {
+                        if (im && Array.isArray(im.nodes)) {
+                            localNodesByBase.set(cleanImgBase(im.filename || im.archive_file).toLowerCase(), im.nodes);
+                        }
+                    });
+                } catch (_) {}
+            }
+
+            const remoteImages = Array.isArray(remoteRow.bounds_manifest && remoteRow.bounds_manifest.images)
+                ? remoteRow.bounds_manifest.images : [];
+            const enrichedImages = remoteImages.map(function(im) {
+                const base = cleanImgBase(im.filename || im.archive_file).toLowerCase();
+                const localNodes = localNodesByBase.get(base);
+                return Object.assign({}, im, {
+                    nodes: (localNodes && localNodes.length > 0) ? localNodes : (Array.isArray(im.nodes) ? im.nodes : [])
+                });
+            });
+
+            const rMeta = (remoteRow.metadata && typeof remoteRow.metadata === 'object') ? remoteRow.metadata : {};
+            const courseLower = courseCode.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_\-]/g, '');
+
+            if (uiSlot) uiSlot.prog.innerText = 'Backfilling ' + enrichedImages.length + ' image row(s)...';
+            const savedCount = await upsertMicroLessonImages(
+                creds,
+                remoteRow.id,
+                { courseCode: courseCode, chNum: chNum, scNum: scNum, sectionTitle: sectionTitle },
+                {
+                    chapter_title: remoteRow.chapter_title || rMeta.chapter_title || null,
+                    section_id: remoteRow.section_id || rMeta.section_id || null,
+                    section_ids: Array.isArray(remoteRow.section_ids) ? remoteRow.section_ids : (Array.isArray(rMeta.section_ids) ? rMeta.section_ids : []),
+                    book_pages: expandBookPages(remoteRow.book_pages || rMeta.book_pages),
+                    keywords: Array.isArray(remoteRow.keywords) ? remoteRow.keywords : (Array.isArray(rMeta.keywords) ? rMeta.keywords : []),
+                    summary: rMeta.summary || null,
+                    toc_source_file: rMeta.toc_source_file || null,
+                    source_script_file: remoteRow.source_script_file || (getScriptBaseName(job) + '.txt'),
+                    source_prompts_file: job.fileName || null
+                },
+                enrichedImages,
+                genSpecs,
+                { courseLower: courseLower, tag: 'media-' + courseLower }
+            );
+
+            log('Backfill', '🗄️ Backfilled ' + savedCount + ' image(s) for ' + courseCode + ' Ch' + chNum + ' Sc' + scNum + ' → micro_lesson_images', 'text-cyan-300');
+            return { savedCount: savedCount, dbStatus: remoteRow.status, hasAudio: Boolean(remoteRow.audio_url) };
+        }
         async function executeSinglePublishJob(job, creds, ghRelState, uiSlot) {
             const pReady = getPublishReadiness(job);
             const jobLabel = job.course_code + ' Ch' + job.chapter + ' Sc' + job.script;
@@ -8213,6 +8499,7 @@
                 };
 
                 let finalDbStatus = 'pending';
+                let microLessonId = existingRow ? existingRow.id : null;
                 if (preserveAudio) {
                     const patchRes = await fetch(creds.supaUrl + '/rest/v1/micro_lessons?id=eq.' + encodeURIComponent(existingRow.id), {
                         method: 'PATCH',
@@ -8226,13 +8513,13 @@
                     if (!patchRes.ok) throw new Error('Supabase PATCH failed: ' + (await patchRes.text()).slice(0, 180));
                     finalDbStatus = existingRow.status;
                 } else {
-                    const upsertRes = await fetch(creds.supaUrl + '/rest/v1/micro_lessons?on_conflict=course_code,chapter_number,script_number', {
+                    const upsertRes = await fetch(creds.supaUrl + '/rest/v1/micro_lessons?on_conflict=course_code,chapter_number,script_number&select=id', {
                         method: 'POST',
                         headers: {
                             'Authorization': 'Bearer ' + creds.supaKey,
                             'apikey': creds.supaKey,
                             'Content-Type': 'application/json',
-                            'Prefer': 'resolution=merge-duplicates'
+                            'Prefer': 'resolution=merge-duplicates,return=representation'
                         },
                         body: JSON.stringify(Object.assign({
                             course_code: qc.courseCode,
@@ -8244,11 +8531,37 @@
                         }, sharedMetaCols))
                     });
                     if (!upsertRes.ok) throw new Error('Supabase upsert failed: ' + (await upsertRes.text()).slice(0, 180));
+                    try {
+                        const upRows = await upsertRes.json();
+                        if (Array.isArray(upRows) && upRows[0] && upRows[0].id) microLessonId = upRows[0].id;
+                    } catch (_) {}
                 }
 
+                if (uiSlot) uiSlot.prog.innerText = 'Syncing micro_lesson_images...';
+                const genSpecs = await loadImageGenerationSpecs(job, masterZipPath);
+                const imgsSyncedCount = await upsertMicroLessonImages(
+                    creds,
+                    microLessonId,
+                    qc,
+                    {
+                        chapter_title: pubChapterTitle,
+                        section_id: pubSectionId,
+                        section_ids: pubSectionIds,
+                        book_pages: pubBookPages,
+                        keywords: pubKeywords,
+                        summary: dMeta.summary || null,
+                        toc_source_file: dMeta.toc_source_file || null,
+                        source_script_file: directedData.source_script_file || (getScriptBaseName(job) + '.txt'),
+                        source_prompts_file: job.fileName || null
+                    },
+                    enrichedImages,
+                    genSpecs,
+                    ghRelState
+                );
+
                 const mbStr = (totalCompressedBytes / (1024 * 1024)).toFixed(2);
-                log('Publish', '✅ Published ' + jobLabel + ': ' + uploadedCount + ' uploaded, ' + skippedCount + ' reused (' + mbStr + ' MB WebP) | DB=' + finalDbStatus + (preserveAudio ? ' (audio preserved)' : ''), 'text-emerald-300 font-semibold');
-                return { ok: true, dbStatus: finalDbStatus, hasAudio: preserveAudio, uploadedCount, skippedCount };
+                log('Publish', '✅ Published ' + jobLabel + ': ' + uploadedCount + ' uploaded, ' + skippedCount + ' reused (' + mbStr + ' MB WebP) | ' + imgsSyncedCount + ' img row(s) | DB=' + finalDbStatus + (preserveAudio ? ' (audio preserved)' : ''), 'text-emerald-300 font-semibold');
+                return { ok: true, dbStatus: finalDbStatus, hasAudio: preserveAudio, uploadedCount, skippedCount, imgsSyncedCount };
             } finally {
                 try {
                     await runPythonCapture('import shutil, os\np = ' + JSON.stringify(tmpDir) + '\nif os.path.isdir(p): shutil.rmtree(p, ignore_errors=True)');
@@ -8272,32 +8585,44 @@
 
             await scanDirectorAssets(true);
 
-            let candidates = [];
-            if (Array.isArray(customTargetJobs) && customTargetJobs.length > 0) candidates = customTargetJobs.slice();
-            else if (isReadyOverrideActive('publish') || state.autoAdvanceJobs) candidates = getAllJobs().filter(j => isCourseActiveForMode(j.course_code, 'publish') && isScriptActiveForMode(j, 'publish') && !isJobPublishDone(j));
+            let scopeJobs = [];
+            if (Array.isArray(customTargetJobs) && customTargetJobs.length > 0) scopeJobs = customTargetJobs.slice();
+            else if (isReadyOverrideActive('publish') || state.autoAdvanceJobs) scopeJobs = getAllJobs().filter(j => isCourseActiveForMode(j.course_code, 'publish') && isScriptActiveForMode(j, 'publish'));
             else {
                 const sel = getSelectedJob();
-                if (sel) candidates = [sel];
+                if (sel) scopeJobs = [sel];
             }
 
-            const readyJobs = candidates.filter(j => getPublishReadiness(j).isReady);
-            const skipped = candidates.length - readyJobs.length;
+            const pendingCandidates = Array.isArray(customTargetJobs) && customTargetJobs.length > 0
+                ? scopeJobs
+                : scopeJobs.filter(j => !isJobPublishDone(j));
+            const readyJobs = pendingCandidates.filter(j => getPublishReadiness(j).isReady);
+            const skipped = pendingCandidates.length - readyJobs.length;
             if (skipped > 0) {
                 log(null, '⏳ Publish Trinity Gate: skipped ' + skipped + ' incomplete episode(s) missing ZIP images, _bounds.json, or Video_Directed JSON.', 'text-amber-300');
             }
-            if (readyJobs.length === 0) {
-                Omni.toast('No complete (3/3) unpublished scripts ready to publish!');
+
+            let backfillTasks = [];
+            try {
+                backfillTasks = await findBackfillNeededEpisodes(creds, scopeJobs, readyJobs);
+            } catch (bfCheckErr) {
+                log(null, '⚠️ Image-table backfill check failed: ' + bfCheckErr.message, 'text-amber-300');
+            }
+
+            if (readyJobs.length === 0 && backfillTasks.length === 0) {
+                Omni.toast('Nothing new to publish — all published images are already backed up!');
                 switchDeck('pipeline');
                 return;
             }
 
+            publishZipManifestCache = {};
             isFactoryRunning = true;
             isAborted = false;
             switchDeck('mission');
             btnMasterLaunch.classList.add('hidden');
             btnEmergencyAbort.classList.remove('hidden');
             setFactoryStatus('Publishing Assets...', 'bg-cyan-900 text-cyan-200 border-cyan-600');
-            log(null, '☁️ PUBLISH PIPELINE LAUNCHED' + (customRunLabel ? (' [' + customRunLabel + ']') : '') + ': ' + readyJobs.length + ' episode(s)...', 'text-cyan-300 font-bold');
+            log(null, '☁️ PUBLISH PIPELINE LAUNCHED' + (customRunLabel ? (' [' + customRunLabel + ']') : '') + ': ' + readyJobs.length + ' to publish' + (backfillTasks.length > 0 ? (', ' + backfillTasks.length + ' to auto-backfill into micro_lesson_images') : '') + '...', 'text-cyan-300 font-bold');
 
             try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.acquire('Omni_PublishFactory'); } catch(_) {}
             if (state.keepScreenAwake !== false) { try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(true); } catch(_) {} }
@@ -8315,16 +8640,48 @@
                 prog: document.getElementById('pub-slot-prog')
             };
 
+            const totalTasks = backfillTasks.length + readyJobs.length;
             document.getElementById('stat-active-workers').innerText = '1 Active';
-            document.getElementById('label-job-prog').innerText = 'Publish: 0/' + readyJobs.length + ' Episodes';
-            document.getElementById('label-img-prog').innerText = '0 of ' + readyJobs.length + ' Episodes (0%)';
+            document.getElementById('label-job-prog').innerText = 'Publish: 0/' + totalTasks + ' Tasks';
+            document.getElementById('label-img-prog').innerText = '0 of ' + totalTasks + ' Tasks (0%)';
             document.getElementById('bar-img-prog').style.width = '0%';
 
             const releaseCache = new Map();
+            let completedTasks = 0;
             let doneCount = 0;
+            let backfilledCount = 0;
             let errCount = 0;
 
             try {
+                for (let b = 0; b < backfillTasks.length; b++) {
+                    if (isAborted) break;
+                    const { job, remoteRow } = backfillTasks[b];
+                    const label = job.course_code + ' Ch' + job.chapter + ' Sc' + job.script + ' (Backfill)';
+                    uiSlot.task.innerText = label;
+                    uiSlot.prog.innerText = 'Backfilling image table...';
+                    try {
+                        const bfRes = await executeBackfillImagesForEpisode(job, remoteRow, creds, uiSlot);
+                        backfilledCount++;
+                        if (!state.publishCrossOffs) state.publishCrossOffs = {};
+                        state.publishCrossOffs[getJobStateKey(job)] = {
+                            done: true,
+                            dbStatus: bfRes.dbStatus,
+                            hasAudio: bfRes.hasAudio,
+                            imagesSynced: true,
+                            updatedAt: new Date().toISOString()
+                        };
+                        saveState();
+                    } catch (bfErr) {
+                        errCount++;
+                        log('Backfill', '❌ Failed ' + label + ': ' + bfErr.message, 'text-rose-400 font-bold');
+                    }
+                    completedTasks++;
+                    const pct = Math.round((completedTasks / totalTasks) * 100);
+                    document.getElementById('label-job-prog').innerText = 'Publish: ' + completedTasks + '/' + totalTasks + ' (' + job.course_code + ')';
+                    document.getElementById('label-img-prog').innerText = completedTasks + ' of ' + totalTasks + ' Tasks (' + pct + '%)';
+                    document.getElementById('bar-img-prog').style.width = pct + '%';
+                }
+
                 for (let i = 0; i < readyJobs.length; i++) {
                     if (isAborted) break;
                     const job = readyJobs[i];
@@ -8346,6 +8703,7 @@
                                 done: true,
                                 dbStatus: res.dbStatus,
                                 hasAudio: res.hasAudio,
+                                imagesSynced: true,
                                 updatedAt: new Date().toISOString()
                             };
                             saveState();
@@ -8356,9 +8714,10 @@
                         log('Publish', '❌ Failed ' + label + ': ' + epErr.message, 'text-rose-400 font-bold');
                     }
 
-                    const pct = Math.round(((i + 1) / readyJobs.length) * 100);
-                    document.getElementById('label-job-prog').innerText = 'Publish: ' + doneCount + '/' + readyJobs.length + ' (' + job.course_code + ')';
-                    document.getElementById('label-img-prog').innerText = (i + 1) + ' of ' + readyJobs.length + ' Episodes (' + pct + '%)';
+                    completedTasks++;
+                    const pct = Math.round((completedTasks / totalTasks) * 100);
+                    document.getElementById('label-job-prog').innerText = 'Publish: ' + completedTasks + '/' + totalTasks + ' (' + job.course_code + ')';
+                    document.getElementById('label-img-prog').innerText = completedTasks + ' of ' + totalTasks + ' Tasks (' + pct + '%)';
                     document.getElementById('bar-img-prog').style.width = pct + '%';
                 }
 
@@ -8366,8 +8725,8 @@
                 else if (errCount > 0) setFactoryStatus('Publish Finished (' + errCount + ' err)', 'bg-amber-900 text-amber-200 border-amber-700');
                 else {
                     setFactoryStatus('Publish Complete', 'bg-emerald-900 text-emerald-300 border-emerald-700');
-                    log(null, '🏆 PUBLISH COMPLETE: ' + doneCount + '/' + readyJobs.length + ' episode(s) live in GitHub Releases + micro_lessons!', 'text-emerald-300 font-extrabold');
-                    Omni.toast('☁️ Published ' + doneCount + ' episode(s)!');
+                    log(null, '🏆 PUBLISH COMPLETE: ' + doneCount + ' published, ' + backfilledCount + ' backfilled into micro_lesson_images!', 'text-emerald-300 font-extrabold');
+                    Omni.toast('☁️ ' + doneCount + ' published • ' + backfilledCount + ' backfilled!');
                     Omni.vibrate(250);
                 }
             } finally {
