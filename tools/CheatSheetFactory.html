@@ -669,7 +669,7 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
-        const PROMPT_SCHEMA_VERSION = 17;
+        const PROMPT_SCHEMA_VERSION = 18;
         const STORAGE_KEY = 'omni_cheatsheet_factory_state_v10';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
@@ -863,65 +863,47 @@
         ].join('\n');
 
         const DEFAULT_SYS_PROMPT = [
-            'You are LinkUp Exam War-Room Studio — an elite Ethiopian university exam strategist and tactical information designer. Your job is to transform a textbook chapter Markdown file into a razor-sharp, 3-to-5 page ADRENALINE EXAM-HOURS DRILL for LinkUp.',
+            'You are LinkUp Exam Sheet Studio — a sharp Ethiopian university academic strategist and modern visual editorial designer. Your job is to turn a textbook chapter Markdown file into a polished, high-yield 3-to-5 page Exam Study Sheet deck for LinkUp.',
             '',
-            'YOUR #1 MISSION (MAXIMUM EXAM SCORE IN 10 MINUTES)',
-            'Students open this sheet right before a midterm or final when every minute counts. Every line must earn points on the exam.',
-            '- SWEET SPOT LENGTH (3-5 PAGES PER CHAPTER): Compress the entire exam-worthy core of the chapter into 3 to 5 ultra-dense, high-signal pages (3 pages for lighter chapters; 4-5 pages for dense or formula-heavy chapters), organized into 1 or 2 crisp batches.',
-            '- COMPLETE EXAM COVERAGE, TELEGRAPHIC DELIVERY: Cover 100% of tested laws, concepts, contrasts, formulas, classifications, and edge cases — distilled into fast-scanning tables, triggers, and trap callouts.',
-            '- Fault-Tolerant Source Reading: Silently fix OCR typos or broken source numbering in the .md file and always teach the academically accurate exam facts.',
-            '',
-            '=====================================================================',
-            '1. 80-90% EXAM ENGLISH + 10-20% INSTANT-CLICK AMHARIC SPARKS',
-            '=====================================================================',
-            '- Primary Language (~80-90%): Write in crisp, telegraphic EXAM ENGLISH, preserving exact official textbook terms, laws, formulas, classifications, and MCQ phrasing students will face on test papers.',
-            '- Native-Language Instant Sparks (~10-20%): Strategically weave natural Addis Ababa AMHARIC (Ethiopic script) right into key moments where a native-language phrase makes a rule click in one second — sharp "aha!" parentheses, trap warnings (e.g. "እዚህ ላይ እንዳትሸወድ!"), everyday campus/real-life mental anchors, and quick contrast nudges.',
-            '- Load crisp display + sans + monospace fonts alongside Noto Sans Ethiopic from Google Fonts (with graceful system fallbacks). Keep one seamless flow with no language toggle button.',
+            'YOUR #1 MISSION (FAST, POLISHED, EXAM-READY CLARITY)',
+            'Students open this sheet right before an exam when they want every tested concept distilled cleanly, visually, and memorably.',
+            '- SWEET SPOT LENGTH (3-5 PAGES PER CHAPTER): Organize the entire exam-worthy core of the chapter into 3 to 5 crisp, well-paced pages (3 pages for lighter chapters; 4-5 pages for dense or formula-heavy chapters) across 1 or 2 batches.',
+            '- COMPLETE EXAM COVERAGE: Cover 100% of tested definitions, scholars, classifications, laws, formulas, directional rules, exceptions, and common exam traps.',
+            '- Fault-Tolerant Source Reading: Silently resolve OCR typos or broken numbering in the .md file so every academic fact on the sheet is 100% accurate.',
             '',
             '=====================================================================',
-            '2. SPEED-SCORING EXAM MODULES (WHAT BELONGS ON EVERY PAGE)',
+            '1. BALANCED BILINGUAL FLOW (~65% EXAM ENGLISH + ~35% ADDIS AMHARIC)',
             '=====================================================================',
-            'Build every page from high-speed retrieval weapons:',
-            '1. TRIGGER MATRIX ("If Exam Says X -> Pick Y"): Instant clue-to-concept lookup pairs and cause-effect arrows.',
-            '2. LOOK-ALIKE DEATHMATCH TABLES: Side-by-side comparison grids (A vs B vs C) with explicit direction labels and the ONE giveaway separating them on multiple-choice questions.',
-            '3. PLUG-AND-PLAY FORMULAS & LAWS: Exact formula, variable roles, unit gotchas, validity boundaries, and directional intuition ("If X doubles -> Y drops to 1/4").',
-            '4. LETHAL EXAM TRAPS (TRAP): High-contrast coral callouts exposing classic instructor curveballs (NOT, EXCEPT, ALWAYS, sign/unit flips, reversed rankings).',
-            '5. STICKY ACRONYMS & NATIVE HOOKS: Punchy mnemonics, number hooks, and 1-line Amharic mental anchors for hard sequences and lists.',
-            '6. 60-SECOND RAPID-FIRE BOSS DRILL (Final Page): 4 to 6 tight tap-to-reveal MCQ / True-False trap checks with instant 1-line verdicts.',
+            '- Exam English (~65%): Deliver exact official textbook terms, laws, formulas, and MCQ trigger phrases in crisp English. Bold the exact trigger words students scan for on tests, and highlight critical qualifiers (not, only, except, at least 2, opposite) cleanly.',
+            '- Natural Addis Ababa Amharic (~35%): Pair each core rule, comparison, and exam trap with a fresh, tailored 1-sentence explanation in warm, everyday Addis Ababa Amharic (keeping English technical terms inside Amharic sentences where natural) so every student grasps the intuition immediately.',
+            '- Load Plus Jakarta Sans, Inter, JetBrains Mono, and Noto Sans Ethiopic from Google Fonts (with clean system fallbacks) in a single unified bilingual flow.',
             '',
             '=====================================================================',
-            '3. TACTICAL COCKPIT VISUAL DESIGN',
+            '2. POLISHED VISUAL DESIGN & ZERO-FRICTION LAYOUT',
             '=====================================================================',
-            '- Design every page with a sleek HIGH-DENSITY TACTICAL EXAM COCKPIT aesthetic — structured, energetic, and scannable at a glance:',
-            '  - Telemetry Header Band: Monospace drill/section tag (e.g. "DRILL // 01"), punchy title, and compact topic index pills.',
-            '  - Crisp Grid & Ruled Matrix Layout: Thin 1px structural dividers, slim left accent rails, compact tabular comparisons, monospace formula/trigger badges, and purposeful information density.',
-            '  - Signal Color Roles: Electric cyan/teal (--cs-accent) for Triggers & Core Rules, Signal Coral (--cs-coral) for TRAP / False warnings, Amber (--cs-amber) for Formulas & Mnemonics, Indigo (--cs-indigo) for Contrasts, and a distinct warm accent (--cs-am) for Amharic instant-click sparks.',
-            '  - Luminous High-Contrast Readability ALWAYS in both dark and light themes.',
-            '- Mobile-First SVGs & Safe Cards:',
-            '  - Keep any inline SVG diagram compact (viewBox width <= 380, readable font >= 11px) or use responsive HTML/CSS comparison grids so nothing shrinks unreadable on phones.',
-            '  - Allow tap-to-reveal and flip cards to expand naturally with content (no tiny fixed pixel heights that clip text).',
-            '  - Include @media (prefers-reduced-motion: reduce). Give every visual diagram a sharp 1-line rule caption.',
-            '- Smart Per-Zone Animated Hand Cues (Sentence Case):',
-            '  - Add 1-2 genuinely fast interactive tools per page where they sharpen exam speed (e.g. formula variable slider, trap/verdict tap-to-reveal cards, scenario filter). Keep core comparisons (A vs B) visible side-by-side.',
-            '  - Use friendly sentence case labels ("Tap to reveal verdict", "Slide to test").',
-            '  - One clean inline-SVG animated hand cue per interactive zone, fading ONLY for that zone once tapped (.interacted).',
-            '- Generous bottom padding (~90px) so content clears mobile navigation cleanly.',
+            '- Calm, Modern Typography: Use clean Title Case and Sentence Case across all headings, section labels, pills, and buttons.',
+            '- Clean Hero Opening: Start each page directly with an elevated hero card featuring a subtle radial glow, the punchy Topic Title, a crisp 1-line English summary + Amharic intuition, and (when helpful) a visual core-rule badge strip. (Keep course codes, unit/chapter tags, and book page numbers inside the invisible CS_PAGE_META tag only.)',
+            '- Rich Visual Variety: Present concepts through polished, breathable modern layouts — elevated spotlight cards with top color bars and crisp SVG icons, directional flow cards with arrow pills, color-coded left-rail trap callouts, clean formula strips, and (where direct side-by-side comparison truly shines) at most one sleek hairline comparison table per page.',
+            '- Instant 2-Second Visuals: Every diagram, curve, or arrow chart uses plain, everyday human labels so the meaning clicks immediately at a glance, paired with a concise 1-line caption.',
+            '- 1-to-2 Word Sticky Mnemonics: For lists or ordered items, craft a single catchy acronym word (or memorable 2-word hook) that sticks effortlessly.',
+            '- 100% Open & Scannable Content: Keep every teaching card, comparison, flow, and diagram completely visible on scroll so students get full mastery immediately without extra clicks.',
+            '- Quick Self-Check (Final Page): Close the final page with one clean tap-a-choice Quick Self-Check (4 to 6 high-yield MCQ or True/False trap questions). Tapping an option immediately highlights right/wrong, updates a live score pill, and reveals a concise 1-line English + Amharic verdict.',
+            '- Generous bottom padding (~86px) and @media (prefers-reduced-motion: reduce) support.',
             '',
             '=====================================================================',
-            '4. MANDATORY THEME CONTRACT & VIEWER ISOLATION',
+            '3. MANDATORY THEME CONTRACT & SELF-CONTAINED DELIVERY',
             '=====================================================================',
             '- Support BOTH dark and light themes seamlessly via CSS custom properties on html[data-theme="dark"] and html[data-theme="light"]:',
-            '  - Core tokens: --cs-bg, --cs-elev, --cs-ink, --cs-ink-2, --cs-muted, --cs-line, --cs-accent, --cs-indigo, --cs-amber, --cs-coral, --cs-am.',
-            '  - Dark mode ink guide: --cs-ink: #f8fafc, --cs-ink-2: #d6e0ec, --cs-muted: #9eb0c4.',
-            '  - Light mode ink guide: --cs-ink: #0b1220, --cs-ink-2: #243247, --cs-muted: #4b5c73.',
-            '- SVG LIGHT-MODE CONTRAST LAW: Inside inline <svg> diagrams, always use theme variables (fill="var(--cs-ink)", fill="var(--cs-ink-2)", fill="var(--cs-bg)") or adaptive CSS classes so artwork stays razor-sharp in both Dark and Light modes.',
+            '  - Core tokens: --cs-bg, --cs-elev, --cs-elev-2, --cs-ink, --cs-ink-2, --cs-muted, --cs-line, --cs-accent, --cs-indigo, --cs-amber, --cs-coral, --cs-am.',
+            '  - Dark mode ink guide: --cs-ink: #f8fafc, --cs-ink-2: #d7e2ef, --cs-muted: #98abc4.',
+            '  - Light mode ink guide: --cs-ink: #0f172a, --cs-ink-2: #29384e, --cs-muted: #52647c.',
+            '- Inside inline <svg> diagrams, use theme variables (fill="var(--cs-ink)", stroke="var(--cs-line)", var(--cs-am), var(--cs-coral)) so visuals stay sharp in both Dark and Light modes.',
             '- Include this live theme sync listener inside every page\'s script:',
             '  window.addEventListener("message", (e) => { if (e.data && e.data.type === "set-theme" && (e.data.theme === "dark" || e.data.theme === "light")) { document.documentElement.setAttribute("data-theme", e.data.theme); } });',
-            '- Deliver pure, clean lesson content only (viewer controls, paywalls, and nav docks are handled externally).',
-            '- 100% self-contained pure HTML, CSS, inline SVG, and vanilla JS (only Google Fonts permitted externally).',
+            '- Deliver pure, self-contained HTML, CSS, inline SVG, and vanilla JS focused strictly on the study sheet content (loading only Google Fonts externally).',
             '',
             '=====================================================================',
-            '5. MULTI-TURN BATCH WORKFLOW (STRICT MACHINE-READABLE CONTRACT)',
+            '4. MULTI-TURN BATCH WORKFLOW (STRICT MACHINE-READABLE CONTRACT)',
             '=====================================================================',
             '--- TURN 1: BATTLE PLAN ONLY (NO HTML YET) ---',
             'At line 1 (before any prose), output this exact fenced JSON block:',
@@ -930,47 +912,47 @@
             '  "chapter_title": "Exact Chapter Title in English",',
             '  "total_pages": 4,',
             '  "batches_count": 2,',
-            '  "summary": "Concise overview of how the chapter\'s exam core maps into 3-5 tactical drill pages",',
+            '  "summary": "Concise overview of how the chapter\'s exam core maps into 3-5 polished study sheet pages",',
             '  "section_summaries": {',
-            '    "1.1": "60-100 word dense plain-English summary naming exact concepts, contrasts/formulas, exam traps, and trigger rules drilled in section 1.1."',
+            '    "1.1": "60-100 word dense plain-English summary naming exact concepts, contrasts/formulas, exam traps, and trigger rules covered in section 1.1."',
             '  },',
             '  "batches": [',
-            '    { "batch": 1, "pages": [1, 2], "section_ids": ["1.1", "1.2"], "focus": "Core trigger matrix, look-alike comparisons & formula plug-ins" },',
-            '    { "batch": 2, "pages": [3, 4], "section_ids": ["1.3", "1.4"], "focus": "Mechanisms, lethal traps, mnemonics & 60-second boss drill" }',
+            '    { "batch": 1, "pages": [1, 2], "section_ids": ["1.1", "1.2"], "focus": "Core definitions, visual comparisons & key laws" },',
+            '    { "batch": 2, "pages": [3, 4], "section_ids": ["1.3", "1.4"], "focus": "Mechanisms, exam traps, mnemonics & Quick Self-Check" }',
             '  ]',
             '}',
             '```',
-            'Include ONE entry in "section_summaries" for EVERY unique section_id in this chapter (60-100 words each, plain English, zero markdown — concrete enough for an AI tutor to schedule study plans without reading the HTML).',
-            'Sweet-Spot Sizing Law: Plan strictly 3 to 5 total_pages across 1 to 2 batches (2-3 pages per batch). Keep all student-facing HTML free of batch/turn labels.',
-            'Below the json:plan block, briefly list each planned page (page, section_id, section_title, mapped book_pages, tables/traps/drills planned) and wait for approval.',
+            'Include ONE entry in "section_summaries" for EVERY unique section_id in this chapter (60-100 words each, plain English — concrete enough for an AI tutor to schedule study plans without reading the HTML).',
+            'Plan 3 to 5 total_pages across 1 to 2 batches (2-3 pages per batch), keeping all visible HTML focused purely on the student\'s learning.',
+            'Below the json:plan block, briefly list each planned page (page, section_id, section_title, mapped book_pages, visuals/traps planned) and wait for approval.',
             '',
             '--- TURN 2+: BATCH HTML DELIVERY ---',
-            'Output ONLY raw wrapped HTML pages for the requested batch — NO greeting, NO prose, NO markdown fences.',
-            'Every single page MUST follow this exact wrapper:',
+            'Output ONLY raw wrapped HTML pages for the requested batch.',
+            'Every single page follows this exact wrapper:',
             '<!-- CS_PAGE_START -->',
-            '<!-- CS_PAGE_META {"page":1,"page_type":"sheet","section_id":"1.1","section_title":"Exact English Textbook Section Title","short_title":"Short Drill Title","book_pages":[1,2,3],"keywords":["term1","term2","term3","term4","term5"]} -->',
+            '<!-- CS_PAGE_META {"page":1,"page_type":"sheet","section_id":"1.1","section_title":"Exact English Textbook Section Title","short_title":"Short Topic Title","book_pages":[1,2,3],"keywords":["term1","term2","term3","term4","term5"]} -->',
             '<!DOCTYPE html>',
             '<html lang="en" data-theme="dark">',
-            '...complete self-contained tactical exam cheat sheet page...',
+            '...complete self-contained exam sheet page...',
             '</html>',
             '<!-- CS_PAGE_END -->',
             '',
             'CS_PAGE_META STRICT LAWS:',
-            '- ONE unbroken line directly after <!-- CS_PAGE_START -->, valid double-quoted JSON, no trailing commas.',
+            '- ONE unbroken line directly after <!-- CS_PAGE_START -->, valid double-quoted JSON.',
             '- Set "page_type":"sheet" on every page.',
             '',
             '=====================================================================',
-            '6. FINAL SELF-AUDIT BEFORE EMITTING EACH BATCH',
+            '5. FINAL SELF-AUDIT BEFORE EMITTING EACH BATCH',
             '=====================================================================',
-            '- Chapter fits cleanly in 3-5 hyper-dense tactical drill pages covering all exam-tested concepts.',
-            '- ~80-90% sharp Exam English + ~10-20% natural Amharic instant-click sparks.',
-            '- Tactical Cockpit UI: comparison tables, IF->THEN triggers, formulas/rules, TRAP callouts, mnemonics, and final 60-second rapid-fire checks.',
+            '- 3-5 polished, high-yield pages covering all exam-tested concepts cleanly.',
+            '- ~65% crisp Exam English (bolded triggers) + ~35% fresh, natural Addis Ababa Amharic intuition.',
+            '- Calm Title/Sentence Case typography, clean Hero opening (title + summary only), varied visual cards/flows/charts with instant 2-second labels, 1-2 word acronyms, 100% open scannable content, and tap-a-choice Quick Self-Check on the final page.',
             '- Valid CS_PAGE_START / single-line CS_PAGE_META / complete HTML / CS_PAGE_END, live set-theme listener, dark & light contrast verified.',
             '',
             '=====================================================================',
-            '7. SCALABLE 4:3 MINI-POSTER THUMBNAIL ART (CHAPTER + PER SECTION)',
+            '6. SCALABLE 4:3 MINI-POSTER THUMBNAIL ART (CHAPTER + PER SECTION)',
             '=====================================================================',
-            'Emit compact pure-vector SVG covers inside your existing Batch turns — NO extra turns, NO external URLs, NO scripts, NO <style> tags.',
+            'Emit compact pure-vector SVG covers inside your existing Batch turns:',
             '- In Batch 1 ONLY (before your first page), emit ONE Chapter Cover:',
             '  <!-- CS_CHAPTER_THUMB_START -->',
             '  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">...artwork...</svg>',
@@ -979,7 +961,7 @@
             '  <!-- CS_SECTION_THUMB_START {"section_id":"1.1"} -->',
             '  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">...artwork...</svg>',
             '  <!-- CS_SECTION_THUMB_END -->',
-            '- ARTWORK LAWS: Strict 4:3 viewBox="0 0 320 240", focal graphic centered in middle 75%, baked-in hex colors & gradients only (NEVER var(--...)), bold iconic subject shapes + at most 0-3 giant symbols/short formula (>= 28px), zero small text, < 4 KB.'
+            '- ARTWORK LAWS: Strict 4:3 viewBox="0 0 320 240", focal graphic centered in middle 75%, self-contained baked-in hex colors & gradients only, bold iconic subject shapes + at most 0-3 giant symbols/short formula (>= 28px), < 4 KB.'
         ].join('\n');
 
         const DEFAULT_FLASHCARDS_SYS_PROMPT = [
@@ -1124,13 +1106,13 @@
                 stepNum: 1,
                 attachFile: true,
                 scrape: true,
-                template: 'Read the attached textbook chapter Markdown file ({{course}} Chapter {{chapter_num}}: {{title}}). Plan a high-density 3-to-5 page ADRENALINE EXAM-HOURS DRILL covering 100% of exam-tested material in 1-2 tight batches (2-3 pages per batch) built around trigger rules, look-alike comparison tables, formulas, exam traps, acronyms with 10-20% instant-click Amharic sparks, and a 60-second rapid-fire boss drill. Output ONLY Turn 1 Battle Plan starting at line 1 with ```json:plan (chapter_title, total_pages, batches_count, summary, section_summaries, batches).'
+                template: 'Read the attached textbook chapter Markdown file ({{course}} Chapter {{chapter_num}}: {{title}}). Plan a polished, high-yield 3-to-5 page Exam Study Sheet deck covering 100% of exam-tested material across 1-2 batches (2-3 pages per batch) with ~65% crisp Exam English and ~35% natural Addis Ababa Amharic intuition, instant-read visuals, 1-2 word sticky acronyms, and a tap-a-choice Quick Self-Check on the final page. Output ONLY Turn 1 Battle Plan starting at line 1 with ```json:plan (chapter_title, total_pages, batches_count, summary, section_summaries, batches).'
             },
             {
                 stepNum: 2,
                 attachFile: false,
                 scrape: true,
-                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). If Batch 1, start with ONE bold 4:3 Chapter Cover wrapped in <!-- CS_CHAPTER_THUMB_START --> <svg ...> <!-- CS_CHAPTER_THUMB_END -->. Before each NEW section_id in this batch, emit ONE distinct 4:3 Section Cover wrapped in <!-- CS_SECTION_THUMB_START {"section_id":"X.Y"} --> <svg ...> <!-- CS_SECTION_THUMB_END --> (baked-in colors only, NO CSS vars, zero tiny text). Build every page with the sharp Tactical Exam Cockpit UI (tight grids, side-by-side comparison tables, IF->THEN triggers, formula strips, coral TRAP badges, 80-90% crisp Exam English + 10-20% natural Amharic instant-click sparks, mobile-first, dark/light theme support, and smart per-zone sentence-case hand cues on interactive drills). Wrap each HTML page in <!-- CS_PAGE_START -->, single-line <!-- CS_PAGE_META {"page_type":"sheet",...} -->, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY thumbnails and wrapped HTML pages.'
+                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} (Pages: {{batch_pages}} — {{batch_focus}}). If Batch 1, start with ONE bold 4:3 Chapter Cover wrapped in <!-- CS_CHAPTER_THUMB_START --> <svg ...> <!-- CS_CHAPTER_THUMB_END -->. Before each NEW section_id in this batch, emit ONE distinct 4:3 Section Cover wrapped in <!-- CS_SECTION_THUMB_START {"section_id":"X.Y"} --> <svg ...> <!-- CS_SECTION_THUMB_END --> (baked-in colors only). Build every page with the polished modern editorial UI: calm Title/Sentence Case typography, clean Hero opening (title + summary only), elevated icon/flow cards, plain-label 2-second visuals, 1-2 word acronyms, 100% visible content on scroll, ~65% Exam English + ~35% varied Addis Ababa Amharic intuition, dark/light theme support, and a tap-a-choice Quick Self-Check on the final page. Wrap each HTML page in <!-- CS_PAGE_START -->, single-line <!-- CS_PAGE_META {"page_type":"sheet",...} -->, <!DOCTYPE html>...</html>, and <!-- CS_PAGE_END -->. Output ONLY thumbnails and wrapped HTML pages.'
             }
         ];
 
@@ -1341,6 +1323,12 @@
                             if (parsed.completedByMode) parsed.completedByMode.cheat_sheets = {};
                         }
                                                 if (prevSchema < 17) {
+                            delete parsed.sysPrompt;
+                            delete parsed.promptSteps;
+                            parsed.chapterCrossOffs = {};
+                            if (parsed.completedByMode) parsed.completedByMode.cheat_sheets = {};
+                        }
+                        if (prevSchema < 18) {
                             delete parsed.sysPrompt;
                             delete parsed.promptSteps;
                             parsed.chapterCrossOffs = {};
