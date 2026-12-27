@@ -1338,37 +1338,13 @@
                             delete parsed.fcSysPrompt;
                             delete parsed.fcPromptSteps;
                         }
-                        if (prevSchema < 13) {
-                            delete parsed.sysPrompt;
-                            delete parsed.amSysPrompt;
-                        }
-                        if (prevSchema < 14) {
-                            delete parsed.sysPrompt;
-                            delete parsed.amSysPrompt;
-                            delete parsed.promptSteps;
-                            delete parsed.amPromptSteps;
-                        }
-                        if (prevSchema < 15) {
-                            delete parsed.sysPrompt;
-                            delete parsed.amSysPrompt;
-                            delete parsed.fcSysPrompt;
-                            delete parsed.promptSteps;
-                            delete parsed.amPromptSteps;
-                            delete parsed.fcPromptSteps;
-                        }
                         if (prevSchema < 16) {
                             delete parsed.sysPrompt;
                             delete parsed.promptSteps;
                             parsed.chapterCrossOffs = {};
                             if (parsed.completedByMode) parsed.completedByMode.cheat_sheets = {};
                         }
-                                                if (prevSchema < 16) {
-                            delete parsed.sysPrompt;
-                            delete parsed.promptSteps;
-                            parsed.chapterCrossOffs = {};
-                            if (parsed.completedByMode) parsed.completedByMode.cheat_sheets = {};
-                        }
-parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
+                        parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                     }
                     Object.assign(state, parsed);
                 }
