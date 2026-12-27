@@ -1362,7 +1362,13 @@
                             parsed.chapterCrossOffs = {};
                             if (parsed.completedByMode) parsed.completedByMode.cheat_sheets = {};
                         }
-                        parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
+                                                if (prevSchema < 16) {
+                            delete parsed.sysPrompt;
+                            delete parsed.promptSteps;
+                            parsed.chapterCrossOffs = {};
+                            if (parsed.completedByMode) parsed.completedByMode.cheat_sheets = {};
+                        }
+parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                     }
                     Object.assign(state, parsed);
                 }
