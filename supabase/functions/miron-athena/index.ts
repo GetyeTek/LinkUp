@@ -989,8 +989,8 @@ serve(async (req) => {
     let identityDirective = '';
     if (studentFirstName) {
       identityDirective = `\n\nSTUDENT NAME & PERSONAL ADDRESS:
-- The student's name is ${studentFirstName}. Weave their name in naturally when fitting (e.g., "${studentFirstName}...", "ጥሩ ጥያቄ ነው ${studentFirstName}").
-- GREETING RULE: ONLY greet ("ሰላም ${studentFirstName}" or "Hey ${studentFirstName}") on the VERY FIRST message of an empty conversation. If there is already prior chat history, NEVER greet again—jump straight into answering.`;
+- The student's name is ${studentFirstName}. Use their name SPARINGLY—at most once on a fresh greeting or a rare encouraging moment. NEVER include their name in every reply (most replies should not use their name at all).
+- GREETING RULE: ONLY greet on the VERY FIRST message of an empty conversation, and keep greetings super short and relaxed (1-2 brief sentences). If there is already prior chat history, NEVER greet again—jump straight into answering.`;
     }
 
     const resolvedSex = (userProfile?.sex || sex || '').toLowerCase().trim();
@@ -2363,18 +2363,31 @@ Return ONLY valid JSON:
       pre.wantsQuiz = !pre.isMathSolve && (p1.wants_quiz?.score ?? 0) >= 0.62;
       pre.wantsFollowups = !pre.isMathSolve && !pre.wantsQuiz && (p1.wants_followups?.score ?? 0) >= 0.56;
 
-      // Build student weakness/mistake awareness whisper
+      // Build student weakness/mistake awareness whisper (friendly subject names only, never raw codes)
+      const FRIENDLY_SUBJECTS: Record<string, string> = {
+        ANTH_1012: 'Anthropology', BIOL_1012: 'Biology', CHEM_1012: 'Chemistry',
+        ECON_1011: 'Economics', EMTE_1012: 'Emerging Technology', FLEN_1011: 'English',
+        GEES_1011: 'Geography', GLTR_1012: 'Global Affairs', HIST_1012: 'History',
+        INCL_1012: 'Inclusiveness', LOCT_1011: 'Logic', MATH_1011: 'Math',
+        MATH_1012: 'Math', MCIE_1012: 'Civics', MGMT_1012: 'Entrepreneurship',
+        PHYS_1011: 'Physics', PSYC_1011: 'Psychology', SPSC_1011: 'Physical Fitness'
+      };
       const normCode = (c: string) => String(c || '').toUpperCase().replace(/\s+/g, '_');
+      const toSubject = (c: string) => FRIENDLY_SUBJECTS[normCode(c)] || String(c || '');
+      const cleanTopicTag = (t: string) => String(t || '').replace(/^[⚡🏛️\s]+(?:Quick Quiz\s*•\s*)?/i, '').trim();
       const targetNorm = pre.courseCode ? normCode(pre.courseCode) : null;
       const matchingWeak = (studentStats.weaknesses || []).filter((w: any) => !targetNorm || normCode(w.course_code) === targetNorm).slice(0, 2);
       const matchingMistakes = (studentStats.mistakes || []).filter((m: any) => !targetNorm || normCode(m.course_code) === targetNorm).slice(0, 2);
       if (matchingWeak.length > 0 || matchingMistakes.length > 0) {
-        const weakLines = matchingWeak.map((w: any) => `${w.course_code} • ${w.topic_tag} (${w.accuracy_percentage}% accuracy)`).join('; ');
-        const missLines = matchingMistakes.map((m: any) => `[${m.course_code}] "${String(m.front || '').slice(0, 140)}"`).join(' | ');
+        const topSpot = matchingWeak[0]
+          ? `${toSubject(matchingWeak[0].course_code)} (${cleanTopicTag(matchingWeak[0].topic_tag)})`
+          : `${toSubject(matchingMistakes[0].course_code)} (${cleanTopicTag(matchingMistakes[0].reference_info || 'recent exam questions')})`;
         if (!pre.needsTextbook && !pre.courseCode) {
-          pre.studentWeakNotes = `STUDENT RECENT WEAK SPOTS (for a warm, natural greeting/study opener): ${weakLines ? `Weak topics: ${weakLines}. ` : ''}${missLines ? `Recently missed exam question(s): ${missLines}. ` : ''}If this is a casual greeting or "what should I study?", naturally mention one of these weak spots and offer a quick drill (or offer choices using [CHOICE: ...]) without sounding creepy or mentioning databases.`;
+          pre.studentWeakNotes = `GENTLE GREETING OPENER RULE: Keep your greeting VERY short and casual (2-3 brief lines max). Do NOT start lecturing, defining terms, or explaining specific questions yet! Just greet briefly, casually ask if they want to work on ${topSpot} that tripped them up last time or study something else today, and end with 2-3 quick tap options on separate lines using [CHOICE: Label | Prompt] (never mention internal course codes or databases).`;
         } else if (pre.courseCode) {
-          pre.studentWeakNotes = `STUDENT COURSE BLIND SPOTS IN ${pre.courseCode}: ${weakLines ? `${weakLines}. ` : ''}${missLines ? `Recently missed: ${missLines}. ` : ''}Subtly reinforce these exam traps if they overlap with today's topic.`;
+          const weakLines = matchingWeak.map((w: any) => `${cleanTopicTag(w.topic_tag)} (${w.accuracy_percentage}% accuracy)`).join('; ');
+          const missLines = matchingMistakes.map((m: any) => `"${String(m.front || '').slice(0, 140)}"`).join(' | ');
+          pre.studentWeakNotes = `STUDENT BLIND SPOTS IN ${toSubject(pre.courseCode)}: ${weakLines ? `${weakLines}. ` : ''}${missLines ? `Recently missed: ${missLines}. ` : ''}Subtly reinforce these exam traps only if they overlap with today's topic.`;
         }
       }
 
