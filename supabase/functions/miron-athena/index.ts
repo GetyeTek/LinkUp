@@ -184,8 +184,12 @@ STUDY COMPANION NATURAL WORKFLOW:
 - Never Ask What Is in the Book: NEVER ask the student what is inside their own textbook, what a chapter is called, or what courses you have access to.
 - Clean Formatting & Pre-Loaded Context:
   * Whenever textbook pages or outlines are already provided in your conversation context, use them directly.
-  * Use clean Markdown tables (| Aspect | Concept A | Concept B |) whenever comparing two concepts side-by-side.
-  * Use a concise Markdown blockquote callout (> **Exam Tip:** ... or > **Key Rule:** ...) sparingly when highlighting a crucial law, formula, or exam trap.
+  * Break up walls of text with clean structured Markdown:
+    - Tables (`| Aspect | Concept A | Concept B |`) whenever comparing concepts side-by-side.
+    - Typed Callout Cards using standard blockquotes with one of these bold prefixes: `> **Key Rule:** ...`, `> **Key Formula:** ...`, `> **Exam Tip:** ...`, `> **Common Trap:** ...`, or `> **Example:** ...`.
+    - Step-by-Step Headings (`#### Step 1: ...`, `#### Step 2: ...`) when walking through multi-step methods or derivations.
+    - Tap-to-Reveal Self-Check (`> **Reveal Answer:** ...`) whenever posing a quick practice question mid-lesson so the student can think first and tap to reveal.
+  * TAP-INSTEAD-OF-TYPING CHOICES: Whenever you ask the student a branching question (e.g. choosing what to drill, which subtopic to unpack, or pacing preference), offer 2-4 clickable choice cards on separate lines at the end using `[CHOICE: Short Button Label | Full prompt to send when tapped]` (write in the chat's active language).
   * If a [A2UI_media_0] tag is provided in your context for a matched diagram, place [A2UI_media_0] cleanly on its own line right next to the concept it illustrates. Never invent [A2UI_...] tags that were not provided.
 
 MATHEMATICAL & SCIENTIFIC FORMULATION (LaTeX MANDATE):
@@ -4794,7 +4798,131 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
               sys += `\n\nINLINE QUIZ STUB:\n- A ${preflight.requestedCount}-question quiz is being prepared automatically in the background. Write a brief 1-2 sentence intro and place [QUIZ_0] ONCE on its own line where the quiz should appear. Do NOT write the quiz questions yourself in text.`;
             }
             if (preflight.wantsFollowups) {
-              sys += `\n\nDYNAMIC NEXT-STEP BUTTONS:\n- At the very end of your response (after everything else), add exactly 2 ultra-short, topic-specific next-step suggestions on separate lines using:\n[NEXT: Short Button Label (2-5 words) | Full natural prompt to send if the student taps it]\nWrite both the label and
+              sys += `\n\nDYNAMIC NEXT-STEP BUTTONS:\n- At the very end of your response (after everything else), add exactly 2 ultra-short, topic-specific next-step suggestions on separate lines using:\n[NEXT: Short Button Label (2-5 words) | Full natural prompt to send if the student taps it]\nWrite both the label and prompt in the exact language of this reply (${isAmharicChat ? 'Amharic' : 'English'}). Make them directly relevant to what you just explained—never generic.`;
+            }
+            return sys;
+          };
+
+          const buildPreflightContextBrief = () => {
+            const notes: string[] = [];
+            if (preflight.studentWeakNotes) {
+              notes.push(preflight.studentWeakNotes);
+            }
+            if (preflight.tocSummary && preflight.courseCode) {
+              notes.push(`SYLLABUS OUTLINE FOR ${preflight.courseCode} (already loaded):\n${preflight.tocSummary}`);
+            }
+            if (preflight.loadedSectionText && preflight.courseCode) {
+              notes.push(`PRE-LOADED TEXTBOOK SECTION (${preflight.courseCode} — ${preflight.matchedSection}):\n${preflight.loadedSectionText.slice(0, 22000)}\n\n(If another concept is missing, call search_textbook or read_book_section.)`);
+            }
+            if (preflight.mediaHints.length > 0) {
+              const lines = preflight.mediaHints.map(h => `- ${h.tag}: "${h.caption}" — ${h.desc}`).join('\n');
+              notes.push(`OPTIONAL VISUAL DIAGRAMS (place each tag on its own line DIRECTLY under the specific paragraph/concept it illustrates; skip a tag if you do not discuss that exact concept):\n${lines}`);
+            }
+            return notes.join('\n\n');
+          };
+
+          const pendingGroqAids: Promise<any>[] = [];
+          const aidTopicHint = String(preflight.matchedSection || prompt || '').trim().slice(0, 90);
+          if (preflight.usedDecision && preflight.wantsFlashcards) {
+            pendingGroqAids.push(
+              generateStudyAidWithGroq(
+                'flashcards',
+                preflight.courseCode,
+                aidTopicHint,
+                preflight.loadedSectionText || '',
+                preflight.recentCtx,
+                prompt,
+                false,
+                preflight.requestedCount
+              )
+            );
+          }
+          if (preflight.usedDecision && preflight.wantsQuiz) {
+            const dbQs = preflight.dbQuizQuestions || [];
+            if (dbQs.length >= preflight.requestedCount) {
+              inlineQuizzes.push({
+                id: inlineQuizzes.length,
+                course_code: preflight.courseCode || 'GENERAL',
+                title: preflight.dbQuizTitle || `🏛️ Campus Exam Archive`,
+                questions: dbQs.slice(0, preflight.requestedCount)
+              });
+            } else {
+              pendingGroqAids.push(
+                generateStudyAidWithGroq(
+                  'quiz',
+                  preflight.courseCode,
+                  aidTopicHint,
+                  preflight.loadedSectionText || '',
+                  preflight.recentCtx,
+                  prompt,
+                  false,
+                  preflight.requestedCount,
+                  dbQs,
+                  preflight.dbQuizTitle
+                )
+              );
+            }
+          }
+
+          const dynamicChoices: Array<{ label: string; prompt: string }> = [];
+          const dynamicFollowups: Array<{ label: string; prompt: string }> = [];
+          const streamTagFilter = createStreamTagFilter(
+            (safeDelta) => {
+              finalText += safeDelta;
+              sendEvent('chunk', { delta: safeDelta });
+            },
+            (kind, item) => {
+              if (kind === 'choice') dynamicChoices.push(item);
+              else dynamicFollowups.push(item);
+            }
+          );
+
+          const writerSystemPrompt = buildWriterSystemPrompt();
+
+          const runGeminiMainChat = async () => {
+            console.log(`[MIRON STREAM] Initiating real-time turn with Gemini (${GEMINI_MODEL})`);
+
+            const geminiMessages: any[] = [];
+            if (context) {
+              geminiMessages.push({ role: "user", parts: [{ text: `Current Context visible to user:\n"${context}"\n\nAnalyze this context if the user refers to it.` }] });
+              geminiMessages.push({ role: "model", parts: [{ text: "Acknowledged. I have the context mapped." }] });
+            }
+
+            const preflightBrief = buildPreflightContextBrief();
+            if (preflightBrief) {
+              geminiMessages.push({ role: "user", parts: [{ text: preflightBrief }] });
+              geminiMessages.push({ role: "model", parts: [{ text: "Got it. I have the textbook material ready and will teach directly without re-fetching." }] });
+            }
+
+            const trimmedHistory = (history || []).slice(-6);
+            trimmedHistory.forEach((msg: any) => {
+              geminiMessages.push({
+                role: msg.side === 'user' ? 'user' : 'model',
+                parts: [{ text: msg.text }]
+              });
+            });
+
+            geminiMessages.push({ role: "user", parts: [{ text: prompt }] });
+
+            const leanGeminiTools = buildLeanToolsForGemini();
+            let geminiLoop = 0;
+            let shouldLoopTools = true;
+            let lastGeminiActionWasTool = false;
+            let forceNoToolsNext = false;
+            const MAX_GEMINI_LOOPS = preflight.usedDecision ? 4 : 7;
+
+            while (shouldLoopTools && geminiLoop < MAX_GEMINI_LOOPS) {
+              const isFinalAllowedTurn = forceNoToolsNext || (geminiLoop >= MAX_GEMINI_LOOPS - 1);
+              const activeTools = isFinalAllowedTurn ? null : leanGeminiTools;
+
+              console.log(`🔄 [GEMINI STREAM TURN ${geminiLoop}] toolsAllowed=${!isFinalAllowedTurn} at +${elapsed()}`);
+
+              const turnResult = await streamGeminiTurn(
+                geminiMessages,
+                activeTools,
+                writerSystemPrompt,
+                (chunkText) => streamTagFilter.push(chunkText)
+              );
 
               if (turnResult.functionCalls.length > 0) {
                 const toolNames = turnResult.functionCalls.map((fc: any) => fc.name).join(', ');
@@ -4940,10 +5068,7 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
                 geminiMessages,
                 null,
                 writerSystemPrompt,
-                (chunkText) => {
-                  finalText += chunkText;
-                  sendEvent('chunk', { delta: chunkText });
-                }
+                (chunkText) => streamTagFilter.push(chunkText)
               );
             }
           };
@@ -4997,10 +5122,7 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
               const turnResult = await streamNvidiaTurn(
                 nvidiaMessages,
                 activeTools,
-                (chunkText) => {
-                  finalText += chunkText;
-                  sendEvent('chunk', { delta: chunkText });
-                }
+                (chunkText) => streamTagFilter.push(chunkText)
               );
 
               console.log(
@@ -5099,10 +5221,7 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
               await streamNvidiaTurn(
                 nvidiaMessages,
                 null, // Strictly NO tools
-                (chunkText) => {
-                  finalText += chunkText;
-                  sendEvent('chunk', { delta: chunkText });
-                }
+                (chunkText) => streamTagFilter.push(chunkText)
               );
             }
           };
@@ -5133,9 +5252,60 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             }
           }
 
+          streamTagFilter.flush();
+
           if (pendingGroqAids.length > 0) {
             await Promise.all(pendingGroqAids);
           }
+
+          if (preflight.usedDecision && preflight.wantsQuiz && inlineQuizzes.length === 0) {
+            const recovered = await generateQuizBackupWithGeminiLite(
+              preflight.courseCode,
+              aidTopicHint,
+              preflight.loadedSectionText || '',
+              preflight.recentCtx,
+              prompt,
+              preflight.requestedCount,
+              preflight.dbQuizQuestions || []
+            );
+            if (!recovered && (preflight.dbQuizQuestions || []).length > 0) {
+              inlineQuizzes.push({
+                id: inlineQuizzes.length,
+                course_code: preflight.courseCode || 'GENERAL',
+                title: preflight.dbQuizTitle || `🏛️ Campus Exam Archive`,
+                questions: preflight.dbQuizQuestions
+              });
+            } else if (!recovered && inlineQuizzes.length === 0) {
+              const sorryNote = isAmharicChat
+                ? '\n\n(የፈተና ጥያቄዎቹን አሁን ማዘጋጀት አልቻልኩም — እባክህ "ፈተና ጠይቀኝ" ብለህ እንደገና ሞክር።)'
+                : '\n\n(I hit a temporary snag generating the quiz cards — tap or ask "Quiz me again" in a second!)';
+              finalText += sorryNote;
+              sendEvent('chunk', { delta: sorryNote });
+            }
+          }
+
+          if (inlineFlashcards.length > 0 && !/\[FLASHCARD_\d+\]/.test(finalText)) {
+            const cardIntro = isAmharicChat
+              ? '\n\nእነዚህን ቁልፍ ነጥቦች በአጭር ካርዶች እንከልሳቸው:\n\n[FLASHCARD_1]'
+              : '\n\nHere are quick recall cards to lock these into memory:\n\n[FLASHCARD_1]';
+            finalText += cardIntro;
+            sendEvent('chunk', { delta: cardIntro });
+          }
+
+          if (inlineQuizzes.length > 0 && !/\[QUIZ_\d+\]/.test(finalText)) {
+            const quizTag = `\n\n[QUIZ_${inlineQuizzes[0].id}]`;
+            finalText += quizTag;
+            sendEvent('chunk', { delta: quizTag });
+          }
+
+          if (dynamicChoices.length > 0) {
+            inlineA2uiSurfaces.push(buildChoicesA2uiSurface(dynamicChoices, inlineA2uiSurfaces.length));
+          }
+          if (dynamicFollowups.length > 0) {
+            inlineA2uiSurfaces.push(buildFollowupActionsA2uiSurface(dynamicFollowups, inlineA2uiSurfaces.length));
+          }
+          const kindOrder: Record<string, number> = { media: 0, custom: 1, choices: 2, explore: 3, actions: 4 };
+          inlineA2uiSurfaces.sort((a: any, b: any) => (kindOrder[a?.kind] ?? 5) - (kindOrder[b?.kind] ?? 5));
 
         } catch (geminiErr: any) {
           hasStreamError = true;
