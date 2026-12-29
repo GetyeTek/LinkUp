@@ -222,6 +222,15 @@ TOOLKIT MASTERY & PEDAGOGICAL PURPOSE:
    - When to use: Whenever the student asks you to solve, simplify, evaluate, differentiate, integrate, factor, graph, or walk step-by-step through a specific math problem. Do NOT use for casual greetings or pure non-problem conceptual questions unless a worked problem board is warranted.
    - Pass the complete self-contained math problem in English inside "question" (including any numbers, bounds, or conditions from earlier conversation context) and "course_code" ('MATH1011' or 'MATH1012').
    - Keep your accompanying chat text very short (1-2 friendly sentences introducing the interactive board) — never duplicate every algebraic step in plain text when the board is delivered.
+8. "find_study_resources" (Related Diagrams & Deeper Study Materials — NOT ITCHY RULE):
+   - Pedagogical Purpose: Attach up to 1-2 relevant visual textbook/lesson diagrams and 1 compact "Continue Studying" shelf (Micro-Lessons, Deep Dive Audio, Amharic Notes, Cheat Sheets, Flashcards) ONLY when the student is learning a substantive course concept where seeing a visual or exploring a lesson genuinely elevates understanding.
+   - STRICT ANTI-ITCH RULE: NEVER call on greetings, casual banter, short clarifications ("explain simpler"), or when using "solve_math_lesson". Call at most ONCE per response.
+   - The tool returns exact inline stub tags (e.g., [A2UI_media_0] and/or [A2UI_explore_0]). Place [A2UI_media_0] right next to the concept it illustrates, and [A2UI_explore_0] at the end of your reply. If the tool returns none_found, do NOT invent or insert any tag.
+
+9. "render_ui_surface" (A2UI Interactive Layouts):
+   - Pedagogical Purpose: Compose clean, interactive visual study cards using A2UI v1.0 components (Column, Row, Card, Tabs, List, Divider, Text, Button, LinkupCallout) when comparing concepts side-by-side, showing tabbed breakdowns, or offering helpful one-tap follow-up buttons.
+   - Use ONLY when a structured interactive card genuinely beats plain prose (never for ordinary replies).
+   - Place the returned [A2UI_...] stub tag on its own line where the interactive card should appear.
 
 MATHEMATICAL & SCIENTIFIC FORMULATION (LaTeX MANDATE):
 - ALWAYS format formulas, variables ($x$, $\vec{F}$, $\theta$), reactions, and units in standard LaTeX:
@@ -360,6 +369,46 @@ const toolsDefinition = {
           course_code: { type: "STRING", description: "Course code: 'MATH1011' or 'MATH1012'." }
         },
         required: ["question"]
+      }
+    }
+,
+    {
+      name: "find_study_resources",
+      description: "Search for relevant visual diagrams (micro_lesson_images) and deeper study materials (Micro-Lessons, Deep Dive Audio, Amharic Notes, Cheat Sheets, Flashcards) for a substantive course topic. Call at most once per turn, and never on casual chat or greetings.",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          course_code: { type: "STRING", description: "Internal course code e.g. 'PHYS 1011' or 'BIOL 1012'." },
+          topic: { type: "STRING", description: "Concise English topic or concept title (e.g. 'Projectile Motion', 'Cellular Respiration')." },
+          keywords: {
+            type: "ARRAY",
+            description: "2 to 5 specific English concept keywords for matching diagrams and study materials.",
+            items: { type: "STRING" }
+          },
+          want_images: { type: "BOOLEAN", description: "Set true when a visual diagram helps explain the concept." },
+          want_materials: { type: "BOOLEAN", description: "Set true when linking related micro-lessons, deep dives, notes, cheat sheets, or flashcards helps the student continue studying." }
+        },
+        required: ["topic"]
+      }
+    },
+    {
+      name: "render_ui_surface",
+      description: "Render a structured, interactive A2UI v1.0 layout (comparisons, tabs, step cards, callouts, or follow-up action buttons) when visual layout clarifies the answer better than plain Markdown.",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          title: { type: "STRING", description: "Short card header (e.g., 'Mitosis vs. Meiosis', 'Key Takeaways')." },
+          components: {
+            type: "ARRAY",
+            description: "Flat A2UI v1.0 component list. Must include a root component with id 'root'. Allowed component types: Column, Row, Card, Tabs, List, Divider, Text (supports Markdown + LaTeX $...$), Button (with action: { event: { name: 'prompt_followup', context: { prompt: '...' } } }), LinkupCallout (title, body, tone: 'teal'|'gold'|'warn').",
+            items: { type: "OBJECT" }
+          },
+          data_model: {
+            type: "OBJECT",
+            description: "Optional initial data model key-value object if using @path bindings."
+          }
+        },
+        required: ["components"]
       }
     }
   ]
@@ -1177,6 +1226,189 @@ serve(async (req) => {
     let inlineSnapshots: any[] = [];
     let inlineQuizzes: any[] = [];
     let inlineFlashcards: any[] = [];
+    let inlineA2uiSurfaces: any[] = [];
+    const LINKUP_A2UI_CATALOG_ID = "https://linkup.edu.et/a2ui/v1/catalog.json";
+
+    function buildMediaA2uiSurface(images: any[], idx: number) {
+      const id = `media_${idx}`;
+      const surfaceId = `miron_media_${idx}_${Date.now()}`;
+      const childIds: string[] = [];
+      const components: any[] = [];
+
+      images.slice(0, 2).forEach((img: any, i: number) => {
+        const compId = `fig_${i}`;
+        childIds.push(compId);
+        components.push({
+          id: compId,
+          component: "LinkupMediaFigure",
+          imageUrl: img.image_url,
+          caption: img.caption || img.section_title || "Visual Diagram",
+          courseCode: img.course_code || "",
+          sectionTitle: img.section_title || ""
+        });
+      });
+
+      components.unshift({
+        id: "root",
+        component: "Column",
+        children: childIds
+      });
+
+      return {
+        id,
+        tag: `[A2UI_${id}]`,
+        kind: "media",
+        messages: [
+          { version: "1.0", createSurface: { surfaceId, catalogId: LINKUP_A2UI_CATALOG_ID } },
+          { version: "1.0", updateComponents: { surfaceId, components } }
+        ]
+      };
+    }
+
+    function buildExploreA2uiSurface(materials: any[], idx: number, amharicUi: boolean) {
+      const id = `explore_${idx}`;
+      const surfaceId = `miron_explore_${idx}_${Date.now()}`;
+      const childIds: string[] = [];
+      const components: any[] = [];
+
+      materials.slice(0, 3).forEach((mat: any, i: number) => {
+        const compId = `mat_${i}`;
+        childIds.push(compId);
+        components.push({
+          id: compId,
+          component: "LinkupStudyCard",
+          itemJson: JSON.stringify(mat)
+        });
+      });
+
+      components.unshift({
+        id: "root",
+        component: "Column",
+        children: childIds
+      });
+
+      return {
+        id,
+        tag: `[A2UI_${id}]`,
+        kind: "explore",
+        headerTitle: amharicUi ? "ተጨማሪ የጥናት ግብዓቶች" : "Continue Studying",
+        headerIcon: "fa-compass",
+        messages: [
+          { version: "1.0", createSurface: { surfaceId, catalogId: LINKUP_A2UI_CATALOG_ID } },
+          { version: "1.0", updateComponents: { surfaceId, components } }
+        ]
+      };
+    }
+
+    function normalizeCustomA2uiSurface(rawTitle: string | undefined, rawComponents: any[], rawDataModel: any, idx: number) {
+      const id = `ui_${idx}`;
+      const surfaceId = `miron_ui_${idx}_${Date.now()}`;
+      const normalizedComponents = (Array.isArray(rawComponents) ? rawComponents : []).map((c: any, i: number) => {
+        if (!c || typeof c !== 'object') return null;
+        const comp = { ...c };
+        if (!comp.id) comp.id = i === 0 ? "root" : `node_${i}`;
+        if (!comp.component && comp.type) {
+          comp.component = comp.type;
+          delete comp.type;
+        }
+        return comp;
+      }).filter(Boolean);
+
+      if (!normalizedComponents.some((c: any) => c.id === "root") && normalizedComponents.length > 0) {
+        normalizedComponents.unshift({
+          id: "root",
+          component: "Column",
+          children: normalizedComponents.map((c: any) => c.id)
+        });
+      }
+
+      const messages: any[] = [
+        { version: "1.0", createSurface: { surfaceId, catalogId: LINKUP_A2UI_CATALOG_ID } },
+        { version: "1.0", updateComponents: { surfaceId, components: normalizedComponents } }
+      ];
+
+      if (rawDataModel && typeof rawDataModel === 'object' && Object.keys(rawDataModel).length > 0) {
+        messages.push({ version: "1.0", updateDataModel: { surfaceId, value: rawDataModel } });
+      }
+
+      return {
+        id,
+        tag: `[A2UI_${id}]`,
+        kind: "custom",
+        headerTitle: rawTitle || "",
+        headerIcon: "fa-sparkles",
+        messages
+      };
+    }
+
+    function buildCardFromBridgeShorthand(spec: any, idx: number) {
+      const title = String(spec?.title || "Study Overview").trim();
+      const blocks = Array.isArray(spec?.blocks) ? spec.blocks : [];
+      const components: any[] = [];
+      const rootChildren: string[] = [];
+
+      blocks.slice(0, 6).forEach((b: any, i: number) => {
+        const cid = `blk_${i}`;
+        rootChildren.push(cid);
+        if (b?.type === 'callout') {
+          components.push({
+            id: cid,
+            component: "LinkupCallout",
+            title: b.title || "",
+            body: String(b.body || b.text || ""),
+            tone: b.tone || "teal"
+          });
+        } else if (b?.type === 'button' && b?.prompt) {
+          const txtId = `${cid}_txt`;
+          components.push({ id: txtId, component: "Text", text: String(b.label || "Ask Follow-up") });
+          components.push({
+            id: cid,
+            component: "Button",
+            child: txtId,
+            variant: "primary",
+            action: { event: { name: "prompt_followup", context: { prompt: String(b.prompt) } } }
+          });
+        } else {
+          components.push({
+            id: cid,
+            component: "Text",
+            text: String(b?.text || b?.body || "")
+          });
+        }
+      });
+
+      components.unshift({ id: "root", component: "Column", children: rootChildren });
+      return normalizeCustomA2uiSurface(title, components, null, idx);
+    }
+
+    async function runStudyResourcesLookup(args: any) {
+      const rawCourse = args?.course_code || args?.course || "";
+      const courseCode = rawCourse ? resolveCourseCodeFromText(String(rawCourse)) : null;
+      const topic = String(args?.topic || args?.query || "").trim();
+      const keywords = Array.isArray(args?.keywords) ? args.keywords.map((k: any) => String(k).trim()).filter(Boolean) : [];
+      const wantImages = args?.want_images !== false && args?.need !== "materials";
+      const wantMaterials = args?.want_materials !== false && args?.need !== "images";
+
+      const { data, error } = await supabase.rpc('search_miron_study_resources', {
+        p_course_code: courseCode,
+        p_query: topic,
+        p_keywords: keywords,
+        p_want_images: wantImages,
+        p_want_materials: wantMaterials,
+        p_max_images: 2,
+        p_max_materials: 3
+      });
+
+      if (error || !data) {
+        console.warn('[StudyResources] RPC lookup warning:', error?.message);
+        return { images: [], materials: [] };
+      }
+
+      return {
+        images: Array.isArray(data.images) ? data.images : [],
+        materials: Array.isArray(data.materials) ? data.materials : []
+      };
+    }
 
         // Universal deep scanner: extracts arrays even if stringified, nested, or under unexpected keys
     function extractArrayFromPayload(payload: any, candidateKeys: string[] = []): any[] {
@@ -1614,6 +1846,58 @@ serve(async (req) => {
             course_code: lesson.course_code,
             instruction: "The interactive step-by-step math board has been generated and will open automatically for the student. Reply with only 1-2 brief, encouraging sentences introducing it—do NOT repeat all the steps in text."
           };
+        }
+        else if (name === "find_study_resources") {
+          const found = await runStudyResourcesLookup(args);
+          const insertedTags: string[] = [];
+
+          if (found.images.length > 0) {
+            const mediaSurface = buildMediaA2uiSurface(found.images, inlineA2uiSurfaces.length);
+            inlineA2uiSurfaces.push(mediaSurface);
+            insertedTags.push(mediaSurface.tag);
+          }
+
+          if (found.materials.length > 0) {
+            const exploreSurface = buildExploreA2uiSurface(found.materials, inlineA2uiSurfaces.length, isAmharicChat);
+            inlineA2uiSurfaces.push(exploreSurface);
+            insertedTags.push(exploreSurface.tag);
+          }
+
+          if (insertedTags.length > 0) {
+            toolResult = {
+              status: "success",
+              found_images: found.images.length,
+              found_materials: found.materials.length,
+              tags: insertedTags,
+              instruction: `Relevant resources matched! Place ${insertedTags.join(" and ")} cleanly on their own lines in your reply (diagrams near the explanation, study materials at the end). Do NOT invent extra links or URLs.`
+            };
+          } else {
+            toolResult = {
+              status: "none_found",
+              found_images: 0,
+              found_materials: 0,
+              instruction: "No closely matching visual diagrams or study items were found for this exact query. Answer naturally without inserting any [A2UI_...] tag."
+            };
+          }
+        }
+        else if (name === "render_ui_surface") {
+          const comps = Array.isArray(args?.components) ? args.components : [];
+          if (comps.length > 0) {
+            const surfaceSpec = normalizeCustomA2uiSurface(
+              args?.title ? String(args.title) : undefined,
+              comps,
+              args?.data_model || null,
+              inlineA2uiSurfaces.length
+            );
+            inlineA2uiSurfaces.push(surfaceSpec);
+            toolResult = {
+              status: "success",
+              tag: surfaceSpec.tag,
+              instruction: `Interactive A2UI surface registered. Insert ${surfaceSpec.tag} on its own line where the card should render.`
+            };
+          } else {
+            toolResult = { status: "error", message: "No A2UI components provided." };
+          }
         }
       } catch (e: any) {
         console.error(`❌ [TOOL EXCEPTION] ${name}: ${e.message}`);
@@ -2493,11 +2777,15 @@ serve(async (req) => {
                 ? (isAmharicBridge ? MINI_MIRON_AMHARIC_PROMPT : MINI_MIRON_SYSTEM_PROMPT)
                 : `${activeSystemPrompt}
 
-BRIDGE NOTE (MATH MODE HANDOFF):
+BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
 - Respond conversationally with clear explanations and LaTeX math. Do NOT emit [QUIZ_0], [FLASHCARD_1], [SNAPSHOT_0], or [BOARD_...] tags.
 - MATH SOLVER TOOL: When the student asks you to solve, evaluate, simplify, differentiate, integrate, factor, graph, or work step-by-step through a concrete math problem (algebra, calculus, matrices, conics, logic tables, Venn diagrams, etc.), write ONLY a warm 1-2 sentence intro keeping the student engaged while the board loads, and end on a new line with this exact single-line tag:
 [MATH_SOLVE: {"course_code":"MATH1011","question":"<full self-contained math problem in English>"}]
-- Do NOT write out the full step-by-step math solution in chat text when emitting [MATH_SOLVE: ...] — the interactive board will display all steps automatically.`;
+- Do NOT write out the full step-by-step math solution in chat text when emitting [MATH_SOLVE: ...] — the interactive board will display all steps automatically.
+- STUDY RESOURCES (NOT ITCHY): Only when teaching a concrete curriculum concept where diagrams or deeper study items (Micro-Lessons, Deep Dives, Amharic Notes, Cheat Sheets, Flashcards) genuinely help (never on greetings, casual replies, or MATH_SOLVE turns), emit at most ONE hidden single-line tag at the end of your reply:
+[STUDY_RESOURCES: {"course_code":"PHYS 1011","topic":"<short English topic>","keywords":["k1","k2"],"want_images":true,"want_materials":true}]
+- INTERACTIVE CALLOUT/FOLLOWUP CARD (OPTIONAL): Only when a compact structured summary card with follow-up buttons improves clarity, you may emit one single-line tag:
+[A2UI_CARD: {"title":"Key Takeaways","blocks":[{"type":"callout","tone":"teal","title":"Core Rule","body":"..."},{"type":"button","label":"Quiz me on this","prompt":"Quiz me on this topic"}]}]`;
 
               const baseTitle = (cfg.system_prompt_title || 'Miron Athena').trim();
               const promptHash = computeShortHash(bridgeSystemPrompt);
@@ -2585,66 +2873,148 @@ BRIDGE NOTE (MATH MODE HANDOFF):
                 });
               });
 
-              let pendingMathTagBuf = '';
+              let pendingBridgeTagBuf = '';
               let capturedMathCall: { course_code: string; question: string } | null = null;
+              const pendingBridgeResourceJobs: Promise<void>[] = [];
+              let bridgeResourceTriggered = false;
+
+              const tryParseBalancedBridgeTag = (buf: string) => {
+                const prefixes = ['[MATH_SOLVE:', '[STUDY_RESOURCES:', '[A2UI_CARD:'];
+                for (const prefix of prefixes) {
+                  if (!buf.startsWith(prefix)) continue;
+                  const braceStart = buf.indexOf('{', prefix.length);
+                  if (braceStart === -1) return { incomplete: buf.length < 4000 };
+
+                  let depth = 0;
+                  let inStr = false;
+                  let escaped = false;
+                  let braceEnd = -1;
+
+                  for (let i = braceStart; i < buf.length; i++) {
+                    const ch = buf[i];
+                    if (escaped) { escaped = false; continue; }
+                    if (ch === '\\' && inStr) { escaped = true; continue; }
+                    if (ch === '"') { inStr = !inStr; continue; }
+                    if (!inStr) {
+                      if (ch === '{') depth++;
+                      else if (ch === '}') {
+                        depth--;
+                        if (depth === 0) { braceEnd = i; break; }
+                      }
+                    }
+                  }
+
+                  if (braceEnd === -1) return { incomplete: buf.length < 6000 };
+                  const closeBracket = buf.indexOf(']', braceEnd + 1);
+                  if (closeBracket === -1) return { incomplete: buf.length - braceEnd < 40 };
+
+                  return {
+                    matched: true,
+                    prefix,
+                    jsonStr: buf.slice(braceStart, braceEnd + 1),
+                    endIndex: closeBracket + 1
+                  };
+                }
+                return null;
+              };
 
               const emitSafeBridgeChunk = (delta: string, isFlushEnd = false) => {
-                pendingMathTagBuf += delta;
-                while (pendingMathTagBuf.length > 0) {
-                  const mathMatch = pendingMathTagBuf.match(/\[MATH_SOLVE:\s*(\{[\s\S]*?\})\s*\]/);
-                  if (mathMatch && mathMatch.index !== undefined) {
-                    const before = pendingMathTagBuf.slice(0, mathMatch.index);
-                    if (before) {
-                      if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
-                      finalText += before;
-                      sendEvent('chunk', { delta: before });
+                pendingBridgeTagBuf += delta;
+                while (pendingBridgeTagBuf.length > 0) {
+                  const tagRes = tryParseBalancedBridgeTag(pendingBridgeTagBuf);
+                  if (tagRes?.matched) {
+                    if (tagRes.prefix === '[MATH_SOLVE:') {
+                      try {
+                        const parsedMath = JSON.parse(tagRes.jsonStr);
+                        capturedMathCall = {
+                          course_code: String(parsedMath.course_code || 'MATH1011').toUpperCase(),
+                          question: String(parsedMath.question || prompt).trim()
+                        };
+                      } catch (_) {
+                        capturedMathCall = { course_code: 'MATH1011', question: String(prompt).trim() };
+                      }
+                    } else if (tagRes.prefix === '[STUDY_RESOURCES:' && !bridgeResourceTriggered) {
+                      bridgeResourceTriggered = true;
+                      try {
+                        const reqSpec = JSON.parse(tagRes.jsonStr);
+                        const mediaSlotId = `res_media_${inlineA2uiSurfaces.length}`;
+                        const exploreSlotId = `res_explore_${inlineA2uiSurfaces.length + 1}`;
+                        const stubText = `\n\n[A2UI_${mediaSlotId}]\n\n[A2UI_${exploreSlotId}]`;
+                        finalText += stubText;
+                        sendEvent('chunk', { delta: stubText });
+
+                        pendingBridgeResourceJobs.push(
+                          runStudyResourcesLookup(reqSpec).then((found) => {
+                            if (found.images.length > 0) {
+                              const ms = buildMediaA2uiSurface(found.images, inlineA2uiSurfaces.length);
+                              ms.id = mediaSlotId;
+                              ms.tag = `[A2UI_${mediaSlotId}]`;
+                              inlineA2uiSurfaces.push(ms);
+                            }
+                            if (found.materials.length > 0) {
+                              const es = buildExploreA2uiSurface(found.materials, inlineA2uiSurfaces.length, isAmharicBridge);
+                              es.id = exploreSlotId;
+                              es.tag = `[A2UI_${exploreSlotId}]`;
+                              inlineA2uiSurfaces.push(es);
+                            }
+                          }).catch(() => {})
+                        );
+                      } catch (_) {}
+                    } else if (tagRes.prefix === '[A2UI_CARD:') {
+                      try {
+                        const cardSpec = JSON.parse(tagRes.jsonStr);
+                        const customSurface = buildCardFromBridgeShorthand(cardSpec, inlineA2uiSurfaces.length);
+                        inlineA2uiSurfaces.push(customSurface);
+                        const cardStub = `\n\n${customSurface.tag}\n\n`;
+                        finalText += cardStub;
+                        sendEvent('chunk', { delta: cardStub });
+                      } catch (_) {}
                     }
-                    try {
-                      const parsedMath = JSON.parse(mathMatch[1]);
-                      capturedMathCall = {
-                        course_code: String(parsedMath.course_code || 'MATH1011').toUpperCase(),
-                        question: String(parsedMath.question || prompt).trim()
-                      };
-                    } catch (_) {
-                      capturedMathCall = { course_code: 'MATH1011', question: String(prompt).trim() };
-                    }
-                    pendingMathTagBuf = pendingMathTagBuf.slice(mathMatch.index + mathMatch[0].length);
+
+                    pendingBridgeTagBuf = pendingBridgeTagBuf.slice(tagRes.endIndex);
                     continue;
                   }
 
-                  const bracketIdx = pendingMathTagBuf.indexOf('[');
+                  if (tagRes?.incomplete && !isFlushEnd) {
+                    break;
+                  }
+
+                  const bracketIdx = pendingBridgeTagBuf.indexOf('[');
                   if (bracketIdx === -1) {
                     if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
-                    finalText += pendingMathTagBuf;
-                    sendEvent('chunk', { delta: pendingMathTagBuf });
-                    pendingMathTagBuf = '';
+                    finalText += pendingBridgeTagBuf;
+                    sendEvent('chunk', { delta: pendingBridgeTagBuf });
+                    pendingBridgeTagBuf = '';
                     break;
                   }
 
                   if (bracketIdx > 0) {
-                    const safeHead = pendingMathTagBuf.slice(0, bracketIdx);
+                    const safeHead = pendingBridgeTagBuf.slice(0, bracketIdx);
                     if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
                     finalText += safeHead;
                     sendEvent('chunk', { delta: safeHead });
-                    pendingMathTagBuf = pendingMathTagBuf.slice(bracketIdx);
+                    pendingBridgeTagBuf = pendingBridgeTagBuf.slice(bracketIdx);
+                    continue;
                   }
 
-                  if (!isFlushEnd && pendingMathTagBuf.length < 1800 && (pendingMathTagBuf.startsWith('[MATH_SOLVE') || '[MATH_SOLVE:'.startsWith(pendingMathTagBuf))) {
+                  const maybeTagPrefixes = ['[MATH_SOLVE:', '[STUDY_RESOURCES:', '[A2UI_CARD:'];
+                  const couldBeTag = !isFlushEnd && maybeTagPrefixes.some(p => p.startsWith(pendingBridgeTagBuf) || pendingBridgeTagBuf.startsWith(p));
+                  if (couldBeTag) {
                     break;
                   }
 
                   if (isFlushEnd) {
                     if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
-                    finalText += pendingMathTagBuf;
-                    sendEvent('chunk', { delta: pendingMathTagBuf });
-                    pendingMathTagBuf = '';
+                    finalText += pendingBridgeTagBuf;
+                    sendEvent('chunk', { delta: pendingBridgeTagBuf });
+                    pendingBridgeTagBuf = '';
                     break;
                   }
 
                   if (tMarks.bridge_first_chunk === undefined) mark('bridge_first_chunk');
-                  finalText += pendingMathTagBuf[0];
-                  sendEvent('chunk', { delta: pendingMathTagBuf[0] });
-                  pendingMathTagBuf = pendingMathTagBuf.slice(1);
+                  finalText += pendingBridgeTagBuf[0];
+                  sendEvent('chunk', { delta: pendingBridgeTagBuf[0] });
+                  pendingBridgeTagBuf = pendingBridgeTagBuf.slice(1);
                 }
               };
               const bridgeOutcome = await new Promise<'completed' | 'fallback' | 'error'>((resolve) => {
@@ -2748,6 +3118,9 @@ BRIDGE NOTE (MATH MODE HANDOFF):
 
               if (bridgeOutcome === 'completed') {
                 bridgeProviderUsed = 'phone_bridge';
+                if (pendingBridgeResourceJobs.length > 0) {
+                  await Promise.all(pendingBridgeResourceJobs);
+                }
                 supabase
                   .from('miron_bridge_jobs')
                   .update({ status: 'completed', completed_at: new Date().toISOString() })
@@ -3107,6 +3480,18 @@ BRIDGE NOTE (MATH MODE HANDOFF):
                         ? `የፈተና ጥያቄዎችን በማሰናዳት ላይ...` 
                         : `Preparing knowledge check...`
                     });
+                  } else if (name === 'find_study_resources') {
+                    sendEvent('status', {
+                      message: isAmharicChat
+                        ? `ተዛማጅ ምስሎችን እና ትምህርቶችን በማገናኘት ላይ...`
+                        : `Finding matching visuals & lessons...`
+                    });
+                  } else if (name === 'render_ui_surface') {
+                    sendEvent('status', {
+                      message: isAmharicChat
+                        ? `በይነተገናኝ ሰሌዳ በማዘጋጀት ላይ...`
+                        : `Formatting interactive card...`
+                    });
                   } else {
                     sendEvent('status', {
                       message: isAmharicChat ? `ማስታወሻዎችን በማጣራት ላይ...` : `Consulting course materials...`
@@ -3226,6 +3611,10 @@ BRIDGE NOTE (MATH MODE HANDOFF):
                     sendEvent('status', { message: `Preparing interactive study cards for ${args.topic || 'topic'}...` });
                   } else if (name === 'render_quiz') {
                     sendEvent('status', { message: `Preparing knowledge check...` });
+                  } else if (name === 'find_study_resources') {
+                    sendEvent('status', { message: `Finding matching visuals & lessons...` });
+                  } else if (name === 'render_ui_surface') {
+                    sendEvent('status', { message: `Formatting interactive card...` });
                   } else {
                     sendEvent('status', { message: `Consulting course materials...` });
                   }
@@ -3370,9 +3759,10 @@ BRIDGE NOTE (MATH MODE HANDOFF):
             if (inlineQuizzes.length === 0) finalText = finalText.replace(/\[QUIZ_\d+\]/g, '').trim();
             if (inlineSnapshots.length === 0) finalText = finalText.replace(/\[SNAPSHOT_\d+\]/g, '').trim();
             if (inlineFlashcards.length === 0) finalText = finalText.replace(/\[FLASHCARD_\d+\]/g, '').trim();
+            if (inlineA2uiSurfaces.length === 0) finalText = finalText.replace(/\[A2UI_[a-zA-Z0-9_\-]+\]/g, '').trim();
 
             console.log(
-              `🏁 [MIRON COMPLETED] runtime=${elapsed()} provider=${activeProvider} textLen=${finalText.length} snapshots=${inlineSnapshots.length} quizzes=${inlineQuizzes.length} flashcards=${inlineFlashcards.length} thoughts=${extractedThoughts.length} uiCommand=${JSON.stringify(uiCommand)} preview=${JSON.stringify(finalText.slice(0, 180))}`
+              `🏁 [MIRON COMPLETED] runtime=${elapsed()} provider=${activeProvider} textLen=${finalText.length} snapshots=${inlineSnapshots.length} quizzes=${inlineQuizzes.length} flashcards=${inlineFlashcards.length} a2ui=${inlineA2uiSurfaces.length} thoughts=${extractedThoughts.length} uiCommand=${JSON.stringify(uiCommand)} preview=${JSON.stringify(finalText.slice(0, 180))}`
             );
 
             mark('edge_total');
@@ -3380,6 +3770,7 @@ BRIDGE NOTE (MATH MODE HANDOFF):
               snapshots: inlineSnapshots,
               quizzes: inlineQuizzes,
               flashcards: inlineFlashcards,
+              a2ui_surfaces: inlineA2uiSurfaces,
               ui_command: uiCommand,
               thoughts: extractedThoughts,
               telemetry: {
