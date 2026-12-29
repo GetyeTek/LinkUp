@@ -189,7 +189,6 @@ STUDY COMPANION NATURAL WORKFLOW:
     - Typed Callout Cards using standard blockquotes with one of these bold prefixes: '> **Key Rule:** ...', '> **Key Formula:** ...', '> **Exam Tip:** ...', '> **Common Trap:** ...', or '> **Example:** ...'.
     - Step-by-Step Headings ('#### Step 1: ...', '#### Step 2: ...') when walking through multi-step methods or derivations.
     - Tap-to-Reveal Self-Check ('> **Reveal Answer:** ...') whenever posing a quick practice question mid-lesson so the student can think first and tap to reveal.
-  * TAP-INSTEAD-OF-TYPING CHOICES: Whenever you ask the student a branching question (e.g. choosing what to drill, which subtopic to unpack, or pacing preference), offer 2-4 clickable choice cards on separate lines at the end using '[CHOICE: Short Button Label | Full prompt to send when tapped]' (write in the chat's active language).
   * If a [A2UI_media_0] tag is provided in your context for a matched diagram, place [A2UI_media_0] cleanly on its own line right next to the concept it illustrates. Never invent [A2UI_...] tags that were not provided.
 
 MATHEMATICAL & SCIENTIFIC FORMULATION (LaTeX MANDATE):
@@ -2291,7 +2290,7 @@ Return ONLY valid JSON:
       pre.courseCode = (pickedCourse && pickedCourse !== 'NONE') ? pickedCourse : null;
       pre.isMathSolve = (p1.is_math_solve?.score ?? 0) >= 0.65;
       pre.wantsDiagrams = !pre.isMathSolve && ((p1.wants_diagrams?.score ?? 0) >= 0.56 || explicitMaterialsAsk);
-      pre.wantsMaterials = !pre.isMathSolve && (explicitMaterialsAsk || (!hadRecentExplore && (p1.wants_materials?.score ?? 0) >= 0.64));
+      pre.wantsMaterials = !pre.isMathSolve && (explicitMaterialsAsk || (!pre.isBroadOverview && !hadRecentExplore && (p1.wants_materials?.score ?? 0) >= 0.66));
       pre.wantsFlashcards = !pre.isMathSolve && (explicitCardsAsk || (!hadRecentCards && (p1.wants_flashcards?.score ?? 0) >= 0.74));
       pre.wantsQuiz = !pre.isMathSolve && (p1.wants_quiz?.score ?? 0) >= 0.62;
 
@@ -2355,7 +2354,8 @@ Return ONLY valid JSON:
             });
             if (hitNode?.title) {
               broadChapterTitle = String(hitNode.title);
-              const rawPage = parseInt(String(hitNode.page || ''), 10);
+              const rawPageVal = hitNode.page || hitNode.children?.[0]?.page || '';
+              const rawPage = parseInt(String(rawPageVal), 10);
               if (Number.isFinite(rawPage)) {
                 broadChapterStartPage = Math.max(1, rawPage + (loadedBook.page_offset || 0));
               }
@@ -2373,15 +2373,16 @@ Return ONLY valid JSON:
       const broadSummaryPromise = (pre.isBroadOverview && pre.courseCode && loadedBook)
         ? (async () => {
             try {
-              const normCc = normCode(pre.courseCode!);
-              let sumQ = supabase
+              const normCc = String(pre.courseCode || '').toUpperCase().replace(/\s+/g, '_');
+              const numWords = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+              const chWord = broadChapterNum !== null ? (numWords[broadChapterNum] || '') : '';
+              const sumQ = supabase
                 .from('study_content_items')
-                .select('title, item_type, summary, chapter_num')
+                .select('title, item_type, summary, chapter_num, chapter_title')
                 .eq('course_code', normCc)
                 .eq('is_active', true)
                 .not('summary', 'is', null)
-                .limit(8);
-              if (broadChapterNum !== null) sumQ = sumQ.eq('chapter_num', broadChapterNum);
+                .limit(40);
 
               const [sumRes, introPagesRes] = await Promise.all([
                 sumQ,
@@ -2396,11 +2397,18 @@ Return ONLY valid JSON:
                   : Promise.resolve({ data: null })
               ]);
 
+              const matchedSums = (Array.isArray(sumRes?.data) ? sumRes.data : []).filter((s: any) => {
+                if (broadChapterNum === null) return true;
+                if (Number(s.chapter_num) === broadChapterNum) return true;
+                const ct = String(s.chapter_title || '').toLowerCase();
+                return new RegExp(`\\b(?:chapter|unit)\\s*[-:.#]?\\s*(?:${broadChapterNum}${chWord ? `|${chWord}` : ''})\\b`, 'i').test(ct);
+              }).slice(0, 8);
+
               const blocks: string[] = [];
-              if (Array.isArray(sumRes?.data) && sumRes.data.length > 0) {
+              if (matchedSums.length > 0) {
                 blocks.push(
                   'CHAPTER SECTION SUMMARIES:\n' +
-                  sumRes.data.map((s: any) => `- ${s.title} (${s.item_type}): ${String(s.summary || '').slice(0, 420)}`).join('\n')
+                  matchedSums.map((s: any) => `- ${s.title} (${s.item_type}): ${String(s.summary || '').slice(0, 420)}`).join('\n')
                 );
               }
               if (Array.isArray(introPagesRes?.data) && introPagesRes.data.length > 0) {
