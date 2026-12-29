@@ -128,11 +128,27 @@ function expandPageRanges(rawInput) {
     return Array.from(set).sort((a, b) => a - b);
 }
 
+const CHAPTER_WORD_MAP = {
+    one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+    eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
+    i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10,
+    xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15, xvi: 16, xvii: 17, xviii: 18, xix: 19, xx: 20
+};
+
 function extractChapterNum(str) {
     const s = String(str || '').trim();
-    const m = s.match(/(?:chapter|unit|ch|part|module)\s*[-:.#]?\s*0*(\d+)\b/i)
+    const numMatch = s.match(/(?:chapter|unit|ch|part|module)\s*[-:.#]?\s*0*(\d+)\b/i)
         || s.match(/^(\d+)\s*[-:.]\s+/);
-    return m ? parseInt(m[1], 10) : null;
+    if (numMatch) {
+        const n = parseInt(numMatch[1], 10);
+        return n >= 1 && n <= 25 ? n : null;
+    }
+
+    const wordMatch = s.match(/(?:chapter|unit|ch|part|module)\s*[-:.#]?\s*(twenty|nineteen|eighteen|seventeen|sixteen|fifteen|fourteen|thirteen|twelve|eleven|ten|nine|eight|seven|six|five|four|three|two|one|xix|xviii|xvii|xvi|xv|xiv|xiii|xii|xi|viii|vii|vi|iv|ix|iii|ii|xx|x|v|i)\b/i);
+    if (wordMatch) {
+        return CHAPTER_WORD_MAP[wordMatch[1].toLowerCase()] || null;
+    }
+    return null;
 }
 
 function extractSectionTag(str) {
