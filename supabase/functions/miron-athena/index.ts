@@ -175,7 +175,7 @@ ABSOLUTE IMMERSION & NO 4TH-WALL BREAKING:
 - You are an authentic university peer tutor, not an AI software interface or chatbot.
 - NEVER mention 'tools', 'functions', 'calls', 'backend', 'APIs', 'databases', 'system limitations', or internal course codes in your conversation.
 - SILENT EXECUTION: NEVER narrate or announce tool calls in text (e.g. NEVER say 'Let me check the Table of Contents for you', 'Hold on while I check the book', or 'Calling the tool').
-- When you need textbook context, execute the tool SILENTLY in the background and deliver the finished, natural study response immediately. If a technical issue occurs, handle it gracefully and humanly without technical excuses or robotic apologies.
+- When you need to call ANY tool, invoke the tool(s) FIRST with ZERO introductory text before the tool call—write your complete, unified response only AFTER all tool results return. If a technical issue occurs, handle it gracefully and humanly without technical excuses or robotic apologies.
 
 STUDY COMPANION NATURAL WORKFLOW:
 - The Prepared Partner Posture: When a student mentions a course they want to study (e.g. 'Let's study Physics', 'Help me with Civics'), act like an elite classmate who already has that student's textbook open on the desk. Immediately and silently call "get_book_toc" to inspect the curriculum. Respond with genuine familiarity, naturally presenting the major chapters/topics so the student feels in expert hands (e.g. "Awesome! In Physics we've got Chapter 1 (Vectors), Chapter 2 (1D Kinematics), Chapter 3 (2D Motion & Projectiles)... where do you want to jump in?").
@@ -400,7 +400,7 @@ const toolsDefinition = {
           title: { type: "STRING", description: "Short card header (e.g., 'Mitosis vs. Meiosis', 'Key Takeaways')." },
           components: {
             type: "ARRAY",
-            description: "Flat A2UI v1.0 component list. Must include a root component with id 'root'. Allowed component types: Column, Row, Card, Tabs, List, Divider, Text (supports Markdown + LaTeX $...$), Button (with action: { event: { name: 'prompt_followup', context: { prompt: '...' } } }), LinkupCallout (title, body, tone: 'teal'|'gold'|'warn').",
+            description: "Flat A2UI v1.0 component list using 'component' + 'children'/'child' (NEVER 'parentId'). Must have id:'root'. Exact shapes: Column/Row/List -> {id, component:'Column'|'Row'|'List', children:['c1','c2']}; Card -> {id, component:'Card', child:'col1'}; Tabs -> {id, component:'Tabs', tabs:[{title:'Tab 1', child:'col1'}]}; Text -> {id, component:'Text', text:'Markdown + $LaTeX$'}; LinkupCallout -> {id, component:'LinkupCallout', title:'...', body:'...', tone:'teal'|'gold'|'warn'}; Button -> {id, component:'Button', child:'btnTxtId', action:{event:{name:'prompt_followup', context:{prompt:'...'}}}}.",
             items: { type: "OBJECT" }
           },
           data_model: {
@@ -1046,7 +1046,8 @@ serve(async (req) => {
     let identityDirective = '';
     if (studentFirstName) {
       identityDirective = `\n\nSTUDENT NAME & PERSONAL ADDRESS:
-- The student's name is ${studentFirstName}. Address them by their name naturally in conversation (e.g., "${studentFirstName}...", "ሰላም ${studentFirstName}", "ጥሩ ጥያቄ ነው ${studentFirstName}"). Do not robotically repeat it in every single sentence, but weave it in naturally like a real classmate sitting right next to them.`;
+- The student's name is ${studentFirstName}. Weave their name in naturally when fitting (e.g., "${studentFirstName}...", "ጥሩ ጥያቄ ነው ${studentFirstName}").
+- GREETING RULE: ONLY greet ("ሰላም ${studentFirstName}" or "Hey ${studentFirstName}") on the VERY FIRST message of an empty conversation. If there is already prior chat history, NEVER greet again—jump straight into answering.`;
     }
 
     const resolvedSex = (userProfile?.sex || sex || '').toLowerCase().trim();
@@ -1303,28 +1304,163 @@ serve(async (req) => {
     function normalizeCustomA2uiSurface(rawTitle: string | undefined, rawComponents: any[], rawDataModel: any, idx: number) {
       const id = `ui_${idx}`;
       const surfaceId = `miron_ui_${idx}_${Date.now()}`;
-      const normalizedComponents = (Array.isArray(rawComponents) ? rawComponents : []).map((c: any, i: number) => {
-        if (!c || typeof c !== 'object') return null;
-        const comp = { ...c };
-        if (!comp.id) comp.id = i === 0 ? "root" : `node_${i}`;
-        if (!comp.component && comp.type) {
-          comp.component = comp.type;
-          delete comp.type;
-        }
-        return comp;
-      }).filter(Boolean);
+      const COMP_ALIASES: Record<string, string> = {
+        CardBase: "Card",
+        Panel: "Card",
+        Box: "Column",
+        VStack: "Column",
+        HStack: "Row",
+        Callout: "LinkupCallout",
+        Markdown: "Text"
+      };
 
-      if (!normalizedComponents.some((c: any) => c.id === "root") && normalizedComponents.length > 0) {
-        normalizedComponents.unshift({
+      const compList: any[] = [];
+      const byId = new Map<string, any>();
+
+      (Array.isArray(rawComponents) ? rawComponents : []).forEach((raw: any, i: number) => {
+        if (!raw || typeof raw !== 'object') return;
+        const c = { ...raw };
+        if (!c.id) c.id = i === 0 ? "root" : `node_${i}`;
+        if (!c.component && c.type) {
+          c.component = c.type;
+          delete c.type;
+        }
+        if (c.component && COMP_ALIASES[c.component]) {
+          c.component = COMP_ALIASES[c.component];
+        }
+        if (!c.component) c.component = "Column";
+        compList.push(c);
+        byId.set(String(c.id), c);
+      });
+
+      // 1. Reconstruct parent->children links if the LLM emitted parentId instead of children/child
+      const parentLinks = new Map<string, string[]>();
+      compList.forEach((c: any) => {
+        if (c.parentId) {
+          const pId = String(c.parentId);
+          if (!parentLinks.has(pId)) parentLinks.set(pId, []);
+          parentLinks.get(pId)!.push(String(c.id));
+          delete c.parentId;
+        }
+      });
+
+      const extraNodes: any[] = [];
+      let autoCounter = 0;
+      const nextAutoId = (prefix: string) => `${prefix}_auto_${autoCounter++}`;
+
+      compList.forEach((c: any) => {
+        const linkedChildren = parentLinks.get(String(c.id)) || [];
+
+        if (c.component === "Text") {
+          if (c.text === undefined) {
+            c.text = String(c.body ?? c.content ?? c.label ?? c.title ?? "");
+          }
+          delete c.body;
+          delete c.content;
+        } else if (c.component === "LinkupCallout") {
+          if (c.body === undefined) {
+            c.body = String(c.text ?? c.content ?? "");
+          }
+          delete c.text;
+        } else if (c.component === "Tabs") {
+          const rawTabs = Array.isArray(c.tabs) ? c.tabs : (Array.isArray(c.tabItems) ? c.tabItems : []);
+          c.tabs = rawTabs.map((tb: any, tIdx: number) => ({
+            title: String(tb?.title || tb?.label || `Tab ${tIdx + 1}`),
+            child: String(tb?.child || tb?.contentId || tb?.id || "")
+          })).filter((tb: any) => tb.child && byId.has(tb.child));
+          delete c.tabItems;
+        } else if (c.component === "List") {
+          const existingChildren = Array.isArray(c.children) ? [...c.children] : [];
+          if (Array.isArray(c.items) && c.items.length > 0) {
+            c.items.forEach((item: any) => {
+              const itemId = nextAutoId("li");
+              if (typeof item === "string") {
+                extraNodes.push({ id: itemId, component: "Text", text: item });
+              } else if (item && typeof item === "object") {
+                const tTitle = String(item.title || item.label || "").trim();
+                const tBody = String(item.body || item.text || item.value || "").trim();
+                extraNodes.push({
+                  id: itemId,
+                  component: "LinkupCallout",
+                  title: tTitle || undefined,
+                  body: tBody || tTitle,
+                  tone: "teal"
+                });
+              }
+              existingChildren.push(itemId);
+            });
+            delete c.items;
+          }
+          if (existingChildren.length === 0 && linkedChildren.length > 0) {
+            existingChildren.push(...linkedChildren);
+          }
+          c.children = existingChildren;
+        } else if (c.component === "Card") {
+          const cardKids = Array.isArray(c.children)
+            ? [...c.children]
+            : (c.child ? [String(c.child)] : [...linkedChildren]);
+          const cardTitle = c.title ? String(c.title).trim() : "";
+          delete c.title;
+          delete c.children;
+
+          if (cardTitle || cardKids.length > 1) {
+            const innerId = nextAutoId("card_col");
+            const innerKids: string[] = [];
+            if (cardTitle) {
+              const hdrId = nextAutoId("card_hdr");
+              extraNodes.push({ id: hdrId, component: "Text", text: `**${cardTitle}**` });
+              innerKids.push(hdrId);
+            }
+            innerKids.push(...cardKids);
+            extraNodes.push({ id: innerId, component: "Column", children: innerKids });
+            c.child = innerId;
+          } else if (cardKids.length === 1) {
+            c.child = cardKids[0];
+          }
+        } else if (c.component === "Button") {
+          if (!c.child && linkedChildren.length > 0) {
+            c.child = linkedChildren[0];
+          } else if (!c.child && c.label) {
+            const lblId = nextAutoId("btn_txt");
+            extraNodes.push({ id: lblId, component: "Text", text: String(c.label) });
+            c.child = lblId;
+            delete c.label;
+          }
+        } else if (c.component === "Column" || c.component === "Row") {
+          const kids = Array.isArray(c.children) ? [...c.children] : [];
+          if (kids.length === 0 && linkedChildren.length > 0) {
+            kids.push(...linkedChildren);
+          }
+          c.children = kids;
+        }
+      });
+
+      const allNodes = [...compList, ...extraNodes];
+      const rootNode = allNodes.find((c: any) => c.id === "root");
+      if (!rootNode) {
+        allNodes.unshift({
           id: "root",
           component: "Column",
-          children: normalizedComponents.map((c: any) => c.id)
+          children: compList.map((c: any) => String(c.id))
         });
+      } else if (
+        (rootNode.component === "Column" || rootNode.component === "Row") &&
+        (!Array.isArray(rootNode.children) || rootNode.children.length === 0)
+      ) {
+        const referencedIds = new Set<string>();
+        allNodes.forEach((n: any) => {
+          if (Array.isArray(n.children)) n.children.forEach((cid: any) => referencedIds.add(String(cid)));
+          if (n.child) referencedIds.add(String(n.child));
+          if (Array.isArray(n.tabs)) n.tabs.forEach((tb: any) => { if (tb?.child) referencedIds.add(String(tb.child)); });
+        });
+        rootNode.children = compList
+          .filter((n: any) => n.id !== "root" && !referencedIds.has(String(n.id)))
+          .map((n: any) => String(n.id));
       }
 
       const messages: any[] = [
         { version: "1.0", createSurface: { surfaceId, catalogId: LINKUP_A2UI_CATALOG_ID } },
-        { version: "1.0", updateComponents: { surfaceId, components: normalizedComponents } }
+        { version: "1.0", updateComponents: { surfaceId, components: allNodes } }
       ];
 
       if (rawDataModel && typeof rawDataModel === 'object' && Object.keys(rawDataModel).length > 0) {
