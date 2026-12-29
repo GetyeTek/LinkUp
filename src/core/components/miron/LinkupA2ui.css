@@ -28,6 +28,31 @@
     border-radius: 16px;
     padding: 12px;
 }
+.linkup-a2ui-surface-wrap.kind-actions {
+    margin: 8px 0 2px 0;
+}
+
+.linkup-a2ui-surface-wrap.kind-actions a2ui-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.linkup-a2ui-surface-wrap.kind-actions a2ui-button {
+    border-radius: 99px;
+    border: 1px solid rgba(66, 215, 184, 0.3);
+    background: rgba(66, 215, 184, 0.08);
+    color: #9ef7e3;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.linkup-a2ui-surface-wrap.kind-actions a2ui-button:hover {
+    background: rgba(66, 215, 184, 0.16);
+    border-color: rgba(66, 215, 184, 0.55);
+}
 
 .la2-surface-header {
     display: flex;
