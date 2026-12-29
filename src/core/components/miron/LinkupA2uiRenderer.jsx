@@ -1,0 +1,135 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { A2uiSurface, MarkdownComponentContext } from '@a2ui/react';
+import { MessageProcessor } from '@a2ui/web_core';
+import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1';
+import { linkupA2uiCatalog, LinkupA2uiHostContext } from './LinkupA2uiCatalog.jsx';
+import { renderMironMarkdown } from './mironMarkdown.js';
+import './LinkupA2ui.css';
+
+const MironA2uiMarkdown = ({ markdown, text }) => {
+    const raw = markdown ?? text ?? '';
+    return (
+        <div
+            className="la2-md-text"
+            dangerouslySetInnerHTML={{ __html: renderMironMarkdown(raw) }}
+        />
+    );
+};
+
+class A2uiSurfaceErrorBoundary extends React.Component {
+    constructor(props) {
+        super(props);
+        this.state = { hasError: false };
+    }
+    static getDerivedStateFromError() {
+        return { hasError: true };
+    }
+    componentDidCatch(err) {
+        console.warn('[LinkupA2ui] Surface render fallback:', err?.message || err);
+    }
+    render() {
+        if (this.state.hasError) return null;
+        return this.props.children;
+    }
+}
+
+const LinkupA2uiSurfaceCard = ({ surfaceSpec, onAction, onOpenStudyItem, onZoomMedia }) => {
+    const actionRef = useRef(onAction);
+    actionRef.current = onAction;
+
+    const processor = useMemo(() => {
+        return new MessageProcessor(
+            [basicCatalog, linkupA2uiCatalog],
+            (action) => {
+                actionRef.current?.(action);
+            }
+        );
+    }, [surfaceSpec?.id]);
+
+    const [surfaces, setSurfaces] = useState([]);
+
+    useEffect(() => {
+        const sync = () => setSurfaces(Array.from(processor.model.surfacesMap.values()));
+        const subCreate = processor.onSurfaceCreated(sync);
+        const subDelete = processor.onSurfaceDeleted(sync);
+
+        const msgs = Array.isArray(surfaceSpec?.messages) ? surfaceSpec.messages : [];
+        if (msgs.length > 0) {
+            try {
+                processor.processMessages(msgs);
+                sync();
+            } catch (err) {
+                console.warn('[LinkupA2ui] processMessages error:', err?.message || err);
+            }
+        }
+
+        return () => {
+            subCreate.unsubscribe();
+            subDelete.unsubscribe();
+        };
+    }, [processor, surfaceSpec]);
+
+    const hostValue = useMemo(
+        () => ({ onOpenStudyItem, onZoomMedia }),
+        [onOpenStudyItem, onZoomMedia]
+    );
+
+    if (!surfaces || surfaces.length === 0) return null;
+
+    const kindCls = surfaceSpec?.kind ? `kind-${surfaceSpec.kind}` : '';
+
+    return (
+        <A2uiSurfaceErrorBoundary>
+            <LinkupA2uiHostContext.Provider value={hostValue}>
+                <MarkdownComponentContext.Provider value={MironA2uiMarkdown}>
+                    <div className={`linkup-a2ui-surface-wrap ${kindCls}`}>
+                        {surfaceSpec?.headerTitle && (
+                            <div className="la2-surface-header">
+                                <i className={`fa-solid ${surfaceSpec.headerIcon || 'fa-layer-group'}`}></i>
+                                <span>{surfaceSpec.headerTitle}</span>
+                            </div>
+                        )}
+                        {surfaces.map((surface) => (
+                            <A2uiSurface key={surface.id} surface={surface} />
+                        ))}
+                    </div>
+                </MarkdownComponentContext.Provider>
+            </LinkupA2uiHostContext.Provider>
+        </A2uiSurfaceErrorBoundary>
+    );
+};
+
+const LinkupA2uiRenderer = ({ surfaceSpec, onAction, onOpenStudyItem }) => {
+    const [zoomedMedia, setZoomedMedia] = useState(null);
+
+    if (!surfaceSpec) return null;
+
+    return (
+        <>
+            <LinkupA2uiSurfaceCard
+                surfaceSpec={surfaceSpec}
+                onAction={onAction}
+                onOpenStudyItem={onOpenStudyItem}
+                onZoomMedia={setZoomedMedia}
+            />
+            {zoomedMedia && (
+                <div className="la2-lightbox" onClick={() => setZoomedMedia(null)}>
+                    <button type="button" className="la2-lightbox-close" onClick={() => setZoomedMedia(null)}>
+                        <i className="fa-solid fa-xmark"></i>
+                    </button>
+                    <div className="la2-lightbox-inner" onClick={(e) => e.stopPropagation()}>
+                        <img src={zoomedMedia.src} alt={zoomedMedia.caption || 'Visual Diagram'} />
+                        {(zoomedMedia.caption || zoomedMedia.courseCode) && (
+                            <div className="la2-lightbox-cap">
+                                {zoomedMedia.courseCode && <strong>{String(zoomedMedia.courseCode).replace(/_/g, ' ')} • </strong>}
+                                <span>{zoomedMedia.caption}</span>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+        </>
+    );
+};
+
+export default LinkupA2uiRenderer;
