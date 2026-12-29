@@ -618,6 +618,61 @@
     font-style: italic;
     color: #aaa;
 }
+/* Sleek Responsive Markdown Tables */
+.athena-bubble table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    margin: 14px 0;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    font-size: 0.86rem;
+    line-height: 1.45;
+}
+
+.athena-bubble thead {
+    background: rgba(66, 215, 184, 0.1);
+}
+
+.athena-bubble th {
+    color: var(--accent-teal, #42d7b8);
+    font-weight: 700;
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(66, 215, 184, 0.25);
+    white-space: nowrap;
+}
+
+.athena-bubble td {
+    padding: 9px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    vertical-align: top;
+    min-width: 110px;
+}
+
+.athena-bubble tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.athena-bubble tbody tr:nth-child(even) {
+    background: rgba(255, 255, 255, 0.015);
+}
+
+.theme-light .athena-bubble table {
+    background: #ffffff;
+    border-color: #e2e8f0;
+}
+.theme-light .athena-bubble thead {
+    background: rgba(20, 184, 166, 0.08);
+}
+.theme-light .athena-bubble td {
+    border-bottom-color: #f1f5f9;
+}
+.theme-light .athena-bubble tbody tr:nth-child(even) {
+    background: #f8fafc;
+}
 
 
 
