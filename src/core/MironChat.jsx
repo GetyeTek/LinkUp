@@ -185,12 +185,6 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
                         <InlineChatQuiz key={`trail-quiz-${q.id}`} quiz={q} onSubmit={sendMessage} />
                     ))
                 }
-                {Array.isArray(m.quizzes) && m.quizzes
-                    .filter(q => q && !renderedQuizIds.has(q.id))
-                    .map((q) => (
-                        <InlineChatQuiz key={`trail-quiz-${q.id}`} quiz={q} onSubmit={sendMessage} />
-                    ))
-                }
                 {Array.isArray(m.a2ui_surfaces) && m.a2ui_surfaces
                     .filter(s => s && s.kind !== 'media' && !renderedSurfaceIds.has(String(s.id)))
                     .map((s) => (
@@ -285,6 +279,8 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
         prevProps.m.isStreaming === nextProps.m.isStreaming &&
         prevProps.m.isHighTraffic === nextProps.m.isHighTraffic &&
         prevProps.m.ui_command === nextProps.m.ui_command &&
+        prevProps.m.quizzes === nextProps.m.quizzes &&
+        prevProps.m.flashcards === nextProps.m.flashcards &&
         prevProps.m.a2ui_surfaces === nextProps.m.a2ui_surfaces &&
         prevProps.m.telemetry === nextProps.m.telemetry &&
         wasCopied === isCopied &&
