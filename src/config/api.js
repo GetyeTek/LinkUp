@@ -90,6 +90,7 @@ export const invokeMiron = async (payload) => {
                     snapshots: finalPayload.snapshots,
                     quizzes: finalPayload.quizzes,
                     flashcards: finalPayload.flashcards,
+                    a2ui_surfaces: finalPayload.a2ui_surfaces || [],
                     ui_command: finalPayload.ui_command,
                     thoughts: finalPayload.thoughts || []
                 });
