@@ -560,6 +560,246 @@ const json = await res.json();
   throw new Error(`Ladder exhausted. Last error: ${lastError}`);
 }
 
+function svgToDataUri(rawSvg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(rawSvg)}`;
+}
+
+function validateAndNormalizeSvg(raw: string): string | null {
+  if (!raw) return null;
+  let cleaned = String(raw)
+    .replace(/^```(?:svg|xml|html)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  const match = cleaned.match(/<svg\b[\s\S]*?<\/svg>/i);
+  if (!match) return null;
+  let svg = match[0].trim();
+
+  if (/<script\b|<foreignObject\b|\bon[a-z]+\s*=|javascript:/i.test(svg)) {
+    return null;
+  }
+
+  const shapeMatches = svg.match(/<(?:path|circle|rect|ellipse|polygon|polyline|line)\b/gi) || [];
+  if (shapeMatches.length < 3 || svg.length < 320) {
+    return null;
+  }
+
+  if (!/\bxmlns\s*=/i.test(svg)) {
+    svg = svg.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+  if (!/\bviewBox\s*=/i.test(svg)) {
+    svg = svg.replace(/^<svg\b/i, '<svg viewBox="0 0 400 300"');
+  }
+  return svg;
+}
+
+function buildThumbnailPrompt(item: any, scriptText: string): {
+  systemPrompt: string;
+  userPrompt: string;
+} {
+  const systemPrompt = [
+    "You are LinkUp's visual vector designer creating crisp 4:3 educational thumbnails for university audio lessons.",
+    "OUTPUT RULES:",
+    "- Output ONLY raw valid <svg viewBox=\"0 0 400 300\" xmlns=\"http://www.w3.org/2000/svg\">...</svg> markup.",
+    "- ZERO markdown code fences, ZERO commentary before or after the SVG.",
+    "- NO <script>, NO <foreignObject>, NO inline event handlers.",
+    "- ART DIRECTION: Dark obsidian/navy background (#090f1d to #131c31 linearGradient), subtle geometric grid or soft radial glow, and 1 bold, unmistakable conceptual vector diagram or visual metaphor representing the exact topic.",
+    "- COLOR PALETTE: Teal (#42d7b8), Cyan (#38bdf8), Amber (#fbbf24), Purple (#c084fc), Crisp White (#f8fafc), muted slate (#334155).",
+    "- THUMBNAIL LEGIBILITY: Cards render small (~74px wide). Use bold strokes (stroke-width 2.5 to 5), clean high-contrast shapes, and at most 1-3 short symbol/formula labels (never write paragraphs or tiny body text inside the SVG)."
+  ].join("\n");
+
+  const summaryText = String(item.summary || "").trim();
+  const userPrompt = [
+    `Course: ${normCourseSpace(item.course_code)}`,
+    `Chapter: ${item.chapter_title || `Chapter ${item.chapter_num ?? ""}`}`,
+    `Section: ${item.section_tag ? `${item.section_tag} - ` : ""}${item.title || "Lecture"}`,
+    summaryText ? `\nSummary:\n${summaryText}` : "",
+    scriptText ? `\nLecture Script Excerpt:\n${clipForPrompt(scriptText, 5500)}` : "",
+    "\nGenerate the raw 400x300 SVG thumbnail now:"
+  ].filter(Boolean).join("\n");
+
+  return { systemPrompt, userPrompt };
+}
+
+async function loadBestFirstSvgLadder(supabase: any, overrideModel: string): Promise<Array<{ model_id: string; needs_non_selective: boolean }>> {
+  let rows: any[] = [];
+  try {
+    const { data, error } = await supabase
+      .from("gemini_model_ladder")
+      .select("model_id, power_rank, needs_non_selective, cooldown_until, enabled")
+      .eq("enabled", true)
+      .order("power_rank", { ascending: true });
+    if (!error && Array.isArray(data) && data.length > 0) {
+      const nowMs = Date.now();
+      const ready = data.filter((r: any) => !r.cooldown_until || new Date(r.cooldown_until).getTime() <= nowMs);
+      rows = ready.length > 0 ? ready : data;
+    }
+  } catch {}
+
+  const defaultSvgLadder = [
+    { model_id: "gemini-3-flash-preview", needs_non_selective: false },
+    { model_id: "gemini-2.5-flash", needs_non_selective: true },
+    { model_id: "gemini-3.1-flash-lite-preview", needs_non_selective: false },
+    { model_id: "gemini-2.5-flash-lite", needs_non_selective: true },
+    { model_id: "gemini-flash-lite-latest", needs_non_selective: false },
+  ];
+
+  const list = (rows.length > 0 ? rows : defaultSvgLadder).map((r: any) => ({
+    model_id: String(r.model_id).trim(),
+    needs_non_selective: Boolean(r.needs_non_selective) || /^gemini-2\.5-flash/i.test(String(r.model_id)),
+  }));
+
+  if (overrideModel) {
+    const filtered = list.filter((m) => m.model_id !== overrideModel);
+    return [
+      { model_id: overrideModel, needs_non_selective: /^gemini-2\.5-flash/i.test(overrideModel) },
+      ...filtered,
+    ];
+  }
+  return list;
+}
+
+async function callGeminiSvgWithLadder(
+  supabase: any,
+  systemPrompt: string,
+  userPrompt: string,
+  ladder: Array<{ model_id: string; needs_non_selective: boolean }>,
+  deadModelsInRun: Set<string>
+): Promise<{ svg: string; modelUsed: string; noKeysLeft?: boolean }> {
+  let lastError = "Unknown error";
+  let anyKeyLeasedEver = false;
+  const triedKeyModelPairs = new Set<string>();
+
+  for (const modelSpec of ladder) {
+    const modelId = modelSpec.model_id;
+    if (deadModelsInRun.has(modelId)) continue;
+
+    const excludeSelective = Boolean(modelSpec.needs_non_selective) || /^gemini-2\.5-flash/i.test(modelId);
+    let useThinkingConfig = true;
+    let badSvgRetries = 0;
+
+    for (let kTry = 1; kTry <= KEYS_PER_MODEL; kTry++) {
+      const { data: leased, error: leaseErr } = await supabase.rpc("lease_gemini_api_key", {
+        p_cost: 0,
+        p_user_id: null,
+        p_exclude_selective: excludeSelective,
+      });
+
+      if (leaseErr || !Array.isArray(leased) || leased.length === 0) {
+        lastError = leaseErr?.message || "NO_API_KEYS_AVAILABLE";
+        break;
+      }
+
+      anyKeyLeasedEver = true;
+      const keyObj = leased[0];
+      const keyId = keyObj.id ?? keyObj.selected_id;
+      const apiKey = keyObj.api_key ?? keyObj.found_key;
+      if (!apiKey) continue;
+
+      const pairKey = `${keyId}::${modelId}`;
+      if (triedKeyModelPairs.has(pairKey)) break;
+      triedKeyModelPairs.add(pairKey);
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const bodyPayload: any = {
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: badSvgRetries > 0
+                  ? `${userPrompt}\n\nIMPORTANT: Your previous output was invalid or incomplete SVG. Output ONLY complete, valid <svg viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg">...</svg> markup with clear vector shapes.`
+                  : userPrompt,
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.35,
+          maxOutputTokens: 2400,
+        },
+      };
+      if (useThinkingConfig) {
+        bodyPayload.generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(bodyPayload),
+          signal: controller.signal,
+        });
+
+        if (!res.ok) {
+          const errBody = await res.text();
+          const info = classifyGeminiError(res.status, errBody);
+          lastError = `[${modelId}] HTTP ${res.status} (${info.kind}): ${info.detail}`;
+
+          if (info.kind === "bad_model") {
+            deadModelsInRun.add(modelId);
+            break;
+          }
+          if (info.kind === "bad_request" && useThinkingConfig && /thinking/i.test(info.detail)) {
+            useThinkingConfig = false;
+            triedKeyModelPairs.delete(pairKey);
+            kTry--;
+            continue;
+          }
+          if (res.status === 429) {
+            await supabase.from("gemini_429_log").insert({ key_id: keyId, model_id: modelId, body: errBody.slice(0, 3000) });
+          }
+          if (info.cooldownSec > 0 && keyId !== undefined && keyId !== null) {
+            try {
+              await supabase.rpc("cooldown_gemini_api_key", { p_id: keyId, p_seconds: info.cooldownSec });
+            } catch {}
+          }
+          if (info.kind === "bad_request") break;
+          await sleep(info.kind === "transient" ? 800 : 250);
+          continue;
+        }
+
+        await supabase.rpc("bump_gemini_key_usage", { p_key_id: keyId, p_model: modelId }).then(() => {}, () => {});
+
+        const json = await res.json();
+        const candText = (json?.candidates?.[0]?.content?.parts || [])
+          .filter((p: any) => !p.thought && typeof p.text === "string")
+          .map((p: any) => p.text)
+          .join("\n");
+        const validSvg = validateAndNormalizeSvg(candText);
+
+        if (!validSvg) {
+          badSvgRetries++;
+          lastError = `[${modelId}] Invalid/empty SVG output`;
+          if (badSvgRetries <= 1) {
+            triedKeyModelPairs.delete(pairKey);
+            kTry--;
+            await sleep(300);
+            continue;
+          }
+          continue;
+        }
+
+        return { svg: validSvg, modelUsed: modelId };
+      } catch (err: any) {
+        lastError = err?.name === "AbortError" ? `[${modelId}] Timeout after ${REQUEST_TIMEOUT_MS}ms` : String(err?.message || err);
+        await sleep(600);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  }
+
+  if (!anyKeyLeasedEver) {
+    return { svg: "", modelUsed: "", noKeysLeft: true };
+  }
+  throw new Error(`SVG ladder exhausted. Last error: ${lastError}`);
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (!(await isAuthorized(req))) {
@@ -573,18 +813,72 @@ serve(async (req) => {
   try {
     body = await req.json();
   } catch {}
-  const batchSize = Math.max(1, Math.min(12, parseInt(String(body?.batch_size || DEFAULT_BATCH_SIZE), 10) || DEFAULT_BATCH_SIZE));
-  const concurrency = Math.max(1, Math.min(10, parseInt(String(body?.concurrency || 5), 10) || 5));
+  const runMode = String(body?.mode || "thumbnails").trim().toLowerCase();
+  const batchSize = Math.max(1, Math.min(25, parseInt(String(body?.batch_size || (runMode === "summary" ? DEFAULT_BATCH_SIZE : 8)), 10) || 8));
+  const concurrency = Math.max(1, Math.min(12, parseInt(String(body?.concurrency || 6), 10) || 6));
   const overrideModel = String(body?.model || DEFAULT_MODEL).trim();
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false },
   });
 
-  const ladder = await loadLightestFirstLadder(supabase, overrideModel);
+  // FROZEN LEGACY MODE: only runs if explicitly requested with { "mode": "summary" }
+  if (runMode === "summary") {
+    const ladder = await loadLightestFirstLadder(supabase, overrideModel);
+    const deadModelsInRun = new Set<string>();
+    const { data: claimedRows, error: claimErr } = await supabase.rpc("acquire_study_summary_jobs", { p_limit: Math.min(12, batchSize) });
+    if (claimErr) {
+      return new Response(JSON.stringify({ ok: false, error: claimErr.message }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    const jobs = Array.isArray(claimedRows) ? claimedRows : [];
+    if (jobs.length === 0) {
+      return new Response(JSON.stringify({ ok: true, mode: "summary", claimed: 0, message: "All active items already summarized." }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    let succeeded = 0, skipped = 0, failed = 0, haltedNoKeys = false, cursor = 0;
+    const details: any[] = [];
+    async function processSummaryOne(item: any) {
+      if (haltedNoKeys) {
+        await supabase.from("study_content_items").update({ summary_status: "pending", summary_locked_until: null, summary_attempts: Math.max(0, (item.summary_attempts || 1) - 1), updated_at: new Date().toISOString() }).eq("id", item.id);
+        return;
+      }
+      try {
+        const { text, extraNote } = await fetchSourceContent(supabase, item);
+        if (!text || text.trim().length < 25) {
+          await supabase.from("study_content_items").update({ summary_status: "skipped", summary_error: "Insufficient readable source content", summary_locked_until: null, summary_updated_at: new Date().toISOString() }).eq("id", item.id);
+          skipped++;
+          return;
+        }
+        const { systemPrompt, userPrompt, minWords } = buildPromptForItem(item, text, extraNote);
+        const out = await callGeminiWithLadder(supabase, systemPrompt, userPrompt, minWords, ladder, deadModelsInRun);
+        if (out.noKeysLeft) {
+          haltedNoKeys = true;
+          await supabase.from("study_content_items").update({ summary_status: "pending", summary_error: "No active Gemini API keys available", summary_locked_until: null, summary_attempts: Math.max(0, (item.summary_attempts || 1) - 1), updated_at: new Date().toISOString() }).eq("id", item.id);
+          return;
+        }
+        await supabase.from("study_content_items").update({ summary: out.summary, summary_status: "done", summary_error: null, summary_model: out.modelUsed, summary_locked_until: null, summary_updated_at: new Date().toISOString() }).eq("id", item.id);
+        succeeded++;
+        details.push({ id: item.id, type: item.item_type, model: out.modelUsed, status: "done" });
+      } catch (err: any) {
+        failed++;
+        await supabase.from("study_content_items").update({ summary_status: "failed", summary_error: String(err?.message || err).slice(0, 500), summary_locked_until: null, updated_at: new Date().toISOString() }).eq("id", item.id);
+      }
+    }
+    const workerCount = Math.min(concurrency, jobs.length);
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+      while (cursor < jobs.length) {
+        const idx = cursor++;
+        if (idx >= jobs.length) break;
+        await processSummaryOne(jobs[idx]);
+      }
+    }));
+    return new Response(JSON.stringify({ ok: true, mode: "summary", claimed: jobs.length, succeeded, skipped, failed, halted_no_keys: haltedNoKeys, details }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+
+  // DEFAULT SCALABLE PIPELINE: Generate & store SVG thumbnails for book_audio_section lessons
+  const ladder = await loadBestFirstSvgLadder(supabase, overrideModel);
   const deadModelsInRun = new Set<string>();
 
-  const { data: claimedRows, error: claimErr } = await supabase.rpc("acquire_study_summary_jobs", {
+  const { data: claimedRows, error: claimErr } = await supabase.rpc("acquire_study_thumbnail_jobs", {
     p_limit: batchSize,
   });
 
@@ -597,7 +891,7 @@ serve(async (req) => {
 
   const jobs = Array.isArray(claimedRows) ? claimedRows : [];
   if (jobs.length === 0) {
-    return new Response(JSON.stringify({ ok: true, claimed: 0, message: "All active items already summarized." }), {
+    return new Response(JSON.stringify({ ok: true, mode: "thumbnails", claimed: 0, message: "All active book_audio_section thumbnails are complete." }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
@@ -609,15 +903,20 @@ serve(async (req) => {
   const details: any[] = [];
   let cursor = 0;
 
-  async function processOne(item: any) {
+  async function processThumbOne(item: any) {
+    const meta = parseJsonSafe(item.meta) || {};
+    const secIdx = Number(meta.section_index ?? (item.sub_key !== "" ? Number(item.sub_key) : 0)) || 0;
+
     if (haltedNoKeys) {
-      // Release untouched claimed rows back to pending cleanly
       await supabase
         .from("study_content_items")
         .update({
-          summary_status: "pending",
-          summary_locked_until: null,
-          summary_attempts: Math.max(0, (item.summary_attempts || 1) - 1),
+          meta: {
+            ...meta,
+            thumb_status: "pending",
+            thumb_locked_until: null,
+            thumb_attempts: Math.max(0, Number(meta.thumb_attempts || 1) - 1),
+          },
           updated_at: new Date().toISOString(),
         })
         .eq("id", item.id);
@@ -625,60 +924,69 @@ serve(async (req) => {
     }
 
     try {
-      const { text, extraNote } = await fetchSourceContent(supabase, item);
-      if (!text || text.trim().length < 25) {
+      const { text: scriptText } = await fetchSourceContent(supabase, item);
+      const summaryText = String(item.summary || "").trim();
+
+      if ((!scriptText || scriptText.trim().length < 25) && summaryText.length < 20) {
         await supabase
           .from("study_content_items")
           .update({
-            summary_status: "skipped",
-            summary_error: "Insufficient readable source content",
-            summary_locked_until: null,
-            summary_updated_at: new Date().toISOString(),
+            meta: {
+              ...meta,
+              thumb_status: "skipped",
+              thumb_error: "Insufficient script and summary context",
+              thumb_locked_until: null,
+            },
+            updated_at: new Date().toISOString(),
           })
           .eq("id", item.id);
         skipped++;
-        details.push({ id: item.id, type: item.item_type, status: "skipped" });
+        details.push({ id: item.id, title: item.title, status: "skipped" });
         return;
       }
 
-      const { systemPrompt, userPrompt, minWords } = buildPromptForItem(item, text, extraNote);
-      const out = await callGeminiWithLadder(supabase, systemPrompt, userPrompt, minWords, ladder, deadModelsInRun);
+      const { systemPrompt, userPrompt } = buildThumbnailPrompt(item, scriptText);
+      const out = await callGeminiSvgWithLadder(supabase, systemPrompt, userPrompt, ladder, deadModelsInRun);
 
       if (out.noKeysLeft) {
         haltedNoKeys = true;
         await supabase
           .from("study_content_items")
           .update({
-            summary_status: "pending",
-            summary_error: "No active Gemini API keys available (will retry next cron)",
-            summary_locked_until: null,
-            summary_attempts: Math.max(0, (item.summary_attempts || 1) - 1),
+            meta: {
+              ...meta,
+              thumb_status: "pending",
+              thumb_error: "No active Gemini API keys available (will retry next run)",
+              thumb_locked_until: null,
+              thumb_attempts: Math.max(0, Number(meta.thumb_attempts || 1) - 1),
+            },
             updated_at: new Date().toISOString(),
           })
           .eq("id", item.id);
-        details.push({ id: item.id, type: item.item_type, status: "requeued_no_keys" });
+        details.push({ id: item.id, title: item.title, status: "requeued_no_keys" });
         return;
       }
 
-      await supabase
-        .from("study_content_items")
-        .update({
-          summary: out.summary,
-          summary_status: "done",
-          summary_error: null,
-          summary_model: out.modelUsed,
-          summary_locked_until: null,
-          summary_updated_at: new Date().toISOString(),
-        })
-        .eq("id", item.id);
+      const thumbUri = svgToDataUri(out.svg);
+      const { error: saveErr } = await supabase.rpc("save_book_audio_section_thumbnail", {
+        p_lesson_id: item.source_id,
+        p_section_index: secIdx,
+        p_svg: out.svg,
+        p_item_id: item.id,
+        p_thumb_url: thumbUri,
+        p_model: out.modelUsed,
+      });
+
+      if (saveErr) throw new Error(`save_book_audio_section_thumbnail: ${saveErr.message}`);
 
       succeeded++;
       details.push({
         id: item.id,
-        type: item.item_type,
+        title: item.title,
+        section_index: secIdx,
         model: out.modelUsed,
         status: "done",
-        words: wordCount(out.summary),
+        svg_bytes: out.svg.length,
       });
     } catch (err: any) {
       failed++;
@@ -686,13 +994,16 @@ serve(async (req) => {
       await supabase
         .from("study_content_items")
         .update({
-          summary_status: "failed",
-          summary_error: errMsg,
-          summary_locked_until: null,
+          meta: {
+            ...meta,
+            thumb_status: "failed",
+            thumb_error: errMsg,
+            thumb_locked_until: null,
+          },
           updated_at: new Date().toISOString(),
         })
         .eq("id", item.id);
-      details.push({ id: item.id, type: item.item_type, status: "failed", error: errMsg });
+      details.push({ id: item.id, title: item.title, status: "failed", error: errMsg });
     }
   }
 
@@ -701,7 +1012,7 @@ serve(async (req) => {
     while (cursor < jobs.length) {
       const idx = cursor++;
       if (idx >= jobs.length) break;
-      await processOne(jobs[idx]);
+      await processThumbOne(jobs[idx]);
     }
   });
   await Promise.all(workers);
@@ -709,6 +1020,7 @@ serve(async (req) => {
   return new Response(
     JSON.stringify({
       ok: true,
+      mode: "thumbnails",
       ladder_order: ladder.map((l) => l.model_id),
       dead_models: Array.from(deadModelsInRun),
       claimed: jobs.length,
