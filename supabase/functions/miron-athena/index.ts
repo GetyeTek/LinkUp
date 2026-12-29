@@ -1636,7 +1636,7 @@ serve(async (req) => {
       courseCode: string | null,
       recentCtx: string,
       userPrompt: string
-    ): Promise<{ scope: 'overview' | 'specific'; ragQuery: string; keywords: string[] } | null> {
+    ): Promise<{ ragQuery: string; keywords: string[] } | null> {
       const t0 = performance.now();
       for (let attempt = 0; attempt < 2; attempt++) {
         let keyRecord: any = null;
@@ -1650,14 +1650,13 @@ serve(async (req) => {
         const ac = new AbortController();
         const timer = setTimeout(() => ac.abort(), 2200);
         try {
-          const sys = `You are a search query optimizer for Ethiopian university textbooks.
-Convert the student's latest message (which may be in Amharic, English, or contain pronouns/follow-ups) into an English textbook search JSON.
+          const sys = `You are a search query writer for Ethiopian university textbooks.
+Convert the student's latest message (which may be in Amharic, English, or contain pronouns/follow-ups) into a concise English textbook search JSON for vector RAG retrieval.
 Return ONLY valid JSON:
-{"scope":"overview"|"specific","rag_query":"concise English textbook search phrase packed with exact technical terms","keywords":["kw1","kw2","kw3"]}
+{"rag_query":"self-contained English textbook search phrase packed with exact technical terms","keywords":["kw1","kw2","kw3"]}
 Rules:
-- scope="overview" ONLY if the student asks for a high-level summary/list of an entire course or entire chapter (e.g. "What is Chapter 2 about?", "Biology").
-- scope="specific" for any concept, comparison, definition, formula, exam focus, or follow-up question.
-- Resolve pronouns using Recent Conversation so rag_query is 100% self-contained in English.`;
+- Resolve pronouns and vague follow-ups (e.g. "what about my exam?", "explain simpler") using Recent Conversation so rag_query contains the actual subject concepts.
+- Always write rag_query and keywords in English academic terminology matching university textbooks.`;
 
           const userMsg = [
             courseCode ? `Course: ${courseCode}` : '',
@@ -1678,7 +1677,7 @@ Rules:
                 { role: 'user', content: userMsg }
               ],
               temperature: 0.1,
-              max_completion_tokens: 220,
+              max_completion_tokens: 200,
               reasoning_effort: 'low',
               response_format: { type: 'json_object' }
             }),
@@ -1700,15 +1699,14 @@ Rules:
           const data = await res.json();
           const rawContent = String(data?.choices?.[0]?.message?.content || '').trim();
           const parsed = JSON.parse(rawContent);
-          const scope = parsed?.scope === 'overview' ? 'overview' : 'specific';
           const ragQuery = String(parsed?.rag_query || userPrompt).trim();
           const keywords = Array.isArray(parsed?.keywords)
             ? parsed.keywords.map((k: any) => String(k).trim()).filter(Boolean).slice(0, 5)
             : [];
 
           const dur = Math.round(performance.now() - t0);
-          console.log(`⚡ [GROQ REWRITER] model=${GROQ_REWRITER_MODEL} ${dur}ms scope=${scope} ragQuery=${JSON.stringify(ragQuery)} keywords=${JSON.stringify(keywords)}`);
-          return { scope, ragQuery, keywords };
+          console.log(`⚡ [GROQ REWRITER] model=${GROQ_REWRITER_MODEL} ${dur}ms ragQuery=${JSON.stringify(ragQuery)} keywords=${JSON.stringify(keywords)}`);
+          return { ragQuery, keywords };
         } catch (e: any) {
           clearTimeout(timer);
           console.warn(`⚠️ [GROQ REWRITER ERR] ${Math.round(performance.now() - t0)}ms ${e?.message || e}`);
@@ -1862,6 +1860,7 @@ Rules:
         usedDecision: false,
         courseCode: null as string | null,
         needsTextbook: false,
+        isBroadOverview: false,
         isMathSolve: false,
         wantsQuiz: false,
         wantsFlashcards: false,
@@ -1909,6 +1908,10 @@ Rules:
         needs_textbook: {
           type: "noul",
           instructions: "Does the latest student message ask about a course topic, concept, chapter, or academic question that benefits from checking a university textbook? Answer no ONLY for simple greetings (Hey, Selam), thanks, or pure casual chat."
+        },
+        is_broad_overview: {
+          type: "noul",
+          instructions: "Is the student ONLY asking for a broad course/chapter overview or table of contents (e.g. 'Biology', 'What is Psychology Chapter 2 about?', 'List chapters') rather than a specific concept, comparison, definition, or exam topic?"
         },
         course_code: {
           type: "choice",
@@ -1960,6 +1963,7 @@ Rules:
 
       pre.usedDecision = true;
       pre.needsTextbook = (p1.needs_textbook?.score ?? 0) >= 0.50;
+      pre.isBroadOverview = (p1.is_broad_overview?.score ?? 0) >= 0.58;
       const pickedCourse = p1.course_code?.choice;
       pre.courseCode = (pickedCourse && pickedCourse !== 'NONE') ? pickedCourse : null;
       pre.isMathSolve = (p1.is_math_solve?.score ?? 0) >= 0.65;
@@ -1975,6 +1979,7 @@ Rules:
       };
       let loadedBook: any = null;
 
+      const needsRag = Boolean(pre.courseCode && pre.needsTextbook && !pre.isBroadOverview);
       const [bookQueryRes, groqRewrite] = await Promise.all([
         (pre.courseCode && pre.needsTextbook)
           ? supabase
@@ -1983,7 +1988,7 @@ Rules:
               .eq('course_code', pre.courseCode)
               .maybeSingle()
           : Promise.resolve({ data: null }),
-        (pre.needsTextbook || pre.wantsResources)
+        (needsRag || pre.wantsResources)
           ? rewriteQueryWithGroq(pre.courseCode, recentCtx, prompt)
           : Promise.resolve(null)
       ]);
@@ -2007,14 +2012,13 @@ Rules:
         pre.tocSummary = outlineLines.join('\n');
       }
 
-      const effectiveScope = groqRewrite?.scope || 'specific';
       const effectiveRagQuery = groqRewrite?.ragQuery || prompt;
       const effectiveKeywords = groqRewrite?.keywords || [];
 
       // Pass 2B: Parallel Pinecone RAG (with Surrounding Pages) + Study Resource Lookup
-      const shouldRunRag = Boolean(pre.courseCode && pre.needsTextbook && effectiveScope !== 'overview');
-      if (pre.courseCode && pre.needsTextbook && effectiveScope === 'overview') {
-        console.log(`📚 [RAG SKIPPED] scope=overview for ${pre.courseCode} -> using TOC outline (${tocKeyToNode.size} nodes)`);
+      const shouldRunRag = needsRag;
+      if (pre.courseCode && pre.needsTextbook && pre.isBroadOverview) {
+        console.log(`📚 [RAG SKIPPED] decision=is_broad_overview for ${pre.courseCode} -> using TOC outline (${tocKeyToNode.size} nodes)`);
       }
 
       const [ragHit, candidateResources] = await Promise.all([
@@ -2140,7 +2144,7 @@ Rules:
         inlineA2uiSurfaces.push(buildFollowupActionsA2uiSurface(quickActions, inlineA2uiSurfaces.length));
       }
 
-      console.log(`🧭 [PREFLIGHT SUMMARY] used=${pre.usedDecision} course=${pre.courseCode} sec=${JSON.stringify(pre.matchedSection)} math=${pre.isMathSolve} quiz=${pre.wantsQuiz} cards=${pre.wantsFlashcards} imgs=${approvedImages.length} mats=${approvedMaterials.length} a2ui=${inlineA2uiSurfaces.length}`);
+      console.log(`🧭 [PREFLIGHT SUMMARY] used=${pre.usedDecision} course=${pre.courseCode} broad=${pre.isBroadOverview} sec=${JSON.stringify(pre.matchedSection)} math=${pre.isMathSolve} quiz=${pre.wantsQuiz} cards=${pre.wantsFlashcards} imgs=${approvedImages.length} mats=${approvedMaterials.length} a2ui=${inlineA2uiSurfaces.length}`);
       return pre;
     }
 
