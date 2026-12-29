@@ -9,6 +9,7 @@ const corsHeaders = {
 const GEMINI_MODEL = "gemini-3-flash-preview";
 const GEMINI_FLASH_LITE_MODEL = "gemini-flash-lite-latest";
 const GROQ_MODEL = "qwen/qwen3.8-27b";
+const GROQ_REWRITER_MODEL = "openai/gpt-oss-20b";
 const NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
 const NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1";
 const PRIMARY_PROVIDER: "gemini" | "nvidia" = "gemini"; // Switch to "nvidia" to use NVIDIA first
@@ -198,7 +199,8 @@ const MIRON_AMHARIC_ADDENDUM = `\n\nLANGUAGE & ETHIOPIAN CAMPUS LINGUISTIC DIREC
 - Code-Switching Rule: Use English for all course-specific technical terms, formulas, variables, theorems, scientific names, or concepts that lack natural peer Amharic translations (e.g., "Momentum", "Thermodynamics", "Derivative", "Photosynthesis", "Scalar"). Seamlessly integrate these English terms into your Amharic sentences without sounding robotic.`;
 const TOOL_PROMPT_ADDENDA: Record<string, string> = {
   get_book_toc: `- "get_book_toc": Silently inspect the book's Table of Contents when the syllabus outline is not yet in context.`,
-  read_book_section: `- "read_book_section": Silently read the full textbook text of a section using its exact title from the syllabus/TOC whenever you need additional or neighboring sections to give a grounded cross-referenced answer.`,
+  search_textbook: `- "search_textbook": Silently search the textbook semantically by concept/topic (returns matching pages plus surrounding pages automatically) whenever the pre-loaded pages don't cover a specific concept or cross-reference.`,
+  read_book_section: `- "read_book_section": Silently read the full textbook text of a section using its exact title from the syllabus/TOC whenever you need an entire named section.`,
   render_flashcards: `- "render_flashcards": Generate at least 5 high-yield atomic flashcards (front: sharp prompt, back: clear answer; wrap math in $...$ LaTeX) and place [FLASHCARD_1] on its own line where the deck should render.`,
   render_quiz: `- "render_quiz": Generate at least 5 questions using mode: 'database' (real archived exam questions) or 'custom' (your own targeted questions with options + correct_answer, wrapping math in $...$). If 'database' returns none, silently retry with mode: 'custom'. Place [QUIZ_0] on its own line where the quiz should render.`,
   render_book_snapshot: `- "render_book_snapshot": Render a visual textbook page/block snapshot directly in chat when seeing the exact layout, diagram, or worked example adds clarity. Insert [SNAPSHOT_0] returned by the tool.`,
@@ -231,6 +233,18 @@ const toolsDefinition = {
           section_title: { type: "STRING", description: "Exact title of the section from the TOC" }
         },
         required: ["course_code", "section_title"]
+      }
+    },
+    {
+      name: "search_textbook",
+      description: "Semantic RAG search inside a course textbook. Automatically returns matching pages and their surrounding pages for full context.",
+      parameters: {
+        type: "OBJECT",
+        properties: {
+          course_code: { type: "STRING", description: "The course code (e.g., 'PSYC 1011' or 'BIOL 1012')" },
+          query: { type: "STRING", description: "Specific English concept or textbook search phrase (e.g., 'Weber law difference threshold sensory adaptation')" }
+        },
+        required: ["course_code", "query"]
       }
     },
     {
@@ -1618,6 +1632,230 @@ serve(async (req) => {
         text: sectionText || ''
       };
     }
+    async function rewriteQueryWithGroq(
+      courseCode: string | null,
+      recentCtx: string,
+      userPrompt: string
+    ): Promise<{ scope: 'overview' | 'specific'; ragQuery: string; keywords: string[] } | null> {
+      const t0 = performance.now();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let keyRecord: any = null;
+        try {
+          keyRecord = await getApiKey('groq');
+        } catch (e: any) {
+          console.warn(`⚡ [GROQ REWRITER] no key: ${e?.message || e}`);
+          return null;
+        }
+
+        const ac = new AbortController();
+        const timer = setTimeout(() => ac.abort(), 2200);
+        try {
+          const sys = `You are a search query optimizer for Ethiopian university textbooks.
+Convert the student's latest message (which may be in Amharic, English, or contain pronouns/follow-ups) into an English textbook search JSON.
+Return ONLY valid JSON:
+{"scope":"overview"|"specific","rag_query":"concise English textbook search phrase packed with exact technical terms","keywords":["kw1","kw2","kw3"]}
+Rules:
+- scope="overview" ONLY if the student asks for a high-level summary/list of an entire course or entire chapter (e.g. "What is Chapter 2 about?", "Biology").
+- scope="specific" for any concept, comparison, definition, formula, exam focus, or follow-up question.
+- Resolve pronouns using Recent Conversation so rag_query is 100% self-contained in English.`;
+
+          const userMsg = [
+            courseCode ? `Course: ${courseCode}` : '',
+            recentCtx ? `Recent Conversation:\n${recentCtx}` : '',
+            `Latest Student Message: ${userPrompt}`
+          ].filter(Boolean).join('\n\n');
+
+          const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${keyRecord.api_key}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              model: GROQ_REWRITER_MODEL,
+              messages: [
+                { role: 'system', content: sys },
+                { role: 'user', content: userMsg }
+              ],
+              temperature: 0.1,
+              max_completion_tokens: 220,
+              reasoning_effort: 'low',
+              response_format: { type: 'json_object' }
+            }),
+            signal: ac.signal
+          });
+          clearTimeout(timer);
+
+          if (res.status === 429) {
+            console.warn(`⚠️ [GROQ REWRITER 429] keyId=${keyRecord.id}`);
+            await flagKeyCooldown(keyRecord.id);
+            continue;
+          }
+          if (!res.ok) {
+            const errTxt = await res.text().catch(() => '');
+            console.warn(`⚠️ [GROQ REWRITER HTTP ${res.status}] ${errTxt.slice(0, 180)}`);
+            return null;
+          }
+
+          const data = await res.json();
+          const rawContent = String(data?.choices?.[0]?.message?.content || '').trim();
+          const parsed = JSON.parse(rawContent);
+          const scope = parsed?.scope === 'overview' ? 'overview' : 'specific';
+          const ragQuery = String(parsed?.rag_query || userPrompt).trim();
+          const keywords = Array.isArray(parsed?.keywords)
+            ? parsed.keywords.map((k: any) => String(k).trim()).filter(Boolean).slice(0, 5)
+            : [];
+
+          const dur = Math.round(performance.now() - t0);
+          console.log(`⚡ [GROQ REWRITER] model=${GROQ_REWRITER_MODEL} ${dur}ms scope=${scope} ragQuery=${JSON.stringify(ragQuery)} keywords=${JSON.stringify(keywords)}`);
+          return { scope, ragQuery, keywords };
+        } catch (e: any) {
+          clearTimeout(timer);
+          console.warn(`⚠️ [GROQ REWRITER ERR] ${Math.round(performance.now() - t0)}ms ${e?.message || e}`);
+          return null;
+        }
+      }
+      return null;
+    }
+
+    async function ragSearchBookWithSurroundingPages(
+      courseCode: string,
+      ragQuery: string,
+      preloadedBook: { id: string; title?: string } | null = null
+    ): Promise<{
+      text: string;
+      pagesLoaded: number[];
+      anchorPages: number[];
+      matchedChapters: string[];
+      topScore: number;
+    } | null> {
+      if (!PINECONE_API_KEY || !PINECONE_HOST) {
+        console.log(`🌲 [RAG SKIPPED] Missing PINECONE_API_KEY or PINECONE_INDEX_HOST`);
+        return null;
+      }
+
+      const code = courseCode.toUpperCase().trim();
+      let book = preloadedBook;
+      if (!book?.id) {
+        const { data: bk } = await supabase.from('books').select('id, title').eq('course_code', code).maybeSingle();
+        book = bk;
+      }
+      if (!book?.id) {
+        console.log(`🌲 [RAG SKIPPED] Book not found for course=${code}`);
+        return null;
+      }
+
+      const cleanHost = PINECONE_HOST.replace(/\/$/, '').replace(/^https?:\/\//, '');
+      const tRag = performance.now();
+
+      let queryVec: number[] | undefined;
+      try {
+        queryVec = await generateEmbedding(ragQuery);
+      } catch (embErr: any) {
+        console.warn(`🧠 [RAG EMBED FAIL] ${embErr?.message || embErr}`);
+        return null;
+      }
+      if (!Array.isArray(queryVec) || queryVec.length === 0) return null;
+
+      const tPine = performance.now();
+      const pineRes = await fetch(`https://${cleanHost}/query`, {
+        method: 'POST',
+        headers: {
+          'Api-Key': PINECONE_API_KEY,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          namespace: book.id,
+          vector: queryVec,
+          topK: 8,
+          includeMetadata: true
+        })
+      });
+
+      if (!pineRes.ok) {
+        const pErr = await pineRes.text().catch(() => '');
+        console.warn(`🌲 [PINECONE ERR ${pineRes.status}] ns=${book.id} ${pErr.slice(0, 180)}`);
+        return null;
+      }
+
+      const pineData = await pineRes.json();
+      const matches = Array.isArray(pineData?.matches) ? pineData.matches : [];
+      const pineMs = Math.round(performance.now() - tPine);
+
+      if (matches.length === 0) {
+        console.log(`🌲 [PINECONE QUERY] ns=${book.id} ${pineMs}ms hits=0`);
+        return null;
+      }
+
+      const topScore = Number(matches[0]?.score || 0);
+      const hitSummary = matches.slice(0, 5).map((m: any) => ({
+        p: m.metadata?.page_number,
+        s: Number(m.score || 0).toFixed(3),
+        ch: String(m.metadata?.chapter_title || '').slice(0, 55)
+      }));
+      console.log(`🌲 [PINECONE QUERY] ns=${book.id} ${pineMs}ms hits=${matches.length} top=${JSON.stringify(hitSummary)}`);
+
+      if (topScore < 0.42) {
+        console.log(`🌲 [PINECONE LOW SCORE] topScore=${topScore.toFixed(3)} < 0.42 — falling back`);
+        return null;
+      }
+
+      // Collect top 3 distinct physical page numbers and expand each by [-1, 0, +1] surrounding pages
+      const anchorPages: number[] = [];
+      const chapterSet = new Set<string>();
+      for (const m of matches) {
+        const sc = Number(m.score || 0);
+        if (sc < Math.max(0.42, topScore - 0.16) && anchorPages.length > 0) continue;
+        const pNum = Number(m.metadata?.page_number);
+        if (Number.isFinite(pNum) && pNum > 0 && !anchorPages.includes(pNum)) {
+          anchorPages.push(pNum);
+        }
+        if (m.metadata?.chapter_title) {
+          chapterSet.add(String(m.metadata.chapter_title));
+        }
+        if (anchorPages.length >= 3) break;
+      }
+
+      const expandedSet = new Set<number>();
+      for (const ap of anchorPages) {
+        if (ap > 1) expandedSet.add(ap - 1);
+        expandedSet.add(ap);
+        expandedSet.add(ap + 1);
+      }
+      const expandedPages = Array.from(expandedSet).sort((a, b) => a - b).slice(0, 10);
+
+      if (expandedPages.length === 0) return null;
+
+      const tDb = performance.now();
+      const { data: pages, error: pagesErr } = await supabase
+        .from('book_pages')
+        .select('page_number, content_json')
+        .eq('book_id', book.id)
+        .in('page_number', expandedPages)
+        .order('page_number', { ascending: true });
+
+      if (pagesErr || !pages || pages.length === 0) {
+        console.warn(`📖 [RAG PAGES DB ERR] ${pagesErr?.message || 'empty pages'}`);
+        return null;
+      }
+
+      const pagesLoaded = pages.map((p: any) => Number(p.page_number));
+      const fullText = pages
+        .map((p: any) => `--- PAGE ${p.page_number} ---\n` + extractTextFromBlockArray(p.content_json || []))
+        .join('\n\n');
+
+      console.log(
+        `📖 [RAG SURROUNDING PAGES] total=${Math.round(performance.now() - tRag)}ms db=${Math.round(performance.now() - tDb)}ms anchors=${JSON.stringify(anchorPages)} expanded=${JSON.stringify(pagesLoaded)} chapters=${JSON.stringify(Array.from(chapterSet).slice(0, 3))} chars=${fullText.length}`
+      );
+
+      return {
+        text: fullText,
+        pagesLoaded,
+        anchorPages,
+        matchedChapters: Array.from(chapterSet),
+        topScore
+      };
+    }
 
     async function runDecisionPreflight() {
       const pre = {
@@ -1730,89 +1968,120 @@ serve(async (req) => {
       pre.wantsQuiz = !pre.isMathSolve && (p1.wants_quiz?.score ?? 0) >= 0.62;
       pre.wantsFollowups = !pre.isMathSolve && (p1.wants_followups?.score ?? 0) >= 0.62;
 
-      // Pass 2: Parallel TOC Section Picking + Candidate Study Resource Lookup
-      let tocPickTitle: string | null = null;
+      // Pass 2: Parallel Book Fetch + Groq Query Rewriter (openai/gpt-oss-20b)
       const tocKeyToNode = new Map<string, { title: string; label: string }>();
       const tocCriteria: Record<string, string> = {
         "NONE": "General course overview, or no specific section matches."
       };
-      const tocLabelsPreview: string[] = [];
+      let loadedBook: any = null;
 
-      if (pre.courseCode && pre.needsTextbook) {
-        const { data: bk } = await supabase
-          .from('books')
-          .select('id, title, toc, page_offset')
-          .eq('course_code', pre.courseCode)
-          .maybeSingle();
+      const [bookQueryRes, groqRewrite] = await Promise.all([
+        (pre.courseCode && pre.needsTextbook)
+          ? supabase
+              .from('books')
+              .select('id, title, toc, page_offset')
+              .eq('course_code', pre.courseCode)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+        (pre.needsTextbook || pre.wantsResources)
+          ? rewriteQueryWithGroq(pre.courseCode, recentCtx, prompt)
+          : Promise.resolve(null)
+      ]);
 
-        if (bk?.toc && Array.isArray(bk.toc)) {
-          let secIdx = 0;
-          const outlineLines: string[] = [];
-          const flattenNodes = (nodes: any[], parent: string | null = null) => {
-            for (const n of nodes) {
-              if (!n?.title || secIdx >= 240) continue;
-              const label = parent ? `${parent} > ${n.title}` : String(n.title);
-              const key = `sec_${secIdx++}`;
-              tocKeyToNode.set(key, { title: String(n.title), label: label.slice(0, 120) });
-              tocCriteria[key] = label.slice(0, 140);
-              if (outlineLines.length < 110) outlineLines.push(label.slice(0, 120));
-              if (Array.isArray(n.children)) flattenNodes(n.children, String(n.title));
-            }
-          };
-          flattenNodes(bk.toc);
-          pre.tocSummary = outlineLines.join('\n');
-        }
+      loadedBook = bookQueryRes?.data || null;
+      if (loadedBook?.toc && Array.isArray(loadedBook.toc)) {
+        let secIdx = 0;
+        const outlineLines: string[] = [];
+        const flattenNodes = (nodes: any[], parent: string | null = null) => {
+          for (const n of nodes) {
+            if (!n?.title || secIdx >= 240) continue;
+            const label = parent ? `${parent} > ${n.title}` : String(n.title);
+            const key = `sec_${secIdx++}`;
+            tocKeyToNode.set(key, { title: String(n.title), label: label.slice(0, 120) });
+            tocCriteria[key] = label.slice(0, 140);
+            if (outlineLines.length < 110) outlineLines.push(label.slice(0, 120));
+            if (Array.isArray(n.children)) flattenNodes(n.children, String(n.title));
+          }
+        };
+        flattenNodes(loadedBook.toc);
+        pre.tocSummary = outlineLines.join('\n');
       }
 
-      const [tocDecision, candidateResources] = await Promise.all([
-        tocKeyToNode.size > 0
-          ? callGeminiDecision(
-              `Course: ${pre.courseCode}\nStudent message: ${prompt}\n${recentCtx ? `Recent Chat:\n${recentCtx}` : ''}`,
-              {
-                section: {
-                  type: "choice",
-                  instructions: "Pick the single best textbook section for the student's question or ongoing topic.",
-                  criteria: tocCriteria
-                }
-              }
-            )
+      const effectiveScope = groqRewrite?.scope || 'specific';
+      const effectiveRagQuery = groqRewrite?.ragQuery || prompt;
+      const effectiveKeywords = groqRewrite?.keywords || [];
+
+      // Pass 2B: Parallel Pinecone RAG (with Surrounding Pages) + Study Resource Lookup
+      const shouldRunRag = Boolean(pre.courseCode && pre.needsTextbook && effectiveScope !== 'overview');
+      if (pre.courseCode && pre.needsTextbook && effectiveScope === 'overview') {
+        console.log(`📚 [RAG SKIPPED] scope=overview for ${pre.courseCode} -> using TOC outline (${tocKeyToNode.size} nodes)`);
+      }
+
+      const [ragHit, candidateResources] = await Promise.all([
+        shouldRunRag
+          ? ragSearchBookWithSurroundingPages(pre.courseCode!, effectiveRagQuery, loadedBook)
           : Promise.resolve(null),
         pre.wantsResources
           ? runStudyResourcesLookup({
               course_code: pre.courseCode,
-              topic: `${prompt} ${recentCtx.slice(-260)}`,
-              keywords: [],
+              topic: effectiveRagQuery,
+              keywords: effectiveKeywords,
               want_images: true,
               want_materials: true
             })
           : Promise.resolve({ images: [], materials: [] })
       ]);
 
-      const chosenSecKey = tocDecision?.section?.choice;
-      if (chosenSecKey && chosenSecKey !== 'NONE' && tocKeyToNode.has(chosenSecKey)) {
-        tocPickTitle = tocKeyToNode.get(chosenSecKey)!.title;
+      let finalCandidateResources = candidateResources;
+      if (ragHit?.text) {
+        pre.matchedSection = ragHit.matchedChapters.slice(0, 2).join(' | ') || `Pages ${ragHit.pagesLoaded.join(', ')}`;
+        pre.loadedSectionText = ragHit.text;
+      } else if (shouldRunRag && tocKeyToNode.size > 0) {
+        // Automatic Safety Net: Fall back to Decision TOC section pick if Pinecone had 0 hits / unembedded book
+        console.log(`🔄 [RAG FALLBACK -> TOC] Running TOC section picker for ${pre.courseCode}`);
+        const tocDecision = await callGeminiDecision(
+          `Course: ${pre.courseCode}\nQuery: ${effectiveRagQuery}\nStudent message: ${prompt}`,
+          {
+            section: {
+              type: "choice",
+              instructions: "Pick the single best textbook section for the student's question.",
+              criteria: tocCriteria
+            }
+          }
+        );
+        const chosenSecKey = tocDecision?.section?.choice;
+        const tocPickTitle = (chosenSecKey && chosenSecKey !== 'NONE' && tocKeyToNode.has(chosenSecKey))
+          ? tocKeyToNode.get(chosenSecKey)!.title
+          : null;
+
+        if (tocPickTitle && pre.courseCode) {
+          const loadedSec = await loadBookSectionDirect(pre.courseCode, tocPickTitle);
+          if (loadedSec?.text) {
+            pre.matchedSection = loadedSec.matched_section;
+            pre.loadedSectionText = loadedSec.text;
+          }
+        }
       }
 
-      // If TOC picked a concrete section, load its pages AND re-query resources with section title
-      let finalCandidateResources = candidateResources;
-      if (tocPickTitle && pre.courseCode) {
-        const [loadedSec, enrichedRes] = await Promise.all([
-          loadBookSectionDirect(pre.courseCode, tocPickTitle),
-          (pre.wantsResources && candidateResources.materials.length === 0 && candidateResources.images.length === 0)
-            ? runStudyResourcesLookup({
-                course_code: pre.courseCode,
-                topic: `${tocPickTitle} ${prompt}`,
-                keywords: tocPickTitle.split(/\s+/).filter(w => w.length >= 4).slice(0, 4),
-                want_images: true,
-                want_materials: true
-              })
-            : Promise.resolve(null)
-        ]);
-        if (loadedSec?.text) {
-          pre.matchedSection = loadedSec.matched_section;
-          pre.loadedSectionText = loadedSec.text;
-        }
-        if (enrichedRes) finalCandidateResources = enrichedRes;
+      // If initial resource lookup returned 0 hits, retry once with RAG-matched chapter keywords
+      if (
+        pre.wantsResources &&
+        finalCandidateResources.materials.length === 0 &&
+        finalCandidateResources.images.length === 0 &&
+        pre.matchedSection
+      ) {
+        const extraKw = pre.matchedSection
+          .replace(/[^a-zA-Z0-9\s]/g, ' ')
+          .split(/\s+/)
+          .filter(w => w.length >= 4)
+          .slice(0, 5);
+        finalCandidateResources = await runStudyResourcesLookup({
+          course_code: pre.courseCode,
+          topic: `${pre.matchedSection} ${effectiveRagQuery}`,
+          keywords: Array.from(new Set([...effectiveKeywords, ...extraKw])),
+          want_images: true,
+          want_materials: true
+        });
       }
 
       // Pass 2.5: Decision Relevance Gate on Candidate Images & Materials (kills off-chapter noise like Algology!)
@@ -2076,6 +2345,26 @@ serve(async (req) => {
             }
           } else {
             toolResult = { status: "error", message: "Book not found." };
+          }
+        }
+        else if (name === "search_textbook") {
+          const code = resolveCourseCodeFromText(String(args.course_code || ""));
+          const q = String(args.query || "").trim();
+          const ragHit = await ragSearchBookWithSurroundingPages(code, q);
+          if (ragHit && ragHit.text) {
+            toolResult = {
+              status: "success",
+              course_code: code,
+              pages_loaded: ragHit.pagesLoaded,
+              matched_chapters: ragHit.matchedChapters,
+              text: ragHit.text,
+              directive: "Textbook pages loaded with surrounding context. Synthesize and reply to the student immediately."
+            };
+          } else {
+            toolResult = {
+              status: "error",
+              message: `No indexed textbook matches found for "${q}" in ${code}. Try read_book_section with a TOC title.`
+            };
           }
         }
         else if (name === "open_page") {
@@ -3891,6 +4180,7 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             if (preflight.wantsFlashcards) allowedNames.add('render_flashcards');
             if (preflight.needsTextbook && preflight.courseCode) {
               if (!preflight.tocSummary) allowedNames.add('get_book_toc');
+              allowedNames.add('search_textbook');
               allowedNames.add('read_book_section');
             }
             if (preflight.loadedSectionText) {
