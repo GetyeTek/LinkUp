@@ -639,11 +639,29 @@
     color: inherit;
 }
 .athena-bubble blockquote {
-    border-left: 3px solid var(--accent-teal);
-    padding-left: 15px;
-    margin: 10px 0;
-    font-style: italic;
-    color: #aaa;
+    border-left: 3px solid var(--accent-teal, #42d7b8);
+    background: linear-gradient(135deg, rgba(66, 215, 184, 0.09), rgba(22, 24, 32, 0.85));
+    border-top: 1px solid rgba(66, 215, 184, 0.16);
+    border-right: 1px solid rgba(66, 215, 184, 0.16);
+    border-bottom: 1px solid rgba(66, 215, 184, 0.16);
+    border-radius: 12px;
+    padding: 11px 14px;
+    margin: 14px 0;
+    font-style: normal;
+    color: #e6edf3;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+
+.athena-bubble blockquote p {
+    margin: 0;
+}
+
+.theme-light .athena-bubble blockquote {
+    background: linear-gradient(135deg, rgba(20, 184, 166, 0.09), #f8fafc);
+    border-color: rgba(20, 184, 166, 0.25);
+    border-left-color: #0f766e;
+    color: #0f172a;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
 }
 /* Sleek Responsive Markdown Tables */
 .athena-bubble table {
