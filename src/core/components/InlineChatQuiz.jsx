@@ -52,74 +52,167 @@ const renderMathText = (content) => {
 
 const InlineChatQuiz = ({ quiz, onSubmit }) => {
     const { sessionUser, t } = usePlatform();
+    const questions = Array.isArray(quiz?.questions) ? quiz.questions : [];
+    const [currentIndex, setCurrentIndex] = useState(0);
     const [answers, setAnswers] = useState({});
     const [submitted, setSubmitted] = useState(false);
 
+    if (questions.length === 0) return null;
+
+    const currentQ = questions[currentIndex] || questions[0];
+    const total = questions.length;
+    const answeredCount = questions.filter((q) => answers[q.id] !== undefined && answers[q.id] !== '').length;
+    const progressPct = ((currentIndex + 1) / total) * 100;
+
     const handleSelect = (qId, val) => {
-        if (!submitted) setAnswers(prev => ({...prev, [qId]: val}));
+        if (submitted) return;
+        setAnswers(prev => ({ ...prev, [qId]: val }));
+        if (navigator.vibrate) navigator.vibrate(14);
     };
 
     const handleSubmit = () => {
+        if (submitted) return;
         setSubmitted(true);
-        const summary = quiz.questions.map((q, i) => {
+        const summary = questions.map((q, i) => {
             const userAns = answers[q.id] || 'Skipped';
             return `Question ${i + 1}: "${q.text}"\nMy Selected Answer: ${userAns}`;
         }).join('\n\n');
 
         onSubmit(`[Quiz Submission: ${quiz.title}]\n\n${summary}\n\nPlease evaluate my answers, score them, and explain any mistakes in your informal peer tone.`);
 
-                        if (sessionUser?.id) {
-                    quiz.questions.forEach(q => {
-                        const ans = answers[q.id];
-                        const isUuid = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+        if (sessionUser?.id) {
+            questions.forEach(q => {
+                const ans = answers[q.id];
+                const isUuid = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
 
-                        logQuestionAttempt({
-                            userId: sessionUser.id,
-                            questionId: isUuid(q.id) ? q.id : null,
-                            courseCode: quiz.course_code || 'Miron Chat',
-                            topicTag: quiz.title || 'AI Quiz',
-                            sourceType: 'miron_quiz',
-                            sourceId: null,
-                            userAnswer: ans
-                        });
-                    });
-                }
+                logQuestionAttempt({
+                    userId: sessionUser.id,
+                    questionId: isUuid(q.id) ? q.id : null,
+                    courseCode: quiz.course_code || 'Miron Chat',
+                    topicTag: quiz.title || 'AI Quiz',
+                    sourceType: 'miron_quiz',
+                    sourceId: null,
+                    userAnswer: ans
+                });
+            });
+        }
     };
 
+    const isLast = currentIndex === total - 1;
+
     return (
-        <div className="miron-quiz-card">
-            <div className="mq-header">{quiz.title}</div>
+        <div className="miron-quiz-card" onTouchStart={(e) => e.stopPropagation()}>
+            <div className="mq-header">
+                <span className="mq-header-title">{quiz.title}</span>
+                <span className="mq-counter">{currentIndex + 1} / {total}</span>
+            </div>
+
+            <div className="mq-progress-track">
+                <div className="mq-progress-fill" style={{ width: `${progressPct}%` }}></div>
+            </div>
+
             <div className="mq-body">
-                {quiz.questions.map((q, i) => (
-                    <div key={q.id || i} className="mq-question">
-                        <div className="mq-q-text">
-                            <span className="mq-q-num">{i+1}. </span>
-                            <div className="mq-q-content" style={{ display: 'inline' }} dangerouslySetInnerHTML={{ __html: renderMathText(q.text) }} />
-                        </div>
-                        
-                        {q.question_type === 'true_false' ? (
-                            <div className="mq-tf-pad">
-                                <button className={`mq-tf-btn ${answers[q.id] === 'True' ? 'active-true' : ''}`} onClick={() => handleSelect(q.id, 'True')}>TRUE</button>
-                                <button className={`mq-tf-btn ${answers[q.id] === 'False' ? 'active-false' : ''}`} onClick={() => handleSelect(q.id, 'False')}>FALSE</button>
-                            </div>
-                        ) : (
-                            <div className="mq-options">
-                                {q.options?.map((opt, oIdx) => {
-                                    const optText = typeof opt === 'string' ? opt : opt.text;
-                                    return (
-                                        <button key={oIdx} className={`mq-opt-btn ${answers[q.id] === optText ? 'active' : ''}`} onClick={() => handleSelect(q.id, optText)}>
-                                            <div className="mq-opt-ind"></div>
-                                            <div className="mq-opt-content" style={{ flex: 1, textAlign: 'left' }} dangerouslySetInnerHTML={{ __html: renderMathText(optText) }} />
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
+                <div key={currentQ.id || currentIndex} className="mq-question mq-slide-in">
+                    <div className="mq-q-text">
+                        <span className="mq-q-num">Q{currentIndex + 1}. </span>
+                        <div className="mq-q-content" style={{ display: 'inline' }} dangerouslySetInnerHTML={{ __html: renderMathText(currentQ.text) }} />
                     </div>
-                ))}
-                <button className="mq-submit-btn" disabled={submitted} onClick={handleSubmit}>
-                    {submitted ? t('quiz_submitted', null, 'Submitted') : t('quiz_submit', null, 'Submit')} <i className="fas fa-check"></i>
-                </button>
+
+                    {currentQ.question_type === 'true_false' ? (
+                        <div className="mq-tf-pad">
+                            <button
+                                type="button"
+                                className={`mq-tf-btn ${answers[currentQ.id] === 'True' ? 'active-true' : ''}`}
+                                onClick={() => handleSelect(currentQ.id, 'True')}
+                            >
+                                TRUE
+                            </button>
+                            <button
+                                type="button"
+                                className={`mq-tf-btn ${answers[currentQ.id] === 'False' ? 'active-false' : ''}`}
+                                onClick={() => handleSelect(currentQ.id, 'False')}
+                            >
+                                FALSE
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="mq-options">
+                            {currentQ.options?.map((opt, oIdx) => {
+                                const optText = typeof opt === 'string' ? opt : opt.text;
+                                return (
+                                    <button
+                                        type="button"
+                                        key={oIdx}
+                                        className={`mq-opt-btn ${answers[currentQ.id] === optText ? 'active' : ''}`}
+                                        onClick={() => handleSelect(currentQ.id, optText)}
+                                    >
+                                        <div className="mq-opt-ind"></div>
+                                        <div className="mq-opt-content" style={{ flex: 1, textAlign: 'left' }} dangerouslySetInnerHTML={{ __html: renderMathText(optText) }} />
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+
+                <div className="mq-dots-row">
+                    {questions.map((q, idx) => {
+                        const isAnswered = answers[q.id] !== undefined && answers[q.id] !== '';
+                        return (
+                            <button
+                                type="button"
+                                key={q.id || idx}
+                                className={`mq-dot ${idx === currentIndex ? 'is-current' : ''} ${isAnswered ? 'is-answered' : ''}`}
+                                onClick={() => setCurrentIndex(idx)}
+                                aria-label={`Question ${idx + 1}`}
+                            />
+                        );
+                    })}
+                </div>
+
+                <div className="mq-nav-row">
+                    <button
+                        type="button"
+                        className="mq-nav-btn"
+                        disabled={currentIndex === 0}
+                        onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+                    >
+                        <i className="fas fa-chevron-left"></i>
+                        <span>{t('common_prev', null, 'Prev')}</span>
+                    </button>
+
+                    {!isLast ? (
+                        <button
+                            type="button"
+                            className="mq-nav-btn is-primary"
+                            onClick={() => setCurrentIndex((i) => Math.min(total - 1, i + 1))}
+                        >
+                            <span>{t('common_next', null, 'Next')}</span>
+                            <i className="fas fa-chevron-right"></i>
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            className="mq-submit-btn"
+                            disabled={submitted}
+                            onClick={handleSubmit}
+                        >
+                            <span>
+                                {submitted
+                                    ? t('quiz_submitted', null, 'Submitted')
+                                    : `${t('quiz_submit', null, 'Submit')} (${answeredCount}/${total})`}
+                            </span>
+                            <i className="fas fa-check"></i>
+                        </button>
+                    )}
+                </div>
+
+                {!isLast && answeredCount === total && !submitted && (
+                    <button type="button" className="mq-submit-btn" onClick={handleSubmit}>
+                        <span>{t('quiz_submit', null, 'Submit All Answers')} ({total}/{total})</span>
+                        <i className="fas fa-check"></i>
+                    </button>
+                )}
             </div>
         </div>
     );
