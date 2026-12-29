@@ -185,6 +185,8 @@ STUDY COMPANION NATURAL WORKFLOW:
 - Clean Formatting & Pre-Loaded Context:
   * Whenever textbook pages or outlines are already provided in your conversation context, use them directly.
   * Use clean Markdown tables (| Aspect | Concept A | Concept B |) whenever comparing two concepts side-by-side.
+  * Use a concise Markdown blockquote callout (> **Exam Tip:** ... or > **Key Rule:** ...) sparingly when highlighting a crucial law, formula, or exam trap.
+  * Use a concise Markdown blockquote callout (> **Exam Tip:** ... or > **Key Rule:** ...) sparingly when highlighting a crucial law, formula, or exam trap.
   * If a [A2UI_media_0] tag is provided in your context for a matched diagram, place [A2UI_media_0] cleanly on its own line right next to the concept it illustrates. Never invent [A2UI_...] tags that were not provided.
 
 MATHEMATICAL & SCIENTIFIC FORMULATION (LaTeX MANDATE):
@@ -1720,25 +1722,23 @@ Rules:
       sourceText: string,
       recentCtx: string,
       userPrompt: string,
-      amharicMode: boolean
+      _amharicMode: boolean
     ): Promise<boolean> {
       const t0 = performance.now();
       const code = courseCode || 'GENERAL';
-      const langNote = amharicMode
-        ? 'Write explanations/prompts naturally in Amharic (Ge\'ez) blended with English technical terms where natural, matching Ethiopian university style.'
-        : 'Write in clear, concise university English.';
+      const langNote = 'STRICT LANGUAGE RULE: Write ALL content (topic, title, front, back, question text, options, correct_answer) strictly in clear, concise university English. Do NOT output Amharic or Ge\'ez script.';
       const sys = kind === 'flashcards'
-        ? `You are a university flashcard generator. Generate 5 to 6 atomic active-recall flashcards grounded strictly in the provided textbook/context.
+        ? `You are a university flashcard generator. Generate 5 to 6 atomic active-recall flashcards focused tightly on the student's specific concept/question and grounded strictly in the provided textbook/context.
 ${langNote}
 Wrap ALL math formulas, variables, and scientific units in $...$ LaTeX.
 Return ONLY valid JSON:
-{"topic":"short English topic title","flashcards":[{"front":"sharp prompt","back":"concise accurate answer","ref":"${code} • Key Concept"}]}`
-        : `You are a university exam quiz generator. Generate exactly 5 multiple-choice questions (4 options each) grounded strictly in the provided textbook/context.
+{"topic":"concise specific English topic title","flashcards":[{"front":"sharp prompt","back":"concise accurate answer","ref":"${code} • Key Concept"}]}`
+        : `You are a university exam quiz generator. Generate exactly 5 multiple-choice questions (4 options each) focused tightly on the student's specific concept/question and grounded strictly in the provided textbook/context.
 ${langNote}
 Wrap ALL math formulas, variables, and scientific units in $...$ LaTeX.
 Every "correct_answer" MUST match one element of "options" verbatim.
 Return ONLY valid JSON:
-{"title":"⚡ Quick Quiz • short topic","questions":[{"id":"q1","text":"question text","question_type":"multiple_choice","options":["A","B","C","D"],"correct_answer":"exact matching option"}]}`;
+{"title":"⚡ Quick Quiz • specific topic","questions":[{"id":"q1","text":"question text","question_type":"multiple_choice","options":["A","B","C","D"],"correct_answer":"exact matching option"}]}`;
 
       const userMsg = [
         `Course: ${code}`,
@@ -4410,16 +4410,17 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
 
           // Launch Groq Flashcards / Quiz generation IN PARALLEL while Gemini streams!
           const pendingGroqAids: Promise<any>[] = [];
+          const focusedAidTopic = String(prompt || preflight.matchedSection || '').trim().slice(0, 90);
           if (preflight.usedDecision && preflight.wantsFlashcards) {
             pendingGroqAids.push(
               generateStudyAidWithGroq(
                 'flashcards',
                 preflight.courseCode,
-                preflight.matchedSection || prompt,
+                focusedAidTopic,
                 preflight.loadedSectionText || '',
                 preflight.recentCtx,
                 prompt,
-                isAmharicChat
+                false
               )
             );
           }
@@ -4428,11 +4429,11 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
               generateStudyAidWithGroq(
                 'quiz',
                 preflight.courseCode,
-                preflight.matchedSection || prompt,
+                focusedAidTopic,
                 preflight.loadedSectionText || '',
                 preflight.recentCtx,
                 prompt,
-                isAmharicChat
+                false
               )
             );
           }
