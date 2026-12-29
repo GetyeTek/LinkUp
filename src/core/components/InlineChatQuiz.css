@@ -13,20 +13,133 @@
     background: rgba(66, 215, 184, 0.05);
     border-bottom: 1px solid rgba(66, 215, 184, 0.2);
     font-weight: 600;
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     color: var(--accent-teal);
     display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 10px;
     text-transform: uppercase;
-    letter-spacing: 1px;
+    letter-spacing: 0.8px;
+}
+
+.mq-header-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mq-counter {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: rgba(66, 215, 184, 0.14);
+    border: 1px solid rgba(66, 215, 184, 0.3);
+    flex-shrink: 0;
+}
+
+.mq-progress-track {
+    width: 100%;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+
+.mq-progress-fill {
+    height: 100%;
+    background: var(--accent-teal, #42d7b8);
+    box-shadow: 0 0 8px rgba(66, 215, 184, 0.45);
+    transition: width 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .mq-body {
-    padding: 20px 1.2rem;
+    padding: 18px 1.2rem;
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 16px;
+}
+
+.mq-slide-in {
+    animation: mqSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes mqSlideIn {
+    from { opacity: 0; transform: translateX(10px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+.mq-dots-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 2px;
+}
+
+.mq-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 99px;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.16);
+    transition: all 0.2s ease;
+}
+
+.mq-dot.is-answered {
+    background: rgba(66, 215, 184, 0.55);
+}
+
+.mq-dot.is-current {
+    width: 22px;
+    background: var(--accent-teal, #42d7b8);
+    box-shadow: 0 0 8px rgba(66, 215, 184, 0.5);
+}
+
+.mq-nav-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.mq-nav-btn {
+    flex: 1;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-dark);
+    color: var(--text-primary-dark);
+    font-family: 'Poppins', sans-serif;
+    font-weight: 600;
+    font-size: 0.86rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: all 0.18s ease;
+}
+
+.mq-nav-btn:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
+}
+
+.mq-nav-btn.is-primary {
+    border-color: rgba(66, 215, 184, 0.45);
+    background: rgba(66, 215, 184, 0.14);
+    color: var(--accent-teal, #42d7b8);
+}
+
+.mq-nav-row .mq-submit-btn {
+    flex: 1;
+    margin-top: 0;
+    padding: 12px 14px;
 }
 
 .mq-q-text {
