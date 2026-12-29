@@ -180,7 +180,7 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
                     <InlineChatCard cards={m.flashcards} onRate={handleInlineCardRate} />
                 )}
                 {Array.isArray(m.a2ui_surfaces) && m.a2ui_surfaces
-                    .filter(s => s && !renderedSurfaceIds.has(String(s.id)))
+                    .filter(s => s && s.kind !== 'media' && !renderedSurfaceIds.has(String(s.id)))
                     .map((s) => (
                         <LinkupA2uiRenderer
                             key={`trail-${s.id}`}
@@ -1083,8 +1083,19 @@ const MironChat = ({
         // 2. Stream Miron Edge Function Response directly at native wire speed
         let accumulatedText = '';
 
-        const finalizeTurn = async (data, completeText) => {
+        const finalizeTurn = async (data, rawCompleteText) => {
             await userMsgInsertPromise;
+            let completeText = rawCompleteText || '';
+            if (!data?.flashcards?.length) {
+                completeText = completeText.replace(/\[FLASHCARD_\d+\]/g, '');
+            }
+            if (!data?.quizzes?.length) {
+                completeText = completeText.replace(/\[QUIZ_\d+\]/g, '');
+            }
+            if (!data?.snapshots?.length) {
+                completeText = completeText.replace(/\[SNAPSHOT_\d+\]/g, '');
+            }
+            completeText = completeText.replace(/\n{3,}/g, '\n\n').trim();
             let persistedCards = data?.flashcards || null;
             if (data?.flashcards && Array.isArray(data.flashcards) && data.flashcards.length > 0) {
                 try {
