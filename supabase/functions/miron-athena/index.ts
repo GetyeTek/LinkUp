@@ -1486,37 +1486,6 @@ serve(async (req) => {
         materials: Array.isArray(data.materials) ? data.materials : []
       };
     }
-    function buildFollowupActionsA2uiSurface(actions: Array<{ label: string; prompt: string }>, idx: number) {
-      const id = `actions_${idx}`;
-      const surfaceId = `miron_actions_${idx}_${Date.now()}`;
-      const components: any[] = [];
-      const rowChildren: string[] = [];
-
-      actions.slice(0, 3).forEach((act, i) => {
-        const btnId = `act_btn_${i}`;
-        const txtId = `act_txt_${i}`;
-        rowChildren.push(btnId);
-        components.push({ id: txtId, component: "Text", text: act.label });
-        components.push({
-          id: btnId,
-          component: "Button",
-          child: txtId,
-          action: { event: { name: "prompt_followup", context: { prompt: act.prompt } } }
-        });
-      });
-
-      components.unshift({ id: "root", component: "Row", children: rowChildren });
-      return {
-        id,
-        tag: `[A2UI_${id}]`,
-        kind: "actions",
-        messages: [
-          { version: "1.0", createSurface: { surfaceId, catalogId: LINKUP_A2UI_CATALOG_ID } },
-          { version: "1.0", updateComponents: { surfaceId, components } }
-        ]
-      };
-    }
-
     function buildChoicesA2uiSurface(choices: Array<{ label: string; prompt: string }>, idx: number) {
       const id = `choices_${idx}`;
       const surfaceId = `miron_choices_${idx}_${Date.now()}`;
@@ -1561,7 +1530,7 @@ serve(async (req) => {
 
     function createStreamTagFilter(
       onSafeChunk: (chunk: string) => void,
-      onTagParsed: (kind: 'next' | 'choice', item: { label: string; prompt: string }) => void
+      onChoiceParsed: (item: { label: string; prompt: string }) => void
     ) {
       let buf = '';
       const emitSafe = (s: string) => { if (s) onSafeChunk(s); };
@@ -1580,17 +1549,15 @@ serve(async (req) => {
           }
 
           const head = buf.slice(0, 8).toUpperCase();
-          const isNextPrefix = '[NEXT:'.startsWith(head) || head.startsWith('[NEXT:');
           const isChoicePrefix = '[CHOICE:'.startsWith(head) || head.startsWith('[CHOICE:');
 
-          if (!isNextPrefix && !isChoicePrefix) {
+          if (!isChoicePrefix) {
             emitSafe('[');
             buf = buf.slice(1);
             continue;
           }
 
-          const neededPrefixLen = isChoicePrefix ? 8 : 6;
-          if (buf.length < neededPrefixLen) {
+          if (buf.length < 8) {
             if (!isEnd) break;
             emitSafe(buf);
             buf = '';
@@ -1602,7 +1569,6 @@ serve(async (req) => {
           if (closeIdx === -1) {
             if (nlIdx !== -1 || buf.length >= 260 || isEnd) {
               if (nlIdx !== -1) {
-                // Unclosed tag on a single line: strip cleanly if it clearly looks like a truncated tag, else emit
                 buf = buf.slice(nlIdx + 1);
                 continue;
               }
@@ -1613,14 +1579,13 @@ serve(async (req) => {
             break;
           }
 
-          const kind: 'next' | 'choice' = head.startsWith('[CHOICE:') ? 'choice' : 'next';
-          const inner = buf.slice(neededPrefixLen, closeIdx).trim();
+          const inner = buf.slice(8, closeIdx).trim();
           const pipeIdx = inner.indexOf('|');
           const label = (pipeIdx >= 0 ? inner.slice(0, pipeIdx) : inner).replace(/^["'\s]+|["'\s]+$/g, '').trim();
           const promptText = (pipeIdx >= 0 ? inner.slice(pipeIdx + 1) : inner).replace(/^["'\s]+|["'\s]+$/g, '').trim();
 
           if (label && promptText) {
-            onTagParsed(kind, { label: label.slice(0, 64), prompt: promptText });
+            onChoiceParsed({ label: label.slice(0, 64), prompt: promptText });
           }
           buf = buf.slice(closeIdx + 1).replace(/^[ \t]*\n?/, '');
         }
@@ -2196,29 +2161,6 @@ Return ONLY valid JSON:
       };
     }
 
-    async function fetchStudentWeakSpots() {
-      try {
-        const [weakRes, mistakesRes] = await Promise.all([
-          supabase.rpc('get_user_weaknesses', { p_user_id: userId }),
-          supabase
-            .from('user_mistake_flashcards')
-            .select('course_code, front, reference_info')
-            .eq('user_id', userId)
-            .order('created_at', { ascending: false })
-            .limit(6)
-        ]);
-        const weaknesses = Array.isArray(weakRes?.data)
-          ? weakRes.data
-              .filter((w: any) => Number(w.total_attempts) >= 2 && Number(w.accuracy_percentage) < 75)
-              .slice(0, 5)
-          : [];
-        const mistakes = Array.isArray(mistakesRes?.data) ? mistakesRes.data : [];
-        return { weaknesses, mistakes };
-      } catch (_) {
-        return { weaknesses: [], mistakes: [] };
-      }
-    }
-
     async function runDecisionPreflight() {
       const pre = {
         usedDecision: false,
@@ -2231,7 +2173,6 @@ Return ONLY valid JSON:
         wantsFlashcards: false,
         wantsDiagrams: false,
         wantsMaterials: false,
-        wantsFollowups: false,
         requestedCount: detectRequestedCount(prompt, 5),
         matchedSection: null as string | null,
         loadedSectionText: null as string | null,
@@ -2240,7 +2181,6 @@ Return ONLY valid JSON:
         mediaHints: [] as Array<{ tag: string; caption: string; desc: string }>,
         dbQuizQuestions: [] as any[],
         dbQuizTitle: null as string | null,
-        studentWeakNotes: '' as string,
         recentCtx: ''
       };
 
@@ -2288,48 +2228,41 @@ Return ONLY valid JSON:
         "SPSC 1011": "Physical Fitness (exercise, health-related fitness, nutrition, conditioning)."
       };
 
-      const [p1, studentStats] = await Promise.all([
-        callGeminiDecision(decisionInput, {
-          needs_textbook: {
-            type: "noul",
-            instructions: "Does the latest student message ask about a course topic, concept, chapter, or academic question that benefits from checking a university textbook? Answer no ONLY for simple greetings (Hey, Selam), thanks, or pure casual chat."
-          },
-          is_broad_overview: {
-            type: "noul",
-            instructions: "Is the student ONLY asking for a broad course/chapter overview or table of contents (e.g. 'Biology', 'What is Psychology Chapter 2 about?', 'List chapters') rather than a specific concept, comparison, definition, or exam topic?"
-          },
-          course_code: {
-            type: "choice",
-            instructions: "Which course code best matches the latest student message or ongoing conversation topic?",
-            criteria: COURSE_CRITERIA
-          },
-          is_math_solve: {
-            type: "noul",
-            instructions: "Is the student asking to solve, simplify, evaluate, differentiate, integrate, factor, graph, or compute a specific concrete math problem step-by-step?"
-          },
-          wants_diagrams: {
-            type: "noul",
-            instructions: "Would a textbook visual diagram directly clarify this explanation (e.g. anatomy, physics forces/waves, logic fallacies, chemical structures, or visual request)? Answer NO for greetings, thanks, pure algebra, or simple definitions."
-          },
-          wants_materials: {
-            type: "noul",
-            instructions: "Would curated study resources (Amharic notes, cheat sheets, audio deep dives, micro-lessons) naturally elevate this moment—such as teaching a substantial chapter concept, starting a topic, student feeling stuck, or asking to review/study? Answer NO for greetings, 'thanks', pure math solving, or brief 1-line clarifications."
-          },
-          wants_flashcards: {
-            type: "noul",
-            instructions: "Did the student explicitly ask for flashcards/memorization, OR is this a substantial explanation rich in key laws, formulas, definitions, or contrasting terms worth memorizing? Answer NO for greetings, thanks, quick clarifications ('explain simpler'), or pure math solving."
-          },
-          wants_quiz: {
-            type: "noul",
-            instructions: "Did the student explicitly ask for a quiz, test, drill, or practice questions? Answer no unless they asked to be tested."
-          },
-          wants_followups: {
-            type: "noul",
-            instructions: "Would 2 short topic-specific next-step buttons at the end of Miron's reply help the student continue? Answer NO for greetings, 'thanks', or when giving a quiz right now."
-          }
-        }),
-        fetchStudentWeakSpots()
-      ]);
+      const p1 = await callGeminiDecision(decisionInput, {
+        needs_textbook: {
+          type: "noul",
+          instructions: "Does the latest student message ask about a course topic, concept, chapter, or academic question that benefits from checking a university textbook? Answer no ONLY for simple greetings (Hey, Selam), thanks, or pure casual chat."
+        },
+        is_broad_overview: {
+          type: "noul",
+          instructions: "Is the student ONLY asking for a broad course/chapter overview or table of contents (e.g. 'Biology', 'What is Psychology Chapter 2 about?', 'List chapters') rather than a specific concept, comparison, definition, or exam topic?"
+        },
+        course_code: {
+          type: "choice",
+          instructions: "Which course code best matches the latest student message or ongoing conversation topic?",
+          criteria: COURSE_CRITERIA
+        },
+        is_math_solve: {
+          type: "noul",
+          instructions: "Is the student asking to solve, simplify, evaluate, differentiate, integrate, factor, graph, or compute a specific concrete math problem step-by-step?"
+        },
+        wants_diagrams: {
+          type: "noul",
+          instructions: "Would a textbook visual diagram directly clarify this explanation (e.g. anatomy, physics forces/waves, logic fallacies, chemical structures, or visual request)? Answer NO for greetings, thanks, pure algebra, or simple definitions."
+        },
+        wants_materials: {
+          type: "noul",
+          instructions: "Would curated study resources (Amharic notes, cheat sheets, audio deep dives, micro-lessons) naturally elevate this moment—such as teaching a substantial chapter concept, starting a topic, student feeling stuck, or asking to review/study? Answer NO for greetings, 'thanks', pure math solving, or brief 1-line clarifications."
+        },
+        wants_flashcards: {
+          type: "noul",
+          instructions: "Did the student explicitly ask for flashcards/memorization, OR is this a substantial explanation rich in key laws, formulas, definitions, or contrasting terms worth memorizing? Answer NO for greetings, thanks, quick clarifications ('explain simpler'), or pure math solving."
+        },
+        wants_quiz: {
+          type: "noul",
+          instructions: "Did the student explicitly ask for a quiz, test, drill, or practice questions? Answer no unless they asked to be tested."
+        }
+      });
 
       if (!p1) {
         if (explicitMaterialsAsk) {
@@ -2361,35 +2294,6 @@ Return ONLY valid JSON:
       pre.wantsMaterials = !pre.isMathSolve && (explicitMaterialsAsk || (!hadRecentExplore && (p1.wants_materials?.score ?? 0) >= 0.64));
       pre.wantsFlashcards = !pre.isMathSolve && (explicitCardsAsk || (!hadRecentCards && (p1.wants_flashcards?.score ?? 0) >= 0.74));
       pre.wantsQuiz = !pre.isMathSolve && (p1.wants_quiz?.score ?? 0) >= 0.62;
-      pre.wantsFollowups = !pre.isMathSolve && !pre.wantsQuiz && (p1.wants_followups?.score ?? 0) >= 0.56;
-
-      // Build student weakness/mistake awareness whisper (friendly subject names only, never raw codes)
-      const FRIENDLY_SUBJECTS: Record<string, string> = {
-        ANTH_1012: 'Anthropology', BIOL_1012: 'Biology', CHEM_1012: 'Chemistry',
-        ECON_1011: 'Economics', EMTE_1012: 'Emerging Technology', FLEN_1011: 'English',
-        GEES_1011: 'Geography', GLTR_1012: 'Global Affairs', HIST_1012: 'History',
-        INCL_1012: 'Inclusiveness', LOCT_1011: 'Logic', MATH_1011: 'Math',
-        MATH_1012: 'Math', MCIE_1012: 'Civics', MGMT_1012: 'Entrepreneurship',
-        PHYS_1011: 'Physics', PSYC_1011: 'Psychology', SPSC_1011: 'Physical Fitness'
-      };
-      const normCode = (c: string) => String(c || '').toUpperCase().replace(/\s+/g, '_');
-      const toSubject = (c: string) => FRIENDLY_SUBJECTS[normCode(c)] || String(c || '');
-      const cleanTopicTag = (t: string) => String(t || '').replace(/^[⚡🏛️\s]+(?:Quick Quiz\s*•\s*)?/i, '').trim();
-      const targetNorm = pre.courseCode ? normCode(pre.courseCode) : null;
-      const matchingWeak = (studentStats.weaknesses || []).filter((w: any) => !targetNorm || normCode(w.course_code) === targetNorm).slice(0, 2);
-      const matchingMistakes = (studentStats.mistakes || []).filter((m: any) => !targetNorm || normCode(m.course_code) === targetNorm).slice(0, 2);
-      if (matchingWeak.length > 0 || matchingMistakes.length > 0) {
-        const topSpot = matchingWeak[0]
-          ? `${toSubject(matchingWeak[0].course_code)} (${cleanTopicTag(matchingWeak[0].topic_tag)})`
-          : `${toSubject(matchingMistakes[0].course_code)} (${cleanTopicTag(matchingMistakes[0].reference_info || 'recent exam questions')})`;
-        if (!pre.needsTextbook && !pre.courseCode) {
-          pre.studentWeakNotes = `GENTLE GREETING OPENER RULE: Keep your greeting VERY short and casual (2-3 brief lines max). Do NOT start lecturing, defining terms, or explaining specific questions yet! Just greet briefly, casually ask if they want to work on ${topSpot} that tripped them up last time or study something else today, and end with 2-3 quick tap options on separate lines using [CHOICE: Label | Prompt] (never mention internal course codes or databases).`;
-        } else if (pre.courseCode) {
-          const weakLines = matchingWeak.map((w: any) => `${cleanTopicTag(w.topic_tag)} (${w.accuracy_percentage}% accuracy)`).join('; ');
-          const missLines = matchingMistakes.map((m: any) => `"${String(m.front || '').slice(0, 140)}"`).join(' | ');
-          pre.studentWeakNotes = `STUDENT BLIND SPOTS IN ${toSubject(pre.courseCode)}: ${weakLines ? `${weakLines}. ` : ''}${missLines ? `Recently missed: ${missLines}. ` : ''}Subtly reinforce these exam traps only if they overlap with today's topic.`;
-        }
-      }
 
       // Pass 2: Parallel Book Fetch + Groq Query Rewriter (openai/gpt-oss-20b)
       const tocKeyToNode = new Map<string, { title: string; label: string }>();
@@ -4810,17 +4714,11 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             if (preflight.wantsQuiz) {
               sys += `\n\nINLINE QUIZ STUB:\n- A ${preflight.requestedCount}-question quiz is being prepared automatically in the background. Write a brief 1-2 sentence intro and place [QUIZ_0] ONCE on its own line where the quiz should appear. Do NOT write the quiz questions yourself in text.`;
             }
-            if (preflight.wantsFollowups) {
-              sys += `\n\nDYNAMIC NEXT-STEP BUTTONS:\n- At the very end of your response (after everything else), add exactly 2 ultra-short, topic-specific next-step suggestions on separate lines using:\n[NEXT: Short Button Label (2-5 words) | Full natural prompt to send if the student taps it]\nWrite both the label and prompt in the exact language of this reply (${isAmharicChat ? 'Amharic' : 'English'}). Make them directly relevant to what you just explained—never generic.`;
-            }
             return sys;
           };
 
           const buildPreflightContextBrief = () => {
             const notes: string[] = [];
-            if (preflight.studentWeakNotes) {
-              notes.push(preflight.studentWeakNotes);
-            }
             if (preflight.tocSummary && preflight.courseCode) {
               notes.push(`SYLLABUS OUTLINE FOR ${preflight.courseCode} (already loaded):\n${preflight.tocSummary}`);
             }
@@ -4878,15 +4776,13 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
           }
 
           const dynamicChoices: Array<{ label: string; prompt: string }> = [];
-          const dynamicFollowups: Array<{ label: string; prompt: string }> = [];
           const streamTagFilter = createStreamTagFilter(
             (safeDelta) => {
               finalText += safeDelta;
               sendEvent('chunk', { delta: safeDelta });
             },
-            (kind, item) => {
-              if (kind === 'choice') dynamicChoices.push(item);
-              else dynamicFollowups.push(item);
+            (item) => {
+              dynamicChoices.push(item);
             }
           );
 
@@ -5313,9 +5209,6 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
 
           if (dynamicChoices.length > 0) {
             inlineA2uiSurfaces.push(buildChoicesA2uiSurface(dynamicChoices, inlineA2uiSurfaces.length));
-          }
-          if (dynamicFollowups.length > 0) {
-            inlineA2uiSurfaces.push(buildFollowupActionsA2uiSurface(dynamicFollowups, inlineA2uiSurfaces.length));
           }
           const kindOrder: Record<string, number> = { media: 0, custom: 1, choices: 2, explore: 3, actions: 4 };
           inlineA2uiSurfaces.sort((a: any, b: any) => (kindOrder[a?.kind] ?? 5) - (kindOrder[b?.kind] ?? 5));
