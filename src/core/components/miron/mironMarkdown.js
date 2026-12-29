@@ -41,9 +41,86 @@ export const renderMironMarkdown = (content) => {
         html = html.split(key).join(katexHtml);
     });
 
+    // 4.5 Upgrade pure Markdown patterns into rich UI elements (Callout cards, Tap-to-Reveal, Step badges)
+    if (typeof document !== 'undefined') {
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = html;
+
+        wrapper.querySelectorAll('blockquote').forEach((bq) => {
+            const firstStrong = bq.querySelector('p:first-child > strong:first-child');
+            if (!firstStrong) return;
+            const rawLabel = (firstStrong.textContent || '').trim();
+            const cleanLabel = rawLabel.replace(/[:\-–—]+$/, '').trim();
+            const lower = cleanLabel.toLowerCase();
+
+            if (/^(reveal answer|check answer|show answer|answer|tap to reveal|መልስ|መልሱን እይ)/i.test(lower)) {
+                const details = document.createElement('details');
+                details.className = 'miron-reveal';
+                const summary = document.createElement('summary');
+                summary.innerHTML = `<i class="fa-solid fa-eye"></i><span>${cleanLabel || 'Tap to reveal answer'}</span>`;
+                const body = document.createElement('div');
+                body.className = 'miron-reveal-body';
+                firstStrong.remove();
+                const firstP = bq.querySelector('p:first-child');
+                if (firstP) firstP.innerHTML = firstP.innerHTML.replace(/^[\s:–—-]+/, '');
+                while (bq.firstChild) body.appendChild(bq.firstChild);
+                details.appendChild(summary);
+                details.appendChild(body);
+                bq.replaceWith(details);
+                return;
+            }
+
+            let tone = null;
+            let icon = 'fa-sparkles';
+            if (/^(exam tip|pro tip|tip|study tip|የፈተና ነጥብ|ጠቃሚ ምክር)/i.test(lower)) {
+                tone = 'is-gold';
+                icon = 'fa-lightbulb';
+            } else if (/^(warning|common trap|exam trap|trap|caution|watch out|mistake|ጥንቃቄ|ስህተት)/i.test(lower)) {
+                tone = 'is-warn';
+                icon = 'fa-triangle-exclamation';
+            } else if (/^(key rule|key formula|core law|rule|formula|definition|ዋና ህግ|ቀመር)/i.test(lower)) {
+                tone = 'is-teal';
+                icon = 'fa-bolt';
+            } else if (/^(example|worked example|real-life example|ምሳሌ)/i.test(lower)) {
+                tone = 'is-example';
+                icon = 'fa-flask';
+            }
+
+            if (tone) {
+                bq.classList.add('miron-callout', tone);
+                const badge = document.createElement('div');
+                badge.className = 'miron-callout-header';
+                badge.innerHTML = `<i class="fa-solid ${icon}"></i><span>${cleanLabel}</span>`;
+                firstStrong.remove();
+                const firstP = bq.querySelector('p:first-child');
+                if (firstP) {
+                    firstP.innerHTML = firstP.innerHTML.replace(/^[\s:–—-]+/, '');
+                    if (!firstP.textContent?.trim() && !firstP.querySelector('*')) firstP.remove();
+                }
+                bq.insertBefore(badge, bq.firstChild);
+            }
+        });
+
+        wrapper.querySelectorAll('h3, h4').forEach((h) => {
+            const txt = (h.textContent || '').trim();
+            if (/^(?:step|part|ደረጃ)\s*\d+\b/i.test(txt)) {
+                h.classList.add('miron-step-heading');
+            }
+        });
+
+        wrapper.querySelectorAll('ul').forEach((ul) => {
+            if (ul.querySelector('input[type="checkbox"]')) {
+                ul.classList.add('miron-checklist');
+            }
+        });
+
+        html = wrapper.innerHTML;
+    }
+
     // 5. Sanitize HTML
     return DOMPurify.sanitize(html, {
         USE_PROFILES: { html: true, mathMl: true, svg: true },
-        ADD_ATTR: ['style', 'class', 'aria-hidden']
+        ADD_TAGS: ['details', 'summary'],
+        ADD_ATTR: ['style', 'class', 'aria-hidden', 'open', 'type', 'checked', 'disabled']
     });
 };
