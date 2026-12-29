@@ -294,6 +294,21 @@
     inset: 0;
     z-index: 2300;
 }
+.miron-inline-resource-portal {
+    position: fixed;
+    inset: 0;
+    z-index: 2350;
+    background: var(--bg-dark, #0b0d12);
+}
+
+.miron-inline-resource-loader {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent-teal, #42d7b8);
+}
 
 .miron-open-math-btn {
     margin-top: 12px;
