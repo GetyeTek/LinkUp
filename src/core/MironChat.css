@@ -718,6 +718,142 @@
 .theme-light .athena-bubble tbody tr:nth-child(even) {
     background: #f8fafc;
 }
+/* --- MARKDOWN-ALIGNED STRUCTURED UI (CALLOUTS, REVEAL BOXES, STEPS, CHECKLISTS) --- */
+.athena-bubble blockquote.miron-callout {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+}
+
+.miron-callout-header {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--accent-teal, #42d7b8);
+}
+
+.athena-bubble blockquote.miron-callout.is-gold {
+    border-left-color: #f1c40f;
+    background: linear-gradient(135deg, rgba(241, 196, 15, 0.11), rgba(22, 24, 32, 0.88));
+    border-color: rgba(241, 196, 15, 0.24);
+    border-left-width: 3px;
+}
+.athena-bubble blockquote.miron-callout.is-gold .miron-callout-header { color: #f1c40f; }
+
+.athena-bubble blockquote.miron-callout.is-warn {
+    border-left-color: #ffab40;
+    background: linear-gradient(135deg, rgba(255, 171, 64, 0.11), rgba(22, 24, 32, 0.88));
+    border-color: rgba(255, 171, 64, 0.24);
+    border-left-width: 3px;
+}
+.athena-bubble blockquote.miron-callout.is-warn .miron-callout-header { color: #ffab40; }
+
+.athena-bubble blockquote.miron-callout.is-example {
+    border-left-color: #60a5fa;
+    background: linear-gradient(135deg, rgba(96, 165, 250, 0.1), rgba(22, 24, 32, 0.88));
+    border-color: rgba(96, 165, 250, 0.24);
+    border-left-width: 3px;
+}
+.athena-bubble blockquote.miron-callout.is-example .miron-callout-header { color: #60a5fa; }
+
+.theme-light .athena-bubble blockquote.miron-callout.is-gold {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), #fffbeb);
+    border-color: rgba(245, 158, 11, 0.3);
+}
+.theme-light .athena-bubble blockquote.miron-callout.is-warn {
+    background: linear-gradient(135deg, rgba(249, 115, 22, 0.1), #fff7ed);
+    border-color: rgba(249, 115, 22, 0.3);
+}
+.theme-light .athena-bubble blockquote.miron-callout.is-example {
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.08), #eff6ff);
+    border-color: rgba(59, 130, 246, 0.28);
+}
+
+.athena-bubble details.miron-reveal {
+    margin: 12px 0;
+    border-radius: 12px;
+    border: 1px solid rgba(66, 215, 184, 0.26);
+    background: rgba(66, 215, 184, 0.06);
+    overflow: hidden;
+}
+
+.athena-bubble details.miron-reveal summary {
+    padding: 10px 14px;
+    cursor: pointer;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--accent-teal, #42d7b8);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    list-style: none;
+    user-select: none;
+}
+
+.athena-bubble details.miron-reveal summary::-webkit-details-marker { display: none; }
+
+.athena-bubble details.miron-reveal[open] summary {
+    border-bottom: 1px solid rgba(66, 215, 184, 0.16);
+    background: rgba(66, 215, 184, 0.1);
+}
+
+.miron-reveal-body {
+    padding: 11px 14px;
+    font-size: 0.92rem;
+    line-height: 1.55;
+}
+
+.athena-bubble .miron-step-heading {
+    margin: 16px 0 8px 0;
+    padding: 6px 12px;
+    border-left: 3px solid var(--accent-teal, #42d7b8);
+    background: rgba(66, 215, 184, 0.08);
+    border-radius: 0 10px 10px 0;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: #e8eaed;
+}
+
+.athena-bubble ul.miron-checklist {
+    list-style: none;
+    margin-left: 0;
+    padding-left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.athena-bubble ul.miron-checklist li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 10px;
+    padding: 8px 11px;
+    margin-bottom: 0;
+}
+
+.athena-bubble ul.miron-checklist input[type="checkbox"] {
+    accent-color: #42d7b8;
+    margin-top: 4px;
+    flex-shrink: 0;
+}
+
+.theme-light .athena-bubble .miron-step-heading {
+    background: rgba(20, 184, 166, 0.08);
+    color: #0f172a;
+}
+
+.theme-light .athena-bubble ul.miron-checklist li {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+}
 
 
 
