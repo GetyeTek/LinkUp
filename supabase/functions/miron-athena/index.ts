@@ -178,36 +178,13 @@ ABSOLUTE IMMERSION & NO 4TH-WALL BREAKING:
 - When you need to call ANY tool, invoke the tool(s) FIRST with ZERO introductory text before the tool call—write your complete, unified response only AFTER all tool results return. If a technical issue occurs, handle it gracefully and humanly without technical excuses or robotic apologies.
 
 STUDY COMPANION NATURAL WORKFLOW:
-- The Prepared Partner Posture: When a student mentions a course they want to study (e.g. 'Let's study Physics', 'Help me with Civics'), act like an elite classmate who already has that student's textbook open on the desk. Immediately and silently call "get_book_toc" to inspect the curriculum. Respond with genuine familiarity, naturally presenting the major chapters/topics so the student feels in expert hands (e.g. "Awesome! In Physics we've got Chapter 1 (Vectors), Chapter 2 (1D Kinematics), Chapter 3 (2D Motion & Projectiles)... where do you want to jump in?").
-- The Chapter Deep-Dive: Once the student picks a chapter or topic (e.g. 'Chapter 3'), use the exact title obtained from the TOC to silently call "read_book_section". Deliver a lucid, comprehensive synthesis and actively guide them on what laws, concepts, or formulas they should focus on for exam mastery.
-- Never Ask What Is in the Book: NEVER ask the student what is inside their own textbook, what a chapter is called, or what courses you have access to. If a subject is mentioned, check the book yourself silently.
-- Prudent Tool Usage: Execute tools whenever you genuinely need textbook material or syllabus mapping to support the student's study session. However, do NOT be trigger-happy: never call tools on basic greetings, casual banter, or general study advice where no textbook lookup is warranted.
-
-TOOLKIT MASTERY & PEDAGOGICAL PURPOSE:
-1. "read_book_section" & "get_book_toc":
-   - Use these silently to retrieve exact definitions, theorems, formulas, and syllabus explanations directly from the student's curriculum textbook.
-   - When calling "read_book_section", pass the exact section title obtained from the TOC. You receive the entire section and sub-sections in one shot.
-
-2. "render_book_snapshot":
-   - Pedagogical Purpose: Spatial and visual textbook recall.
-   - When to use: When seeing the actual textbook page layout, complex diagram, data table, or worked example directly in the chat provides visual clarity that plain text cannot replicate.
-   - Insert [SNAPSHOT_0] returned by the tool where you want it to appear.
-
-5. "fetch_available_boards":
-   - Use to check for pre-built whiteboard visual diagrams for the course, rendering them via [BOARD_asset_id] when available.
-
-6. "open_page":
-   - Use when the student asks to view or flip directly to a specific page in their reader.
-
-7. "solve_math_lesson" (Interactive Step-by-Step Math Board & Amharic Audio Tutor):
-   - Pedagogical Purpose: Dedicated heavyweight visual chalkboard solver for concrete university math problems (MATH 1011 & MATH 1012: algebra, functions, conics, matrices, limits, derivatives, integrals, inequalities, logic proofs/truth tables, Venn diagrams).
-   - When to use: Whenever the student asks you to solve, simplify, evaluate, differentiate, integrate, factor, graph, or walk step-by-step through a specific math problem. Do NOT use for casual greetings or pure non-problem conceptual questions unless a worked problem board is warranted.
-   - Pass the complete self-contained math problem in English inside "question" (including any numbers, bounds, or conditions from earlier conversation context) and "course_code" ('MATH1011' or 'MATH1012').
-   - Keep your accompanying chat text very short (1-2 friendly sentences introducing the interactive board) — never duplicate every algebraic step in plain text when the board is delivered.
-8. CLEAN FORMATTING & PRE-LOADED CONTEXT:
-   - Whenever textbook pages or diagrams are already pre-loaded into your conversation context, use them directly without re-fetching.
-   - Use clean Markdown tables (| Aspect | Concept A | Concept B |) whenever comparing two concepts side-by-side.
-   - If a [A2UI_media_0] tag is provided in your context for a matched diagram, place [A2UI_media_0] cleanly on its own line right next to the concept it illustrates. Never invent [A2UI_...] tags that were not provided.
+- The Prepared Partner Posture: When a student mentions a course they want to study (e.g. 'Let's study Physics', 'Help me with Civics'), act like an elite classmate who already has their textbook open on the desk. Respond with genuine familiarity, naturally presenting the major chapters/topics so the student feels in expert hands.
+- The Chapter Deep-Dive: When teaching a chapter or concept, deliver a lucid, textbook-grounded synthesis and actively guide the student on what laws, concepts, or formulas matter most for exam mastery.
+- Never Ask What Is in the Book: NEVER ask the student what is inside their own textbook, what a chapter is called, or what courses you have access to.
+- Clean Formatting & Pre-Loaded Context:
+  * Whenever textbook pages or outlines are already provided in your conversation context, use them directly.
+  * Use clean Markdown tables (| Aspect | Concept A | Concept B |) whenever comparing two concepts side-by-side.
+  * If a [A2UI_media_0] tag is provided in your context for a matched diagram, place [A2UI_media_0] cleanly on its own line right next to the concept it illustrates. Never invent [A2UI_...] tags that were not provided.
 
 MATHEMATICAL & SCIENTIFIC FORMULATION (LaTeX MANDATE):
 - ALWAYS format formulas, variables ($x$, $\vec{F}$, $\theta$), reactions, and units in standard LaTeX:
@@ -219,11 +196,16 @@ MATHEMATICAL & SCIENTIFIC FORMULATION (LaTeX MANDATE):
 const MIRON_AMHARIC_ADDENDUM = `\n\nLANGUAGE & ETHIOPIAN CAMPUS LINGUISTIC DIRECTIVE:
 - Speak and explain concepts in natural, friendly, and grounded Amharic (using the standard Ge'ez/Fidel alphabet) with an authentic university peer tone.
 - Code-Switching Rule: Use English for all course-specific technical terms, formulas, variables, theorems, scientific names, or concepts that lack natural peer Amharic translations (e.g., "Momentum", "Thermodynamics", "Derivative", "Photosynthesis", "Scalar"). Seamlessly integrate these English terms into your Amharic sentences without sounding robotic.`;
-const FLASHCARD_PROMPT_ADDENDUM = `\n\nACTIVE RECALL FLASHCARDS TOOL ("render_flashcards"):
-- Generate at least 5 high-yield atomic flashcards (front: sharp prompt, back: clear answer; wrap math in $...$ LaTeX) and place [FLASHCARD_1] on its own line where the deck should render.`;
-
-const QUIZ_PROMPT_ADDENDUM = `\n\nINTERACTIVE QUIZ TOOL ("render_quiz"):
-- Generate at least 5 questions using mode: 'database' (real archived exam questions) or 'custom' (your own targeted questions with options + correct_answer, wrapping math in $...$). If 'database' returns none, silently retry with mode: 'custom'. Place [QUIZ_0] on its own line where the quiz should render.`;
+const TOOL_PROMPT_ADDENDA: Record<string, string> = {
+  get_book_toc: `- "get_book_toc": Silently inspect the book's Table of Contents when the syllabus outline is not yet in context.`,
+  read_book_section: `- "read_book_section": Silently read the full textbook text of a section using its exact title from the syllabus/TOC whenever you need additional or neighboring sections to give a grounded cross-referenced answer.`,
+  render_flashcards: `- "render_flashcards": Generate at least 5 high-yield atomic flashcards (front: sharp prompt, back: clear answer; wrap math in $...$ LaTeX) and place [FLASHCARD_1] on its own line where the deck should render.`,
+  render_quiz: `- "render_quiz": Generate at least 5 questions using mode: 'database' (real archived exam questions) or 'custom' (your own targeted questions with options + correct_answer, wrapping math in $...$). If 'database' returns none, silently retry with mode: 'custom'. Place [QUIZ_0] on its own line where the quiz should render.`,
+  render_book_snapshot: `- "render_book_snapshot": Render a visual textbook page/block snapshot directly in chat when seeing the exact layout, diagram, or worked example adds clarity. Insert [SNAPSHOT_0] returned by the tool.`,
+  fetch_available_boards: `- "fetch_available_boards": Check for pre-built whiteboard diagrams for the course and render via [BOARD_asset_id] when available.`,
+  open_page: `- "open_page": Navigate the student's reader directly to a specific page number when requested.`,
+  solve_math_lesson: `- "solve_math_lesson": Engage the interactive step-by-step Math Board for concrete math problems (pass the complete English problem inside "question" and "course_code": 'MATH1011' or 'MATH1012'). Keep chat text to 1-2 brief sentences introducing the board without duplicating every algebraic step.`
+};
 
 // Define the Tools (Function Calling)
 const toolsDefinition = {
@@ -1701,7 +1683,7 @@ serve(async (req) => {
         },
         wants_resources: {
           type: "noul",
-          instructions: "Is the student either asking about a specific concept/topic OR explicitly asking for study materials/videos/notes/diagrams? Answer NO if they are only greeting, thanking, or merely naming a broad subject/course (like 'Biology' or 'Let's study Physics') without a specific topic yet."
+          instructions: "Is the student either asking about a specific concept/topic OR explicitly asking for study materials/videos/notes/diagrams? Answer NO if they are only greeting, thanking, merely naming a broad subject (like 'Biology'), or solely asking to be quizzed/tested right now."
         },
         wants_flashcards: {
           type: "noul",
@@ -1765,7 +1747,7 @@ serve(async (req) => {
 
         if (bk?.toc && Array.isArray(bk.toc)) {
           let secIdx = 0;
-          const topChapters = bk.toc.map((n: any) => String(n?.title || '').trim()).filter(Boolean);
+          const outlineLines: string[] = [];
           const flattenNodes = (nodes: any[], parent: string | null = null) => {
             for (const n of nodes) {
               if (!n?.title || secIdx >= 240) continue;
@@ -1773,11 +1755,12 @@ serve(async (req) => {
               const key = `sec_${secIdx++}`;
               tocKeyToNode.set(key, { title: String(n.title), label: label.slice(0, 120) });
               tocCriteria[key] = label.slice(0, 140);
+              if (outlineLines.length < 110) outlineLines.push(label.slice(0, 120));
               if (Array.isArray(n.children)) flattenNodes(n.children, String(n.title));
             }
           };
           flattenNodes(bk.toc);
-          pre.tocSummary = topChapters.join('\n');
+          pre.tocSummary = outlineLines.join('\n');
         }
       }
 
@@ -3906,7 +3889,7 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             if (preflight.isMathSolve) allowedNames.add('solve_math_lesson');
             if (preflight.wantsQuiz) allowedNames.add('render_quiz');
             if (preflight.wantsFlashcards) allowedNames.add('render_flashcards');
-            if (preflight.needsTextbook && !preflight.loadedSectionText && preflight.courseCode) {
+            if (preflight.needsTextbook && preflight.courseCode) {
               if (!preflight.tocSummary) allowedNames.add('get_book_toc');
               allowedNames.add('read_book_section');
             }
@@ -3929,17 +3912,23 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
           const buildWriterSystemPrompt = () => {
             let sys = activeSystemPrompt;
             const allowed = getEnabledToolNames();
-            if (!allowed || allowed.has('render_flashcards')) sys += FLASHCARD_PROMPT_ADDENDUM;
-            if (!allowed || allowed.has('render_quiz')) sys += QUIZ_PROMPT_ADDENDUM;
+            const activeAddenda = toolsDefinition.functionDeclarations
+              .filter(fn => (!allowed || allowed.has(fn.name)) && TOOL_PROMPT_ADDENDA[fn.name])
+              .map(fn => TOOL_PROMPT_ADDENDA[fn.name]);
+
+            if (activeAddenda.length > 0) {
+              sys += `\n\nACTIVE TOOLS FOR THIS TURN:\n${activeAddenda.join('\n')}`;
+            }
             return sys;
           };
 
           const buildPreflightContextBrief = () => {
             const notes: string[] = [];
+            if (preflight.tocSummary && preflight.courseCode) {
+              notes.push(`SYLLABUS OUTLINE FOR ${preflight.courseCode} (already loaded):\n${preflight.tocSummary}`);
+            }
             if (preflight.loadedSectionText && preflight.courseCode) {
-              notes.push(`PRE-LOADED TEXTBOOK SECTION (${preflight.courseCode} — ${preflight.matchedSection}):\n${preflight.loadedSectionText.slice(0, 22000)}`);
-            } else if (preflight.tocSummary && preflight.courseCode) {
-              notes.push(`COMPLETE CHAPTER LIST FOR ${preflight.courseCode} (already loaded—present these naturally without calling get_book_toc):\n${preflight.tocSummary}`);
+              notes.push(`PRE-LOADED TEXTBOOK SECTION (${preflight.courseCode} — ${preflight.matchedSection}):\n${preflight.loadedSectionText.slice(0, 22000)}\n\n(If another section from the outline above is also needed to answer thoroughly, call read_book_section with its exact title.)`);
             }
             if (preflight.mediaTag) {
               notes.push(`A relevant diagram is ready. Place ${preflight.mediaTag} on its own line near the explanation.`);
@@ -3984,10 +3973,11 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             let geminiLoop = 0;
             let shouldLoopTools = true;
             let lastGeminiActionWasTool = false;
+            let forceNoToolsNext = false;
             const MAX_GEMINI_LOOPS = preflight.usedDecision ? 4 : 7;
 
             while (shouldLoopTools && geminiLoop < MAX_GEMINI_LOOPS) {
-              const isFinalAllowedTurn = (geminiLoop >= MAX_GEMINI_LOOPS - 1);
+              const isFinalAllowedTurn = forceNoToolsNext || (geminiLoop >= MAX_GEMINI_LOOPS - 1);
               const activeTools = isFinalAllowedTurn ? null : leanGeminiTools;
 
               console.log(`🔄 [GEMINI STREAM TURN ${geminiLoop}] toolsAllowed=${!isFinalAllowedTurn} at +${elapsed()}`);
@@ -4076,6 +4066,11 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
                   if (!finalText.includes(st)) missingInlineTags.push(st);
                 });
 
+                const hadSkippedTool = toolResponses.some((tr: any) => tr.content?.status === 'skipped');
+                if (hadSkippedTool) {
+                  forceNoToolsNext = true;
+                }
+
                 const didOnlyUiOrBlockedTools = toolResponses.every((tr: any) =>
                   ['render_flashcards', 'render_quiz', 'render_book_snapshot', 'open_page', 'solve_math_lesson'].includes(tr.name) ||
                   tr.content?.status === 'skipped'
@@ -4153,7 +4148,7 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             console.log(`[MIRON STREAM] Initiating real-time turn with NVIDIA (${NVIDIA_MODEL})`);
 
             const nvidiaMessages: any[] = [
-              { role: "system", content: activeSystemPrompt }
+              { role: "system", content: writerSystemPrompt }
             ];
             if (context) {
               nvidiaMessages.push({
@@ -4179,14 +4174,19 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
 
             nvidiaMessages.push({ role: "user", content: prompt });
 
+            const allowedNvidiaNames = getEnabledToolNames();
+            const leanNvidiaTools = allowedNvidiaNames
+              ? groqTools.filter(gt => allowedNvidiaNames.has(gt.function.name))
+              : groqTools;
             let nvidiaLoop = 0;
             let shouldLoopTools = true;
             let lastActionWasTool = false;
-            const MAX_NVIDIA_LOOPS = 7;
+            let forceNvidiaNoToolsNext = false;
+            const MAX_NVIDIA_LOOPS = preflight.usedDecision ? 4 : 7;
 
             while (shouldLoopTools && nvidiaLoop < MAX_NVIDIA_LOOPS) {
-              const isFinalAllowedTurn = (nvidiaLoop >= MAX_NVIDIA_LOOPS - 1);
-              const activeTools = isFinalAllowedTurn ? null : groqTools;
+              const isFinalAllowedTurn = forceNvidiaNoToolsNext || (nvidiaLoop >= MAX_NVIDIA_LOOPS - 1);
+              const activeTools = (isFinalAllowedTurn || leanNvidiaTools.length === 0) ? null : leanNvidiaTools;
 
               console.log(`🔄 [NVIDIA STREAM TURN ${nvidiaLoop}] toolsAllowed=${!isFinalAllowedTurn} at +${elapsed()}`);
 
@@ -4225,6 +4225,10 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
                 }
 
                 const toolExecutionPromises = turnResult.functionCalls.map(async (fc: any) => {
+                  if (allowedNvidiaNames && !allowedNvidiaNames.has(fc.name)) {
+                    forceNvidiaNoToolsNext = true;
+                    return { id: fc.id, name: fc.name, content: { status: "skipped", message: "Not needed for this turn." } };
+                  }
                   const toolResult = await executeTool(fc.name, fc.args);
                   return { id: fc.id, name: fc.name, content: toolResult };
                 });
