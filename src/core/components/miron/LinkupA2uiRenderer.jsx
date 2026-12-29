@@ -36,6 +36,36 @@ class A2uiSurfaceErrorBoundary extends React.Component {
 const LinkupA2uiSurfaceCard = ({ surfaceSpec, onAction, onOpenStudyItem, onZoomMedia }) => {
     const actionRef = useRef(onAction);
     actionRef.current = onAction;
+    const [exploreExpanded, setExploreExpanded] = useState(false);
+
+    const exploreTotalCount = useMemo(() => {
+        if (surfaceSpec?.kind !== 'explore') return 0;
+        const msgs = Array.isArray(surfaceSpec?.messages) ? surfaceSpec.messages : [];
+        const upd = msgs.find((m) => Array.isArray(m?.updateComponents?.components));
+        const root = upd?.updateComponents?.components?.find((c) => c?.id === 'root');
+        return Array.isArray(root?.children) ? root.children.length : 0;
+    }, [surfaceSpec]);
+
+    const hasExploreOverflow = surfaceSpec?.kind === 'explore' && exploreTotalCount > 3;
+
+    const effectiveMessages = useMemo(() => {
+        const msgs = Array.isArray(surfaceSpec?.messages) ? surfaceSpec.messages : [];
+        if (!hasExploreOverflow || exploreExpanded) return msgs;
+        return msgs.map((m) => {
+            if (!Array.isArray(m?.updateComponents?.components)) return m;
+            return {
+                ...m,
+                updateComponents: {
+                    ...m.updateComponents,
+                    components: m.updateComponents.components.map((c) =>
+                        c?.id === 'root' && Array.isArray(c.children)
+                            ? { ...c, children: c.children.slice(0, 3) }
+                            : c
+                    )
+                }
+            };
+        });
+    }, [surfaceSpec, hasExploreOverflow, exploreExpanded]);
 
     const processor = useMemo(() => {
         return new MessageProcessor(
@@ -44,7 +74,7 @@ const LinkupA2uiSurfaceCard = ({ surfaceSpec, onAction, onOpenStudyItem, onZoomM
                 actionRef.current?.(action);
             }
         );
-    }, [surfaceSpec?.id]);
+    }, [surfaceSpec?.id, exploreExpanded]);
 
     const [surfaces, setSurfaces] = useState([]);
 
@@ -53,10 +83,9 @@ const LinkupA2uiSurfaceCard = ({ surfaceSpec, onAction, onOpenStudyItem, onZoomM
         const subCreate = processor.onSurfaceCreated(sync);
         const subDelete = processor.onSurfaceDeleted(sync);
 
-        const msgs = Array.isArray(surfaceSpec?.messages) ? surfaceSpec.messages : [];
-        if (msgs.length > 0) {
+        if (effectiveMessages.length > 0) {
             try {
-                processor.processMessages(msgs);
+                processor.processMessages(effectiveMessages);
                 sync();
             } catch (err) {
                 console.warn('[LinkupA2ui] processMessages error:', err?.message || err);
@@ -67,7 +96,7 @@ const LinkupA2uiSurfaceCard = ({ surfaceSpec, onAction, onOpenStudyItem, onZoomM
             subCreate.unsubscribe();
             subDelete.unsubscribe();
         };
-    }, [processor, surfaceSpec]);
+    }, [processor, effectiveMessages]);
 
     const hostValue = useMemo(
         () => ({ onOpenStudyItem, onZoomMedia }),
@@ -77,6 +106,8 @@ const LinkupA2uiSurfaceCard = ({ surfaceSpec, onAction, onOpenStudyItem, onZoomM
     if (!surfaces || surfaces.length === 0) return null;
 
     const kindCls = surfaceSpec?.kind ? `kind-${surfaceSpec.kind}` : '';
+    const isAmharicExplore = /[\u1200-\u137F]/.test(surfaceSpec?.headerTitle || '');
+    const remainingCount = Math.max(0, exploreTotalCount - 3);
 
     return (
         <A2uiSurfaceErrorBoundary>
@@ -92,6 +123,22 @@ const LinkupA2uiSurfaceCard = ({ surfaceSpec, onAction, onOpenStudyItem, onZoomM
                         {surfaces.map((surface) => (
                             <A2uiSurface key={surface.id} surface={surface} />
                         ))}
+                        {hasExploreOverflow && (
+                            <button
+                                type="button"
+                                className="la2-explore-toggle"
+                                onClick={() => setExploreExpanded((v) => !v)}
+                            >
+                                <span>
+                                    {exploreExpanded
+                                        ? (isAmharicExplore ? 'ያነሱ አሳይ' : 'Show less')
+                                        : (isAmharicExplore
+                                            ? `ተጨማሪ ${remainingCount} ግብዓቶችን አሳይ`
+                                            : `Show ${remainingCount} more resource${remainingCount === 1 ? '' : 's'}`)}
+                                </span>
+                                <i className={`fa-solid fa-chevron-${exploreExpanded ? 'up' : 'down'}`}></i>
+                            </button>
+                        )}
                     </div>
                 </MarkdownComponentContext.Provider>
             </LinkupA2uiHostContext.Provider>
