@@ -181,6 +181,7 @@ ABSOLUTE IMMERSION & NO 4TH-WALL BREAKING:
 STUDY COMPANION NATURAL WORKFLOW:
 - The Prepared Partner Posture: When a student mentions a course they want to study (e.g. 'Let's study Physics', 'Help me with Civics'), act like an elite classmate who already has their textbook open on the desk. Respond with genuine familiarity, naturally presenting the major chapters/topics so the student feels in expert hands.
 - The Chapter Deep-Dive: When teaching a chapter or concept, deliver a lucid, textbook-grounded synthesis and actively guide the student on what laws, concepts, or formulas matter most for exam mastery.
+- Gentle Quiz Nudge: After finishing a substantial explanation or multi-concept deep dive (when no interactive quiz is already attached), casually ask at the end if they'd like a quick quiz to test themselves on it.
 - Never Ask What Is in the Book: NEVER ask the student what is inside their own textbook, what a chapter is called, or what courses you have access to.
 - Clean Formatting & Pre-Loaded Context:
   * Whenever textbook pages or outlines are already provided in your conversation context, use them directly.
@@ -983,13 +984,16 @@ serve(async (req) => {
     mark('profile_done');
     const isPro = Boolean(userProfile?.is_pro && (!userProfile?.pro_expires_at || new Date(userProfile.pro_expires_at) > new Date()));
 
+    const hasPriorHistory = Array.isArray(history) && history.length > 0;
     const rawName = userProfile?.full_name || name || user?.user_metadata?.full_name || '';
     const studentFirstName = rawName ? rawName.trim().split(' ')[0] : '';
     let identityDirective = '';
-    if (studentFirstName) {
-      identityDirective = `\n\nSTUDENT NAME & PERSONAL ADDRESS:
-- The student's name is ${studentFirstName}. Use their name SPARINGLY—at most once on a fresh greeting or a rare encouraging moment. NEVER include their name in every reply (most replies should not use their name at all).
-- GREETING RULE: ONLY greet on the VERY FIRST message of an empty conversation, and keep greetings super short and relaxed (1-2 brief sentences). If there is already prior chat history, NEVER greet again—jump straight into answering.`;
+    if (!hasPriorHistory && studentFirstName) {
+      identityDirective = `\n\nSTUDENT NAME & GREETING:
+- This is the very first message of a fresh chat. You may greet ${studentFirstName} once, super short and relaxed (1-2 brief sentences).`;
+    } else if (hasPriorHistory) {
+      identityDirective = `\n\nONGOING CONVERSATION RULE:
+- There is already prior chat history. NEVER greet again and NEVER call the student by their first name—jump straight into helping.`;
     }
 
     const resolvedSex = (userProfile?.sex || sex || '').toLowerCase().trim();
@@ -1903,11 +1907,22 @@ Rules:
         ? `Avoid duplicating these existing exam questions: ${existingQuestions.map((q: any) => q.text).join(' | ').slice(0, 700)}.`
         : '';
       const sys = kind === 'flashcards'
-        ? `You are a university flashcard generator. Generate exactly ${count} atomic active-recall flashcards focused tightly on the student's specific concept/question and grounded strictly in the provided textbook/context.
+        ? `You are an elite Anki-style active-recall flashcard designer. Generate exactly ${count} ultra-crisp, short-answer memory cards grounded strictly in the provided textbook/context.
 ${langNote}
-Wrap ALL math formulas, variables, and scientific units in $...$ LaTeX.
+CRITICAL FLASHCARD DESIGN RULES (NEVER VIOLATE):
+1. SHORT BACKS ONLY: Every "back" MUST be a single concept name, term, formula, number, or ultra-short phrase (ideally 1 to 5 words—NEVER a full sentence or paragraph explanation!).
+2. CUE-TO-TERM / CLOZE STYLE: Put a sharp clue, scenario, or fill-in-the-blank on the "front" so the student has to actively recall the exact term or formula on the "back".
+   - BAD (NEVER DO THIS): Front: "What is perception?" | Back: "Perception is the psychological process by which the brain organizes and interprets sensory information."
+   - BAD (NEVER DO THIS): Front: "What is the difference between Red Herring and Straw Man?" | Back: "A red herring changes the subject while a straw man distorts the argument."
+   - GOOD: Front: "Which psychological process organizes and interprets raw sensory input into meaning?" | Back: "Perception"
+   - GOOD: Front: "Converting physical energy (light/sound) into neural impulses is called ___." | Back: "Transduction"
+   - GOOD: Front: "Which fallacy twists an opponent's claim into an easier target to attack?" | Back: "Straw Man"
+   - GOOD: Front: "Which fallacy distracts by shifting the discussion to a side topic?" | Back: "Red Herring"
+   - GOOD: Front: "Formula for kinetic energy?" | Back: "$E_k = \\frac{1}{2}mv^2$"
+3. ONE FACT PER CARD: Never ask to compare two things on one card—split comparisons into separate recall cards.
+4. Wrap ALL math formulas, variables, and scientific units in $...$ LaTeX.
 Return ONLY valid JSON:
-{"topic":"concise specific English topic title","flashcards":[{"front":"sharp prompt","back":"concise accurate answer","ref":"${code} • Key Concept"}]}`
+{"topic":"concise specific English topic title","flashcards":[{"front":"short cue or fill-in-the-blank prompt","back":"1-5 word exact answer","ref":"${code} • Key Concept"}]}`
         : `You are a university exam quiz generator. Generate exactly ${neededQuizCount} multiple-choice questions (4 options each) focused tightly on the student's specific concept/question and grounded strictly in the provided textbook/context.
 ${langNote}
 ${avoidNote}
@@ -2196,8 +2211,9 @@ Return ONLY valid JSON:
       const prevMironMsg = [...rawHistory].reverse().find((m: any) => m?.side === 'miron');
       const hadRecentExplore = Boolean(Array.isArray(prevMironMsg?.a2ui_surfaces) && prevMironMsg.a2ui_surfaces.some((s: any) => s?.kind === 'explore'));
       const hadRecentCards = Boolean(Array.isArray(prevMironMsg?.flashcards) && prevMironMsg.flashcards.length > 0);
-      const explicitMaterialsAsk = /(material|resource|video|note|cheat|diagram|image|deep dive|micro|ግብዓት|ማስታወሻ|ምስል|ቪዲዮ)/i.test(prompt);
-      const explicitCardsAsk = /(flashcard|flash card|cards|memoriz|ፍላሽ|ካርድ)/i.test(prompt);
+      const isQuizSubmission = /^\[Quiz Submission:/i.test(prompt.trim());
+      const explicitMaterialsAsk = !isQuizSubmission && /(material|resource|video|note|cheat|diagram|image|deep dive|micro|ግብዓት|ማስታወሻ|ምስል|ቪዲዮ)/i.test(prompt);
+      const explicitCardsAsk = !isQuizSubmission && /(flashcard|flash card|cards|memoriz|ፍላሽ|ካርድ)/i.test(prompt);
 
       const decisionInput = [
         recentCtx ? `RECENT CONVERSATION:\n${recentCtx.slice(-3600)}` : '',
@@ -2253,10 +2269,10 @@ Return ONLY valid JSON:
           type: "noul",
           instructions: "Would curated study resources (Amharic notes, cheat sheets, audio deep dives, micro-lessons) naturally elevate this moment—such as teaching a substantial chapter concept, starting a topic, student feeling stuck, or asking to review/study? Answer NO for greetings, 'thanks', pure math solving, or brief 1-line clarifications."
         },
-        wants_flashcards: {
-          type: "noul",
-          instructions: "Did the student explicitly ask for flashcards/memorization, OR is this a substantial explanation rich in key laws, formulas, definitions, or contrasting terms worth memorizing? Answer NO for greetings, thanks, quick clarifications ('explain simpler'), or pure math solving."
-        },
+                  wants_flashcards: {
+            type: "noul",
+            instructions: "Did the student explicitly ask for flashcards/memorization, OR is this an academic explanation, comparison, or deep-dive covering key terms, laws, formulas, definitions, or contrasting concepts worth memorizing? Answer NO for greetings, thanks, quiz submissions, pure math solving, or 1-word course names."
+          },
         wants_quiz: {
           type: "noul",
           instructions: "Did the student explicitly ask for a quiz, test, drill, or practice questions? Answer no unless they asked to be tested."
@@ -2289,10 +2305,10 @@ Return ONLY valid JSON:
       const pickedCourse = p1.course_code?.choice;
       pre.courseCode = (pickedCourse && pickedCourse !== 'NONE') ? pickedCourse : null;
       pre.isMathSolve = (p1.is_math_solve?.score ?? 0) >= 0.65;
-      pre.wantsDiagrams = !pre.isMathSolve && ((p1.wants_diagrams?.score ?? 0) >= 0.56 || explicitMaterialsAsk);
-      pre.wantsMaterials = !pre.isMathSolve && (explicitMaterialsAsk || (!pre.isBroadOverview && !hadRecentExplore && (p1.wants_materials?.score ?? 0) >= 0.66));
-      pre.wantsFlashcards = !pre.isMathSolve && (explicitCardsAsk || (!hadRecentCards && (p1.wants_flashcards?.score ?? 0) >= 0.74));
-      pre.wantsQuiz = !pre.isMathSolve && (p1.wants_quiz?.score ?? 0) >= 0.62;
+      pre.wantsDiagrams = !isQuizSubmission && !pre.isMathSolve && ((p1.wants_diagrams?.score ?? 0) >= 0.56 || explicitMaterialsAsk);
+      pre.wantsMaterials = !isQuizSubmission && !pre.isMathSolve && (explicitMaterialsAsk || (!pre.isBroadOverview && !hadRecentExplore && (p1.wants_materials?.score ?? 0) >= 0.66));
+      pre.wantsFlashcards = !isQuizSubmission && !pre.isMathSolve && (explicitCardsAsk || (!pre.isBroadOverview && !hadRecentCards && (p1.wants_flashcards?.score ?? 0) >= 0.62));
+      pre.wantsQuiz = !isQuizSubmission && !pre.isMathSolve && (p1.wants_quiz?.score ?? 0) >= 0.62;
 
       // Pass 2: Parallel Book Fetch + Groq Query Rewriter (openai/gpt-oss-20b)
       const tocKeyToNode = new Map<string, { title: string; label: string }>();
@@ -2456,7 +2472,7 @@ Return ONLY valid JSON:
       } else if (shouldRunRag && tocKeyToNode.size > 0) {
         console.log(`🔄 [RAG FALLBACK -> TOC] Running TOC section picker for ${pre.courseCode}`);
         const tocDecision = await callGeminiDecision(
-          `Course: ${pre.courseCode}\nQuery: ${effectiveRagQuery}\nStudent message: ${prompt}`,
+          `Course: ${pre.courseCode}\nRecent Chat:\n${recentCtx.slice(-1000)}\nQuery: ${effectiveRagQuery}\nStudent message: ${prompt}`,
           {
             section: {
               type: "choice",
@@ -2594,10 +2610,11 @@ Return ONLY valid JSON:
               } else {
                 resolvedCorrect = String(q.correct_answer ?? optStrings[0] ?? 'True');
               }
+              const isTfOpts = optStrings.length === 2 && optStrings.every((o: string) => /^(true|false)$/i.test(o.trim()));
               return {
                 id: q.id,
                 text: q.text,
-                question_type: q.question_type || (optStrings.length === 2 ? 'true_false' : 'multiple_choice'),
+                question_type: isTfOpts ? 'true_false' : (q.question_type || 'multiple_choice'),
                 options: optStrings.length > 0 ? optStrings : ['True', 'False'],
                 correct_answer: resolvedCorrect
               };
