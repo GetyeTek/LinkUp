@@ -1533,46 +1533,27 @@ serve(async (req) => {
 
     function parseDecisionResult(raw: any): Record<string, { score: number; choice?: string }> {
       const out: Record<string, { score: number; choice?: string }> = {};
-      const items = Array.isArray(raw?.results)
-        ? raw.results
-        : (Array.isArray(raw?.decisions) ? raw.decisions : (Array.isArray(raw?.eval) ? raw.eval : []));
+      const answers = raw?.answers;
+      if (!answers || typeof answers !== 'object') return out;
 
-      for (const item of items) {
-        const k = item?.key || item?.id;
-        if (!k) continue;
-        if (typeof item.score === 'number') {
-          out[k] = { score: item.score, choice: item.choice };
-        } else if (typeof item.probability === 'number') {
-          out[k] = { score: item.probability, choice: item.choice };
-        } else if (item.probabilities && typeof item.probabilities === 'object') {
-          let bestChoice = '';
-          let bestScore = -1;
-          for (const [ck, cv] of Object.entries(item.probabilities)) {
-            const num = Number(cv);
-            if (!isNaN(num) && num > bestScore) {
-              bestScore = num;
-              bestChoice = ck;
-            }
-          }
-          out[k] = { score: Math.max(0, bestScore), choice: bestChoice || item.choice };
-        } else if (typeof item.choice === 'string') {
-          out[k] = { score: 1, choice: item.choice };
-        }
-      }
-
-      if (Object.keys(out).length === 0 && raw?.results && typeof raw.results === 'object' && !Array.isArray(raw.results)) {
-        for (const [k, val] of Object.entries(raw.results)) {
-          const v: any = val;
-          if (typeof v === 'number') out[k] = { score: v };
-          else if (v && typeof v === 'object') {
-            out[k] = { score: Number(v.score ?? v.probability ?? 0), choice: v.choice };
-          }
+      for (const [k, val] of Object.entries(answers)) {
+        const ans: any = val;
+        if (!ans || typeof ans !== 'object') continue;
+        if (ans.type === 'noul' || typeof ans.noul === 'number') {
+          out[k] = { score: Number(ans.noul ?? 0) };
+        } else if (ans.type === 'choice' || typeof ans.choice === 'string') {
+          out[k] = { score: Number(ans.confidence ?? 0), choice: ans.choice };
+        } else if (typeof ans.score === 'number') {
+          out[k] = { score: Number(ans.score) };
         }
       }
       return out;
     }
 
-    async function callGeminiDecision(inputText: string, questions: any[]): Promise<Record<string, { score: number; choice?: string }> | null> {
+    async function callGeminiDecision(
+      inputText: string,
+      questionsMap: Record<string, any>
+    ): Promise<Record<string, { score: number; choice?: string }> | null> {
       const modelsToTry = ['gemini-decision-2', 'gemini-decision-1'];
       for (const decisionModel of modelsToTry) {
         for (let keyTry = 0; keyTry < 2; keyTry++) {
@@ -1585,7 +1566,7 @@ serve(async (req) => {
           if (!keyRecord?.api_key) return null;
 
           const ac = new AbortController();
-          const timer = setTimeout(() => ac.abort(), 2400);
+          const timer = setTimeout(() => ac.abort(), 2800);
           const t0 = performance.now();
           try {
             const res = await fetch(
@@ -1596,7 +1577,7 @@ serve(async (req) => {
                 body: JSON.stringify({
                   model: decisionModel,
                   input: inputText,
-                  eval: questions
+                  questions: questionsMap
                 }),
                 signal: ac.signal
               }
@@ -1609,8 +1590,8 @@ serve(async (req) => {
             }
             if (!res.ok) {
               const errTxt = await res.text().catch(() => '');
-              console.warn(`🧭 [DECISION ${decisionModel}] HTTP ${res.status}: ${redactSecrets(errTxt).slice(0, 160)}`);
-              break; // try next model (gemini-decision-1)
+              console.warn(`🧭 [DECISION ${decisionModel}] HTTP ${res.status}: ${redactSecrets(errTxt).slice(0, 180)}`);
+              break; // try gemini-decision-1
             }
 
             const data = await res.json();
@@ -1695,67 +1676,98 @@ serve(async (req) => {
         `LATEST STUDENT MESSAGE:\n${prompt}`
       ].filter(Boolean).join('\n\n');
 
-      const COURSE_CHOICES = [
-        "NONE", "ANTH 1012", "BIOL 1012", "CHEM 1012", "ECON 1011", "EMTE 1012",
-        "FLEN 1011", "GEES 1011", "GLTR 1012", "HIST 1012", "INCL 1012", "LOCT 1011",
-        "MATH 1011", "MATH 1012", "MCIE 1012", "MGMT 1012", "PHYS 1011", "PSYC 1011", "SPSC 1011"
-      ];
+      const COURSE_CRITERIA: Record<string, string> = {
+        "NONE": "Casual greeting, thanks, or subject is completely unclear.",
+        "ANTH 1012": "Anthropology (human evolution, culture, ethnicity, kinship, indigenous knowledge).",
+        "BIOL 1012": "Biology (cells, mitosis, meiosis, DNA, genetics, evolution, ecology, organisms).",
+        "CHEM 1012": "Chemistry (atoms, periodic table, chemical bonding, stoichiometry, reactions, gases, acids/bases).",
+        "ECON 1011": "Economics (supply, demand, elasticity, utility, production, GDP, inflation, markets).",
+        "EMTE 1012": "Emerging Technology (AI, IoT, cloud computing, big data, blockchain, AR/VR, ethics).",
+        "FLEN 1011": "English Skill I (grammar, tenses, reading comprehension, writing, study skills).",
+        "GEES 1011": "Geography of Ethiopia & the Horn (landforms, climate, drainage, soils, population).",
+        "GLTR 1012": "Global Affairs (international relations, realism, liberalism, foreign policy, diplomacy).",
+        "HIST 1012": "History of Ethiopia & the Horn (ancient civilizations, Aksum, medieval/modern Ethiopian history).",
+        "INCL 1012": "Inclusiveness (disability, special needs education, inclusion, accessibility).",
+        "LOCT 1011": "Logic and Critical Thinking (arguments, validity, categorical syllogisms, fallacies).",
+        "MATH 1011": "Mathematics for Social Sciences (logic, sets, functions, matrices, linear equations, finance).",
+        "MATH 1012": "Mathematics for Natural Sciences (propositional logic, sets, real/complex numbers, functions, conics).",
+        "MCIE 1012": "Moral and Civic Education (ethics, citizenship, democracy, constitution, state).",
+        "MGMT 1012": "Entrepreneurship (business plans, innovation, startups, marketing, SMEs).",
+        "PHYS 1011": "General Physics (vectors, kinematics, projectile motion, Newton's laws, work/energy, fluids, heat).",
+        "PSYC 1011": "General Psychology (sensation, perception, learning, memory, motivation, emotion, personality).",
+        "SPSC 1011": "Physical Fitness (exercise, health-related fitness, nutrition, conditioning)."
+      };
 
-      const p1 = await callGeminiDecision(decisionInput, [
-        {
-          key: "needs_textbook",
+      const p1 = await callGeminiDecision(decisionInput, {
+        needs_textbook: {
           type: "noul",
-          prompt: "Does the latest student message ask about a course topic, concept, chapter, or academic question that benefits from checking a university textbook? Answer no for greetings (Hey, Selam), thanks, or casual chat."
+          instructions: "Does the latest student message ask about a course topic, concept, chapter, or academic question that benefits from checking a university textbook? Answer no ONLY for simple greetings (Hey, Selam), thanks, or pure casual chat."
         },
-        {
-          key: "course_code",
+        course_code: {
           type: "choice",
-          prompt: "Which Ethiopian freshman university course code matches the latest student message (or ongoing topic)? Pick NONE if casual chat or unclear.",
-          choices: COURSE_CHOICES
+          instructions: "Which course code best matches the latest student message or ongoing conversation topic?",
+          criteria: COURSE_CRITERIA
         },
-        {
-          key: "is_math_solve",
+        is_math_solve: {
           type: "noul",
-          prompt: "Is the student asking to solve, simplify, evaluate, differentiate, integrate, factor, graph, or compute a concrete math problem step-by-step?"
+          instructions: "Is the student asking to solve, simplify, evaluate, differentiate, integrate, factor, graph, or compute a specific concrete math problem step-by-step?"
         },
-        {
-          key: "wants_resources",
+        wants_resources: {
           type: "noul",
-          prompt: "Would showing textbook diagrams or deeper study links (micro-lessons, audio deep dives, notes, cheat sheets) genuinely help the student right now? Answer no for greetings, short clarifications, or concrete math solving."
+          instructions: "Would showing textbook diagrams or deeper study links (micro-lessons, audio deep dives, notes, cheat sheets) genuinely help right now? Answer yes if the student asks for related materials or is studying a substantive topic; no for greetings or concrete math solving."
         },
-        {
-          key: "wants_flashcards",
+        wants_flashcards: {
           type: "noul",
-          prompt: "Did the student ask for flashcards, or is this a rich conceptual explanation/comparison where active-recall flashcards strongly help?"
+          instructions: "Did the student explicitly ask for flashcards/memorization cards, OR is this a major first-time concept/comparison explanation where flashcards add clear value? Answer no if they only asked for study materials/links/videos."
         },
-        {
-          key: "wants_quiz",
+        wants_quiz: {
           type: "noul",
-          prompt: "Did the student explicitly ask for a quiz, test, or practice questions?"
+          instructions: "Did the student explicitly ask for a quiz, test, or practice questions? Answer no unless they actually asked to be tested."
         },
-        {
-          key: "wants_followups",
+        wants_followups: {
           type: "noul",
-          prompt: "Would 2 quick follow-up action buttons (like Explain simpler, Quiz me) be helpful after this reply? Answer no for greetings or simple acknowledgments."
+          instructions: "Would 2 quick follow-up action buttons (like Explain simpler, Quiz me) be helpful after this reply? Answer no for simple greetings."
         }
-      ]);
+      });
 
-      if (!p1) return pre;
+      if (!p1) {
+        // Resilient fallback if Decision API is unavailable: still attach study resources if student explicitly asked for materials
+        if (/(material|resource|video|note|cheat|diagram|image|deep dive|micro|ግብዓት|ማስታወሻ|ምስል|ቪዲዮ)/i.test(prompt)) {
+          const guessedCourse = resolveCourseCodeFromText(`${prompt} ${recentCtx}`);
+          const fallbackRes = await runStudyResourcesLookup({
+            course_code: guessedCourse,
+            topic: `${prompt} ${recentCtx.slice(-240)}`,
+            keywords: [],
+            want_images: true,
+            want_materials: true
+          });
+          if (fallbackRes.images.length > 0) {
+            inlineA2uiSurfaces.push(buildMediaA2uiSurface(fallbackRes.images, inlineA2uiSurfaces.length));
+          }
+          if (fallbackRes.materials.length > 0) {
+            inlineA2uiSurfaces.push(buildExploreA2uiSurface(fallbackRes.materials, inlineA2uiSurfaces.length, isAmharicChat));
+          }
+        }
+        return pre;
+      }
 
       pre.usedDecision = true;
-      pre.needsTextbook = (p1.needs_textbook?.score ?? 0) >= 0.52;
+      pre.needsTextbook = (p1.needs_textbook?.score ?? 0) >= 0.50;
       const pickedCourse = p1.course_code?.choice;
       pre.courseCode = (pickedCourse && pickedCourse !== 'NONE') ? pickedCourse : null;
       pre.isMathSolve = (p1.is_math_solve?.score ?? 0) >= 0.65;
-      pre.wantsResources = !pre.isMathSolve && (p1.wants_resources?.score ?? 0) >= 0.55;
-      pre.wantsFlashcards = !pre.isMathSolve && (p1.wants_flashcards?.score ?? 0) >= 0.62;
-      pre.wantsQuiz = !pre.isMathSolve && (p1.wants_quiz?.score ?? 0) >= 0.58;
-      pre.wantsFollowups = !pre.isMathSolve && (p1.wants_followups?.score ?? 0) >= 0.65;
+      pre.wantsResources = !pre.isMathSolve && (p1.wants_resources?.score ?? 0) >= 0.50;
+      pre.wantsFlashcards = !pre.isMathSolve && (p1.wants_flashcards?.score ?? 0) >= 0.65;
+      pre.wantsQuiz = !pre.isMathSolve && (p1.wants_quiz?.score ?? 0) >= 0.62;
+      pre.wantsFollowups = !pre.isMathSolve && (p1.wants_followups?.score ?? 0) >= 0.62;
 
       // Pass 2: Parallel TOC Section Picking + Candidate Study Resource Lookup
       let tocPickTitle: string | null = null;
-      let tocNodesList: Array<{ title: string; label: string }> = [];
-      let rawCourseBook: any = null;
+      const tocKeyToNode = new Map<string, { title: string; label: string }>();
+      const tocCriteria: Record<string, string> = {
+        "NONE": "General course overview, or no specific section matches."
+      };
+      const tocLabelsPreview: string[] = [];
 
       if (pre.courseCode && pre.needsTextbook) {
         const { data: bk } = await supabase
@@ -1763,38 +1775,42 @@ serve(async (req) => {
           .select('id, title, toc, page_offset')
           .eq('course_code', pre.courseCode)
           .maybeSingle();
-        rawCourseBook = bk;
 
         if (bk?.toc && Array.isArray(bk.toc)) {
+          let secIdx = 0;
           const flattenNodes = (nodes: any[], parent: string | null = null) => {
             for (const n of nodes) {
-              if (!n?.title) continue;
+              if (!n?.title || secIdx >= 240) continue;
               const label = parent ? `${parent} > ${n.title}` : String(n.title);
-              tocNodesList.push({ title: String(n.title), label: label.slice(0, 120) });
+              const key = `sec_${secIdx++}`;
+              tocKeyToNode.set(key, { title: String(n.title), label: label.slice(0, 120) });
+              tocCriteria[key] = label.slice(0, 140);
+              if (tocLabelsPreview.length < 45) tocLabelsPreview.push(label.slice(0, 120));
               if (Array.isArray(n.children)) flattenNodes(n.children, String(n.title));
             }
           };
           flattenNodes(bk.toc);
-          pre.tocSummary = tocNodesList.slice(0, 45).map(n => n.label).join('\n');
+          pre.tocSummary = tocLabelsPreview.join('\n');
         }
       }
 
       const [tocDecision, candidateResources] = await Promise.all([
-        tocNodesList.length > 0
+        tocKeyToNode.size > 0
           ? callGeminiDecision(
-              `Course: ${pre.courseCode}\nStudent message: ${prompt}\n${recentCtx ? `Context:\n${recentCtx}` : ''}`,
-              [{
-                key: "section",
-                type: "choice",
-                prompt: "Pick the single best textbook section for the student's question, or NONE if they just asked for a general course overview.",
-                choices: ["NONE", ...tocNodesList.slice(0, 240).map(n => n.label)]
-              }]
+              `Course: ${pre.courseCode}\nStudent message: ${prompt}\n${recentCtx ? `Recent Chat:\n${recentCtx}` : ''}`,
+              {
+                section: {
+                  type: "choice",
+                  instructions: "Pick the single best textbook section for the student's question or ongoing topic.",
+                  criteria: tocCriteria
+                }
+              }
             )
           : Promise.resolve(null),
         pre.wantsResources
           ? runStudyResourcesLookup({
               course_code: pre.courseCode,
-              topic: prompt,
+              topic: `${prompt} ${recentCtx.slice(-260)}`,
               keywords: [],
               want_images: true,
               want_materials: true
@@ -1802,13 +1818,12 @@ serve(async (req) => {
           : Promise.resolve({ images: [], materials: [] })
       ]);
 
-      const chosenLabel = tocDecision?.section?.choice;
-      if (chosenLabel && chosenLabel !== 'NONE') {
-        const matchedNode = tocNodesList.find(n => n.label === chosenLabel);
-        tocPickTitle = matchedNode?.title || chosenLabel.split('>').pop()?.trim() || null;
+      const chosenSecKey = tocDecision?.section?.choice;
+      if (chosenSecKey && chosenSecKey !== 'NONE' && tocKeyToNode.has(chosenSecKey)) {
+        tocPickTitle = tocKeyToNode.get(chosenSecKey)!.title;
       }
 
-      // If TOC picked a concrete section, load its pages AND re-query resources with section title if initial lookup had 0 hits
+      // If TOC picked a concrete section, load its pages AND re-query resources with section title
       let finalCandidateResources = candidateResources;
       if (tocPickTitle && pre.courseCode) {
         const [loadedSec, enrichedRes] = await Promise.all([
@@ -1835,20 +1850,18 @@ serve(async (req) => {
       let approvedMaterials = finalCandidateResources.materials || [];
 
       if (approvedImages.length > 0 || approvedMaterials.length > 0) {
-        const filterQuestions: any[] = [];
+        const filterQuestions: Record<string, any> = {};
         approvedImages.forEach((img: any, i: number) => {
-          filterQuestions.push({
-            key: `img_${i}`,
+          filterQuestions[`img_${i}`] = {
             type: "noul",
-            prompt: `Is diagram "${img.caption || img.section_title || 'Visual'}" (${img.chapter_title || img.course_code || ''}) directly relevant to the student's question?`
-          });
+            instructions: `Is diagram "${img.caption || img.section_title || 'Visual'}" (${img.chapter_title || img.course_code || ''}) directly relevant to the student's topic?`
+          };
         });
         approvedMaterials.forEach((mat: any, i: number) => {
-          filterQuestions.push({
-            key: `mat_${i}`,
+          filterQuestions[`mat_${i}`] = {
             type: "noul",
-            prompt: `Is study item "${mat.title}" (Chapter: ${mat.chapter_title || mat.subtitle || 'Unknown'}) directly relevant to "${pre.matchedSection || prompt}"? Reject unrelated chapters.`
-          });
+            instructions: `Is study resource "${mat.title}" (Chapter: ${mat.chapter_title || mat.subtitle || 'Unknown'}) directly relevant to "${pre.matchedSection || prompt}"? Answer no if it belongs to an unrelated chapter.`
+          };
         });
 
         const relRes = await callGeminiDecision(
