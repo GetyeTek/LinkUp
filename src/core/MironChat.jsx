@@ -1,55 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { marked } from 'https://esm.sh/marked';
-import katex from 'https://esm.sh/katex@0.16.11';
 import { invokeMiron, invokeMironStream, invokeMironTTSStream } from '../config/api.js';
 import { supabase, getComponent, usePlatform, telemetry, MironVoiceIcon } from '@linkup-platform/sdk-core';
-import DOMPurify from 'dompurify';
-
-const renderMironMarkdown = (content) => {
-    if (!content) return "";
-    const mathMap = new Map();
-    let counter = 0;
-
-    // 1. Extract and render Display Equations ($...$ and \[...\])
-    let processed = content.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (match, p1, p2) => {
-        const math = p1 || p2;
-        const key = `@@@MATH_DISP_${counter++}@@@`;
-        try {
-            const html = katex.renderToString(math.trim(), { displayMode: true, throwOnError: false, strict: false });
-            mathMap.set(key, html);
-            return key;
-        } catch (e) {
-            return match;
-        }
-    });
-
-    // 2. Extract and render Inline Math ($...$ and \(...\))
-    processed = processed.replace(/(?<!\\)\$([^\$\n]+?)(?<!\\)\$|\\\(([\s\S]+?)\\\)/g, (match, p1, p2) => {
-        const math = p1 || p2;
-        const key = `@@@MATH_INL_${counter++}@@@`;
-        try {
-            const html = katex.renderToString(math.trim(), { displayMode: false, throwOnError: false, strict: false });
-            mathMap.set(key, html);
-            return key;
-        } catch (e) {
-            return match;
-        }
-    });
-
-    // 3. Convert Markdown to HTML
-    let html = marked.parse(processed);
-
-    // 4. Inject rendered KaTeX HTML equations back
-    mathMap.forEach((katexHtml, key) => {
-        html = html.split(key).join(katexHtml);
-    });
-
-    // 5. Sanitize HTML
-    return DOMPurify.sanitize(html, {
-        USE_PROFILES: { html: true, mathMl: true, svg: true },
-        ADD_ATTR: ['style', 'class', 'aria-hidden']
-    });
-};
+import { renderMironMarkdown } from './components/miron/mironMarkdown.js';
+import LinkupA2uiRenderer from './components/miron/LinkupA2uiRenderer.jsx';
 import InteractiveBoard from './components/InteractiveBoard.jsx';
 import InlineBoardTrigger from './components/InlineBoardTrigger.jsx';
 import InlineChatQuiz from './components/InlineChatQuiz.jsx';
@@ -57,14 +10,36 @@ import InlineChatCard from './components/InlineChatCard.jsx';
 import MironThreadSidebar from './components/MironThreadSidebar.jsx';
 import './MironChat.css';
 const MathVisualizer = React.lazy(() => import('../../packages/heaven-academy/components/MathVisualizer/MathVisualizer.jsx'));
+const CheatSheetViewer = React.lazy(() => import('../../packages/heaven-academy/components/CheatSheetViewer.jsx'));
+const FlashcardArena = React.lazy(() => import('../../packages/heaven-academy/components/FlashcardArena.jsx'));
+const AM_NOTE_RPCS = {
+    outline: 'get_amharic_note_chapter_outline',
+    page: 'get_amharic_note_page'
+};
 
-const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInlineCardRate, sendMessage, setActiveBoardPayload, onOpenMathLesson, onOpenTelemetry, ttsActiveId, ttsStatus, onToggleTts, t }) => {
+const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInlineCardRate, sendMessage, setActiveBoardPayload, onOpenMathLesson, onA2uiAction, onOpenStudyItem, onOpenTelemetry, ttsActiveId, ttsStatus, onToggleTts, t }) => {
     const isTtsActive = ttsActiveId === m.id;
     const msgTtsStatus = isTtsActive ? ttsStatus : 'idle';
     let flashcardDeckRendered = false;
-    const parts = (m.text || '').split(/(\[SNAPSHOT_\d+\]|\[QUIZ_\d+\]|\[BOARD_[a-zA-Z0-9_\-]+\]|\[FLASHCARD_\d+\])/g);
+    const renderedSurfaceIds = new Set();
+    const parts = (m.text || '').split(/(\[SNAPSHOT_\d+\]|\[QUIZ_\d+\]|\[BOARD_[a-zA-Z0-9_\-]+\]|\[FLASHCARD_\d+\]|\[A2UI_[a-zA-Z0-9_\-]+\])/g);
 
     const renderedElements = parts.map((part, idx) => {
+        const a2uiMatch = part.match(/\[A2UI_([a-zA-Z0-9_\-]+)\]/);
+        if (a2uiMatch) {
+            const targetKey = a2uiMatch[1];
+            const surfaceSpec = (m.a2ui_surfaces || []).find(s => String(s.id) === targetKey || String(s.tag) === part);
+            if (!surfaceSpec) return null;
+            renderedSurfaceIds.add(String(surfaceSpec.id));
+            return (
+                <LinkupA2uiRenderer
+                    key={idx}
+                    surfaceSpec={surfaceSpec}
+                    onAction={onA2uiAction}
+                    onOpenStudyItem={onOpenStudyItem}
+                />
+            );
+        }
         const boardMatch = part.match(/\[BOARD_([a-zA-Z0-9_\-]+)\]/);
         if (boardMatch) {
             return <InlineBoardTrigger key={idx} boardId={boardMatch[1]} onOpen={setActiveBoardPayload} />;
@@ -198,6 +173,17 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
                 {!flashcardDeckRendered && m.flashcards && m.flashcards.length > 0 && (
                     <InlineChatCard cards={m.flashcards} onRate={handleInlineCardRate} />
                 )}
+                {Array.isArray(m.a2ui_surfaces) && m.a2ui_surfaces
+                    .filter(s => s && !renderedSurfaceIds.has(String(s.id)))
+                    .map((s) => (
+                        <LinkupA2uiRenderer
+                            key={`trail-${s.id}`}
+                            surfaceSpec={s}
+                            onAction={onA2uiAction}
+                            onOpenStudyItem={onOpenStudyItem}
+                        />
+                    ))
+                }
                 {!m.isStreaming && m.ui_command?.action === 'open_math_lesson' && m.ui_command?.lesson && (
                     <button
                         type="button"
@@ -281,6 +267,7 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
         prevProps.m.isStreaming === nextProps.m.isStreaming &&
         prevProps.m.isHighTraffic === nextProps.m.isHighTraffic &&
         prevProps.m.ui_command === nextProps.m.ui_command &&
+        prevProps.m.a2ui_surfaces === nextProps.m.a2ui_surfaces &&
         prevProps.m.telemetry === nextProps.m.telemetry &&
         wasCopied === isCopied &&
         prevTts === nextTts
@@ -325,6 +312,7 @@ const MironChat = ({
     const [isLoadingMessages, setIsLoadingMessages] = useState(true);
     const [activeBoardPayload, setActiveBoardPayload] = useState(null);
     const [activeMathLesson, setActiveMathLesson] = useState(null);
+    const [activeInlineResource, setActiveInlineResource] = useState(null);
     const [lang, setLang] = useState('am');
     const flowRef = useRef(null);
     const scrollAnchorRef = useRef(null);
@@ -705,6 +693,7 @@ const MironChat = ({
             .replace(/\[SNAPSHOT_\d+\]/gi, '')
             .replace(/\[QUIZ_\d+\]/gi, '')
             .replace(/\[BOARD_[a-zA-Z0-9_\-]+\]/gi, '')
+            .replace(/\[A2UI_[a-zA-Z0-9_\-]+\]/gi, '')
             .trim();
 
         navigator.clipboard.writeText(cleanText);
@@ -752,6 +741,62 @@ const MironChat = ({
             console.warn('[MironChat] Inline flashcard review error:', e);
         }
     };
+    const handleOpenStudyItem = (item) => {
+        if (!item) return;
+        const dl = item.deep_link || {};
+        const action = dl.action || '';
+
+        if (item.source_table && item.source_id) {
+            supabase.rpc('record_content_activity', {
+                p_event: 'open',
+                p_source_table: item.source_table,
+                p_source_id: String(item.source_id),
+                p_sub_key: String(item.sub_key || ''),
+                p_progress_seconds: 0,
+                p_duration_seconds: Number(item.duration_seconds || 0)
+            }).then(() => {}, () => {});
+        }
+
+        if (action === 'play_micro' || action === 'play_book_audio') {
+            window.dispatchEvent(new CustomEvent('miron:open-live-session', {
+                detail: { item }
+            }));
+            return;
+        }
+
+        if (action === 'open_amharic_note' || action === 'open_cheat_sheet') {
+            setActiveInlineResource({
+                type: action === 'open_amharic_note' ? 'amharic_note' : 'cheat_sheet',
+                courseCode: dl.course_code || item.course_code,
+                chapterNum: Number(dl.chapter_num || item.chapter_num || 1),
+                chapterTitle: dl.chapter_title || item.chapter_title || '',
+                pageNumber: Number(dl.page_number || 1)
+            });
+            return;
+        }
+
+        if (action === 'open_flashcards') {
+            setActiveInlineResource({
+                type: 'flashcards',
+                courseCode: dl.course_code || item.course_code,
+                title: dl.chapter_title || item.chapter_title || String(dl.course_code || item.course_code || '').replace(/_/g, ' ')
+            });
+        }
+    };
+
+    const handleA2uiAction = (action) => {
+        if (!action) return;
+        const evName = action.name || action.event?.name || '';
+        const ctx = action.context || action.event?.context || {};
+
+        if (evName === 'prompt_followup' && ctx.prompt) {
+            sendMessage(String(ctx.prompt));
+        } else if (evName === 'open_study_item' && ctx.item) {
+            handleOpenStudyItem(ctx.item);
+        } else if (ctx.prompt) {
+            sendMessage(String(ctx.prompt));
+        }
+    };
 
     // 2. Load Messages for Active Thread
     const selectThread = async (thread) => {
@@ -774,6 +819,7 @@ const MironChat = ({
                 snapshots: m.snapshots,
                 quizzes: m.quizzes,
                 flashcards: m.flashcards,
+                a2ui_surfaces: m.a2ui_surfaces || null,
                 ui_command: m.ui_command,
                 audio_url: m.audio_url || null
             })));
@@ -1036,6 +1082,7 @@ const MironChat = ({
                     snapshots: data?.snapshots || null,
                     quizzes: data?.quizzes || null,
                     flashcards: persistedCards,
+                    a2ui_surfaces: data?.a2ui_surfaces?.length ? data.a2ui_surfaces : null,
                     ui_command: data?.ui_command || null
                 };
 
@@ -1045,8 +1092,9 @@ const MironChat = ({
                     .select()
                     .single();
 
-                if (insertErr && (insertErr.code === 'PGRST204' || insertErr.message?.includes('flashcards'))) {
-                    delete mironMsgPayload.flashcards;
+                if (insertErr && (insertErr.code === 'PGRST204' || insertErr.message?.includes('flashcards') || insertErr.message?.includes('a2ui_surfaces'))) {
+                    if (insertErr.message?.includes('a2ui_surfaces')) delete mironMsgPayload.a2ui_surfaces;
+                    if (insertErr.message?.includes('flashcards')) delete mironMsgPayload.flashcards;
                     const { data: retryData } = await supabase
                         .from('miron_messages')
                         .insert(mironMsgPayload)
@@ -1086,6 +1134,7 @@ const MironChat = ({
                         snapshots: data?.snapshots,
                         quizzes: data?.quizzes,
                         flashcards: persistedCards,
+                        a2ui_surfaces: data?.a2ui_surfaces || [],
                         ui_command: data?.ui_command,
                         telemetry: mergedTelemetry,
                         isStreaming: false,
@@ -1360,6 +1409,47 @@ const MironChat = ({
                     </React.Suspense>
                 </div>
             )}
+            {activeInlineResource && (
+                <div className="miron-inline-resource-portal">
+                    <React.Suspense fallback={
+                        <div className="miron-inline-resource-loader">
+                            <i className="fas fa-circle-notch fa-spin fa-2x"></i>
+                        </div>
+                    }>
+                        {activeInlineResource.type === 'amharic_note' && (
+                            <CheatSheetViewer
+                                courseCode={activeInlineResource.courseCode}
+                                chapterNum={activeInlineResource.chapterNum}
+                                chapterTitle={activeInlineResource.chapterTitle}
+                                initialPageNumber={activeInlineResource.pageNumber}
+                                rpcs={AM_NOTE_RPCS}
+                                cacheNamespace="am"
+                                modeLabel="Amharic Notes"
+                                personalize={true}
+                                onClose={() => setActiveInlineResource(null)}
+                            />
+                        )}
+                        {activeInlineResource.type === 'cheat_sheet' && (
+                            <CheatSheetViewer
+                                courseCode={activeInlineResource.courseCode}
+                                chapterNum={activeInlineResource.chapterNum}
+                                chapterTitle={activeInlineResource.chapterTitle}
+                                initialPageNumber={activeInlineResource.pageNumber}
+                                onClose={() => setActiveInlineResource(null)}
+                            />
+                        )}
+                        {activeInlineResource.type === 'flashcards' && (
+                            <FlashcardArena
+                                deck={{
+                                    course_code: activeInlineResource.courseCode,
+                                    title: activeInlineResource.title
+                                }}
+                                onClose={() => setActiveInlineResource(null)}
+                            />
+                        )}
+                    </React.Suspense>
+                </div>
+            )}
 
             <main 
                 className="athena-flow" 
@@ -1392,6 +1482,8 @@ const MironChat = ({
                             sendMessage={sendMessage}
                             setActiveBoardPayload={setActiveBoardPayload}
                             onOpenMathLesson={setActiveMathLesson}
+                            onA2uiAction={handleA2uiAction}
+                            onOpenStudyItem={handleOpenStudyItem}
                             onOpenTelemetry={setActiveTelemetry}
                             ttsActiveId={ttsActiveId}
                             ttsStatus={ttsStatus}
