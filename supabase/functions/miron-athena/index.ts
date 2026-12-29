@@ -222,15 +222,10 @@ TOOLKIT MASTERY & PEDAGOGICAL PURPOSE:
    - When to use: Whenever the student asks you to solve, simplify, evaluate, differentiate, integrate, factor, graph, or walk step-by-step through a specific math problem. Do NOT use for casual greetings or pure non-problem conceptual questions unless a worked problem board is warranted.
    - Pass the complete self-contained math problem in English inside "question" (including any numbers, bounds, or conditions from earlier conversation context) and "course_code" ('MATH1011' or 'MATH1012').
    - Keep your accompanying chat text very short (1-2 friendly sentences introducing the interactive board) — never duplicate every algebraic step in plain text when the board is delivered.
-8. "find_study_resources" (Related Diagrams & Deeper Study Materials — NOT ITCHY RULE):
-   - Pedagogical Purpose: Attach up to 1-2 relevant visual textbook/lesson diagrams and 1 compact "Continue Studying" shelf (Micro-Lessons, Deep Dive Audio, Amharic Notes, Cheat Sheets, Flashcards) ONLY when the student is learning a substantive course concept where seeing a visual or exploring a lesson genuinely elevates understanding.
-   - STRICT ANTI-ITCH RULE: NEVER call on greetings, casual banter, short clarifications ("explain simpler"), or when using "solve_math_lesson". Call at most ONCE per response.
-   - The tool returns exact inline stub tags (e.g., [A2UI_media_0] and/or [A2UI_explore_0]). Place [A2UI_media_0] right next to the concept it illustrates, and [A2UI_explore_0] at the end of your reply. If the tool returns none_found, do NOT invent or insert any tag.
-
-9. "render_ui_surface" (A2UI Interactive Layouts):
-   - Pedagogical Purpose: Compose clean, interactive visual study cards using A2UI v1.0 components (Column, Row, Card, Tabs, List, Divider, Text, Button, LinkupCallout) when comparing concepts side-by-side, showing tabbed breakdowns, or offering helpful one-tap follow-up buttons.
-   - Use ONLY when a structured interactive card genuinely beats plain prose (never for ordinary replies).
-   - Place the returned [A2UI_...] stub tag on its own line where the interactive card should appear.
+8. CLEAN FORMATTING & PRE-LOADED CONTEXT:
+   - Whenever textbook pages or diagrams are already pre-loaded into your conversation context, use them directly without re-fetching.
+   - Use clean Markdown tables (| Aspect | Concept A | Concept B |) whenever comparing two concepts side-by-side.
+   - If a [A2UI_media_0] tag is provided in your context for a matched diagram, place [A2UI_media_0] cleanly on its own line right next to the concept it illustrates. Never invent [A2UI_...] tags that were not provided.
 
 MATHEMATICAL & SCIENTIFIC FORMULATION (LaTeX MANDATE):
 - ALWAYS format formulas, variables ($x$, $\vec{F}$, $\theta$), reactions, and units in standard LaTeX:
@@ -359,7 +354,7 @@ const toolsDefinition = {
         required: ["course_code", "topic", "flashcards"]
       }
     },
-    {
+        {
       name: "solve_math_lesson",
       description: "Engage dedicated Math Solver mode to generate an interactive step-by-step chalkboard lesson and audio-ready script for a concrete math problem.",
       parameters: {
@@ -369,46 +364,6 @@ const toolsDefinition = {
           course_code: { type: "STRING", description: "Course code: 'MATH1011' or 'MATH1012'." }
         },
         required: ["question"]
-      }
-    }
-,
-    {
-      name: "find_study_resources",
-      description: "Search for relevant visual diagrams (micro_lesson_images) and deeper study materials (Micro-Lessons, Deep Dive Audio, Amharic Notes, Cheat Sheets, Flashcards) for a substantive course topic. Call at most once per turn, and never on casual chat or greetings.",
-      parameters: {
-        type: "OBJECT",
-        properties: {
-          course_code: { type: "STRING", description: "Internal course code e.g. 'PHYS 1011' or 'BIOL 1012'." },
-          topic: { type: "STRING", description: "Concise English topic or concept title (e.g. 'Projectile Motion', 'Cellular Respiration')." },
-          keywords: {
-            type: "ARRAY",
-            description: "2 to 5 specific English concept keywords for matching diagrams and study materials.",
-            items: { type: "STRING" }
-          },
-          want_images: { type: "BOOLEAN", description: "Set true when a visual diagram helps explain the concept." },
-          want_materials: { type: "BOOLEAN", description: "Set true when linking related micro-lessons, deep dives, notes, cheat sheets, or flashcards helps the student continue studying." }
-        },
-        required: ["topic"]
-      }
-    },
-    {
-      name: "render_ui_surface",
-      description: "Render a structured, interactive A2UI v1.0 layout (comparisons, tabs, step cards, callouts, or follow-up action buttons) when visual layout clarifies the answer better than plain Markdown.",
-      parameters: {
-        type: "OBJECT",
-        properties: {
-          title: { type: "STRING", description: "Short card header (e.g., 'Mitosis vs. Meiosis', 'Key Takeaways')." },
-          components: {
-            type: "ARRAY",
-            description: "Flat A2UI v1.0 component list using 'component' + 'children'/'child' (NEVER 'parentId'). Must have id:'root'. Exact shapes: Column/Row/List -> {id, component:'Column'|'Row'|'List', children:['c1','c2']}; Card -> {id, component:'Card', child:'col1'}; Tabs -> {id, component:'Tabs', tabs:[{title:'Tab 1', child:'col1'}]}; Text -> {id, component:'Text', text:'Markdown + $LaTeX$'}; LinkupCallout -> {id, component:'LinkupCallout', title:'...', body:'...', tone:'teal'|'gold'|'warn'}; Button -> {id, component:'Button', child:'btnTxtId', action:{event:{name:'prompt_followup', context:{prompt:'...'}}}}.",
-            items: { type: "OBJECT" }
-          },
-          data_model: {
-            type: "OBJECT",
-            description: "Optional initial data model key-value object if using @path bindings."
-          }
-        },
-        required: ["components"]
       }
     }
   ]
@@ -1544,6 +1499,397 @@ serve(async (req) => {
         images: Array.isArray(data.images) ? data.images : [],
         materials: Array.isArray(data.materials) ? data.materials : []
       };
+    }
+    function buildFollowupActionsA2uiSurface(actions: Array<{ label: string; prompt: string }>, idx: number) {
+      const id = `actions_${idx}`;
+      const surfaceId = `miron_actions_${idx}_${Date.now()}`;
+      const components: any[] = [];
+      const rowChildren: string[] = [];
+
+      actions.slice(0, 3).forEach((act, i) => {
+        const btnId = `act_btn_${i}`;
+        const txtId = `act_txt_${i}`;
+        rowChildren.push(btnId);
+        components.push({ id: txtId, component: "Text", text: act.label });
+        components.push({
+          id: btnId,
+          component: "Button",
+          child: txtId,
+          action: { event: { name: "prompt_followup", context: { prompt: act.prompt } } }
+        });
+      });
+
+      components.unshift({ id: "root", component: "Row", children: rowChildren });
+      return {
+        id,
+        tag: `[A2UI_${id}]`,
+        kind: "actions",
+        messages: [
+          { version: "1.0", createSurface: { surfaceId, catalogId: LINKUP_A2UI_CATALOG_ID } },
+          { version: "1.0", updateComponents: { surfaceId, components } }
+        ]
+      };
+    }
+
+    function parseDecisionResult(raw: any): Record<string, { score: number; choice?: string }> {
+      const out: Record<string, { score: number; choice?: string }> = {};
+      const items = Array.isArray(raw?.results)
+        ? raw.results
+        : (Array.isArray(raw?.decisions) ? raw.decisions : (Array.isArray(raw?.eval) ? raw.eval : []));
+
+      for (const item of items) {
+        const k = item?.key || item?.id;
+        if (!k) continue;
+        if (typeof item.score === 'number') {
+          out[k] = { score: item.score, choice: item.choice };
+        } else if (typeof item.probability === 'number') {
+          out[k] = { score: item.probability, choice: item.choice };
+        } else if (item.probabilities && typeof item.probabilities === 'object') {
+          let bestChoice = '';
+          let bestScore = -1;
+          for (const [ck, cv] of Object.entries(item.probabilities)) {
+            const num = Number(cv);
+            if (!isNaN(num) && num > bestScore) {
+              bestScore = num;
+              bestChoice = ck;
+            }
+          }
+          out[k] = { score: Math.max(0, bestScore), choice: bestChoice || item.choice };
+        } else if (typeof item.choice === 'string') {
+          out[k] = { score: 1, choice: item.choice };
+        }
+      }
+
+      if (Object.keys(out).length === 0 && raw?.results && typeof raw.results === 'object' && !Array.isArray(raw.results)) {
+        for (const [k, val] of Object.entries(raw.results)) {
+          const v: any = val;
+          if (typeof v === 'number') out[k] = { score: v };
+          else if (v && typeof v === 'object') {
+            out[k] = { score: Number(v.score ?? v.probability ?? 0), choice: v.choice };
+          }
+        }
+      }
+      return out;
+    }
+
+    async function callGeminiDecision(inputText: string, questions: any[]): Promise<Record<string, { score: number; choice?: string }> | null> {
+      const modelsToTry = ['gemini-decision-2', 'gemini-decision-1'];
+      for (const decisionModel of modelsToTry) {
+        for (let keyTry = 0; keyTry < 2; keyTry++) {
+          let keyRecord: { id: number; api_key: string } | null = null;
+          try {
+            keyRecord = await leaseGeminiKey(false);
+          } catch (_) {
+            keyRecord = await getApiKey('gemini').catch(() => null);
+          }
+          if (!keyRecord?.api_key) return null;
+
+          const ac = new AbortController();
+          const timer = setTimeout(() => ac.abort(), 2400);
+          const t0 = performance.now();
+          try {
+            const res = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/decisions?key=${keyRecord.api_key}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  model: decisionModel,
+                  input: inputText,
+                  eval: questions
+                }),
+                signal: ac.signal
+              }
+            );
+            clearTimeout(timer);
+
+            if (res.status === 429) {
+              await flagKeyCooldown(keyRecord.id);
+              continue;
+            }
+            if (!res.ok) {
+              const errTxt = await res.text().catch(() => '');
+              console.warn(`🧭 [DECISION ${decisionModel}] HTTP ${res.status}: ${redactSecrets(errTxt).slice(0, 160)}`);
+              break; // try next model (gemini-decision-1)
+            }
+
+            const data = await res.json();
+            const parsed = parseDecisionResult(data);
+            console.log(`🧭 [DECISION ${decisionModel}] ${Math.round(performance.now() - t0)}ms | keys=${Object.keys(parsed).length}`);
+            if (Object.keys(parsed).length > 0) return parsed;
+            break;
+          } catch (e: any) {
+            clearTimeout(timer);
+            console.warn(`🧭 [DECISION ${decisionModel}] failed: ${e?.message || e}`);
+            break;
+          }
+        }
+      }
+      return null;
+    }
+
+    async function loadBookSectionDirect(courseCode: string, sectionTitle: string) {
+      const code = courseCode.toUpperCase().trim();
+      const { data: book } = await supabase.from('books').select('id, title, toc, page_offset').eq('course_code', code).single();
+      if (!book || !book.toc) return null;
+      const matchResult = findBestMatchingTocNode(book.toc, sectionTitle, 0.72);
+      if (!matchResult) return null;
+
+      const { matchedItem, flatList } = matchResult;
+      const startPage = matchedItem.page;
+      const targetDepth = matchedItem.depth;
+      let endPage = 99999;
+      for (let i = matchedItem.originalIndex + 1; i < flatList.length; i++) {
+        const candidateNode = flatList[i];
+        if (candidateNode.depth <= targetDepth && candidateNode.page && candidateNode.page > startPage) {
+          endPage = candidateNode.page;
+          break;
+        }
+      }
+      const offset = book.page_offset || 0;
+      const physicalStartPage = Math.max(1, startPage + offset);
+      const physicalEndPage = endPage === 99999 ? 99999 : Math.max(1, endPage + offset);
+
+      const { data: pages } = await supabase.from('book_pages')
+        .select('page_number, content_json')
+        .eq('book_id', book.id)
+        .gte('page_number', physicalStartPage)
+        .lt('page_number', physicalEndPage)
+        .order('page_number', { ascending: true })
+        .limit(18);
+
+      const sectionText = (pages || [])
+        .map((p: any) => `--- PAGE ${p.page_number} ---\n` + extractTextFromBlockArray(p.content_json || []))
+        .join('\n\n');
+
+      return {
+        matched_section: matchedItem.title,
+        breadcrumb: matchedItem.breadcrumb,
+        text: sectionText || ''
+      };
+    }
+
+    async function runDecisionPreflight() {
+      const pre = {
+        usedDecision: false,
+        courseCode: null as string | null,
+        needsTextbook: false,
+        isMathSolve: false,
+        wantsQuiz: false,
+        wantsFlashcards: false,
+        wantsResources: false,
+        wantsFollowups: false,
+        matchedSection: null as string | null,
+        loadedSectionText: null as string | null,
+        tocSummary: null as string | null,
+        mediaTag: null as string | null
+      };
+
+      const recentCtx = (Array.isArray(history) ? history : [])
+        .slice(-4)
+        .map((m: any) => `${m.side === 'user' ? 'Student' : 'Miron'}: ${String(m.text || '').slice(0, 260)}`)
+        .join('\n');
+      const decisionInput = [
+        recentCtx ? `RECENT CONVERSATION:\n${recentCtx}` : '',
+        context ? `SELECTED TEXTBOOK CONTEXT:\n${String(context).slice(0, 800)}` : '',
+        `LATEST STUDENT MESSAGE:\n${prompt}`
+      ].filter(Boolean).join('\n\n');
+
+      const COURSE_CHOICES = [
+        "NONE", "ANTH 1012", "BIOL 1012", "CHEM 1012", "ECON 1011", "EMTE 1012",
+        "FLEN 1011", "GEES 1011", "GLTR 1012", "HIST 1012", "INCL 1012", "LOCT 1011",
+        "MATH 1011", "MATH 1012", "MCIE 1012", "MGMT 1012", "PHYS 1011", "PSYC 1011", "SPSC 1011"
+      ];
+
+      const p1 = await callGeminiDecision(decisionInput, [
+        {
+          key: "needs_textbook",
+          type: "noul",
+          prompt: "Does the latest student message ask about a course topic, concept, chapter, or academic question that benefits from checking a university textbook? Answer no for greetings (Hey, Selam), thanks, or casual chat."
+        },
+        {
+          key: "course_code",
+          type: "choice",
+          prompt: "Which Ethiopian freshman university course code matches the latest student message (or ongoing topic)? Pick NONE if casual chat or unclear.",
+          choices: COURSE_CHOICES
+        },
+        {
+          key: "is_math_solve",
+          type: "noul",
+          prompt: "Is the student asking to solve, simplify, evaluate, differentiate, integrate, factor, graph, or compute a concrete math problem step-by-step?"
+        },
+        {
+          key: "wants_resources",
+          type: "noul",
+          prompt: "Would showing textbook diagrams or deeper study links (micro-lessons, audio deep dives, notes, cheat sheets) genuinely help the student right now? Answer no for greetings, short clarifications, or concrete math solving."
+        },
+        {
+          key: "wants_flashcards",
+          type: "noul",
+          prompt: "Did the student ask for flashcards, or is this a rich conceptual explanation/comparison where active-recall flashcards strongly help?"
+        },
+        {
+          key: "wants_quiz",
+          type: "noul",
+          prompt: "Did the student explicitly ask for a quiz, test, or practice questions?"
+        },
+        {
+          key: "wants_followups",
+          type: "noul",
+          prompt: "Would 2 quick follow-up action buttons (like Explain simpler, Quiz me) be helpful after this reply? Answer no for greetings or simple acknowledgments."
+        }
+      ]);
+
+      if (!p1) return pre;
+
+      pre.usedDecision = true;
+      pre.needsTextbook = (p1.needs_textbook?.score ?? 0) >= 0.52;
+      const pickedCourse = p1.course_code?.choice;
+      pre.courseCode = (pickedCourse && pickedCourse !== 'NONE') ? pickedCourse : null;
+      pre.isMathSolve = (p1.is_math_solve?.score ?? 0) >= 0.65;
+      pre.wantsResources = !pre.isMathSolve && (p1.wants_resources?.score ?? 0) >= 0.55;
+      pre.wantsFlashcards = !pre.isMathSolve && (p1.wants_flashcards?.score ?? 0) >= 0.62;
+      pre.wantsQuiz = !pre.isMathSolve && (p1.wants_quiz?.score ?? 0) >= 0.58;
+      pre.wantsFollowups = !pre.isMathSolve && (p1.wants_followups?.score ?? 0) >= 0.65;
+
+      // Pass 2: Parallel TOC Section Picking + Candidate Study Resource Lookup
+      let tocPickTitle: string | null = null;
+      let tocNodesList: Array<{ title: string; label: string }> = [];
+      let rawCourseBook: any = null;
+
+      if (pre.courseCode && pre.needsTextbook) {
+        const { data: bk } = await supabase
+          .from('books')
+          .select('id, title, toc, page_offset')
+          .eq('course_code', pre.courseCode)
+          .maybeSingle();
+        rawCourseBook = bk;
+
+        if (bk?.toc && Array.isArray(bk.toc)) {
+          const flattenNodes = (nodes: any[], parent: string | null = null) => {
+            for (const n of nodes) {
+              if (!n?.title) continue;
+              const label = parent ? `${parent} > ${n.title}` : String(n.title);
+              tocNodesList.push({ title: String(n.title), label: label.slice(0, 120) });
+              if (Array.isArray(n.children)) flattenNodes(n.children, String(n.title));
+            }
+          };
+          flattenNodes(bk.toc);
+          pre.tocSummary = tocNodesList.slice(0, 45).map(n => n.label).join('\n');
+        }
+      }
+
+      const [tocDecision, candidateResources] = await Promise.all([
+        tocNodesList.length > 0
+          ? callGeminiDecision(
+              `Course: ${pre.courseCode}\nStudent message: ${prompt}\n${recentCtx ? `Context:\n${recentCtx}` : ''}`,
+              [{
+                key: "section",
+                type: "choice",
+                prompt: "Pick the single best textbook section for the student's question, or NONE if they just asked for a general course overview.",
+                choices: ["NONE", ...tocNodesList.slice(0, 240).map(n => n.label)]
+              }]
+            )
+          : Promise.resolve(null),
+        pre.wantsResources
+          ? runStudyResourcesLookup({
+              course_code: pre.courseCode,
+              topic: prompt,
+              keywords: [],
+              want_images: true,
+              want_materials: true
+            })
+          : Promise.resolve({ images: [], materials: [] })
+      ]);
+
+      const chosenLabel = tocDecision?.section?.choice;
+      if (chosenLabel && chosenLabel !== 'NONE') {
+        const matchedNode = tocNodesList.find(n => n.label === chosenLabel);
+        tocPickTitle = matchedNode?.title || chosenLabel.split('>').pop()?.trim() || null;
+      }
+
+      // If TOC picked a concrete section, load its pages AND re-query resources with section title if initial lookup had 0 hits
+      let finalCandidateResources = candidateResources;
+      if (tocPickTitle && pre.courseCode) {
+        const [loadedSec, enrichedRes] = await Promise.all([
+          loadBookSectionDirect(pre.courseCode, tocPickTitle),
+          (pre.wantsResources && candidateResources.materials.length === 0 && candidateResources.images.length === 0)
+            ? runStudyResourcesLookup({
+                course_code: pre.courseCode,
+                topic: `${tocPickTitle} ${prompt}`,
+                keywords: tocPickTitle.split(/\s+/).filter(w => w.length >= 4).slice(0, 4),
+                want_images: true,
+                want_materials: true
+              })
+            : Promise.resolve(null)
+        ]);
+        if (loadedSec?.text) {
+          pre.matchedSection = loadedSec.matched_section;
+          pre.loadedSectionText = loadedSec.text;
+        }
+        if (enrichedRes) finalCandidateResources = enrichedRes;
+      }
+
+      // Pass 2.5: Decision Relevance Gate on Candidate Images & Materials (kills off-chapter noise like Algology!)
+      let approvedImages = finalCandidateResources.images || [];
+      let approvedMaterials = finalCandidateResources.materials || [];
+
+      if (approvedImages.length > 0 || approvedMaterials.length > 0) {
+        const filterQuestions: any[] = [];
+        approvedImages.forEach((img: any, i: number) => {
+          filterQuestions.push({
+            key: `img_${i}`,
+            type: "noul",
+            prompt: `Is diagram "${img.caption || img.section_title || 'Visual'}" (${img.chapter_title || img.course_code || ''}) directly relevant to the student's question?`
+          });
+        });
+        approvedMaterials.forEach((mat: any, i: number) => {
+          filterQuestions.push({
+            key: `mat_${i}`,
+            type: "noul",
+            prompt: `Is study item "${mat.title}" (Chapter: ${mat.chapter_title || mat.subtitle || 'Unknown'}) directly relevant to "${pre.matchedSection || prompt}"? Reject unrelated chapters.`
+          });
+        });
+
+        const relRes = await callGeminiDecision(
+          `Student Question: ${prompt}\nMatched Textbook Section: ${pre.matchedSection || 'N/A'}\nRecent Chat:\n${recentCtx}`,
+          filterQuestions
+        );
+        if (relRes) {
+          approvedImages = approvedImages.filter((_: any, i: number) => (relRes[`img_${i}`]?.score ?? 0) >= 0.45).slice(0, 2);
+          approvedMaterials = approvedMaterials.filter((_: any, i: number) => (relRes[`mat_${i}`]?.score ?? 0) >= 0.45).slice(0, 3);
+        } else {
+          approvedImages = approvedImages.slice(0, 2);
+          approvedMaterials = approvedMaterials.slice(0, 3);
+        }
+      }
+
+      if (approvedImages.length > 0) {
+        const mediaSurf = buildMediaA2uiSurface(approvedImages, inlineA2uiSurfaces.length);
+        inlineA2uiSurfaces.push(mediaSurf);
+        pre.mediaTag = mediaSurf.tag;
+      }
+
+      if (approvedMaterials.length > 0) {
+        const exploreSurf = buildExploreA2uiSurface(approvedMaterials, inlineA2uiSurfaces.length, isAmharicChat);
+        inlineA2uiSurfaces.push(exploreSurf);
+      }
+
+      if (pre.wantsFollowups && !pre.isMathSolve) {
+        const quickActions = isAmharicChat
+          ? [
+              { label: "በቀላሉ አስረዳኝ", prompt: "ይህን ጽንሰ-ሀሳብ በጣም በቀላል ምሳሌ አስረዳኝ።" },
+              ...(!pre.wantsQuiz ? [{ label: "ፈተና ጠይቀኝ", prompt: "በዚህ ርዕስ ላይ 5 የፈተና ጥያቄዎች ጠይቀኝ።" }] : [])
+            ]
+          : [
+              { label: "Explain simpler", prompt: "Explain this concept much more simply with an everyday example." },
+              ...(!pre.wantsQuiz ? [{ label: "Quiz me on this", prompt: "Give me 5 exam-style practice questions on this topic." }] : [])
+            ];
+        inlineA2uiSurfaces.push(buildFollowupActionsA2uiSurface(quickActions, inlineA2uiSurfaces.length));
+      }
+
+      console.log(`🧭 [PREFLIGHT SUMMARY] used=${pre.usedDecision} course=${pre.courseCode} sec=${JSON.stringify(pre.matchedSection)} math=${pre.isMathSolve} quiz=${pre.wantsQuiz} cards=${pre.wantsFlashcards} imgs=${approvedImages.length} mats=${approvedMaterials.length} a2ui=${inlineA2uiSurfaces.length}`);
+      return pre;
     }
 
         // Universal deep scanner: extracts arrays even if stringified, nested, or under unexpected keys
@@ -3546,6 +3892,47 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             }
           }
 
+          const preflight = await runDecisionPreflight();
+
+          const buildLeanToolsForGemini = () => {
+            if (!preflight.usedDecision) {
+              return [{ functionDeclarations: toolsDefinition.functionDeclarations }];
+            }
+            const allowedNames = new Set<string>();
+            if (preflight.isMathSolve) allowedNames.add('solve_math_lesson');
+            if (preflight.wantsQuiz) allowedNames.add('render_quiz');
+            if (preflight.wantsFlashcards) allowedNames.add('render_flashcards');
+            if (preflight.needsTextbook && !preflight.loadedSectionText && preflight.courseCode) {
+              allowedNames.add('get_book_toc');
+              allowedNames.add('read_book_section');
+            }
+            if (preflight.loadedSectionText) {
+              allowedNames.add('render_book_snapshot');
+              allowedNames.add('open_page');
+            }
+            const filtered = toolsDefinition.functionDeclarations.filter(fn => allowedNames.has(fn.name));
+            return filtered.length > 0 ? [{ functionDeclarations: filtered }] : null;
+          };
+
+          const buildPreflightContextBrief = () => {
+            const notes: string[] = [];
+            if (preflight.loadedSectionText && preflight.courseCode) {
+              notes.push(`PRE-LOADED TEXTBOOK SECTION (${preflight.courseCode} — ${preflight.matchedSection}):\n${preflight.loadedSectionText.slice(0, 22000)}`);
+            } else if (preflight.tocSummary && preflight.courseCode) {
+              notes.push(`COURSE SYLLABUS OVERVIEW (${preflight.courseCode}):\n${preflight.tocSummary}`);
+            }
+            if (preflight.mediaTag) {
+              notes.push(`A relevant diagram is ready. Place ${preflight.mediaTag} on its own line near the explanation.`);
+            }
+            if (preflight.wantsQuiz) {
+              notes.push(`The student wants practice questions—call render_quiz cleanly.`);
+            }
+            if (preflight.wantsFlashcards) {
+              notes.push(`Create helpful active-recall cards via render_flashcards.`);
+            }
+            return notes.join('\n\n');
+          };
+
           const runGeminiMainChat = async () => {
             console.log(`[MIRON STREAM] Initiating real-time turn with Gemini (${GEMINI_MODEL})`);
 
@@ -3553,6 +3940,12 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             if (context) {
               geminiMessages.push({ role: "user", parts: [{ text: `Current Context visible to user:\n"${context}"\n\nAnalyze this context if the user refers to it.` }] });
               geminiMessages.push({ role: "model", parts: [{ text: "Acknowledged. I have the context mapped." }] });
+            }
+
+            const preflightBrief = buildPreflightContextBrief();
+            if (preflightBrief) {
+              geminiMessages.push({ role: "user", parts: [{ text: preflightBrief }] });
+              geminiMessages.push({ role: "model", parts: [{ text: "Got it. I have the textbook material ready and will teach directly without re-fetching." }] });
             }
 
             const trimmedHistory = (history || []).slice(-6);
@@ -3565,14 +3958,15 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
 
             geminiMessages.push({ role: "user", parts: [{ text: prompt }] });
 
+            const leanGeminiTools = buildLeanToolsForGemini();
             let geminiLoop = 0;
             let shouldLoopTools = true;
             let lastGeminiActionWasTool = false;
-            const MAX_GEMINI_LOOPS = 7;
+            const MAX_GEMINI_LOOPS = preflight.usedDecision ? 4 : 7;
 
             while (shouldLoopTools && geminiLoop < MAX_GEMINI_LOOPS) {
               const isFinalAllowedTurn = (geminiLoop >= MAX_GEMINI_LOOPS - 1);
-              const activeTools = isFinalAllowedTurn ? null : [toolsDefinition];
+              const activeTools = isFinalAllowedTurn ? null : leanGeminiTools;
 
               console.log(`🔄 [GEMINI STREAM TURN ${geminiLoop}] toolsAllowed=${!isFinalAllowedTurn} at +${elapsed()}`);
 
@@ -3646,14 +4040,20 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
                   role: "model",
                   parts: turnResult.modelParts
                 });
+                const responseParts: any[] = toolResponses.map(res => ({
+                  functionResponse: {
+                    name: res.name,
+                    response: { name: res.name, content: res.content }
+                  }
+                }));
+                if (turnResult.fullText && turnResult.fullText.trim().length > 40) {
+                  responseParts.push({
+                    text: "CRITICAL CONTINUATION RULE: You already streamed the explanation above to the student. Do NOT repeat or rewrite any part of that explanation again. Output ONLY the missing inline stub tags ([FLASHCARD_1], [QUIZ_0], etc.) and at most 1 brief closing sentence."
+                  });
+                }
                 geminiMessages.push({
                   role: "user",
-                  parts: toolResponses.map(res => ({
-                    functionResponse: {
-                      name: res.name,
-                      response: { name: res.name, content: res.content }
-                    }
-                  }))
+                  parts: responseParts
                 });
 
                 sendEvent('status', { message: 'Synthesizing response...' });
@@ -3698,6 +4098,13 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
               nvidiaMessages.push({
                 role: "system",
                 content: `Current Context visible to user:\n"${context}"\n\nAnalyze this context if the user refers to it.`
+              });
+            }
+            const preflightBrief = buildPreflightContextBrief();
+            if (preflightBrief) {
+              nvidiaMessages.push({
+                role: "system",
+                content: preflightBrief
               });
             }
 
