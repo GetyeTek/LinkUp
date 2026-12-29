@@ -455,7 +455,7 @@ const SOURCE_ADAPTERS = [
                             section_order: idx + (Number(r.page_number) || 0) * 100,
                             title: secTitle,
                             subtitle: `${secTag ? `${secTag} • ` : ''}${r.chapter_title || cc.replace(/_/g, ' ')}`,
-                            thumbnail_url: null,
+                            thumbnail_url: svgToDataUri(sec.thumbnail_svg),
                             duration_seconds: dur,
                             book_pages: pages,
                             keywords: normKeywords([r.chapter_title, secTitle, secTag]),
@@ -866,7 +866,7 @@ async function run() {
         const existingRows = await fetchAllRows(() => {
             let q = supabase
                 .from('study_content_items')
-                .select('id, source_table, source_id, sub_key, course_code, content_hash, embedding_model, is_active, embedding');
+                .select('id, source_table, source_id, sub_key, course_code, content_hash, embedding_model, is_active, embedding, summary_status, thumbnail_url');
             if (TARGET_COURSE) q = q.eq('course_code', TARGET_COURSE);
             return q;
         });
@@ -878,7 +878,9 @@ async function run() {
                 hash: r.content_hash,
                 model: r.embedding_model,
                 isActive: r.is_active,
-                hasEmbedding: Boolean(r.embedding)
+                hasEmbedding: Boolean(r.embedding),
+                summaryStatus: r.summary_status || 'pending',
+                thumbnailUrl: r.thumbnail_url || null
             });
         }
         console.log(`📦 Existing catalog items loaded: ${existingMap.size}`);
@@ -929,7 +931,9 @@ async function run() {
                         updated_at: new Date().toISOString()
                     },
                     embedText,
-                    existingId: prev?.id || null
+                    existingId: prev?.id || null,
+                    existingSummaryStatus: prev?.summaryStatus || 'pending',
+                    existingThumbnailUrl: prev?.thumbnailUrl || null
                 });
                 queued++;
             }
@@ -968,31 +972,40 @@ async function run() {
                 const texts = chunk.map(w => w.embedText);
                 const vectors = await embedBatchWithPool(texts);
 
-                const upsertPayload = chunk.map((w, idx) => {
+                const withSummary = [];
+                const withoutSummary = [];
+                chunk.forEach((w, idx) => {
                     const row = {
                         ...w.item,
                         embedding: `[${vectors[idx].join(',')}]`
                     };
-                    // Preserve existing AI-generated summaries unless the source explicitly supplies a new one
+                    if (!row.thumbnail_url && w.existingThumbnailUrl) {
+                        row.thumbnail_url = w.existingThumbnailUrl;
+                    }
                     if (w.item.summary && String(w.item.summary).trim()) {
                         row.summary = String(w.item.summary).trim();
                         row.summary_status = 'done';
                         row.summary_model = 'playbook';
                         row.summary_error = null;
                         row.summary_updated_at = new Date().toISOString();
+                        withSummary.push(row);
                     } else {
                         delete row.summary;
+                        row.summary_status = w.existingSummaryStatus || 'pending';
+                        withoutSummary.push(row);
                     }
-                    return row;
                 });
 
-                const { data: savedRows, error: upErr } = await supabase
-                    .from('study_content_items')
-                    .upsert(upsertPayload, { onConflict: 'source_table,source_id,sub_key' })
-                    .select('id');
+                for (const batchRows of [withSummary, withoutSummary]) {
+                    if (batchRows.length === 0) continue;
+                    const { data: savedRows, error: upErr } = await supabase
+                        .from('study_content_items')
+                        .upsert(batchRows, { onConflict: 'source_table,source_id,sub_key' })
+                        .select('id');
 
-                if (upErr) throw new Error(`Upsert failed: ${upErr.message}`);
-                for (const sr of (savedRows || [])) changedIds.add(sr.id);
+                    if (upErr) throw new Error(`Upsert failed: ${upErr.message}`);
+                    for (const sr of (savedRows || [])) changedIds.add(sr.id);
+                }
 
                 console.log(`   ✅ Saved ${Math.min(i + EMBED_BATCH_SIZE, workQueue.length)}/${workQueue.length}`);
                 if (i + EMBED_BATCH_SIZE < workQueue.length) await sleep(EMBED_DELAY_MS);
