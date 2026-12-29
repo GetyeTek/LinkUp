@@ -1168,40 +1168,38 @@ serve(async (req) => {
     let inlineA2uiSurfaces: any[] = [];
     const LINKUP_A2UI_CATALOG_ID = "https://linkup.edu.et/a2ui/v1/catalog.json";
 
-    function buildMediaA2uiSurface(images: any[], idx: number) {
-      const id = `media_${idx}`;
-      const surfaceId = `miron_media_${idx}_${Date.now()}`;
-      const childIds: string[] = [];
-      const components: any[] = [];
-
-      images.slice(0, 2).forEach((img: any, i: number) => {
-        const compId = `fig_${i}`;
-        childIds.push(compId);
-        components.push({
-          id: compId,
-          component: "LinkupMediaFigure",
-          imageUrl: img.image_url,
-          caption: img.caption || img.section_title || "Visual Diagram",
-          courseCode: img.course_code || "",
-          sectionTitle: img.section_title || ""
-        });
-      });
-
-      components.unshift({
-        id: "root",
-        component: "Column",
-        children: childIds
-      });
-
+    function buildSingleMediaA2uiSurface(img: any, slotNum: number, idx: number) {
+      const id = `media_${slotNum}`;
+      const surfaceId = `miron_media_${slotNum}_${idx}_${Date.now()}`;
       return {
         id,
         tag: `[A2UI_${id}]`,
         kind: "media",
         messages: [
           { version: "1.0", createSurface: { surfaceId, catalogId: LINKUP_A2UI_CATALOG_ID } },
-          { version: "1.0", updateComponents: { surfaceId, components } }
+          {
+            version: "1.0",
+            updateComponents: {
+              surfaceId,
+              components: [
+                { id: "root", component: "Column", children: ["fig_0"] },
+                {
+                  id: "fig_0",
+                  component: "LinkupMediaFigure",
+                  imageUrl: img.image_url,
+                  caption: img.caption || img.section_title || "Visual Diagram",
+                  courseCode: img.course_code || "",
+                  sectionTitle: img.section_title || ""
+                }
+              ]
+            }
+          }
         ]
       };
+    }
+
+    function buildMediaA2uiSurface(images: any[], idx: number) {
+      return buildSingleMediaA2uiSurface(images[0], idx, idx);
     }
 
     function buildExploreA2uiSurface(materials: any[], idx: number, amharicUi: boolean) {
@@ -1469,8 +1467,8 @@ serve(async (req) => {
         p_keywords: keywords,
         p_want_images: wantImages,
         p_want_materials: wantMaterials,
-        p_max_images: 2,
-        p_max_materials: 3
+        p_max_images: 6,
+        p_max_materials: 4
       });
 
       if (error || !data) {
@@ -1715,6 +1713,135 @@ Rules:
       }
       return null;
     }
+    async function generateStudyAidWithGroq(
+      kind: 'flashcards' | 'quiz',
+      courseCode: string | null,
+      topicHint: string,
+      sourceText: string,
+      recentCtx: string,
+      userPrompt: string,
+      amharicMode: boolean
+    ): Promise<boolean> {
+      const t0 = performance.now();
+      const code = courseCode || 'GENERAL';
+      const langNote = amharicMode
+        ? 'Write explanations/prompts naturally in Amharic (Ge\'ez) blended with English technical terms where natural, matching Ethiopian university style.'
+        : 'Write in clear, concise university English.';
+      const sys = kind === 'flashcards'
+        ? `You are a university flashcard generator. Generate 5 to 6 atomic active-recall flashcards grounded strictly in the provided textbook/context.
+${langNote}
+Wrap ALL math formulas, variables, and scientific units in $...$ LaTeX.
+Return ONLY valid JSON:
+{"topic":"short English topic title","flashcards":[{"front":"sharp prompt","back":"concise accurate answer","ref":"${code} • Key Concept"}]}`
+        : `You are a university exam quiz generator. Generate exactly 5 multiple-choice questions (4 options each) grounded strictly in the provided textbook/context.
+${langNote}
+Wrap ALL math formulas, variables, and scientific units in $...$ LaTeX.
+Every "correct_answer" MUST match one element of "options" verbatim.
+Return ONLY valid JSON:
+{"title":"⚡ Quick Quiz • short topic","questions":[{"id":"q1","text":"question text","question_type":"multiple_choice","options":["A","B","C","D"],"correct_answer":"exact matching option"}]}`;
+
+      const userMsg = [
+        `Course: ${code}`,
+        topicHint ? `Topic: ${topicHint}` : '',
+        sourceText ? `Textbook Context:\n${sourceText.slice(0, 12000)}` : '',
+        recentCtx ? `Recent Chat:\n${recentCtx.slice(-1400)}` : '',
+        `Student Request: ${userPrompt}`
+      ].filter(Boolean).join('\n\n');
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let keyRecord: any = null;
+        try {
+          keyRecord = await getApiKey('groq');
+        } catch (e: any) {
+          console.warn(`⚡ [GROQ ${kind.toUpperCase()}] no key: ${e?.message || e}`);
+          return false;
+        }
+        const ac = new AbortController();
+        const timer = setTimeout(() => ac.abort(), 9000);
+        try {
+          const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${keyRecord.api_key}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              model: GROQ_REWRITER_MODEL,
+              messages: [
+                { role: 'system', content: sys },
+                { role: 'user', content: userMsg }
+              ],
+              temperature: 0.35,
+              max_completion_tokens: 1800,
+              reasoning_effort: 'low',
+              response_format: { type: 'json_object' }
+            }),
+            signal: ac.signal
+          });
+          clearTimeout(timer);
+
+          if (res.status === 429) {
+            await flagKeyCooldown(keyRecord.id);
+            continue;
+          }
+          if (!res.ok) {
+            console.warn(`⚠️ [GROQ ${kind.toUpperCase()} HTTP ${res.status}] ${(await res.text().catch(() => '')).slice(0, 180)}`);
+            return false;
+          }
+
+          const data = await res.json();
+          const parsed = JSON.parse(String(data?.choices?.[0]?.message?.content || '{}'));
+
+          if (kind === 'flashcards') {
+            const rawCards = Array.isArray(parsed?.flashcards) ? parsed.flashcards : [];
+            const validCards = rawCards.filter((c: any) => c?.front && c?.back).slice(0, 8);
+            if (validCards.length === 0) return false;
+            const topic = String(parsed?.topic || topicHint || 'Study Deck').trim();
+            validCards.forEach((c: any) => {
+              inlineFlashcards.push({
+                id: inlineFlashcards.length + 1,
+                course_code: code,
+                topic,
+                front: String(c.front),
+                back: String(c.back),
+                ref: String(c.ref || `${code} • Miron AI`),
+                is_mistake: false
+              });
+            });
+            console.log(`🃏 [GROQ FLASHCARDS] ${Math.round(performance.now() - t0)}ms generated=${validCards.length} topic=${JSON.stringify(topic)}`);
+            return true;
+          } else {
+            const rawQs = Array.isArray(parsed?.questions) ? parsed.questions : [];
+            const qList = rawQs.map((q: any, idx: number) => {
+              const opts = Array.isArray(q?.options) ? q.options.map((o: any) => String(o)) : [];
+              if (!q?.text || opts.length < 2) return null;
+              const matchCorrect = opts.find((o: string) => o.trim() === String(q.correct_answer || '').trim()) || opts[0];
+              return {
+                id: q.id || `q_${idx + 1}`,
+                text: String(q.text),
+                question_type: q.question_type === 'true_false' ? 'true_false' : 'multiple_choice',
+                options: opts,
+                correct_answer: matchCorrect
+              };
+            }).filter(Boolean).slice(0, 10);
+            if (qList.length === 0) return false;
+            const quizId = inlineQuizzes.length;
+            inlineQuizzes.push({
+              id: quizId,
+              title: String(parsed?.title || `⚡ Quick Quiz${topicHint ? ` • ${topicHint}` : ''}`),
+              questions: qList
+            });
+            console.log(`📝 [GROQ QUIZ] ${Math.round(performance.now() - t0)}ms generated=${qList.length}`);
+            return true;
+          }
+        } catch (e: any) {
+          clearTimeout(timer);
+          console.warn(`⚠️ [GROQ ${kind.toUpperCase()} ERR] ${Math.round(performance.now() - t0)}ms ${e?.message || e}`);
+          return false;
+        }
+      }
+      return false;
+    }
 
     async function ragSearchBookWithSurroundingPages(
       courseCode: string,
@@ -1869,13 +1996,16 @@ Rules:
         matchedSection: null as string | null,
         loadedSectionText: null as string | null,
         tocSummary: null as string | null,
-        mediaTag: null as string | null
+        mediaTag: null as string | null,
+        mediaHints: [] as Array<{ tag: string; caption: string; desc: string }>,
+        recentCtx: ''
       };
 
       const recentCtx = (Array.isArray(history) ? history : [])
         .slice(-4)
         .map((m: any) => `${m.side === 'user' ? 'Student' : 'Miron'}: ${String(m.text || '').slice(0, 260)}`)
         .join('\n');
+      pre.recentCtx = recentCtx;
       const decisionInput = [
         recentCtx ? `RECENT CONVERSATION:\n${recentCtx}` : '',
         context ? `SELECTED TEXTBOOK CONTEXT:\n${String(context).slice(0, 800)}` : '',
@@ -1980,6 +2110,8 @@ Rules:
       let loadedBook: any = null;
 
       const needsRag = Boolean(pre.courseCode && pre.needsTextbook && !pre.isBroadOverview);
+      const shouldCallGroqRewriter = needsRag || (pre.wantsResources && !pre.isBroadOverview);
+
       const [bookQueryRes, groqRewrite] = await Promise.all([
         (pre.courseCode && pre.needsTextbook)
           ? supabase
@@ -1988,12 +2120,13 @@ Rules:
               .eq('course_code', pre.courseCode)
               .maybeSingle()
           : Promise.resolve({ data: null }),
-        (needsRag || pre.wantsResources)
+        shouldCallGroqRewriter
           ? rewriteQueryWithGroq(pre.courseCode, recentCtx, prompt)
           : Promise.resolve(null)
       ]);
 
       loadedBook = bookQueryRes?.data || null;
+      let broadChapterTitle: string | null = null;
       if (loadedBook?.toc && Array.isArray(loadedBook.toc)) {
         let secIdx = 0;
         const outlineLines: string[] = [];
@@ -2010,15 +2143,32 @@ Rules:
         };
         flattenNodes(loadedBook.toc);
         pre.tocSummary = outlineLines.join('\n');
+
+        // For broad chapter questions ("What's logic chapter 5 about?"), resolve exact real chapter title from TOC without Groq!
+        if (pre.isBroadOverview) {
+          const chNumMatch = prompt.match(/(?:chapter|unit|ch)\s*[-:.#]?\s*(\d+)/i);
+          if (chNumMatch) {
+            const idxNum = parseInt(chNumMatch[1], 10);
+            const numWords = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+            const word = numWords[idxNum] || '';
+            const hitNode = loadedBook.toc.find((n: any) => {
+              const t = String(n?.title || '').toLowerCase();
+              return new RegExp(`\\b(${idxNum}${word ? `|${word}` : ''})\\b`, 'i').test(t);
+            });
+            if (hitNode?.title) broadChapterTitle = String(hitNode.title);
+          }
+        }
       }
 
-      const effectiveRagQuery = groqRewrite?.ragQuery || prompt;
-      const effectiveKeywords = groqRewrite?.keywords || [];
+      const effectiveRagQuery = groqRewrite?.ragQuery || broadChapterTitle || prompt;
+      const effectiveKeywords = groqRewrite?.keywords || (broadChapterTitle
+        ? broadChapterTitle.replace(/[^a-zA-Z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length >= 4 && !/^(chapter|unit)$/i.test(w)).slice(0, 5)
+        : []);
 
       // Pass 2B: Parallel Pinecone RAG (with Surrounding Pages) + Study Resource Lookup
       const shouldRunRag = needsRag;
       if (pre.courseCode && pre.needsTextbook && pre.isBroadOverview) {
-        console.log(`📚 [RAG SKIPPED] decision=is_broad_overview for ${pre.courseCode} -> using TOC outline (${tocKeyToNode.size} nodes)`);
+        console.log(`📚 [RAG SKIPPED] decision=is_broad_overview for ${pre.courseCode} -> using TOC outline (${tocKeyToNode.size} nodes)${broadChapterTitle ? ` chapter="${broadChapterTitle}"` : ''}`);
       }
 
       const [ragHit, candidateResources] = await Promise.all([
@@ -2088,43 +2238,62 @@ Rules:
         });
       }
 
-      // Pass 2.5: Decision Relevance Gate on Candidate Images & Materials (kills off-chapter noise like Algology!)
+      // Pass 2.5: Full-Metadata Decision Relevance Gate (prompt_json.prompt + bounds_json.nodes + filename)
       let approvedImages = finalCandidateResources.images || [];
       let approvedMaterials = finalCandidateResources.materials || [];
 
       if (approvedImages.length > 0 || approvedMaterials.length > 0) {
         const filterQuestions: Record<string, any> = {};
         approvedImages.forEach((img: any, i: number) => {
+          const cleanName = String(img.filename || img.caption || '').replace(/^ch\d+_sc\d+_/i, '').replace(/_+/g, ' ').trim();
+          const desc = String(img.image_desc || '').slice(0, 240);
+          const labels = String(img.visual_labels || '').slice(0, 260);
           filterQuestions[`img_${i}`] = {
             type: "noul",
-            instructions: `Is diagram "${img.caption || img.section_title || 'Visual'}" (${img.chapter_title || img.course_code || ''}) directly relevant to the student's topic?`
+            instructions: `Does this specific diagram depict the exact concept the student asked about? Name: "${cleanName}". Visual scene: "${desc}". Labels inside diagram: "${labels}". Answer NO if it shows a different fallacy/concept even from the same chapter.`
           };
         });
         approvedMaterials.forEach((mat: any, i: number) => {
           filterQuestions[`mat_${i}`] = {
             type: "noul",
-            instructions: `Is study resource "${mat.title}" (Chapter: ${mat.chapter_title || mat.subtitle || 'Unknown'}) directly relevant to "${pre.matchedSection || prompt}"? Answer no if it belongs to an unrelated chapter.`
+            instructions: `Is study resource "${mat.title}" (Chapter: ${mat.chapter_title || mat.subtitle || 'Unknown'}) directly relevant to "${broadChapterTitle || pre.matchedSection || effectiveRagQuery}"? Answer no if it belongs to a different chapter or unrelated topic.`
           };
         });
 
         const relRes = await callGeminiDecision(
-          `Student Question: ${prompt}\nMatched Textbook Section: ${pre.matchedSection || 'N/A'}\nRecent Chat:\n${recentCtx}`,
+          `Student Question: ${prompt}\nResolved Topic: ${broadChapterTitle || pre.matchedSection || effectiveRagQuery}\nRecent Chat:\n${recentCtx}`,
           filterQuestions
         );
         if (relRes) {
-          approvedImages = approvedImages.filter((_: any, i: number) => (relRes[`img_${i}`]?.score ?? 0) >= 0.45).slice(0, 2);
-          approvedMaterials = approvedMaterials.filter((_: any, i: number) => (relRes[`mat_${i}`]?.score ?? 0) >= 0.45).slice(0, 3);
+          approvedImages = approvedImages
+            .map((img: any, i: number) => ({ img, score: relRes[`img_${i}`]?.score ?? 0 }))
+            .filter((x: any) => x.score >= 0.58)
+            .sort((a: any, b: any) => b.score - a.score)
+            .slice(0, 2)
+            .map((x: any) => x.img);
+          approvedMaterials = approvedMaterials
+            .map((mat: any, i: number) => ({ mat, score: relRes[`mat_${i}`]?.score ?? 0 }))
+            .filter((x: any) => x.score >= 0.48)
+            .sort((a: any, b: any) => b.score - a.score)
+            .slice(0, 3)
+            .map((x: any) => x.mat);
+          console.log(`🖼️ [IMAGE DECISIONS] ${JSON.stringify((finalCandidateResources.images || []).map((im: any, i: number) => ({ f: im.filename, s: (relRes[`img_${i}`]?.score ?? 0).toFixed(2) })))}`);
         } else {
-          approvedImages = approvedImages.slice(0, 2);
+          approvedImages = approvedImages.slice(0, 1);
           approvedMaterials = approvedMaterials.slice(0, 3);
         }
       }
 
-      if (approvedImages.length > 0) {
-        const mediaSurf = buildMediaA2uiSurface(approvedImages, inlineA2uiSurfaces.length);
+      approvedImages.forEach((img: any, slotNum: number) => {
+        const mediaSurf = buildSingleMediaA2uiSurface(img, slotNum, inlineA2uiSurfaces.length);
         inlineA2uiSurfaces.push(mediaSurf);
-        pre.mediaTag = mediaSurf.tag;
-      }
+        if (!pre.mediaTag) pre.mediaTag = mediaSurf.tag;
+        pre.mediaHints.push({
+          tag: mediaSurf.tag,
+          caption: String(img.caption || img.section_title || 'Visual Diagram'),
+          desc: String(img.image_desc || img.section_title || '').slice(0, 160)
+        });
+      });
 
       if (approvedMaterials.length > 0) {
         const exploreSurf = buildExploreA2uiSurface(approvedMaterials, inlineA2uiSurfaces.length, isAmharicChat);
@@ -2301,7 +2470,10 @@ Rules:
           const { data: book } = await query.single();
           
           if (book && book.toc) {
-            const matchResult = findBestMatchingTocNode(book.toc, args.section_title, 0.80);
+            const cleanedTitle = String(args.section_title || '').includes('>')
+              ? String(args.section_title).split('>').pop()!.trim()
+              : String(args.section_title || '').trim();
+            const matchResult = findBestMatchingTocNode(book.toc, cleanedTitle, 0.78);
             
             if (matchResult) {
               const { matchedItem, flatList } = matchResult;
@@ -4180,8 +4352,7 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             if (!preflight.usedDecision) return null;
             const allowedNames = new Set<string>();
             if (preflight.isMathSolve) allowedNames.add('solve_math_lesson');
-            if (preflight.wantsQuiz) allowedNames.add('render_quiz');
-            if (preflight.wantsFlashcards) allowedNames.add('render_flashcards');
+            // Flashcards & Quiz are offloaded to Groq in parallel—never given to Gemini as tool calls!
             if (preflight.needsTextbook && preflight.courseCode) {
               if (!preflight.tocSummary) allowedNames.add('get_book_toc');
               allowedNames.add('search_textbook');
@@ -4197,7 +4368,7 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
           const buildLeanToolsForGemini = () => {
             const allowedNames = getEnabledToolNames();
             if (!allowedNames) {
-              return [{ functionDeclarations: toolsDefinition.functionDeclarations }];
+              return [{ functionDeclarations: toolsDefinition.functionDeclarations.filter(fn => fn.name !== 'render_flashcards' && fn.name !== 'render_quiz') }];
             }
             const filtered = toolsDefinition.functionDeclarations.filter(fn => allowedNames.has(fn.name));
             return filtered.length > 0 ? [{ functionDeclarations: filtered }] : null;
@@ -4207,11 +4378,17 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             let sys = activeSystemPrompt;
             const allowed = getEnabledToolNames();
             const activeAddenda = toolsDefinition.functionDeclarations
-              .filter(fn => (!allowed || allowed.has(fn.name)) && TOOL_PROMPT_ADDENDA[fn.name])
+              .filter(fn => (!allowed || allowed.has(fn.name)) && fn.name !== 'render_flashcards' && fn.name !== 'render_quiz' && TOOL_PROMPT_ADDENDA[fn.name])
               .map(fn => TOOL_PROMPT_ADDENDA[fn.name]);
 
             if (activeAddenda.length > 0) {
               sys += `\n\nACTIVE TOOLS FOR THIS TURN:\n${activeAddenda.join('\n')}`;
+            }
+            if (preflight.wantsFlashcards) {
+              sys += `\n\nINLINE FLASHCARD STUB:\n- A flashcard deck is being prepared automatically in the background. Place [FLASHCARD_1] ONCE on its own line where the deck should appear (usually near the end). Never write [FLASHCARD_2] or call any flashcard tool.`;
+            }
+            if (preflight.wantsQuiz) {
+              sys += `\n\nINLINE QUIZ STUB:\n- A 5-question quiz is being prepared automatically in the background. Write a brief 1-2 sentence intro and place [QUIZ_0] ONCE on its own line where the quiz should appear. Do NOT write the quiz questions yourself in text.`;
             }
             return sys;
           };
@@ -4222,19 +4399,43 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
               notes.push(`SYLLABUS OUTLINE FOR ${preflight.courseCode} (already loaded):\n${preflight.tocSummary}`);
             }
             if (preflight.loadedSectionText && preflight.courseCode) {
-              notes.push(`PRE-LOADED TEXTBOOK SECTION (${preflight.courseCode} — ${preflight.matchedSection}):\n${preflight.loadedSectionText.slice(0, 22000)}\n\n(If another section from the outline above is also needed to answer thoroughly, call read_book_section with its exact title.)`);
+              notes.push(`PRE-LOADED TEXTBOOK SECTION (${preflight.courseCode} — ${preflight.matchedSection}):\n${preflight.loadedSectionText.slice(0, 22000)}\n\n(If another concept is missing, call search_textbook or read_book_section.)`);
             }
-            if (preflight.mediaTag) {
-              notes.push(`A relevant diagram is ready. Place ${preflight.mediaTag} on its own line near the explanation.`);
-            }
-            if (preflight.wantsQuiz) {
-              notes.push(`The student wants practice questions—call render_quiz cleanly.`);
-            }
-            if (preflight.wantsFlashcards) {
-              notes.push(`Create helpful active-recall cards via render_flashcards.`);
+            if (preflight.mediaHints.length > 0) {
+              const lines = preflight.mediaHints.map(h => `- ${h.tag}: "${h.caption}" — ${h.desc}`).join('\n');
+              notes.push(`OPTIONAL VISUAL DIAGRAMS (place each tag on its own line DIRECTLY under the specific paragraph/concept it illustrates; skip a tag if you do not discuss that exact concept):\n${lines}`);
             }
             return notes.join('\n\n');
           };
+
+          // Launch Groq Flashcards / Quiz generation IN PARALLEL while Gemini streams!
+          const pendingGroqAids: Promise<any>[] = [];
+          if (preflight.usedDecision && preflight.wantsFlashcards) {
+            pendingGroqAids.push(
+              generateStudyAidWithGroq(
+                'flashcards',
+                preflight.courseCode,
+                preflight.matchedSection || prompt,
+                preflight.loadedSectionText || '',
+                preflight.recentCtx,
+                prompt,
+                isAmharicChat
+              )
+            );
+          }
+          if (preflight.usedDecision && preflight.wantsQuiz) {
+            pendingGroqAids.push(
+              generateStudyAidWithGroq(
+                'quiz',
+                preflight.courseCode,
+                preflight.matchedSection || prompt,
+                preflight.loadedSectionText || '',
+                preflight.recentCtx,
+                prompt,
+                isAmharicChat
+              )
+            );
+          }
 
           const writerSystemPrompt = buildWriterSystemPrompt();
 
@@ -4621,6 +4822,10 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
                 throw geminiPrimaryErr;
               }
             }
+          }
+
+          if (pendingGroqAids.length > 0) {
+            await Promise.all(pendingGroqAids);
           }
 
         } catch (geminiErr: any) {
