@@ -22,6 +22,8 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
     const msgTtsStatus = isTtsActive ? ttsStatus : 'idle';
     let flashcardDeckRendered = false;
     const renderedSurfaceIds = new Set();
+    const renderedQuizIds = new Set();
+    const renderedSnapshotIds = new Set();
     const parts = (m.text || '').split(/(\[SNAPSHOT_\d+\]|\[QUIZ_\d+\]|\[BOARD_[a-zA-Z0-9_\-]+\]|\[FLASHCARD_\d+\]|\[A2UI_[a-zA-Z0-9_\-]+\])/g);
 
     const renderedElements = parts.map((part, idx) => {
@@ -29,7 +31,7 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
         if (a2uiMatch) {
             const targetKey = a2uiMatch[1];
             const surfaceSpec = (m.a2ui_surfaces || []).find(s => String(s.id) === targetKey || String(s.tag) === part);
-            if (!surfaceSpec) return null;
+            if (!surfaceSpec || renderedSurfaceIds.has(String(surfaceSpec.id))) return null;
             renderedSurfaceIds.add(String(surfaceSpec.id));
             return (
                 <LinkupA2uiRenderer
@@ -48,8 +50,10 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
         const quizMatch = part.match(/\[QUIZ_(\d+)\]/);
         if (quizMatch) {
             const quizId = parseInt(quizMatch[1], 10);
+            if (renderedQuizIds.has(quizId)) return null;
             const quiz = m.quizzes?.find(q => q.id === quizId);
             if (!quiz) return null;
+            renderedQuizIds.add(quizId);
             return <InlineChatQuiz key={idx} quiz={quiz} onSubmit={sendMessage} />;
         }
 
@@ -65,8 +69,10 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
         const snapMatch = part.match(/\[SNAPSHOT_(\d+)\]/);
         if (snapMatch) {
             const snapId = parseInt(snapMatch[1], 10);
+            if (renderedSnapshotIds.has(snapId)) return null;
             const snap = m.snapshots?.find(s => s.id === snapId);
             if (!snap) return null;
+            renderedSnapshotIds.add(snapId);
             
             return (
                 <div key={idx} className="inline-chat-snapshot">
