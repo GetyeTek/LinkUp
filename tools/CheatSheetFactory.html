@@ -2120,83 +2120,101 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                     sysPrompt: 'You are an expert educational vector illustrator. Output ONLY compact, self-contained 4:3 SVG mini-poster covers wrapped in the requested HTML comment tags — zero prose, zero markdown fences, zero <script>, zero <style>, zero <foreignObject>, zero external URLs, zero CSS variables (use baked-in rich hex colors & linearGradient/radialGradient only). Keep focal graphics centered inside the middle 75% of viewBox="0 0 320 240" with preserveAspectRatio="xMidYMid slice". ZERO tiny text or sentences (at most 0-3 giant bold symbols/formula >= 28px). Every cover must look bold, luminous, distinct, and pop in both dark and light app cards.',
                     model: activeModel
                 });
-
-                for (let i = 0; i < workList.length; i++) {
-                    if (isAborted) break;
-                    const { chapter, pages } = workList[i];
-                    const secMap = new Map();
-                    pages.forEach(function(p) {
-                        const secId = String(p.section_id || '').trim() || ('sec_' + (secMap.size + 1));
-                        if (!secMap.has(secId)) {
-                            secMap.set(secId, {
-                                section_id: secId,
-                                section_title: p.section_title || p.short_title || ('Section ' + secId),
-                                topics: [],
-                                hasGlossary: false
-                            });
-                        }
-                        const info = secMap.get(secId);
-                        if (p.short_title && info.topics.length < 4 && !info.topics.includes(p.short_title)) info.topics.push(p.short_title);
-                        if (p.page_type === 'glossary') info.hasGlossary = true;
+                const BATCH_SIZE = 3;
+                const queue = workList.map(function(w, idx) {
+                    const groups = new Map();
+                    w.pages.forEach(function(p) {
+                        const secId = String(p.section_id || '').trim() || ('p' + p.id);
+                        if (!groups.has(secId)) groups.set(secId, { id: secId, title: p.section_title || p.short_title || secId, svg: '', ids: [] });
+                        const g = groups.get(secId);
+                        if (p.thumbnail_svg) g.svg = p.thumbnail_svg;
+                        else g.ids.push(p.id);
                     });
-                    const sectionsList = Array.from(secMap.values());
-                    const secLines = sectionsList.map(function(s) {
-                        return '- section_id "' + s.section_id + '": ' + s.section_title + (s.topics.length ? (' (' + s.topics.join('; ') + ')') : '') + (s.hasGlossary ? ' [has glossary]' : '');
-                    }).join('\n');
+                    return {
+                        key: 'C' + (idx + 1),
+                        chapter: w.chapter,
+                        needChapter: !w.chapter.thumbnail_svg,
+                        sections: Array.from(groups.values()).filter(function(g) { return g.ids.length > 0; }),
+                        tries: 0
+                    };
+                });
+                let sent = 0;
 
-                    const prompt = 'Create scalable 4:3 SVG covers for ' + chapter.course_code.replace(/_/g, ' ') + ' Chapter ' + chapter.chapter_num + ': ' + chapter.chapter_title + '.\n\n' +
-                        '1) ONE Chapter Cover wrapped in:\n<!-- CS_CHAPTER_THUMB_START -->\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">...</svg>\n<!-- CS_CHAPTER_THUMB_END -->\n\n' +
-                        '2) ONE distinct Section Cover for EACH section below wrapped in:\n<!-- CS_SECTION_THUMB_START {"section_id":"EXACT_ID"} -->\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">...</svg>\n<!-- CS_SECTION_THUMB_END -->\n\n' +
-                        'Sections:\n' + secLines + '\n\n' +
-                        'Output ONLY the comment-wrapped SVG blocks with no extra text.';
+                while (queue.length > 0 && !isAborted) {
+                    const batch = queue.splice(0, BATCH_SIZE);
+                    const asks = [];
+                    batch.forEach(function(item) {
+                        const name = item.chapter.course_code + ' Ch ' + item.chapter.chapter_num + ': ' + item.chapter.chapter_title;
+                        if (item.needChapter) asks.push('- "' + item.key + '|chapter": chapter cover for ' + name);
+                        item.sections.forEach(function(s) {
+                            if (!s.svg) asks.push('- "' + item.key + '|' + s.id + '": section "' + s.title + '" in ' + name);
+                        });
+                    });
 
-                    btn.textContent = 'Cover ' + (i + 1) + '/' + workList.length + '...';
-                    document.getElementById('label-chapter-prog').textContent = 'Covers: ' + (i + 1) + '/' + workList.length + ' (' + chapter.course_code + ' Ch ' + chapter.chapter_num + ')';
+                    btn.textContent = 'Batch ' + (sent + 1) + ' (' + queue.length + ' left)...';
+                    document.getElementById('label-chapter-prog').textContent = 'Covers: ' + updatedChapters + '/' + workList.length + ' chapters';
+
                     try {
-                        if (i > 0 && warmSession.newChat) await warmSession.newChat();
-                        const res = await warmSession.send({ prompt: prompt, attachments: [], label: 'Covers ' + chapter.course_code + ' Ch ' + chapter.chapter_num });
-                        const pack = extractThumbnailsFromBatch(res?.output || '');
-                        const fallbackFirst = pack.sections.values().next().value || '';
-                        const finalChapterSvg = pack.chapterSvg || fallbackFirst || '';
-
-                        if (!finalChapterSvg && pack.sections.size === 0) {
-                            failed++;
-                            log('THUMBS', '⚠️ No valid SVGs parsed for ' + chapter.course_code + ' Ch ' + chapter.chapter_num, 'text-amber-300');
-                            continue;
+                        let pack = { sections: new Map() };
+                        if (asks.length > 0) {
+                            if (sent > 0 && warmSession.newChat) await warmSession.newChat();
+                            sent++;
+                            const prompt = 'Create one distinct 4:3 SVG cover for EACH id below, each wrapped exactly like this:\n' +
+                                '<!-- CS_SECTION_THUMB_START {"section_id":"EXACT_ID"} -->\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">...</svg>\n<!-- CS_SECTION_THUMB_END -->\n\n' +
+                                asks.join('\n') + '\n\nOutput ONLY the wrapped SVG blocks.';
+                            const res = await warmSession.send({ prompt: prompt, attachments: [], label: 'Covers batch ' + sent });
+                            pack = extractThumbnailsFromBatch(res?.output || '');
                         }
 
-                        // PATCH ONLY thumbnail_svg on parent row (never touch other columns!)
-                        if (finalChapterSvg) {
-                            await sbFetch('/rest/v1/' + mInfo.parentTable + '?id=eq.' + encodeURIComponent(chapter.id), {
-                                method: 'PATCH',
-                                headers: { 'Prefer': 'return=minimal' },
-                                body: JSON.stringify({ thumbnail_svg: finalChapterSvg })
-                            });
+                        for (const item of batch) {
+                            const ch = item.chapter;
+                            try {
+                                const chSvg = pack.sections.get(item.key + '|chapter');
+                                if (item.needChapter && chSvg) {
+                                    await sbFetch('/rest/v1/' + mInfo.parentTable + '?id=eq.' + encodeURIComponent(ch.id), {
+                                        method: 'PATCH',
+                                        headers: { 'Prefer': 'return=minimal' },
+                                        body: JSON.stringify({ thumbnail_svg: chSvg })
+                                    });
+                                    item.needChapter = false;
+                                }
+                                for (const s of item.sections) {
+                                    const svg = s.svg || pack.sections.get(item.key + '|' + s.id);
+                                    if (!svg || s.ids.length === 0) continue;
+                                    await sbFetch('/rest/v1/' + mInfo.pageTable + '?id=in.(' + s.ids.map(encodeURIComponent).join(',') + ')', {
+                                        method: 'PATCH',
+                                        headers: { 'Prefer': 'return=minimal' },
+                                        body: JSON.stringify({ thumbnail_svg: svg })
+                                    });
+                                    updatedPages += s.ids.length;
+                                    s.ids = [];
+                                }
+                            } catch (err) {
+                                log('THUMBS', '❌ ' + ch.course_code + ' Ch ' + ch.chapter_num + ': ' + err.message, 'text-rose-400');
+                            }
                         }
-
-                        // PATCH ONLY thumbnail_svg on each page row belonging to each section
-                        let chPatchedPages = 0;
-                        for (let sIdx = 0; sIdx < sectionsList.length; sIdx++) {
-                            const sec = sectionsList[sIdx];
-                            const secSvg = pack.sections.get(sec.section_id) || finalChapterSvg;
-                            if (!secSvg) continue;
-                            await sbFetch('/rest/v1/' + mInfo.pageTable + '?' + mInfo.fkCol + '=eq.' + encodeURIComponent(chapter.id) + '&section_id=eq.' + encodeURIComponent(sec.section_id), {
-                                method: 'PATCH',
-                                headers: { 'Prefer': 'return=minimal' },
-                                body: JSON.stringify({ thumbnail_svg: secSvg })
-                            });
-                            chPatchedPages += pages.filter(function(p) { return String(p.section_id || '').trim() === sec.section_id; }).length;
-                        }
-
-                        updatedChapters++;
-                        updatedPages += chPatchedPages;
-                        log('THUMBS', '✅ ' + chapter.course_code + ' Ch ' + chapter.chapter_num + ': chapter cover + ' + pack.sections.size + ' section cover(s) patched (' + chPatchedPages + ' pg)!', 'text-emerald-300 font-bold');
                     } catch (err) {
-                        failed++;
-                        log('THUMBS', '❌ ' + chapter.course_code + ' Ch ' + chapter.chapter_num + ': ' + err.message, 'text-rose-400');
+                        log('THUMBS', '❌ Batch failed: ' + err.message, 'text-rose-400');
+                        if (/quota|exhaust|429|verif/i.test(err.message)) {
+                            failed += batch.length + queue.length;
+                            break;
+                        }
                     }
-                }
 
+                    batch.forEach(function(item) {
+                        item.sections = item.sections.filter(function(s) { return s.ids.length > 0; });
+                        const label = item.chapter.course_code + ' Ch ' + item.chapter.chapter_num;
+                        if (!item.needChapter && item.sections.length === 0) {
+                            updatedChapters++;
+                            log('THUMBS', '✅ ' + label + ' covered', 'text-emerald-300');
+                        } else if (++item.tries < 2) {
+                            queue.push(item);
+                        } else {
+                            failed++;
+                            log('THUMBS', '⚠️ ' + label + ' still incomplete', 'text-amber-300');
+                        }
+                    });
+                }
                 refreshSupabaseBadge('Backfilled ' + updatedChapters + ' Ch', 'bg-emerald-950 text-emerald-300 border-emerald-600');
                 log('THUMBS', '🏁 Backfill complete: ' + updatedChapters + ' chapter(s), ' + updatedPages + ' page(s) covered' + (failed ? (', ' + failed + ' failed') : '') + '. Run link-study-content.yml to refresh Related Feed!', 'text-emerald-300 font-bold');
                 Omni.toast('Covered ' + updatedChapters + ' ch!');
