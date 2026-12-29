@@ -179,6 +179,18 @@ const MironMessageNode = React.memo(({ m, copiedId, handleCopyMessage, handleInl
                 {!flashcardDeckRendered && m.flashcards && m.flashcards.length > 0 && (
                     <InlineChatCard cards={m.flashcards} onRate={handleInlineCardRate} />
                 )}
+                {Array.isArray(m.quizzes) && m.quizzes
+                    .filter(q => q && !renderedQuizIds.has(q.id))
+                    .map((q) => (
+                        <InlineChatQuiz key={`trail-quiz-${q.id}`} quiz={q} onSubmit={sendMessage} />
+                    ))
+                }
+                {Array.isArray(m.quizzes) && m.quizzes
+                    .filter(q => q && !renderedQuizIds.has(q.id))
+                    .map((q) => (
+                        <InlineChatQuiz key={`trail-quiz-${q.id}`} quiz={q} onSubmit={sendMessage} />
+                    ))
+                }
                 {Array.isArray(m.a2ui_surfaces) && m.a2ui_surfaces
                     .filter(s => s && s.kind !== 'media' && !renderedSurfaceIds.has(String(s.id)))
                     .map((s) => (
