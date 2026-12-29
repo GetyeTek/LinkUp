@@ -706,21 +706,43 @@ const MironChat = ({
         if (!messages || messages.length === 0) return;
         const title = activeThread?.title || "Miron Study Session";
         const transcript = messages
-            .filter(m => m.text && !m.text.startsWith('[Quiz Submission:'))
-            .map(m => {
+            .map((m, idx) => {
                 const sender = m.side === 'user' ? '👤 User' : '✨ Miron';
-                const cleanText = m.text
-                    .replace(/\[SNAPSHOT_\d+\]/gi, '[Textbook Snapshot]')
-                    .replace(/\[QUIZ_\d+\]/gi, '[Interactive Quiz]')
-                    .replace(/\[BOARD_[a-zA-Z0-9_\-]+\]/gi, '[Visual Board Diagram]')
-                    .replace(/\[FLASHCARD_\d+\]/gi, '[Flashcards]')
-                    .trim();
-                return `${sender}:\n${cleanText}`;
-            })
-            .join('\n\n---\n\n');
+                const blocks = [`[${idx + 1}] ${sender} (id=${m.id}):\n${m.text || '(empty text)'}`];
 
-        const fullExport = `=== Thread: ${title} ===\n\n${transcript}\n\n=== End of Thread ===`;
-        navigator.clipboard.writeText(fullExport);
+                if (Array.isArray(m.a2ui_surfaces) && m.a2ui_surfaces.length > 0) {
+                    blocks.push(`A2UI_SURFACES (${m.a2ui_surfaces.length}):\n${JSON.stringify(m.a2ui_surfaces, null, 2)}`);
+                }
+                if (Array.isArray(m.quizzes) && m.quizzes.length > 0) {
+                    blocks.push(`QUIZZES (${m.quizzes.length}):\n${JSON.stringify(m.quizzes, null, 2)}`);
+                }
+                if (Array.isArray(m.flashcards) && m.flashcards.length > 0) {
+                    blocks.push(`FLASHCARDS (${m.flashcards.length}):\n${JSON.stringify(m.flashcards, null, 2)}`);
+                }
+                if (Array.isArray(m.snapshots) && m.snapshots.length > 0) {
+                    blocks.push(`SNAPSHOTS (${m.snapshots.length}):\n${JSON.stringify(m.snapshots.map(s => ({ id: s.id, course_code: s.course_code, book_title: s.book_title, page_number: s.page_number, block_count: s.blocks?.length || 0 })), null, 2)}`);
+                }
+                if (m.ui_command) {
+                    blocks.push(`UI_COMMAND:\n${JSON.stringify(m.ui_command, null, 2)}`);
+                }
+                if (m.telemetry) {
+                    blocks.push(`TELEMETRY:\n${JSON.stringify(m.telemetry, null, 2)}`);
+                }
+                return blocks.join('\n\n');
+            })
+            .join('\n\n====================\n\n');
+
+        const fullExport = `=== Thread: ${title} (id=${activeThread?.id || 'unsaved'}, lang=${lang}) ===\n\n${transcript}\n\n=== End of Thread ===`;
+        if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(fullExport).catch(() => {});
+        } else {
+            const ta = document.createElement('textarea');
+            ta.value = fullExport;
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch (_) {}
+            document.body.removeChild(ta);
+        }
         setIsThreadCopied(true);
         if (navigator.vibrate) navigator.vibrate(25);
         setTimeout(() => setIsThreadCopied(false), 2000);
@@ -1296,6 +1318,17 @@ const MironChat = ({
                 </div>
                 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                    {messages.length > 0 && (
+                        <button
+                            type="button"
+                            className={`athena-copy-thread-btn ${isThreadCopied ? 'copied' : ''}`}
+                            onClick={handleCopyFullThread}
+                            title="Copy entire thread + cards + telemetry"
+                        >
+                            <i className={`fa-${isThreadCopied ? 'solid fa-check' : 'regular fa-copy'}`}></i>
+                            <span>{isThreadCopied ? 'Copied' : 'Copy All'}</span>
+                        </button>
+                    )}
                     <button 
                         type="button" 
                         className={`mini-lang-toggle-btn ${lang === 'am' ? 'am-active' : 'en-active'}`}
