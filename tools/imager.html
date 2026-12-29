@@ -175,7 +175,14 @@
                 </div>
             </div>
 
-            <div id="overlay-perm-banner" class="hidden flex items-center justify-between bg-amber-950/50 border border-amber-700/60 px-3 py-2 rounded-xl text-xs gap-2">
+                        <label class="flex items-center justify-between bg-[#0D1117] border border-emerald-800/60 px-3 py-2 rounded-xl cursor-pointer text-xs">
+                <div>
+                    <div class="font-bold text-emerald-300">🔁 Auto-Pipeline</div>
+                    <div class="text-[10px] text-gray-500">Image → Bounds → Director → Publish</div>
+                </div>
+                <input type="checkbox" id="check-auto-pipeline" class="accent-emerald-400" />
+            </label>
+<div id="overlay-perm-banner" class="hidden flex items-center justify-between bg-amber-950/50 border border-amber-700/60 px-3 py-2 rounded-xl text-xs gap-2">
                 <span class="text-amber-200">⚠️ Grant "Display over other apps" to keep workers running while using other apps &amp; for system-wide Night Dimmer.</span>
                 <button id="btn-grant-overlay" class="bg-amber-600 hover:bg-amber-500 text-white px-3 py-1 rounded-lg font-bold text-[11px] shrink-0">
                     Grant
@@ -1757,6 +1764,7 @@
             saveLooseCopy: false,
             concurrencyLimit: 1,
             autoAdvanceJobs: true,
+            autoPipeline: false,
             preserveSession: true,
             turnDelayMs: 1500,
             keepScreenAwake: true,
@@ -2035,6 +2043,7 @@
             document.getElementById('input-concurrency').value = state.concurrencyLimit || 1;
             document.getElementById('fleet-concurrency-note').innerText = 'Concurrency: ' + (state.concurrencyLimit || 1) + ' Worker' + ((state.concurrencyLimit || 1) > 1 ? 's' : '');
             document.getElementById('check-chaining-enabled').checked = state.autoAdvanceJobs !== false;
+            document.getElementById('check-auto-pipeline').checked = !!state.autoPipeline;
             document.getElementById('check-preserve-session').checked = state.preserveSession !== false;
             document.getElementById('input-turn-delay').value = state.turnDelayMs !== undefined ? state.turnDelayMs : 1500;
             document.getElementById('check-keep-awake').checked = state.keepScreenAwake !== false;
@@ -2253,6 +2262,7 @@
         document.getElementById('input-output-dest').onchange = function() { state.outputDest = this.value.trim(); saveState(); };
         document.getElementById('check-save-loose-copy').onchange = function() { state.saveLooseCopy = this.checked; saveState(); };
         document.getElementById('check-chaining-enabled').onchange = function() { state.autoAdvanceJobs = this.checked; saveState(); };
+        document.getElementById('check-auto-pipeline').onchange = function() { state.autoPipeline = this.checked; saveState(); };
         document.getElementById('check-activate-ready-mode').onchange = async function() {
             const mode = state.factoryMode || 'image';
             if (!state.autoActivateReadyByMode || typeof state.autoActivateReadyByMode !== 'object') {
@@ -4850,6 +4860,15 @@
             }
 
             if (targetJobs.length === 0) {
+                if (state.autoPipeline && !customTargetJobs) {
+                    const sel = getSelectedJob();
+                    const scope = (isReadyOverrideActive('image') || state.autoAdvanceJobs)
+                        ? getAllJobs().filter(j => isCourseActiveForMode(j.course_code, 'image') && isScriptEnabled(j))
+                        : (sel ? [sel] : []);
+                    isAborted = false;
+                    await runAutoPipeline(scope);
+                    return;
+                }
                 Omni.toast('No pending enabled scripts found! Check Courses/Scripts in Queue tab.');
                 switchDeck('pipeline');
                 return;
@@ -4936,6 +4955,35 @@
                 btnMasterLaunch.classList.remove('hidden');
                 btnEmergencyAbort.classList.add('hidden');
                 document.getElementById('stat-active-workers').innerText = '0 Active';
+            }
+
+            await runAutoPipeline(targetJobs);
+        }
+
+        // 9B. Auto-Pipeline: Bounds → Director → Publish
+        async function runAutoPipeline(jobs) {
+            if (!state.autoPipeline || isAborted || jobs.length === 0) return;
+            const stages = [
+                { name: 'Bounds', run: launchBoundsFactory,
+                  sync: () => syncBoundsResultsFromDisk(true),
+                  ready: j => !isJobBoundsDone(j) && getJobZipReadiness(j).isFull },
+                { name: 'Director', run: launchDirectorFactory,
+                  sync: () => scanDirectorAssets(true),
+                  ready: j => !isJobDirectorDone(j) && getDirectorReadiness(j).isReady },
+                { name: 'Publish', run: launchPublishFactory,
+                  sync: async () => { await scanDirectorAssets(true); await syncPublishStatusFromSupabase(true); },
+                  ready: j => !isJobPublishDone(j) && getPublishReadiness(j).isReady }
+            ];
+            for (const stage of stages) {
+                if (isAborted) break;
+                await stage.sync();
+                const next = jobs.filter(stage.ready);
+                if (next.length === 0) {
+                    log(null, '🔁 Auto-Pipeline: nothing ready for ' + stage.name + ', moving on.', 'text-gray-400');
+                    continue;
+                }
+                log(null, '🔁 Auto-Pipeline → ' + stage.name + ' (' + next.length + ' script(s))', 'text-emerald-300 font-bold');
+                await stage.run(next, 'Auto-Pipeline');
             }
         }
 
