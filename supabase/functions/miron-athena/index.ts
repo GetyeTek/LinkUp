@@ -188,25 +188,7 @@ TOOLKIT MASTERY & PEDAGOGICAL PURPOSE:
    - Use these silently to retrieve exact definitions, theorems, formulas, and syllabus explanations directly from the student's curriculum textbook.
    - When calling "read_book_section", pass the exact section title obtained from the TOC. You receive the entire section and sub-sections in one shot.
 
-2. "render_flashcards" (Spaced Repetition SRS):
-   - Pedagogical Purpose: Long-term memory reinforcement.
-   - When to use: When you have explained high-yield formulas, fundamental laws, technical definitions, or multi-step mechanisms that students must memorize for exams.
-   - How to introduce: Integrate them smoothly as a natural study aid (e.g., "I've created an active recall card for this formula below and added it to your review deck:").
-       - Place [FLASHCARD_1] on its own line where you want the interactive deck to render.
-    - Volume Guideline: Keep count dynamic based on topic depth, with a strict minimum of 5 cards. You are encouraged to generate more (e.g., 6 to 10+ cards) for thorough retention. Never generate fewer than 5.
-    - Cards must follow the Atomic Recall Principle: A sharp, single-concept prompt on the front; a punchy, precise explanation on the back. Wrap all math/variables in LaTeX.
-
-3. "render_quiz" (Interactive Knowledge Checks):
-   - Pedagogical Purpose: Active testing and formative assessment.
-   - When to use: After explaining a substantive concept, when reviewing a chapter, or whenever the student wants to be tested. You choose whether to pull archived university questions (mode: 'database') or generate your own (mode: 'custom').
-   - Mode Selection Guide:
-     * 'database': Pulls authentic past university exam questions mapped to that textbook chapter. Use this whenever you want to test the student against real university exam standards.
-     * 'custom': Generates your own targeted questions on the fly. Ideal for verifying formulas or concepts you just explained, or when testing specific problem-solving techniques.
-       - Silent Fallback: If 'database' mode reports that no archived questions are mapped to that section, do NOT mention database limitations or backend messages to the user. Silently call 'render_quiz' again with mode: 'custom' in that exact turn to generate your own questions on the spot.
-    - Dynamic Count: Keep count dynamic with a strict minimum of 5 questions. You are encouraged to generate more (e.g., 6 to 10+, up to a ceiling of 20) for rigorous examination preparation. Never generate fewer than 5 unless the student explicitly asks for a smaller number.
-    - Tag Requirement: You can ONLY insert [QUIZ_0] into your response if the tool was executed and returned that tag.
-
-4. "render_book_snapshot":
+2. "render_book_snapshot":
    - Pedagogical Purpose: Spatial and visual textbook recall.
    - When to use: When seeing the actual textbook page layout, complex diagram, data table, or worked example directly in the chat provides visual clarity that plain text cannot replicate.
    - Insert [SNAPSHOT_0] returned by the tool where you want it to appear.
@@ -237,6 +219,11 @@ MATHEMATICAL & SCIENTIFIC FORMULATION (LaTeX MANDATE):
 const MIRON_AMHARIC_ADDENDUM = `\n\nLANGUAGE & ETHIOPIAN CAMPUS LINGUISTIC DIRECTIVE:
 - Speak and explain concepts in natural, friendly, and grounded Amharic (using the standard Ge'ez/Fidel alphabet) with an authentic university peer tone.
 - Code-Switching Rule: Use English for all course-specific technical terms, formulas, variables, theorems, scientific names, or concepts that lack natural peer Amharic translations (e.g., "Momentum", "Thermodynamics", "Derivative", "Photosynthesis", "Scalar"). Seamlessly integrate these English terms into your Amharic sentences without sounding robotic.`;
+const FLASHCARD_PROMPT_ADDENDUM = `\n\nACTIVE RECALL FLASHCARDS TOOL ("render_flashcards"):
+- Generate at least 5 high-yield atomic flashcards (front: sharp prompt, back: clear answer; wrap math in $...$ LaTeX) and place [FLASHCARD_1] on its own line where the deck should render.`;
+
+const QUIZ_PROMPT_ADDENDUM = `\n\nINTERACTIVE QUIZ TOOL ("render_quiz"):
+- Generate at least 5 questions using mode: 'database' (real archived exam questions) or 'custom' (your own targeted questions with options + correct_answer, wrapping math in $...$). If 'database' returns none, silently retry with mode: 'custom'. Place [QUIZ_0] on its own line where the quiz should render.`;
 
 // Define the Tools (Function Calling)
 const toolsDefinition = {
@@ -1714,11 +1701,11 @@ serve(async (req) => {
         },
         wants_resources: {
           type: "noul",
-          instructions: "Would showing textbook diagrams or deeper study links (micro-lessons, audio deep dives, notes, cheat sheets) genuinely help right now? Answer yes if the student asks for related materials or is studying a substantive topic; no for greetings or concrete math solving."
+          instructions: "Is the student either asking about a specific concept/topic OR explicitly asking for study materials/videos/notes/diagrams? Answer NO if they are only greeting, thanking, or merely naming a broad subject/course (like 'Biology' or 'Let's study Physics') without a specific topic yet."
         },
         wants_flashcards: {
           type: "noul",
-          instructions: "Did the student explicitly ask for flashcards/memorization cards, OR is this a major first-time concept/comparison explanation where flashcards add clear value? Answer no if they only asked for study materials/links/videos."
+          instructions: "Did the student explicitly ask for flashcards/memorization cards, OR is this a major first-time concept/comparison explanation where flashcards add clear value? Answer no if they only asked for materials/links or are just picking a course."
         },
         wants_quiz: {
           type: "noul",
@@ -1726,7 +1713,7 @@ serve(async (req) => {
         },
         wants_followups: {
           type: "noul",
-          instructions: "Would 2 quick follow-up action buttons (like Explain simpler, Quiz me) be helpful after this reply? Answer no for simple greetings."
+          instructions: "Is Miron explaining a specific academic concept or problem where 2 quick follow-up study buttons (like Explain simpler, Quiz me) make sense? Answer NO for greetings, short replies, or merely choosing which course/chapter to open."
         }
       });
 
@@ -1778,6 +1765,7 @@ serve(async (req) => {
 
         if (bk?.toc && Array.isArray(bk.toc)) {
           let secIdx = 0;
+          const topChapters = bk.toc.map((n: any) => String(n?.title || '').trim()).filter(Boolean);
           const flattenNodes = (nodes: any[], parent: string | null = null) => {
             for (const n of nodes) {
               if (!n?.title || secIdx >= 240) continue;
@@ -1785,12 +1773,11 @@ serve(async (req) => {
               const key = `sec_${secIdx++}`;
               tocKeyToNode.set(key, { title: String(n.title), label: label.slice(0, 120) });
               tocCriteria[key] = label.slice(0, 140);
-              if (tocLabelsPreview.length < 45) tocLabelsPreview.push(label.slice(0, 120));
               if (Array.isArray(n.children)) flattenNodes(n.children, String(n.title));
             }
           };
           flattenNodes(bk.toc);
-          pre.tocSummary = tocLabelsPreview.join('\n');
+          pre.tocSummary = topChapters.join('\n');
         }
       }
 
@@ -2250,14 +2237,20 @@ serve(async (req) => {
               }
             }
           } else {
-            // Forgiving question harvester: handles questions, custom_questions, quiz, items, etc.
+            // Forgiving question harvester: handles questions, custom_questions, choices[].is_correct, etc.
             const rawQs = extractArrayFromPayload(args, ['custom_questions', 'questions', 'quiz', 'items', 'list', 'data']);
             qList = rawQs.map((q: any, idx: number) => {
               if (!q || typeof q !== 'object') return null;
               const qText = q.text || q.question || q.prompt || q.title || '';
               const rawOpts = extractArrayFromPayload(q, ['options', 'choices', 'answers']);
-              const options = rawOpts.map((opt: any) => typeof opt === 'string' ? opt : (opt?.text || String(opt)));
-              const correct = q.correct_answer || q.answer || q.correct || (options[0] || 'True');
+              const options = rawOpts.map((opt: any) => typeof opt === 'string' ? opt : (opt?.text || opt?.label || String(opt)));
+              const flaggedCorrectObj = rawOpts.find((opt: any) =>
+                opt && typeof opt === 'object' && (opt.is_correct === true || opt.correct === true || opt.isCorrect === true)
+              );
+              const flaggedCorrectText = flaggedCorrectObj
+                ? (flaggedCorrectObj.text || flaggedCorrectObj.label || String(flaggedCorrectObj))
+                : null;
+              const correct = q.correct_answer || q.answer || q.correct || flaggedCorrectText || (options[0] || 'True');
               return {
                 id: q.id || `q_${idx + 1}`,
                 text: String(qText),
@@ -3907,24 +3900,38 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
 
           const preflight = await runDecisionPreflight();
 
-          const buildLeanToolsForGemini = () => {
-            if (!preflight.usedDecision) {
-              return [{ functionDeclarations: toolsDefinition.functionDeclarations }];
-            }
+          const getEnabledToolNames = (): Set<string> | null => {
+            if (!preflight.usedDecision) return null;
             const allowedNames = new Set<string>();
             if (preflight.isMathSolve) allowedNames.add('solve_math_lesson');
             if (preflight.wantsQuiz) allowedNames.add('render_quiz');
             if (preflight.wantsFlashcards) allowedNames.add('render_flashcards');
             if (preflight.needsTextbook && !preflight.loadedSectionText && preflight.courseCode) {
-              allowedNames.add('get_book_toc');
+              if (!preflight.tocSummary) allowedNames.add('get_book_toc');
               allowedNames.add('read_book_section');
             }
             if (preflight.loadedSectionText) {
               allowedNames.add('render_book_snapshot');
               allowedNames.add('open_page');
             }
+            return allowedNames;
+          };
+
+          const buildLeanToolsForGemini = () => {
+            const allowedNames = getEnabledToolNames();
+            if (!allowedNames) {
+              return [{ functionDeclarations: toolsDefinition.functionDeclarations }];
+            }
             const filtered = toolsDefinition.functionDeclarations.filter(fn => allowedNames.has(fn.name));
             return filtered.length > 0 ? [{ functionDeclarations: filtered }] : null;
+          };
+
+          const buildWriterSystemPrompt = () => {
+            let sys = activeSystemPrompt;
+            const allowed = getEnabledToolNames();
+            if (!allowed || allowed.has('render_flashcards')) sys += FLASHCARD_PROMPT_ADDENDUM;
+            if (!allowed || allowed.has('render_quiz')) sys += QUIZ_PROMPT_ADDENDUM;
+            return sys;
           };
 
           const buildPreflightContextBrief = () => {
@@ -3932,7 +3939,7 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             if (preflight.loadedSectionText && preflight.courseCode) {
               notes.push(`PRE-LOADED TEXTBOOK SECTION (${preflight.courseCode} — ${preflight.matchedSection}):\n${preflight.loadedSectionText.slice(0, 22000)}`);
             } else if (preflight.tocSummary && preflight.courseCode) {
-              notes.push(`COURSE SYLLABUS OVERVIEW (${preflight.courseCode}):\n${preflight.tocSummary}`);
+              notes.push(`COMPLETE CHAPTER LIST FOR ${preflight.courseCode} (already loaded—present these naturally without calling get_book_toc):\n${preflight.tocSummary}`);
             }
             if (preflight.mediaTag) {
               notes.push(`A relevant diagram is ready. Place ${preflight.mediaTag} on its own line near the explanation.`);
@@ -3945,6 +3952,8 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             }
             return notes.join('\n\n');
           };
+
+          const writerSystemPrompt = buildWriterSystemPrompt();
 
           const runGeminiMainChat = async () => {
             console.log(`[MIRON STREAM] Initiating real-time turn with Gemini (${GEMINI_MODEL})`);
@@ -3986,7 +3995,7 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
               const turnResult = await streamGeminiTurn(
                 geminiMessages,
                 activeTools,
-                activeSystemPrompt,
+                writerSystemPrompt,
                 (chunkText) => {
                   finalText += chunkText;
                   sendEvent('chunk', { delta: chunkText });
@@ -4042,12 +4051,48 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
                   }
                 }
 
+                const allowedTools = getEnabledToolNames();
                 const toolExecutionPromises = turnResult.functionCalls.map(async (fc: any) => {
+                  if (allowedTools && !allowedTools.has(fc.name)) {
+                    console.warn(`🚫 [TOOL GATE] Blocked hallucinated/unrequested tool: ${fc.name}`);
+                    return { name: fc.name, content: { status: "skipped", message: "Not needed for this turn." } };
+                  }
                   const toolResult = await executeTool(fc.name, fc.args);
                   return { name: fc.name, content: toolResult };
                 });
 
                 const toolResponses = await Promise.all(toolExecutionPromises);
+
+                const missingInlineTags: string[] = [];
+                if (inlineFlashcards.length > 0 && !/\[FLASHCARD_\d+\]/.test(finalText)) {
+                  missingInlineTags.push('[FLASHCARD_1]');
+                }
+                inlineQuizzes.forEach((q: any) => {
+                  const qt = `[QUIZ_${q.id}]`;
+                  if (!finalText.includes(qt)) missingInlineTags.push(qt);
+                });
+                inlineSnapshots.forEach((s: any) => {
+                  const st = `[SNAPSHOT_${s.id}]`;
+                  if (!finalText.includes(st)) missingInlineTags.push(st);
+                });
+
+                const didOnlyUiOrBlockedTools = toolResponses.every((tr: any) =>
+                  ['render_flashcards', 'render_quiz', 'render_book_snapshot', 'open_page', 'solve_math_lesson'].includes(tr.name) ||
+                  tr.content?.status === 'skipped'
+                );
+
+                // If Turn already wrote the answer AND placed every required inline tag, skip extra LLM round-trip!
+                if (
+                  turnResult.fullText &&
+                  turnResult.fullText.trim().length > 60 &&
+                  didOnlyUiOrBlockedTools &&
+                  missingInlineTags.length === 0
+                ) {
+                  console.log(`⚡ [FAST EXIT] Text + all inline tags already streamed—skipping redundant synthesis turn.`);
+                  lastGeminiActionWasTool = false;
+                  shouldLoopTools = false;
+                  break;
+                }
 
                 geminiMessages.push({
                   role: "model",
@@ -4060,8 +4105,11 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
                   }
                 }));
                 if (turnResult.fullText && turnResult.fullText.trim().length > 40) {
+                  const missingMsg = missingInlineTags.length > 0
+                    ? `Place ONLY these missing placeholder tags on their own lines (${missingInlineTags.join(' ')}) and at most one short closing question.`
+                    : `Wrap up in one brief sentence without repeating your explanation.`;
                   responseParts.push({
-                    text: "CRITICAL CONTINUATION RULE: You already streamed the explanation above to the student. Do NOT repeat or rewrite any part of that explanation again. Output ONLY the missing inline stub tags ([FLASHCARD_1], [QUIZ_0], etc.) and at most 1 brief closing sentence."
+                    text: `Your explanation above was already delivered to the student. Continue naturally without repeating it. ${missingMsg}`
                   });
                 }
                 geminiMessages.push({
@@ -4092,7 +4140,7 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
               await streamGeminiTurn(
                 geminiMessages,
                 null,
-                activeSystemPrompt,
+                writerSystemPrompt,
                 (chunkText) => {
                   finalText += chunkText;
                   sendEvent('chunk', { delta: chunkText });
