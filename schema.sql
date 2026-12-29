@@ -1,242 +1,251 @@
 -- AUTO-GENERATED SCHEMA DUMP
--- Date: 2026-12-25T19:26:33.193Z
+-- Date: 2026-12-29T07:35:38.605Z
 
 -- ========================
 -- TABLES & COLUMNS
 -- ========================
 Table: amharic_note_pages
-book_pages (ARRAY), page_number (integer), chapter_num (integer), note_id (uuid), id (uuid), page_type (text), short_title (text), keywords (ARRAY), section_id (text), section_title (text), html_content (text), course_code (text), updated_at (timestamp with time zone), created_at (timestamp with time zone), is_free_override (boolean), is_published (boolean), byte_size (integer)
+page_type (text), created_at (timestamp with time zone), course_code (text), is_free_override (boolean), is_published (boolean), byte_size (integer), section_id (text), section_title (text), html_content (text), book_pages (ARRAY), page_number (integer), chapter_num (integer), note_id (uuid), id (uuid), keywords (ARRAY), short_title (text), updated_at (timestamp with time zone), thumbnail_svg (text)
 
 Table: amharic_notes
-chapter_num (integer), plan_summary (text), course_code (text), model (text), chapter_title (text), source_file (text), updated_at (timestamp with time zone), created_at (timestamp with time zone), metadata (jsonb), is_free_override (boolean), is_published (boolean), total_pages (integer), id (uuid)
+is_published (boolean), updated_at (timestamp with time zone), created_at (timestamp with time zone), metadata (jsonb), is_free_override (boolean), total_pages (integer), chapter_num (integer), id (uuid), course_code (text), chapter_title (text), source_file (text), thumbnail_svg (text), plan_summary (text), model (text)
 
 Table: api_keys
-api_key (text), name (text), cooldown_until (timestamp with time zone), last_used_at (timestamp with time zone), is_active (boolean), created_at (timestamp with time zone), id (bigint), is_model_selective (boolean), service (text)
+created_at (timestamp with time zone), name (text), id (bigint), is_active (boolean), api_key (text), service (text), last_used_at (timestamp with time zone), cooldown_until (timestamp with time zone), is_model_selective (boolean)
 
 Table: asset_upload_queue
-book_name (text), updated_at (timestamp with time zone), created_at (timestamp with time zone), id (bigint), error_message (text), status (text), image_name (text), file_path (text), zip_name (text)
+book_name (text), zip_name (text), file_path (text), image_name (text), status (text), error_message (text), id (bigint), created_at (timestamp with time zone), updated_at (timestamp with time zone)
 
 Table: book_audio_lessons
-word_timestamps (jsonb), duration_seconds (numeric), page_number (integer), book_id (uuid), id (uuid), status (text), audio_url (text), script_raw (text), section_title (text), error_message (text), raw_transcribe_output (text), chapter_title (text), course_code (text), sanity_check (jsonb), sections_manifest (jsonb), updated_at (timestamp with time zone), created_at (timestamp with time zone), cue_timeline (jsonb)
+page_number (integer), duration_seconds (numeric), book_id (uuid), id (uuid), cue_timeline (jsonb), word_timestamps (jsonb), created_at (timestamp with time zone), updated_at (timestamp with time zone), sections_manifest (jsonb), raw_transcribe_output (text), error_message (text), status (text), sanity_check (jsonb), audio_url (text), script_raw (text), section_title (text), chapter_title (text), course_code (text)
 
 Table: book_flashcard_progress
-book_title (text), book_id (uuid), id (uuid), course_code (text), chapter_title (text), created_at (timestamp with time zone), updated_at (timestamp with time zone), locked_until (timestamp with time zone), cards_generated (integer), end_page (integer), section_title (text), status (text), error_message (text), start_page (integer)
+cards_generated (integer), course_code (text), book_id (uuid), status (text), section_title (text), chapter_title (text), metadata (jsonb), created_at (timestamp with time zone), updated_at (timestamp with time zone), locked_until (timestamp with time zone), id (uuid), book_title (text), end_page (integer), start_page (integer), error_message (text)
 
 Table: book_pages
-book_id (uuid), page_number (integer), content_json (jsonb), created_at (timestamp with time zone), id (uuid), manual_flag (text), page_key (text)
+id (uuid), created_at (timestamp with time zone), page_number (integer), book_id (uuid), content_json (jsonb), manual_flag (text), page_key (text)
 
 Table: book_progress
-pdf_name (text), error_message (text), created_at (timestamp with time zone), status (text), id (uuid), page_number (integer), updated_at (timestamp with time zone)
+id (uuid), page_number (integer), updated_at (timestamp with time zone), created_at (timestamp with time zone), pdf_name (text), status (text), error_message (text)
 
 Table: book_question_links
-created_at (timestamp with time zone), id (uuid), chunk_id (uuid), similarity_score (double precision), question_id (uuid)
+created_at (timestamp with time zone), id (uuid), chunk_id (uuid), question_id (uuid), similarity_score (double precision)
 
 Table: book_results
-page_number (integer), result_json (jsonb), pdf_name (text), id (uuid), created_at (timestamp with time zone)
+page_number (integer), id (uuid), pdf_name (text), created_at (timestamp with time zone), result_json (jsonb)
 
 Table: books
-created_at (timestamp with time zone), icon (text), custom_css (text), course_code (text), page_offset (integer), toc (jsonb), id (uuid), author (text), is_published (boolean), title (text), category (text), cover_url (text), prefix (text), friendly_name (text), ai_explore_enabled (boolean)
+created_at (timestamp with time zone), title (text), icon (text), id (uuid), friendly_name (text), prefix (text), category (text), cover_url (text), toc (jsonb), ai_explore_enabled (boolean), page_offset (integer), is_published (boolean), author (text), course_code (text), custom_css (text)
 
 Table: campus_channels
-channel_handle (text), is_active (boolean), created_at (timestamp with time zone), telegram_peer_id (bigint), last_extracted_at (timestamp with time zone), channel_title (text), id (uuid), last_scraped_id (bigint), members_data (jsonb), is_private (boolean)
+members_data (jsonb), channel_handle (text), channel_title (text), id (uuid), last_scraped_id (bigint), is_active (boolean), created_at (timestamp with time zone), telegram_peer_id (bigint), is_private (boolean), last_extracted_at (timestamp with time zone)
 
 Table: campus_feed
-full_text (text), channel_handle (text), sender_username (text), image_url (text), telegram_id (bigint), id (uuid), telegram_timestamp (timestamp with time zone), created_at (timestamp with time zone), metadata (jsonb), sender_id (bigint), sender_name (text)
+full_text (text), image_url (text), telegram_timestamp (timestamp with time zone), created_at (timestamp with time zone), metadata (jsonb), sender_id (bigint), sender_username (text), sender_name (text), id (uuid), telegram_id (bigint), channel_handle (text)
 
 Table: cheat_sheet_pages
-byte_size (integer), keywords (ARRAY), course_code (text), id (uuid), sheet_id (uuid), short_title (text), chapter_num (integer), page_number (integer), section_title (text), section_id (text), html_content (text), book_pages (ARRAY), is_published (boolean), is_free_override (boolean), created_at (timestamp with time zone), updated_at (timestamp with time zone), page_type (text)
+thumbnail_svg (text), section_id (text), id (uuid), byte_size (integer), page_type (text), updated_at (timestamp with time zone), keywords (ARRAY), book_pages (ARRAY), page_number (integer), course_code (text), created_at (timestamp with time zone), is_free_override (boolean), is_published (boolean), sheet_id (uuid), chapter_num (integer), section_title (text), short_title (text), html_content (text)
 
 Table: cheat_sheets
-updated_at (timestamp with time zone), model (text), id (uuid), created_at (timestamp with time zone), is_published (boolean), chapter_title (text), chapter_num (integer), total_pages (integer), is_free_override (boolean), metadata (jsonb), source_file (text), course_code (text), plan_summary (text)
+chapter_num (integer), thumbnail_svg (text), model (text), plan_summary (text), source_file (text), chapter_title (text), course_code (text), updated_at (timestamp with time zone), created_at (timestamp with time zone), metadata (jsonb), is_free_override (boolean), is_published (boolean), total_pages (integer), id (uuid)
 
 Table: chunks
-id (uuid), next_chunk_id (uuid), prev_chunk_id (uuid), toc_node_id (uuid), embedding (USER-DEFINED), created_at (timestamp with time zone), page_number (integer), document_id (uuid), chunk_index (integer), chunk_text (text)
+created_at (timestamp with time zone), chunk_index (integer), next_chunk_id (uuid), page_number (integer), document_id (uuid), prev_chunk_id (uuid), id (uuid), toc_node_id (uuid), embedding (USER-DEFINED), chunk_text (text)
 
 Table: conduit_favorites
-created_at (timestamp with time zone), id (uuid), repo_name (text), target_id (text), category (text), metadata (jsonb)
+created_at (timestamp with time zone), metadata (jsonb), id (uuid), target_id (text), repo_name (text), category (text)
 
 Table: conduit_history
-created_at (timestamp with time zone), ops (jsonb), conduit_id (integer), id (uuid), note (text), meta (text), type (text), title (text), sha (text), repo_name (text)
+conduit_id (integer), ops (jsonb), created_at (timestamp with time zone), sha (text), repo_name (text), title (text), type (text), meta (text), note (text), id (uuid)
 
 Table: conduit_logs
-type (text), data (jsonb), created_at (timestamp with time zone), id (uuid), repo_name (text)
+data (jsonb), repo_name (text), type (text), id (uuid), created_at (timestamp with time zone)
 
 Table: conversation_members
-last_read_at (timestamp with time zone), conversation_id (uuid), user_id (uuid), id (uuid), role (USER-DEFINED), created_at (timestamp with time zone), muted_until (timestamp with time zone)
+id (uuid), last_read_at (timestamp with time zone), role (USER-DEFINED), user_id (uuid), conversation_id (uuid), created_at (timestamp with time zone), muted_until (timestamp with time zone)
 
 Table: conversations
-type (USER-DEFINED), last_message_at (timestamp with time zone), owner_id (uuid), metadata (jsonb), avatar_url (text), title (character varying), id (uuid), created_at (timestamp with time zone)
+avatar_url (text), last_message_at (timestamp with time zone), owner_id (uuid), metadata (jsonb), created_at (timestamp with time zone), id (uuid), type (USER-DEFINED), title (character varying)
 
 Table: course_flashcards
-front (text), card_key (text), keywords (ARRAY), memory_hook (text), id (uuid), book_id (uuid), ref_page (integer), created_at (timestamp with time zone), chapter_num (integer), book_pages (ARRAY), is_published (boolean), hint (text), difficulty (text), card_type (text), section_id (text), back (text), section_title (text), chapter_title (text), course_code (text)
+ref_page (integer), id (uuid), book_id (uuid), created_at (timestamp with time zone), chapter_num (integer), book_pages (ARRAY), is_published (boolean), course_code (text), chapter_title (text), section_title (text), front (text), back (text), section_id (text), card_type (text), difficulty (text), hint (text), memory_hook (text), keywords (ARRAY), card_key (text)
 
 Table: course_note_requests
-created_at (timestamp with time zone), user_id (uuid), language (text), course_code (text), id (uuid)
+language (text), course_code (text), created_at (timestamp with time zone), user_id (uuid), id (uuid)
 
 Table: course_visual_assets
-section_tag (text), asset_type (text), updated_at (timestamp with time zone), created_at (timestamp with time zone), title (text), content_payload (text), id (text), course_code (text), image_url (text), storage_path (text), metadata (jsonb), unit_number (integer)
+created_at (timestamp with time zone), course_code (text), image_url (text), content_payload (text), storage_path (text), metadata (jsonb), unit_number (integer), id (text), updated_at (timestamp with time zone), title (text), section_tag (text), asset_type (text)
 
 Table: course_visual_notebooks
-chapter_title (text), chapter_number (integer), is_published (boolean), updated_at (timestamp with time zone), created_at (timestamp with time zone), metadata (jsonb), is_free_override (boolean), page_number (integer), id (uuid), keywords (ARRAY), language (text), section_id (text), topic_title (text), html_body (text), scoped_css (text), short_title (text), course_code (text)
+topic_title (text), html_body (text), scoped_css (text), chapter_title (text), section_id (text), short_title (text), is_published (boolean), chapter_number (integer), is_free_override (boolean), keywords (ARRAY), course_code (text), updated_at (timestamp with time zone), created_at (timestamp with time zone), metadata (jsonb), page_number (integer), id (uuid), language (text)
 
 Table: courses
-department_id (uuid), id (uuid), created_at (timestamp with time zone), code (text), name (text)
+name (text), department_id (uuid), created_at (timestamp with time zone), id (uuid), code (text)
 
 Table: departments
-id (uuid), name (text), created_at (timestamp with time zone)
+created_at (timestamp with time zone), name (text), id (uuid)
 
 Table: documents
-created_at (timestamp with time zone), status (text), storage_path (text), file_name (text), page_count (integer), last_processed_at (timestamp with time zone), id (uuid), user_id (uuid), chunk_count (integer)
+chunk_count (integer), created_at (timestamp with time zone), id (uuid), last_processed_at (timestamp with time zone), user_id (uuid), status (text), storage_path (text), file_name (text), page_count (integer)
 
 Table: embedding_progress
-page_number (integer), book_id (uuid), status (text), error_message (text), updated_at (timestamp with time zone), locked_until (timestamp with time zone), block_index (integer), id (uuid)
+id (uuid), error_message (text), status (text), block_index (integer), updated_at (timestamp with time zone), locked_until (timestamp with time zone), page_number (integer), book_id (uuid)
 
 Table: exams
-program (text), general_instructions (text), constants_provided (jsonb), media_summary (jsonb), exam_quality_notes (jsonb), exam_type (text), time_allowed_minutes (integer), university_id (uuid), id (uuid), total_marks (numeric), course_id (uuid), created_at (timestamp with time zone), date (text)
+exam_type (text), id (uuid), university_id (uuid), time_allowed_minutes (integer), total_marks (numeric), constants_provided (jsonb), exam_quality_notes (jsonb), media_summary (jsonb), created_at (timestamp with time zone), course_id (uuid), date (text), program (text), general_instructions (text)
 
 Table: extracted_events
-description (text), event_type (text), title (text), id (uuid), channel_id (uuid), event_date (timestamp with time zone), source_ids (ARRAY), is_active (boolean), created_at (timestamp with time zone)
+created_at (timestamp with time zone), is_active (boolean), description (text), id (uuid), source_ids (ARRAY), event_date (timestamp with time zone), event_type (text), channel_id (uuid), title (text)
 
 Table: featured_events
-external_url (text), button_text (text), tag_text (text), image_url (text), body (text), tag_color (text), id (uuid), app_route (jsonb), is_active (boolean), created_at (timestamp with time zone), metadata (jsonb), weight (integer), button_color (text), title (text), action_type (text), html_content (text)
+tag_text (text), button_color (text), button_text (text), is_active (boolean), tag_color (text), app_route (jsonb), html_content (text), weight (integer), created_at (timestamp with time zone), metadata (jsonb), action_type (text), title (text), external_url (text), id (uuid), body (text), image_url (text)
+
+Table: gemini_429_log
+created_at (timestamp with time zone), model_id (text), key_id (bigint), body (text), id (bigint)
 
 Table: gemini_error_log
-api_key_id (bigint), kind (text), model_id (text), error_status (text), message (text), http_status (integer), created_at (timestamp with time zone), id (bigint)
+model_id (text), kind (text), error_status (text), api_key_id (bigint), created_at (timestamp with time zone), id (bigint), http_status (integer), message (text)
+
+Table: gemini_key_usage
+bucket (timestamp with time zone), success_count (integer), model_id (text), key_id (bigint)
 
 Table: gemini_mode_config
-probe_pct (numeric), breaker_cooldown_s (integer), id (integer), enabled (boolean), first_chunk_timeout_ms (integer), ladder_budget_ms (integer), breaker_window_s (integer), updated_at (timestamp with time zone), breaker_fail_threshold (integer), min_success_rate (numeric)
+breaker_window_s (integer), enabled (boolean), first_chunk_timeout_ms (integer), ladder_budget_ms (integer), probe_pct (numeric), breaker_fail_threshold (integer), min_success_rate (numeric), updated_at (timestamp with time zone), breaker_cooldown_s (integer), id (integer)
 
 Table: gemini_model_ladder
-fail_window_start (timestamp with time zone), model_id (text), enabled (boolean), tier (integer), power_rank (integer), notes (text), needs_non_selective (boolean), cooldown_until (timestamp with time zone), fail_count (integer)
+power_rank (integer), cooldown_until (timestamp with time zone), fail_window_start (timestamp with time zone), fail_count (integer), model_id (text), tier (integer), enabled (boolean), needs_non_selective (boolean), notes (text)
 
 Table: gemini_model_stats
-c503 (integer), successes (integer), c_error (integer), c429 (integer), attempts (integer), bucket (timestamp with time zone), total_sum_ms (bigint), model_id (text), ttft_sum_ms (bigint), c_timeout (integer), c_loop (integer)
+model_id (text), c429 (integer), c503 (integer), c_error (integer), c_loop (integer), c_timeout (integer), successes (integer), attempts (integer), bucket (timestamp with time zone), ttft_sum_ms (bigint), total_sum_ms (bigint)
 
 Table: linkoin_transactions
-user_id (uuid), id (uuid), amount (integer), created_at (timestamp with time zone), transaction_type (text), description (text), idempotency_key (text)
+created_at (timestamp with time zone), amount (integer), idempotency_key (text), description (text), user_id (uuid), id (uuid), transaction_type (text)
 
 Table: live_stage_questions
-created_at (timestamp with time zone), is_pinned (boolean), id (uuid), conversation_id (uuid), status (text), text (text), sender_id (uuid)
+created_at (timestamp with time zone), id (uuid), conversation_id (uuid), sender_id (uuid), is_pinned (boolean), status (text), text (text)
 
 Table: live_study_sessions
-compiled_answers (jsonb), layout_blueprint (jsonb), raw_source_text (text), generation_state (text), active_user_ids (ARRAY), lecture_chunks (jsonb), last_updated_at (timestamp with time zone), id (uuid), conversation_id (uuid), course_name (text), lesson_topic (text)
+generation_state (text), raw_source_text (text), last_updated_at (timestamp with time zone), lesson_topic (text), course_name (text), compiled_answers (jsonb), conversation_id (uuid), lecture_chunks (jsonb), layout_blueprint (jsonb), id (uuid), active_user_ids (ARRAY)
 
 Table: math_audio_lessons
-sanity_check (jsonb), word_timestamps (jsonb), cue_timeline (jsonb), error_message (text), raw_transcribe_output (text), audio_url (text), status (text), script_raw (text), source_id (text), source_type (text), title (text), course_code (text), duration_seconds (numeric), lesson_json (jsonb), id (uuid), updated_at (timestamp with time zone), created_at (timestamp with time zone)
+course_code (text), id (uuid), source_type (text), lesson_json (jsonb), duration_seconds (numeric), source_id (text), cue_timeline (jsonb), script_raw (text), status (text), word_timestamps (jsonb), audio_url (text), raw_transcribe_output (text), error_message (text), updated_at (timestamp with time zone), created_at (timestamp with time zone), sanity_check (jsonb), title (text)
 
 Table: messages
-reply_to_id (uuid), text (text), id (uuid), conversation_id (uuid), sender_id (uuid), attachments (jsonb), created_at (timestamp with time zone), is_edited (boolean), forward_meta (jsonb)
+reply_to_id (uuid), forward_meta (jsonb), id (uuid), conversation_id (uuid), sender_id (uuid), attachments (jsonb), created_at (timestamp with time zone), is_edited (boolean), text (text)
+
+Table: micro_lesson_images
+book_pages (ARRAY), updated_at (timestamp with time zone), release_tag (text), created_at (timestamp with time zone), chapter_title (text), storage_path (text), image_index (integer), script_number (integer), chapter_number (integer), micro_lesson_id (uuid), image_url (text), course_code (text), metadata (jsonb), section_id (text), archive_file (text), filename (text), id (uuid), mime_type (text), section_ids (ARRAY), section_title (text), keywords (ARRAY), width (integer), height (integer), size_bytes (integer), prompt_json (jsonb), bounds_json (jsonb)
 
 Table: micro_lessons
-course_code (text), chapter_title (text), section_title (text), source_script_file (text), script_raw (text), audio_url (text), raw_transcribe_output (text), status (text), id (uuid), chapter_number (integer), script_number (integer), bounds_manifest (jsonb), html_assets (jsonb), external_image_requests (jsonb), asset_summary (jsonb), duration_seconds (numeric), cue_timeline (jsonb), sections_manifest (jsonb), word_timestamps (jsonb), sanity_check (jsonb), created_at (timestamp with time zone), updated_at (timestamp with time zone), error_message (text)
+external_image_requests (jsonb), keywords (ARRAY), section_ids (ARRAY), section_id (text), error_message (text), status (text), raw_transcribe_output (text), audio_url (text), script_raw (text), source_script_file (text), section_title (text), chapter_title (text), course_code (text), metadata (jsonb), book_pages (ARRAY), updated_at (timestamp with time zone), created_at (timestamp with time zone), sanity_check (jsonb), word_timestamps (jsonb), sections_manifest (jsonb), cue_timeline (jsonb), duration_seconds (numeric), asset_summary (jsonb), html_assets (jsonb), bounds_manifest (jsonb), script_number (integer), chapter_number (integer), id (uuid)
 
 Table: migration_progress
-pdf_name (text), remote_id (text), processed_at (timestamp with time zone), error_message (text), status (text), id (uuid), page_index (text)
+processed_at (timestamp with time zone), id (uuid), status (text), error_message (text), pdf_name (text), remote_id (text), page_index (text)
 
 Table: migration_sync_state
-last_run_at (timestamp with time zone), id (integer), current_offset (integer)
+last_run_at (timestamp with time zone), current_offset (integer), id (integer)
 
 Table: miron_bridge_config
-busy_message (text), max_sessions_per_phone (integer), fallback_enabled (boolean), worker_secret (text), system_prompt_version (integer), id (integer), updated_at (timestamp with time zone), system_prompt_hash (text), enabled (boolean), system_prompt_title (text), model_slug (text)
+max_sessions_per_phone (integer), system_prompt_version (integer), model_slug (text), fallback_enabled (boolean), enabled (boolean), id (integer), system_prompt_title (text), system_prompt_hash (text), busy_message (text), updated_at (timestamp with time zone), worker_secret (text)
 
 Table: miron_bridge_jobs
-worker_id (text), completed_at (timestamp with time zone), claimed_at (timestamp with time zone), created_at (timestamp with time zone), system_prompt_version (integer), history (jsonb), user_id (uuid), id (uuid), system_prompt_title (text), system_prompt (text), model_slug (text), error_message (text), thread_id (text), preferred_worker_id (text), status (text), prompt (text), context (text), mode (text), lang (text)
+lang (text), claimed_at (timestamp with time zone), system_prompt_title (text), created_at (timestamp with time zone), prompt (text), system_prompt_version (integer), history (jsonb), user_id (uuid), system_prompt (text), error_message (text), id (uuid), context (text), mode (text), completed_at (timestamp with time zone), thread_id (text), worker_id (text), status (text), model_slug (text), preferred_worker_id (text)
 
 Table: miron_bridge_workers
-label (text), worker_id (text), max_slots (integer), active_slots (integer), status (text), profile_id (text), last_heartbeat_at (timestamp with time zone), sticky_threads (jsonb), created_at (timestamp with time zone)
+worker_id (text), created_at (timestamp with time zone), last_heartbeat_at (timestamp with time zone), sticky_threads (jsonb), status (text), active_slots (integer), max_slots (integer), profile_id (text), label (text)
 
 Table: miron_memories
-expires_at (timestamp with time zone), last_used_at (timestamp with time zone), created_at (timestamp with time zone), updated_at (timestamp with time zone), tags (ARRAY), content (text), title (text), worthiness_reason (text), memory_type (text), id (text), steps_json (jsonb), importance (integer), pinned (boolean), use_count (integer)
+worthiness_reason (text), importance (integer), pinned (boolean), use_count (integer), expires_at (timestamp with time zone), last_used_at (timestamp with time zone), created_at (timestamp with time zone), updated_at (timestamp with time zone), id (text), memory_type (text), title (text), content (text), tags (ARRAY), steps_json (jsonb)
 
 Table: miron_messages
-thought_process (text), thread_id (uuid), user_id (uuid), snapshots (jsonb), role (text), quizzes (jsonb), ui_command (jsonb), created_at (timestamp with time zone), flashcards (jsonb), audio_url (text), text (text), id (uuid)
+text (text), thread_id (uuid), user_id (uuid), snapshots (jsonb), quizzes (jsonb), ui_command (jsonb), created_at (timestamp with time zone), flashcards (jsonb), audio_url (text), thought_process (text), id (uuid), role (text)
 
 Table: miron_sessions
-open_loops (jsonb), id (text), completed_actions (jsonb), ended_at (timestamp with time zone), turn_count (integer), started_at (timestamp with time zone), updated_at (timestamp with time zone), rolling_summary (text)
+ended_at (timestamp with time zone), completed_actions (jsonb), open_loops (jsonb), turn_count (integer), rolling_summary (text), id (text), updated_at (timestamp with time zone), started_at (timestamp with time zone)
 
 Table: miron_threads
-created_at (timestamp with time zone), context_passage (text), course_code (text), title (text), is_pinned (boolean), user_id (uuid), updated_at (timestamp with time zone), id (uuid), last_message_at (timestamp with time zone)
+user_id (uuid), id (uuid), course_code (text), title (text), last_message_at (timestamp with time zone), updated_at (timestamp with time zone), created_at (timestamp with time zone), is_pinned (boolean), context_passage (text)
 
 Table: news_feed
-snippet (text), is_ad (boolean), created_at (timestamp with time zone), telegram_timestamp (timestamp with time zone), telegram_id (bigint), id (bigint), channel (text), title (text), full_text (text), image_url (text), post_url (text), category (text)
+snippet (text), is_ad (boolean), created_at (timestamp with time zone), telegram_timestamp (timestamp with time zone), telegram_id (bigint), id (bigint), channel (text), category (text), post_url (text), image_url (text), full_text (text), title (text)
 
 Table: notifications
-user_id (uuid), id (uuid), title (text), description (text), icon (text), insight (text), type (text), is_read (boolean), action_data (jsonb), created_at (timestamp with time zone)
+id (uuid), insight (text), title (text), description (text), icon (text), action_data (jsonb), created_at (timestamp with time zone), type (text), is_read (boolean), user_id (uuid)
 
 Table: payment_submissions
-payment_method (text), transaction_ref (text), discount_applied (numeric), amount (integer), updated_at (timestamp with time zone), plan (text), sms_text (text), id (uuid), user_id (uuid), screenshot_url (text), status (text), credits_applied (integer), rejection_reason (text), created_at (timestamp with time zone)
+created_at (timestamp with time zone), updated_at (timestamp with time zone), credits_applied (integer), id (uuid), screenshot_url (text), user_id (uuid), amount (integer), plan (text), status (text), rejection_reason (text), discount_applied (numeric), payment_method (text), transaction_ref (text), sms_text (text)
 
 Table: peer_questions
-course_tag (text), title (text), body (text), id (uuid), user_id (uuid), created_at (timestamp with time zone), replies_count (integer)
+user_id (uuid), title (text), body (text), course_tag (text), replies_count (integer), created_at (timestamp with time zone), id (uuid)
 
 Table: poll_votes
-id (uuid), user_id (uuid), option_index (integer), created_at (timestamp with time zone), message_id (uuid)
+message_id (uuid), option_index (integer), user_id (uuid), id (uuid), created_at (timestamp with time zone)
 
 Table: profiles
-bio (text), show_on_leaderboard (boolean), pro_expires_at (timestamp with time zone), phone (text), is_pro (boolean), university_id (uuid), program (text), last_username_change_at (timestamp with time zone), last_streak_update (date), longest_streak (integer), telegram_id (bigint), registered_with_telegram (boolean), target_department (text), full_name (text), avatar_url (text), class_id (uuid), level (text), linkoin_balance (integer), year (text), freshman_stream (text), current_streak (integer), last_seen_at (timestamp with time zone), department (text), sex (text), username (text), updated_at (timestamp with time zone), id (uuid), telegram_username (text), theme (text)
+theme (text), id (uuid), linkoin_balance (integer), updated_at (timestamp with time zone), last_seen_at (timestamp with time zone), university_id (uuid), last_username_change_at (timestamp with time zone), telegram_id (bigint), registered_with_telegram (boolean), current_streak (integer), longest_streak (integer), last_streak_update (date), class_id (uuid), is_pro (boolean), pro_expires_at (timestamp with time zone), show_on_leaderboard (boolean), sex (text), telegram_username (text), full_name (text), avatar_url (text), level (text), username (text), department (text), freshman_stream (text), year (text), target_department (text), program (text), phone (text), bio (text)
 
 Table: question_book_mappings
-snippet (text), page_key (text), status (text), created_at (timestamp with time zone), processed_at (timestamp with time zone), content_index (integer), is_valid (boolean), book_id (uuid), question_id (uuid), id (uuid), error_message (text)
+question_id (uuid), error_message (text), snippet (text), page_key (text), id (uuid), created_at (timestamp with time zone), content_index (integer), processed_at (timestamp with time zone), is_valid (boolean), status (text), book_id (uuid)
 
 Table: question_processing_progress
-question_id (uuid), book_id (uuid), error_message (text), status (text), processed_at (timestamp with time zone), created_at (timestamp with time zone)
+book_id (uuid), processed_at (timestamp with time zone), created_at (timestamp with time zone), error_message (text), status (text), question_id (uuid)
 
 Table: question_reports
-source (text), report_text (text), status (text), question_id (uuid), id (uuid), created_at (timestamp with time zone)
+id (uuid), question_id (uuid), created_at (timestamp with time zone), status (text), report_text (text), source (text)
 
 Table: questions
-created_at (timestamp with time zone), embedding (USER-DEFINED), correct_answer (jsonb), question_number (text), question_type (text), text (text), embedding_status (text), explanation (text), id (uuid), section_id (uuid), points (numeric), options (jsonb), matching_data (jsonb), media (jsonb), transcription_quality (jsonb), question_order (integer), retry_count (integer)
+question_number (text), question_order (integer), created_at (timestamp with time zone), explanation (text), embedding_status (text), matching_data (jsonb), text (text), question_type (text), points (numeric), options (jsonb), transcription_quality (jsonb), correct_answer (jsonb), embedding (USER-DEFINED), section_id (uuid), media (jsonb), id (uuid), retry_count (integer)
 
 Table: referrals
-id (uuid), created_at (timestamp with time zone), referrer_id (uuid), status (text), referee_id (uuid)
+id (uuid), status (text), referee_id (uuid), created_at (timestamp with time zone), referrer_id (uuid)
 
 Table: sections
-instructions (text), section_order (integer), shared_context (jsonb), total_points (numeric), id (uuid), exam_id (uuid), created_at (timestamp with time zone), title (text)
+section_order (integer), created_at (timestamp with time zone), shared_context (jsonb), title (text), instructions (text), total_points (numeric), exam_id (uuid), id (uuid)
 
 Table: squad_bans
-created_at (timestamp with time zone), conversation_id (uuid), user_id (uuid), id (uuid), banned_until (timestamp with time zone)
+banned_until (timestamp with time zone), id (uuid), conversation_id (uuid), user_id (uuid), created_at (timestamp with time zone)
 
 Table: study_content_items
-chapter_num (integer), deep_link (jsonb), book_pages (ARRAY), duration_seconds (integer), section_order (integer), id (uuid), embedding_model (text), content_hash (text), search_text (text), keywords (ARRAY), thumbnail_url (text), subtitle (text), title (text), section_tag (text), chapter_title (text), course_code (text), sub_key (text), source_id (text), source_table (text), item_type (text), updated_at (timestamp with time zone), indexed_at (timestamp with time zone), is_active (boolean), embedding (USER-DEFINED), meta (jsonb)
+content_hash (text), indexed_at (timestamp with time zone), embedding_model (text), is_active (boolean), embedding (USER-DEFINED), keywords (ARRAY), summary_error (text), summary_status (text), summary_model (text), meta (jsonb), deep_link (jsonb), book_pages (ARRAY), search_text (text), summary_updated_at (timestamp with time zone), summary_locked_until (timestamp with time zone), summary_attempts (integer), updated_at (timestamp with time zone), thumbnail_url (text), subtitle (text), title (text), section_tag (text), chapter_title (text), course_code (text), sub_key (text), source_id (text), source_table (text), item_type (text), summary (text), duration_seconds (integer), section_order (integer), chapter_num (integer), id (uuid)
 
 Table: study_content_links
-keyword_score (real), score (real), to_item_id (uuid), from_item_id (uuid), semantic_score (real), page_score (real), updated_at (timestamp with time zone), reasons (jsonb), structure_score (real)
+to_item_id (uuid), structure_score (real), score (real), from_item_id (uuid), keyword_score (real), page_score (real), semantic_score (real), updated_at (timestamp with time zone), reasons (jsonb)
 
 Table: system_config
-value (jsonb), key (text)
+key (text), value (jsonb)
 
 Table: telegram_login_tokens
-id (uuid), metadata (jsonb), token_hash (text), created_at (timestamp with time zone), telegram_id (bigint), expires_at (timestamp with time zone)
+id (uuid), metadata (jsonb), expires_at (timestamp with time zone), created_at (timestamp with time zone), telegram_id (bigint), token_hash (text)
 
 Table: universities
-created_at (timestamp with time zone), id (uuid), icon (text), short_name (text), name (text)
+short_name (text), name (text), id (uuid), created_at (timestamp with time zone), icon (text)
 
 Table: user_content_activity
-item_id (uuid), last_opened_at (timestamp with time zone), progress_seconds (integer), completed_at (timestamp with time zone), open_count (integer), updated_at (timestamp with time zone), user_id (uuid), duration_seconds (integer), is_completed (boolean), skip_count (integer), progress_pct (smallint), impression_count (integer)
+open_count (integer), is_completed (boolean), progress_pct (smallint), duration_seconds (integer), progress_seconds (integer), user_id (uuid), impression_count (integer), updated_at (timestamp with time zone), item_id (uuid), skip_count (integer), last_opened_at (timestamp with time zone), completed_at (timestamp with time zone)
 
 Table: user_course_progress
-chapter_title (text), last_read_at (timestamp with time zone), id (uuid), user_id (uuid), updated_at (timestamp with time zone), created_at (timestamp with time zone), current_page (integer), reading_seconds (integer), furthest_page (integer), book_id (uuid), completion_pct (numeric), course_code (text), section_title (text)
+book_id (uuid), user_id (uuid), id (uuid), created_at (timestamp with time zone), updated_at (timestamp with time zone), section_title (text), chapter_title (text), course_code (text), last_read_at (timestamp with time zone), completion_pct (numeric), reading_seconds (integer), furthest_page (integer), current_page (integer)
 
 Table: user_custom_flashcards
-created_at (timestamp with time zone), id (uuid), user_id (uuid), is_mistake (boolean), ref (text), back (text), front (text), chapter_title (text), course_code (text)
+user_id (uuid), back (text), id (uuid), created_at (timestamp with time zone), course_code (text), chapter_title (text), front (text), is_mistake (boolean), ref (text)
 
 Table: user_daily_telemetry
-total_active_seconds (integer), date (date), user_id (uuid), id (uuid), time_connect_seconds (integer), time_miron_seconds (integer), time_books_seconds (integer), total_interactions (integer), updated_at (timestamp with time zone), time_home_seconds (integer), time_discover_seconds (integer), time_exam_seconds (integer)
+user_id (uuid), date (date), total_active_seconds (integer), time_exam_seconds (integer), time_books_seconds (integer), time_miron_seconds (integer), time_connect_seconds (integer), time_discover_seconds (integer), time_home_seconds (integer), total_interactions (integer), id (uuid), updated_at (timestamp with time zone)
 
 Table: user_device_seats
-user_id (uuid), device_id (text), device_type (text), device_name (text), id (uuid), is_primary (boolean), last_active_at (timestamp with time zone), last_lease_at (timestamp with time zone), created_at (timestamp with time zone)
+user_id (uuid), device_type (text), device_name (text), is_primary (boolean), created_at (timestamp with time zone), id (uuid), last_lease_at (timestamp with time zone), last_active_at (timestamp with time zone), device_id (text)
 
 Table: user_flashcard_reviews
-user_id (uuid), difficulty (text), id (uuid), card_type (text), last_reviewed_at (timestamp with time zone), review_count (integer), card_id (uuid), next_review_at (timestamp with time zone)
+user_id (uuid), review_count (integer), card_id (uuid), difficulty (text), card_type (text), last_reviewed_at (timestamp with time zone), next_review_at (timestamp with time zone), id (uuid)
 
 Table: user_flashcard_srs
-interval_days (numeric), card_id (uuid), user_id (uuid), state (text), next_review_at (timestamp with time zone), card_type (text), repetitions (integer), ease_factor (numeric), lapses (integer), last_reviewed_at (timestamp with time zone)
+lapses (integer), user_id (uuid), card_id (uuid), interval_days (numeric), ease_factor (numeric), state (text), card_type (text), repetitions (integer), last_reviewed_at (timestamp with time zone), next_review_at (timestamp with time zone)
 
 Table: user_mistake_flashcards
-front (text), created_at (timestamp with time zone), course_code (text), back (text), reference_info (text), source_question_id (uuid), user_id (uuid), id (uuid)
+source_question_id (uuid), back (text), created_at (timestamp with time zone), reference_info (text), id (uuid), user_id (uuid), course_code (text), front (text)
 
 Table: user_question_attempts
-user_answer (jsonb), question_snapshot (jsonb), user_id (uuid), question_id (uuid), id (uuid), topic_tag (text), course_code (text), source_type (text), source_id (text), attempted_at (timestamp with time zone), is_correct (boolean)
+question_snapshot (jsonb), topic_tag (text), question_id (uuid), user_id (uuid), source_id (text), id (uuid), source_type (text), attempted_at (timestamp with time zone), course_code (text), is_correct (boolean), user_answer (jsonb)
 
 -- ========================
 -- RLS POLICIES
@@ -351,6 +360,8 @@ Table: study_content_items | Policy: Service role manages study content items | 
 Table: study_content_links | Policy: Auth read study content links | Cmd: SELECT | Using: (auth.role() = 'authenticated'::text)
 Table: study_content_links | Policy: Service role manages study content links | Cmd: ALL | Using: (auth.role() = 'service_role'::text)
 Table: user_content_activity | Policy: Users manage own content activity | Cmd: ALL | Using: (auth.uid() = user_id)
+Table: micro_lesson_images | Policy: Deny direct public read on micro_lesson_images | Cmd: SELECT | Using: false
+Table: micro_lesson_images | Policy: Service role manages micro_lesson_images | Cmd: ALL | Using: true
 
 -- ========================
 -- FUNCTIONS & RPCs
@@ -5767,6 +5778,64 @@ BEGIN
 END;
 
 
+-- Function: get_amharic_note_page
+
+DECLARE
+    v_code text := UPPER(REGEXP_REPLACE(TRIM(COALESCE(p_course_code, '')), '\s+', '_', 'g'));
+    v_is_pro boolean := public.is_current_user_pro();
+    v_row record;
+    v_locked boolean;
+BEGIN
+    SELECT
+        p.*,
+        an.chapter_title,
+        an.is_free_override AS chapter_free_override,
+        an.total_pages AS chapter_total_pages,
+        an.thumbnail_svg AS chapter_thumbnail_svg
+    INTO v_row
+    FROM public.amharic_note_pages p
+    JOIN public.amharic_notes an ON an.id = p.note_id
+    WHERE p.course_code = v_code
+      AND p.chapter_num = p_chapter_num
+      AND p.page_number = p_page_number
+      AND p.is_published = true
+      AND an.is_published = true
+    LIMIT 1;
+
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+
+    v_locked := public.is_amharic_note_page_locked(
+        v_row.chapter_num,
+        v_row.page_number,
+        v_row.chapter_free_override,
+        v_row.is_free_override,
+        v_is_pro
+    );
+
+    RETURN jsonb_build_object(
+        'id', v_row.id,
+        'note_id', v_row.note_id,
+        'course_code', v_row.course_code,
+        'chapter_num', v_row.chapter_num,
+        'chapter_title', v_row.chapter_title,
+        'page_number', v_row.page_number,
+        'page_type', v_row.page_type,
+        'total_pages', v_row.chapter_total_pages,
+        'section_id', v_row.section_id,
+        'section_title', v_row.section_title,
+        'short_title', v_row.short_title,
+        'book_pages', v_row.book_pages,
+        'keywords', v_row.keywords,
+        'byte_size', v_row.byte_size,
+        'thumbnail_svg', COALESCE(v_row.thumbnail_svg, v_row.chapter_thumbnail_svg),
+        'is_locked', v_locked,
+        'html_content', CASE WHEN v_locked THEN NULL ELSE v_row.html_content END
+    );
+END;
+
+
 -- Function: lease_gemini_api_key
 
 DECLARE
@@ -5843,45 +5912,6 @@ BEGIN
     END IF;
 
     RETURN false;
-END;
-
-
--- Function: get_cheat_sheet_chapters
-
-DECLARE
-    v_code text := UPPER(REGEXP_REPLACE(TRIM(COALESCE(p_course_code, '')), '\s+', '_', 'g'));
-    v_is_pro boolean := public.is_current_user_pro();
-    v_res jsonb;
-BEGIN
-    SELECT COALESCE(jsonb_agg(
-        jsonb_build_object(
-            'id', cs.id,
-            'course_code', cs.course_code,
-            'chapter_num', cs.chapter_num,
-            'chapter_title', cs.chapter_title,
-            'total_pages', COALESCE(pg_stats.page_count, cs.total_pages),
-            'free_pages', COALESCE(pg_stats.free_count, 0),
-            'locked_pages', COALESCE(pg_stats.locked_count, 0),
-            'section_count', COALESCE(pg_stats.section_count, 0),
-            'plan_summary', cs.plan_summary,
-            'updated_at', cs.updated_at
-        ) ORDER BY cs.chapter_num ASC
-    ), '[]'::jsonb)
-    INTO v_res
-    FROM public.cheat_sheets cs
-    LEFT JOIN LATERAL (
-        SELECT
-            COUNT(*)::int AS page_count,
-            COUNT(*) FILTER (WHERE NOT public.is_cheat_sheet_page_locked(cs.chapter_num, p.page_number, cs.is_free_override, p.is_free_override, v_is_pro))::int AS free_count,
-            COUNT(*) FILTER (WHERE public.is_cheat_sheet_page_locked(cs.chapter_num, p.page_number, cs.is_free_override, p.is_free_override, v_is_pro))::int AS locked_count,
-            COUNT(DISTINCT NULLIF(p.section_id, ''))::int AS section_count
-        FROM public.cheat_sheet_pages p
-        WHERE p.sheet_id = cs.id AND p.is_published = true
-    ) pg_stats ON true
-    WHERE cs.course_code = v_code
-      AND cs.is_published = true;
-
-    RETURN v_res;
 END;
 
 
@@ -5986,55 +6016,6 @@ BEGIN
 END;
 
 
--- Function: get_cheat_sheet_chapter_outline
-
-DECLARE
-    v_code text := UPPER(REGEXP_REPLACE(TRIM(COALESCE(p_course_code, '')), '\s+', '_', 'g'));
-    v_is_pro boolean := public.is_current_user_pro();
-    v_sheet record;
-    v_pages jsonb;
-BEGIN
-    SELECT * INTO v_sheet
-    FROM public.cheat_sheets
-    WHERE course_code = v_code
-      AND chapter_num = p_chapter_num
-      AND is_published = true
-    LIMIT 1;
-
-    IF NOT FOUND THEN
-        RETURN NULL;
-    END IF;
-
-    SELECT COALESCE(jsonb_agg(
-        jsonb_build_object(
-            'id', p.id,
-            'page_number', p.page_number,
-            'section_id', p.section_id,
-            'section_title', p.section_title,
-            'short_title', p.short_title,
-            'book_pages', p.book_pages,
-            'keywords', p.keywords,
-            'byte_size', p.byte_size,
-            'is_locked', public.is_cheat_sheet_page_locked(v_sheet.chapter_num, p.page_number, v_sheet.is_free_override, p.is_free_override, v_is_pro)
-        ) ORDER BY p.page_number ASC
-    ), '[]'::jsonb)
-    INTO v_pages
-    FROM public.cheat_sheet_pages p
-    WHERE p.sheet_id = v_sheet.id
-      AND p.is_published = true;
-
-    RETURN jsonb_build_object(
-        'id', v_sheet.id,
-        'course_code', v_sheet.course_code,
-        'chapter_num', v_sheet.chapter_num,
-        'chapter_title', v_sheet.chapter_title,
-        'total_pages', jsonb_array_length(v_pages),
-        'plan_summary', v_sheet.plan_summary,
-        'pages', v_pages
-    );
-END;
-
-
 -- Function: get_cheat_sheet_page
 
 DECLARE
@@ -6047,7 +6028,8 @@ BEGIN
         p.*,
         cs.chapter_title,
         cs.is_free_override AS chapter_free_override,
-        cs.total_pages AS chapter_total_pages
+        cs.total_pages AS chapter_total_pages,
+        cs.thumbnail_svg AS chapter_thumbnail_svg
     INTO v_row
     FROM public.cheat_sheet_pages p
     JOIN public.cheat_sheets cs ON cs.id = p.sheet_id
@@ -6077,6 +6059,7 @@ BEGIN
         'chapter_num', v_row.chapter_num,
         'chapter_title', v_row.chapter_title,
         'page_number', v_row.page_number,
+        'page_type', v_row.page_type,
         'total_pages', v_row.chapter_total_pages,
         'section_id', v_row.section_id,
         'section_title', v_row.section_title,
@@ -6084,6 +6067,7 @@ BEGIN
         'book_pages', v_row.book_pages,
         'keywords', v_row.keywords,
         'byte_size', v_row.byte_size,
+        'thumbnail_svg', COALESCE(v_row.thumbnail_svg, v_row.chapter_thumbnail_svg),
         'is_locked', v_locked,
         'html_content', CASE WHEN v_locked THEN NULL ELSE v_row.html_content END
     );
@@ -6139,6 +6123,58 @@ BEGIN
     ) sub;
 
     RETURN v_res;
+END;
+
+
+-- Function: get_cheat_sheet_chapter_outline
+
+DECLARE
+    v_code text := UPPER(REGEXP_REPLACE(TRIM(COALESCE(p_course_code, '')), '\s+', '_', 'g'));
+    v_is_pro boolean := public.is_current_user_pro();
+    v_sheet record;
+    v_pages jsonb;
+BEGIN
+    SELECT * INTO v_sheet
+    FROM public.cheat_sheets
+    WHERE course_code = v_code
+      AND chapter_num = p_chapter_num
+      AND is_published = true
+    LIMIT 1;
+
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT COALESCE(jsonb_agg(
+        jsonb_build_object(
+            'id', p.id,
+            'page_number', p.page_number,
+            'page_type', p.page_type,
+            'section_id', p.section_id,
+            'section_title', p.section_title,
+            'short_title', p.short_title,
+            'book_pages', p.book_pages,
+            'keywords', p.keywords,
+            'byte_size', p.byte_size,
+            'thumbnail_svg', COALESCE(p.thumbnail_svg, v_sheet.thumbnail_svg),
+            'is_locked', public.is_cheat_sheet_page_locked(v_sheet.chapter_num, p.page_number, v_sheet.is_free_override, p.is_free_override, v_is_pro)
+        ) ORDER BY p.page_number ASC
+    ), '[]'::jsonb)
+    INTO v_pages
+    FROM public.cheat_sheet_pages p
+    WHERE p.sheet_id = v_sheet.id
+      AND p.is_published = true;
+
+    RETURN jsonb_build_object(
+        'id', v_sheet.id,
+        'course_code', v_sheet.course_code,
+        'chapter_num', v_sheet.chapter_num,
+        'chapter_title', v_sheet.chapter_title,
+        'total_pages', jsonb_array_length(v_pages),
+        'plan_summary', v_sheet.plan_summary,
+        'thumbnail_svg', v_sheet.thumbnail_svg,
+        'pages', v_pages
+    );
 END;
 
 
@@ -6243,6 +6279,7 @@ BEGIN
             'locked_pages', COALESCE(pg_stats.locked_count, 0),
             'section_count', COALESCE(pg_stats.section_count, 0),
             'plan_summary', an.plan_summary,
+            'thumbnail_svg', an.thumbnail_svg,
             'updated_at', an.updated_at
         ) ORDER BY an.chapter_num ASC
     ), '[]'::jsonb)
@@ -6264,108 +6301,12 @@ BEGIN
 END;
 
 
--- Function: get_amharic_note_chapter_outline
+-- Function: bump_gemini_key_usage
 
-DECLARE
-    v_code text := UPPER(REGEXP_REPLACE(TRIM(COALESCE(p_course_code, '')), '\s+', '_', 'g'));
-    v_is_pro boolean := public.is_current_user_pro();
-    v_note record;
-    v_pages jsonb;
-BEGIN
-    SELECT * INTO v_note
-    FROM public.amharic_notes
-    WHERE course_code = v_code
-      AND chapter_num = p_chapter_num
-      AND is_published = true
-    LIMIT 1;
-
-    IF NOT FOUND THEN
-        RETURN NULL;
-    END IF;
-
-    SELECT COALESCE(jsonb_agg(
-        jsonb_build_object(
-            'id', p.id,
-            'page_number', p.page_number,
-            'section_id', p.section_id,
-            'section_title', p.section_title,
-            'short_title', p.short_title,
-            'book_pages', p.book_pages,
-            'keywords', p.keywords,
-            'byte_size', p.byte_size,
-            'is_locked', public.is_amharic_note_page_locked(v_note.chapter_num, p.page_number, v_note.is_free_override, p.is_free_override, v_is_pro)
-        ) ORDER BY p.page_number ASC
-    ), '[]'::jsonb)
-    INTO v_pages
-    FROM public.amharic_note_pages p
-    WHERE p.note_id = v_note.id
-      AND p.is_published = true;
-
-    RETURN jsonb_build_object(
-        'id', v_note.id,
-        'course_code', v_note.course_code,
-        'chapter_num', v_note.chapter_num,
-        'chapter_title', v_note.chapter_title,
-        'total_pages', jsonb_array_length(v_pages),
-        'plan_summary', v_note.plan_summary,
-        'pages', v_pages
-    );
-END;
-
-
--- Function: get_amharic_note_page
-
-DECLARE
-    v_code text := UPPER(REGEXP_REPLACE(TRIM(COALESCE(p_course_code, '')), '\s+', '_', 'g'));
-    v_is_pro boolean := public.is_current_user_pro();
-    v_row record;
-    v_locked boolean;
-BEGIN
-    SELECT
-        p.*,
-        an.chapter_title,
-        an.is_free_override AS chapter_free_override,
-        an.total_pages AS chapter_total_pages
-    INTO v_row
-    FROM public.amharic_note_pages p
-    JOIN public.amharic_notes an ON an.id = p.note_id
-    WHERE p.course_code = v_code
-      AND p.chapter_num = p_chapter_num
-      AND p.page_number = p_page_number
-      AND p.is_published = true
-      AND an.is_published = true
-    LIMIT 1;
-
-    IF NOT FOUND THEN
-        RETURN NULL;
-    END IF;
-
-    v_locked := public.is_amharic_note_page_locked(
-        v_row.chapter_num,
-        v_row.page_number,
-        v_row.chapter_free_override,
-        v_row.is_free_override,
-        v_is_pro
-    );
-
-    RETURN jsonb_build_object(
-        'id', v_row.id,
-        'note_id', v_row.note_id,
-        'course_code', v_row.course_code,
-        'chapter_num', v_row.chapter_num,
-        'chapter_title', v_row.chapter_title,
-        'page_number', v_row.page_number,
-        'total_pages', v_row.chapter_total_pages,
-        'section_id', v_row.section_id,
-        'section_title', v_row.section_title,
-        'short_title', v_row.short_title,
-        'book_pages', v_row.book_pages,
-        'keywords', v_row.keywords,
-        'byte_size', v_row.byte_size,
-        'is_locked', v_locked,
-        'html_content', CASE WHEN v_locked THEN NULL ELSE v_row.html_content END
-    );
-END;
+  insert into public.gemini_key_usage as u (key_id, model_id, bucket, success_count)
+  values (p_key_id, p_model, date_trunc('hour', now()), 1)
+  on conflict (key_id, model_id, bucket)
+  do update set success_count = u.success_count + 1;
 
 
 -- Function: search_amharic_notes
@@ -6417,6 +6358,58 @@ BEGIN
     ) sub;
 
     RETURN v_res;
+END;
+
+
+-- Function: get_amharic_note_chapter_outline
+
+DECLARE
+    v_code text := UPPER(REGEXP_REPLACE(TRIM(COALESCE(p_course_code, '')), '\s+', '_', 'g'));
+    v_is_pro boolean := public.is_current_user_pro();
+    v_note record;
+    v_pages jsonb;
+BEGIN
+    SELECT * INTO v_note
+    FROM public.amharic_notes
+    WHERE course_code = v_code
+      AND chapter_num = p_chapter_num
+      AND is_published = true
+    LIMIT 1;
+
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT COALESCE(jsonb_agg(
+        jsonb_build_object(
+            'id', p.id,
+            'page_number', p.page_number,
+            'page_type', p.page_type,
+            'section_id', p.section_id,
+            'section_title', p.section_title,
+            'short_title', p.short_title,
+            'book_pages', p.book_pages,
+            'keywords', p.keywords,
+            'byte_size', p.byte_size,
+            'thumbnail_svg', COALESCE(p.thumbnail_svg, v_note.thumbnail_svg),
+            'is_locked', public.is_amharic_note_page_locked(v_note.chapter_num, p.page_number, v_note.is_free_override, p.is_free_override, v_is_pro)
+        ) ORDER BY p.page_number ASC
+    ), '[]'::jsonb)
+    INTO v_pages
+    FROM public.amharic_note_pages p
+    WHERE p.note_id = v_note.id
+      AND p.is_published = true;
+
+    RETURN jsonb_build_object(
+        'id', v_note.id,
+        'course_code', v_note.course_code,
+        'chapter_num', v_note.chapter_num,
+        'chapter_title', v_note.chapter_title,
+        'total_pages', jsonb_array_length(v_pages),
+        'plan_summary', v_note.plan_summary,
+        'thumbnail_svg', v_note.thumbnail_svg,
+        'pages', v_pages
+    );
 END;
 
 
@@ -6886,6 +6879,208 @@ BEGIN
         'items', v_selected,
         'weak_topic_count', COALESCE(array_length(v_weak_terms, 1), 0)
     );
+END;
+
+
+-- Function: get_cheat_sheet_chapters
+
+DECLARE
+    v_code text := UPPER(REGEXP_REPLACE(TRIM(COALESCE(p_course_code, '')), '\s+', '_', 'g'));
+    v_is_pro boolean := public.is_current_user_pro();
+    v_res jsonb;
+BEGIN
+    SELECT COALESCE(jsonb_agg(
+        jsonb_build_object(
+            'id', cs.id,
+            'course_code', cs.course_code,
+            'chapter_num', cs.chapter_num,
+            'chapter_title', cs.chapter_title,
+            'total_pages', COALESCE(pg_stats.page_count, cs.total_pages),
+            'free_pages', COALESCE(pg_stats.free_count, 0),
+            'locked_pages', COALESCE(pg_stats.locked_count, 0),
+            'section_count', COALESCE(pg_stats.section_count, 0),
+            'plan_summary', cs.plan_summary,
+            'thumbnail_svg', cs.thumbnail_svg,
+            'updated_at', cs.updated_at
+        ) ORDER BY cs.chapter_num ASC
+    ), '[]'::jsonb)
+    INTO v_res
+    FROM public.cheat_sheets cs
+    LEFT JOIN LATERAL (
+        SELECT
+            COUNT(*)::int AS page_count,
+            COUNT(*) FILTER (WHERE NOT public.is_cheat_sheet_page_locked(cs.chapter_num, p.page_number, cs.is_free_override, p.is_free_override, v_is_pro))::int AS free_count,
+            COUNT(*) FILTER (WHERE public.is_cheat_sheet_page_locked(cs.chapter_num, p.page_number, cs.is_free_override, p.is_free_override, v_is_pro))::int AS locked_count,
+            COUNT(DISTINCT NULLIF(p.section_id, ''))::int AS section_count
+        FROM public.cheat_sheet_pages p
+        WHERE p.sheet_id = cs.id AND p.is_published = true
+    ) pg_stats ON true
+    WHERE cs.course_code = v_code
+      AND cs.is_published = true;
+
+    RETURN v_res;
+END;
+
+
+-- Function: search_cheat_sheets
+
+DECLARE
+    v_q text := LOWER(TRIM(COALESCE(p_query, '')));
+    v_type text := NULLIF(LOWER(TRIM(COALESCE(p_page_type, ''))), '');
+    v_code text := CASE WHEN p_course_code IS NULL OR TRIM(p_course_code) = '' THEN NULL ELSE UPPER(REGEXP_REPLACE(TRIM(p_course_code), '\s+', '_', 'g')) END;
+    v_is_pro boolean := public.is_current_user_pro();
+    v_res jsonb;
+BEGIN
+    IF v_q = '' AND v_type IS NULL THEN
+        RETURN '[]'::jsonb;
+    END IF;
+
+    SELECT COALESCE(jsonb_agg(item), '[]'::jsonb)
+    INTO v_res
+    FROM (
+        SELECT jsonb_build_object(
+            'id', p.id,
+            'course_code', p.course_code,
+            'chapter_num', p.chapter_num,
+            'chapter_title', cs.chapter_title,
+            'page_number', p.page_number,
+            'page_type', p.page_type,
+            'section_id', p.section_id,
+            'section_title', p.section_title,
+            'short_title', p.short_title,
+            'book_pages', p.book_pages,
+            'keywords', p.keywords,
+            'thumbnail_svg', COALESCE(p.thumbnail_svg, cs.thumbnail_svg),
+            'is_locked', public.is_cheat_sheet_page_locked(cs.chapter_num, p.page_number, cs.is_free_override, p.is_free_override, v_is_pro)
+        ) AS item
+        FROM public.cheat_sheet_pages p
+        JOIN public.cheat_sheets cs ON cs.id = p.sheet_id
+        WHERE p.is_published = true
+          AND cs.is_published = true
+          AND (v_code IS NULL OR p.course_code = v_code)
+          AND (v_type IS NULL OR LOWER(COALESCE(p.page_type, 'sheet')) = v_type)
+          AND (
+              v_q = ''
+              OR LOWER(p.short_title) LIKE '%' || v_q || '%'
+              OR LOWER(p.section_title) LIKE '%' || v_q || '%'
+              OR LOWER(p.section_id) LIKE '%' || v_q || '%'
+              OR LOWER(cs.chapter_title) LIKE '%' || v_q || '%'
+              OR LOWER(p.course_code) LIKE '%' || v_q || '%'
+              OR EXISTS (
+                  SELECT 1 FROM unnest(p.keywords) kw
+                  WHERE LOWER(kw) LIKE '%' || v_q || '%'
+              )
+          )
+        ORDER BY p.course_code ASC, p.chapter_num ASC, p.page_number ASC
+        LIMIT GREATEST(1, LEAST(p_limit, 60))
+    ) sub;
+
+    RETURN v_res;
+END;
+
+
+-- Function: search_amharic_notes
+
+DECLARE
+    v_q text := LOWER(TRIM(COALESCE(p_query, '')));
+    v_type text := NULLIF(LOWER(TRIM(COALESCE(p_page_type, ''))), '');
+    v_code text := CASE WHEN p_course_code IS NULL OR TRIM(p_course_code) = '' THEN NULL ELSE UPPER(REGEXP_REPLACE(TRIM(p_course_code), '\s+', '_', 'g')) END;
+    v_is_pro boolean := public.is_current_user_pro();
+    v_res jsonb;
+BEGIN
+    IF v_q = '' AND v_type IS NULL THEN
+        RETURN '[]'::jsonb;
+    END IF;
+
+    SELECT COALESCE(jsonb_agg(item), '[]'::jsonb)
+    INTO v_res
+    FROM (
+        SELECT jsonb_build_object(
+            'id', p.id,
+            'course_code', p.course_code,
+            'chapter_num', p.chapter_num,
+            'chapter_title', an.chapter_title,
+            'page_number', p.page_number,
+            'page_type', p.page_type,
+            'section_id', p.section_id,
+            'section_title', p.section_title,
+            'short_title', p.short_title,
+            'book_pages', p.book_pages,
+            'keywords', p.keywords,
+            'thumbnail_svg', COALESCE(p.thumbnail_svg, an.thumbnail_svg),
+            'is_locked', public.is_amharic_note_page_locked(an.chapter_num, p.page_number, an.is_free_override, p.is_free_override, v_is_pro)
+        ) AS item
+        FROM public.amharic_note_pages p
+        JOIN public.amharic_notes an ON an.id = p.note_id
+        WHERE p.is_published = true
+          AND an.is_published = true
+          AND (v_code IS NULL OR p.course_code = v_code)
+          AND (v_type IS NULL OR LOWER(COALESCE(p.page_type, 'sheet')) = v_type)
+          AND (
+              v_q = ''
+              OR LOWER(p.short_title) LIKE '%' || v_q || '%'
+              OR LOWER(p.section_title) LIKE '%' || v_q || '%'
+              OR LOWER(p.section_id) LIKE '%' || v_q || '%'
+              OR LOWER(an.chapter_title) LIKE '%' || v_q || '%'
+              OR LOWER(p.course_code) LIKE '%' || v_q || '%'
+              OR EXISTS (
+                  SELECT 1 FROM unnest(p.keywords) kw
+                  WHERE LOWER(kw) LIKE '%' || v_q || '%'
+              )
+          )
+        ORDER BY p.course_code ASC, p.chapter_num ASC, p.page_number ASC
+        LIMIT GREATEST(1, LEAST(p_limit, 60))
+    ) sub;
+
+    RETURN v_res;
+END;
+
+
+-- Function: acquire_study_summary_jobs
+
+DECLARE
+    v_now timestamptz := now();
+    v_ids uuid[];
+BEGIN
+    IF auth.role() IS DISTINCT FROM 'service_role' THEN
+        RAISE EXCEPTION 'Access Denied: service_role authorization required.';
+    END IF;
+
+    SELECT array_agg(sub.id)
+    INTO v_ids
+    FROM (
+        SELECT sci.id
+        FROM public.study_content_items sci
+        WHERE sci.is_active = true
+          AND (sci.summary IS NULL OR btrim(sci.summary) = '')
+          AND (
+              sci.summary_status = 'pending'
+              OR (sci.summary_status = 'failed' AND sci.summary_attempts < 5)
+              OR (sci.summary_status = 'processing' AND (sci.summary_locked_until IS NULL OR sci.summary_locked_until < v_now))
+          )
+        ORDER BY
+            CASE WHEN sci.summary_status = 'pending' THEN 0 ELSE 1 END ASC,
+            sci.summary_attempts ASC,
+            sci.course_code ASC,
+            sci.chapter_num ASC NULLS LAST,
+            sci.section_order ASC NULLS LAST
+        LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 6), 15))
+        FOR UPDATE SKIP LOCKED
+    ) sub;
+
+    IF v_ids IS NULL OR array_length(v_ids, 1) IS NULL THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    UPDATE public.study_content_items sci
+    SET
+        summary_status = 'processing',
+        summary_locked_until = v_now + interval '3 minutes',
+        summary_attempts = sci.summary_attempts + 1,
+        updated_at = v_now
+    WHERE sci.id = ANY(v_ids)
+    RETURNING sci.*;
 END;
 
 
