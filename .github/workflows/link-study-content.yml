@@ -1,6 +1,8 @@
 name: 4. Link Study Content (Related Graph)
 
 on:
+  schedule:
+    - cron: '0 */6 * * *'
   workflow_dispatch:
     inputs:
       target_course:
@@ -32,6 +34,9 @@ on:
         required: false
         default: '2000'
 
+concurrency:
+  group: link-study-content
+  cancel-in-progress: false
 jobs:
   link-study-content:
     runs-on: ubuntu-latest
