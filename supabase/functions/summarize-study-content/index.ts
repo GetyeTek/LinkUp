@@ -992,8 +992,10 @@ serve(async (req) => {
   try {
     body = await req.json();
   } catch {}
-  const runMode = String(body?.mode || "thumbnails").trim().toLowerCase();
-  const batchSize = Math.max(1, Math.min(25, parseInt(String(body?.batch_size || (runMode === "summary" ? DEFAULT_BATCH_SIZE : 8)), 10) || 8));
+  const runMode = String(body?.mode || "auto").trim().toLowerCase();
+  const hasExplicitBatchSize = body?.batch_size !== undefined && body?.batch_size !== null && String(body.batch_size).trim() !== "";
+  const summaryBatchSize = Math.max(1, Math.min(15, parseInt(String(hasExplicitBatchSize ? body.batch_size : Math.max(DEFAULT_BATCH_SIZE, 15)), 10) || 15));
+  const thumbBatchSize = Math.max(1, Math.min(25, parseInt(String(hasExplicitBatchSize ? body.batch_size : 8), 10) || 8));
   const concurrency = Math.max(1, Math.min(12, parseInt(String(body?.concurrency || 6), 10) || 6));
   const overrideModel = String(body?.model || DEFAULT_MODEL).trim();
 
@@ -1001,18 +1003,16 @@ serve(async (req) => {
     auth: { persistSession: false },
   });
 
-  // FROZEN LEGACY MODE: only runs if explicitly requested with { "mode": "summary" }
-  if (runMode === "summary") {
-    const ladder = await loadLightestFirstLadder(supabase, overrideModel);
-    const deadModelsInRun = new Set<string>();
-    const { data: claimedRows, error: claimErr } = await supabase.rpc("acquire_study_summary_jobs", { p_limit: Math.min(15, batchSize) });
+  // AUTO MODE (default): finish all missing summaries first, then fall through to thumbnails automatically
+  if (runMode === "summary" || runMode === "auto") {
+    const { data: claimedRows, error: claimErr } = await supabase.rpc("acquire_study_summary_jobs", { p_limit: summaryBatchSize });
     if (claimErr) {
       return new Response(JSON.stringify({ ok: false, error: claimErr.message }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
     const jobs = Array.isArray(claimedRows) ? claimedRows : [];
-    if (jobs.length === 0) {
-      return new Response(JSON.stringify({ ok: true, mode: "summary", claimed: 0, message: "All active items already summarized." }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
+    if (jobs.length > 0) {
+      const ladder = await loadLightestFirstLadder(supabase, overrideModel);
+      const deadModelsInRun = new Set<string>();
     let succeeded = 0, skipped = 0, failed = 0, haltedNoKeys = false, cursor = 0;
     const details: any[] = [];
     async function processSummaryOne(item: any) {
@@ -1051,15 +1051,19 @@ serve(async (req) => {
         await processSummaryOne(jobs[idx]);
       }
     }));
-    return new Response(JSON.stringify({ ok: true, mode: "summary", claimed: jobs.length, succeeded, skipped, failed, halted_no_keys: haltedNoKeys, details }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ ok: true, mode: "summary", requested_mode: runMode, claimed: jobs.length, succeeded, skipped, failed, halted_no_keys: haltedNoKeys, details }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    if (runMode === "summary") {
+      return new Response(JSON.stringify({ ok: true, mode: "summary", requested_mode: runMode, claimed: 0, message: "All active items already summarized." }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
   }
 
-  // DEFAULT SCALABLE PIPELINE: Generate & store SVG thumbnails for book_audio_section lessons
+  // PHASE 2 (AUTO FALLTHROUGH OR EXPLICIT mode="thumbnails"): Generate & store SVG thumbnails for book_audio_section lessons
   const ladder = await loadBestFirstSvgLadder(supabase, overrideModel);
   const deadModelsInRun = new Set<string>();
 
   const { data: claimedRows, error: claimErr } = await supabase.rpc("acquire_study_thumbnail_jobs", {
-    p_limit: batchSize,
+    p_limit: thumbBatchSize,
   });
 
   if (claimErr) {
@@ -1071,7 +1075,15 @@ serve(async (req) => {
 
   const jobs = Array.isArray(claimedRows) ? claimedRows : [];
   if (jobs.length === 0) {
-    return new Response(JSON.stringify({ ok: true, mode: "thumbnails", claimed: 0, message: "All active book_audio_section thumbnails are complete." }), {
+    return new Response(JSON.stringify({
+      ok: true,
+      mode: "thumbnails",
+      requested_mode: runMode,
+      claimed: 0,
+      message: runMode === "auto"
+        ? "All active summaries and book_audio_section thumbnails are complete."
+        : "All active book_audio_section thumbnails are complete.",
+    }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
