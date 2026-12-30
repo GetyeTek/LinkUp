@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { MotionConfig, LayoutGroup, motion } from 'motion/react';
-import { usePlatform, supabase, getComponent } from '@linkup-platform/sdk-core';
+import { usePlatform, supabase, getComponent, openCourseSettings } from '@linkup-platform/sdk-core';
 import { invokeBookReader } from '@linkup/heaven-academy/api.js';
 import FloatingMironOrb from './FloatingMironOrb.jsx';
 import MironConnectionRing from './MironConnectionRing.jsx';
@@ -2096,6 +2096,7 @@ const MironLiveSession = ({
                         onOpenAllMicro={() => setStage('micro_all')}
                         onSelectChapter={handleSelectChapter}
                         onResumeLastSession={handleResumeLastSession}
+                        onOpenCourseSettings={() => { handleClose(); openCourseSettings(); }}
                     />
                 )}
 
