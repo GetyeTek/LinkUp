@@ -915,8 +915,8 @@ const App = () => {
   if (!userProfile || !userProfile.username) {
     return (
       <>
-        <OnboardingGate userProfile={userProfile} sessionUser={session?.user} onComplete={(newUsername, newFullName, newAvatarUrl) => {
-          setUserProfile({ id: session?.user?.id, ...userProfile, username: newUsername, full_name: newFullName, avatar_url: newAvatarUrl });
+        <OnboardingGate userProfile={userProfile} sessionUser={session?.user} onComplete={(newUsername, newFullName, newAvatarUrl, extraUpdates = {}) => {
+          setUserProfile({ id: session?.user?.id, ...userProfile, ...extraUpdates, username: newUsername, full_name: newFullName, avatar_url: newAvatarUrl });
         }} />
         {renderTgOidcModal()}
       </>
