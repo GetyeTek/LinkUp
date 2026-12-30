@@ -5,8 +5,8 @@ export const normalizeBookCss = (rawCss) => {
     if (!rawCss) return '';
     return String(rawCss)
         .replace(/(border(?:-[a-z]+)?\s*:\s*[^;}]*?)(#000000|#000|black)\b/gi, '$1var(--book-border, #000)')
-        .replace(/\b(background(?:-color)?\s*:\s*)(#ffffff|#fff|white)\s*;/gi, '$1var(--page-bg);')
-        .replace(/\b(color\s*:\s*)(#000000|#000|#111111|#111|#222222|#222|black)\s*;/gi, '$1var(--text-color);');
+        .replace(/\b(background(?:-color)?\s*:\s*)(#ffffff|#fff|white)(\s*!important)?\s*;/gi, '$1var(--page-bg)$3;')
+        .replace(/\b(color\s*:\s*)(#000000|#000|#111111|#111|#222222|#222|black)(\s*!important)?\s*;/gi, '$1var(--text-color)$3;');
 };
 
 const BookPageRenderer = ({
@@ -14,6 +14,10 @@ const BookPageRenderer = ({
     pageNumber = 1,
     pageOffset = 0,
     isCover = false,
+    hideHeader = false,
+    hideFooter = false,
+    authors = '',
+    pageLabel = '',
     bookTitle = '',
     courseCode = '',
     prefix = '',
@@ -35,6 +39,8 @@ const BookPageRenderer = ({
     const hasGlafCover = contentBlocks.some(b => b?.type === 'glaf-cover' || b?.type === 'cover');
     const hasGlafHeader = contentBlocks.some(b => b?.type === 'glaf-header' || b?.type === 'glaf-running-header');
     const showAutoGlafHeader = activeEnginePrefix === 'glaf' && !hasGlafCover && !hasGlafHeader;
+    const hasLogicHeader = contentBlocks.some(b => b?.type === 'logic-header');
+    const showAutoLogicHeader = activeEnginePrefix === 'logic' && !hideHeader && !hasLogicHeader;
     const isMcedCover = activeEnginePrefix === 'mced' && isCoverPage;
     const hasMcedBanner = contentBlocks.some(b => b?.type === 'mced-top-banner');
     const showAutoMcedBanner = activeEnginePrefix === 'mced' && !isMcedCover && !hasMcedBanner;
@@ -70,7 +76,47 @@ const BookPageRenderer = ({
             }
             return arr;
         })()
-        : contentBlocks;
+        : activeEnginePrefix === 'logic'
+            ? (() => {
+                const arr = contentBlocks.map(b => (b ? { ...b } : b));
+                const isSpacerLike = (b) => {
+                    if (!b) return true;
+                    if (b.type === 'spacer') return true;
+                    const txt = String(b.body || b.text || b.title || '').trim();
+                    return !txt && !b.svgCode && !b.url && !b.src && !Array.isArray(b.rows) && !Array.isArray(b.premises) && !Array.isArray(b.items);
+                };
+                for (let i = 0; i < arr.length; i++) {
+                    const curr = arr[i];
+                    if (!curr) continue;
+                    const txt = [curr.body, curr.text, curr.title, curr.label].filter(Boolean).join(' ');
+                    if (/Example[- ]?1/i.test(txt) && /Example[- ]?2/i.test(txt)) {
+                        const argIndices = [];
+                        for (let j = i + 1; j < arr.length && argIndices.length < 2; j++) {
+                            const cand = arr[j];
+                            if (cand && Array.isArray(cand.premises)) {
+                                argIndices.push(j);
+                            } else if (!isSpacerLike(cand)) {
+                                break;
+                            }
+                        }
+                        if (argIndices.length === 2) {
+                            const a1 = arr[argIndices[0]];
+                            const a2 = arr[argIndices[1]];
+                            arr[argIndices[0]] = {
+                                type: 'logic-examples-pair',
+                                columns: [
+                                    { premises: a1.premises, conclusion: a1.conclusion, solidLine: a1.solidLine },
+                                    { premises: a2.premises, conclusion: a2.conclusion, solidLine: a2.solidLine }
+                                ],
+                                ai_ready: Boolean(a1.ai_ready || a2.ai_ready)
+                            };
+                            arr[argIndices[1]] = null;
+                        }
+                    }
+                }
+                return arr;
+            })()
+            : contentBlocks;
 
     const renderSingleBlock = (block, idx) => {
         if (!block) return null;
@@ -105,6 +151,9 @@ const BookPageRenderer = ({
 
     const pageBlocksContent = (
         <>
+            {showAutoLogicHeader && (
+                <div className="logic-header" />
+            )}
             {showAutoGlafHeader && (
                 <div className="glaf-running-header">Global Affairs Module</div>
             )}
@@ -131,9 +180,14 @@ const BookPageRenderer = ({
 
                 return renderedBlocks.map((block, idx) => renderSingleBlock(block, idx));
             })()}
-            {!hasFooterBlock && !isCoverPage && (
+            {!hasFooterBlock && !isCoverPage && !hideFooter && (
                 <div className="block-target-wrapper is-footer-wrapper fallback-footer-wrapper">
-                    {activeEnginePrefix === 'mced' ? (
+                    {activeEnginePrefix === 'logic' ? (
+                        <div className="book-footer univ-footer type-logic-footer logic-footer">
+                            <span className="footer-authors logic-footer-authors">{authors || 'By: Teklay G. (AkU), Adane T. (MU), and Zelalem M. (HMU)'}</span>
+                            <span className="footer-page logic-footer-page">{pageLabel || (displayFallbackPage <= 65 ? `Page ${displayFallbackPage}` : String(displayFallbackPage))}</span>
+                        </div>
+                    ) : activeEnginePrefix === 'mced' ? (
                         <div className="book-footer univ-footer mced-footer">
                             <span>MoSHE</span>
                             <span className="footer-page">{displayFallbackPage}</span>
