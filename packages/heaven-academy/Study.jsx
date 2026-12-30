@@ -9,11 +9,11 @@ import FlashcardPavilion from './components/FlashcardPavilion.jsx';
 import CheatSheetPavilion from './components/CheatSheetPavilion.jsx';
 import AmharicNotesPavilion from './components/AmharicNotesPavilion.jsx';
 import MathVisualizer from './components/MathVisualizer/MathVisualizer.jsx';
-import { supabase, usePlatform, getCachedBookCover, MironVoiceIcon, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, getCachedBookCover, MironVoiceIcon, MIRON_AVATAR_URL, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
 import './Study.css';
 
 const Study = () => {
-    const { shell, sessionUser, user: userProfile, unreadCount, routePayload, clearRoutePayload, t } = usePlatform();
+    const { shell, sessionUser, user: userProfile, unreadCount, routePayload, clearRoutePayload, theme, t } = usePlatform();
     const onOpenActivity = shell.openActivity;
     const [isLibraryOpen, setIsLibraryOpen] = useState(false);
     const [activeExamFromBook, setActiveExamFromBook] = useState(null);
@@ -220,7 +220,7 @@ const Study = () => {
                             onClick={() => shell.openMiron()} 
                             title="Chat with Miron AI"
                         >
-                            <img src="https://linkup-gateway.getyeteklu2.workers.dev/storage/v1/object/public/avatars/Miron/20260706_101739.png" alt="Miron" className="header-miron-avatar" />
+                            <img src={MIRON_AVATAR_URL} alt="Miron" className="header-miron-avatar" />
                             <span className="header-miron-pulse"></span>
                         </button>
                         <button className="icon-button notification-btn" onClick={onOpenActivity}>
@@ -288,7 +288,7 @@ const Study = () => {
                                 onClick={handleResumeReading}
                                 style={(() => {
                                     const resumeCover = lastRead.cover_url || getCachedBookCover(lastRead.id) || getCachedBookCover(lastRead.course_code);
-                                    const isLight = document.documentElement.classList.contains('theme-light');
+                                    const isLight = theme === 'light';
                                     const overlayGrad = isLight 
                                         ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(240, 242, 245, 0.95) 100%)'
                                         : 'linear-gradient(135deg, rgba(14, 14, 18, 0.78) 0%, rgba(10, 10, 14, 0.90) 100%)';
