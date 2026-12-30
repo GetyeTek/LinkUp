@@ -979,6 +979,265 @@ async function callGeminiSvgWithLadder(
   throw new Error(`SVG ladder exhausted. Last error: ${lastError}`);
 }
 
+function extractSectionTagSimple(str: unknown): string {
+  const m = String(str || "").trim().match(/^(\d+(?:\.\d+)*)/);
+  return m ? m[1] : "";
+}
+
+function buildNoteCoverPrompt(job: {
+  kind: "chapter" | "section";
+  tableLabel: string;
+  course_code: string;
+  chapter_num: number;
+  chapter_title: string;
+  section_id?: string;
+  section_title?: string;
+  page_type?: string;
+  plan_summary?: string;
+}): { systemPrompt: string; userPrompt: string } {
+  const isGlossary = job.page_type === "glossary";
+  const systemPrompt = [
+    "You are LinkUp's editorial vector cover artist creating bold 4:3 mini-poster SVG covers for university study notes.",
+    "OUTPUT RULES:",
+    '- Output ONLY raw valid <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">...</svg> markup.',
+    "- ZERO markdown code fences, ZERO prose before or after the SVG.",
+    "- NO <script>, NO <style>, NO <foreignObject>, NO inline event handlers, NO external URLs.",
+    "- CRITICAL: NEVER use CSS variables (var(--...)) because these SVGs render inside isolated <img> tags! Use baked-in hex colors and linearGradient/radialGradient only.",
+    "- ART DIRECTION: Rich dark obsidian/indigo/emerald/amber canvas with soft radial glow and 1 bold conceptual focal graphic centered in the middle 75% so it pops cleanly in both Dark and Light app cards.",
+    isGlossary
+      ? "- LEXICON STYLE: Warm amber/gold dictionary aesthetic (open glowing lexicon book, crisp index tabs, or search prism)."
+      : "- TOPIC STYLE: Depict the exact subject visually (vector diagram, wave, curve, cell, balance scale, pyramid, circuit, globe, timeline, helix, or icon metaphor).",
+    "- THUMBNAIL LEGIBILITY: Cards render as small as 86px wide. Use bold shapes and at most 0-3 giant bold symbols/numbers/short formula (font-size >= 28px). ZERO sentences or tiny text."
+  ].join("\n");
+
+  const userPrompt = [
+    `Format: ${job.tableLabel} (${job.kind === "chapter" ? "Chapter Cover" : (isGlossary ? "Dictionary/Lexicon Cover" : "Section Cover")})`,
+    `Course: ${normCourseSpace(job.course_code)}`,
+    `Chapter ${job.chapter_num}: ${job.chapter_title || `Chapter ${job.chapter_num}`}`,
+    job.kind === "section"
+      ? `Section: ${job.section_id ? `${job.section_id} - ` : ""}${job.section_title || "Section"}`
+      : "",
+    job.kind === "chapter" && job.plan_summary
+      ? `Overview: ${String(job.plan_summary).slice(0, 420)}`
+      : "",
+    "\nGenerate the raw 320x240 SVG cover now:"
+  ].filter(Boolean).join("\n");
+
+  return { systemPrompt, userPrompt };
+}
+
+type NoteCoverJob = {
+  parentTable: "amharic_notes" | "cheat_sheets";
+  pageTable: "amharic_note_pages" | "cheat_sheet_pages";
+  fkCol: "note_id" | "sheet_id";
+  kind: "chapter" | "section";
+  parentId: string;
+  course_code: string;
+  chapter_num: number;
+  chapter_title: string;
+  plan_summary: string;
+  section_id: string;
+  section_title: string;
+  sci_sec_key: string;
+  page_type: "sheet" | "glossary";
+  page_ids: string[];
+};
+
+async function collectMissingNoteCoverJobs(
+  supabase: any,
+  limit: number
+): Promise<{ jobs: NoteCoverJob[]; autoCopied: number }> {
+  const configs: Array<{
+    parentTable: "amharic_notes" | "cheat_sheets";
+    pageTable: "amharic_note_pages" | "cheat_sheet_pages";
+    fkCol: "note_id" | "sheet_id";
+  }> = [
+    { parentTable: "amharic_notes", pageTable: "amharic_note_pages", fkCol: "note_id" },
+    { parentTable: "cheat_sheets", pageTable: "cheat_sheet_pages", fkCol: "sheet_id" },
+  ];
+
+  const jobs: NoteCoverJob[] = [];
+  let autoCopied = 0;
+  const maxAutoCopies = 60;
+  const nowIso = new Date().toISOString();
+
+  for (const cfg of configs) {
+    if (jobs.length >= limit) break;
+
+    const { data: parents, error: pErr } = await supabase
+      .from(cfg.parentTable)
+      .select("id, course_code, chapter_num, chapter_title, plan_summary, thumbnail_svg")
+      .eq("is_published", true)
+      .order("course_code", { ascending: true })
+      .order("chapter_num", { ascending: true });
+    if (pErr || !Array.isArray(parents) || parents.length === 0) continue;
+
+    const parentById = new Map<string, any>();
+    for (const p of parents) parentById.set(String(p.id), p);
+
+    // Query strictly missing/blank page covers so we never hit PostgREST's 1000-row cap
+    const { data: missingPages, error: mpErr } = await supabase
+      .from(cfg.pageTable)
+      .select(`id, ${cfg.fkCol}, course_code, chapter_num, page_number, page_type, section_id, section_title, short_title, thumbnail_svg`)
+      .or("thumbnail_svg.is.null,thumbnail_svg.eq.")
+      .order("course_code", { ascending: true })
+      .order("chapter_num", { ascending: true })
+      .order("page_number", { ascending: true });
+    if (mpErr) continue;
+
+    const missingByParent = new Map<string, any[]>();
+    for (const pg of (Array.isArray(missingPages) ? missingPages : [])) {
+      const pid = String(pg[cfg.fkCol] || "");
+      if (!parentById.has(pid)) continue;
+      if (!missingByParent.has(pid)) missingByParent.set(pid, []);
+      missingByParent.get(pid)!.push(pg);
+    }
+
+    for (const p of parents) {
+      if (jobs.length >= limit) break;
+      const pid = String(p.id);
+      const missingChapterCover = !String(p.thumbnail_svg || "").trim();
+      const chMissingPages = missingByParent.get(pid) || [];
+      if (!missingChapterCover && chMissingPages.length === 0) continue;
+
+      // Load existing valid covers in this single chapter for free sibling/parent reuse
+      const { data: coveredPages } = await supabase
+        .from(cfg.pageTable)
+        .select("page_number, page_type, section_id, section_title, thumbnail_svg")
+        .eq(cfg.fkCol, pid)
+        .not("thumbnail_svg", "is", null)
+        .neq("thumbnail_svg", "");
+
+      const existingByGroup = new Map<string, string>();
+      let firstValidChapterSvg = "";
+      for (const cp of (Array.isArray(coveredPages) ? coveredPages : [])) {
+        const clean = validateAndNormalizeSvg(String(cp.thumbnail_svg || ""));
+        if (!clean) continue;
+        if (!firstValidChapterSvg) firstValidChapterSvg = clean;
+        const secTag = String(cp.section_id || extractSectionTagSimple(cp.section_title) || "").trim();
+        const sciKey = secTag || String(cp.section_title || `p${cp.page_number}`).trim();
+        const pType = String(cp.page_type || "").toLowerCase() === "glossary" ? "glossary" : "sheet";
+        const gKey = `${sciKey}::${pType}`;
+        if (!existingByGroup.has(gKey)) existingByGroup.set(gKey, clean);
+      }
+
+      const ccUnder = normCourseUnderscore(p.course_code);
+
+      if (missingChapterCover) {
+        if (firstValidChapterSvg && autoCopied < maxAutoCopies) {
+          const { error: cpErr } = await supabase
+            .from(cfg.parentTable)
+            .update({ thumbnail_svg: firstValidChapterSvg, updated_at: nowIso })
+            .eq("id", pid);
+          if (!cpErr) autoCopied++;
+        } else {
+          jobs.push({
+            parentTable: cfg.parentTable,
+            pageTable: cfg.pageTable,
+            fkCol: cfg.fkCol,
+            kind: "chapter",
+            parentId: pid,
+            course_code: ccUnder,
+            chapter_num: Number(p.chapter_num) || 1,
+            chapter_title: String(p.chapter_title || `Chapter ${p.chapter_num || 1}`),
+            plan_summary: String(p.plan_summary || ""),
+            section_id: "",
+            section_title: "",
+            sci_sec_key: "",
+            page_type: "sheet",
+            page_ids: [],
+          });
+        }
+      }
+
+      if (chMissingPages.length > 0) {
+        const grouped = new Map<string, {
+          secTag: string;
+          secTitle: string;
+          sciKey: string;
+          pageType: "sheet" | "glossary";
+          ids: string[];
+        }>();
+        for (const pg of chMissingPages) {
+          const secTag = String(pg.section_id || extractSectionTagSimple(pg.section_title) || "").trim();
+          const sciKey = secTag || String(pg.section_title || `p${pg.page_number}`).trim();
+          const pType = String(pg.page_type || "").toLowerCase() === "glossary" ? "glossary" : "sheet";
+          const gKey = `${sciKey}::${pType}`;
+          if (!grouped.has(gKey)) {
+            grouped.set(gKey, {
+              secTag,
+              secTitle: String(pg.section_title || pg.short_title || `Section ${sciKey}`),
+              sciKey,
+              pageType: pType,
+              ids: [],
+            });
+          }
+          grouped.get(gKey)!.ids.push(String(pg.id));
+        }
+
+        for (const [gKey, grp] of grouped.entries()) {
+          const reusable = existingByGroup.get(gKey) || "";
+          if (reusable && autoCopied < maxAutoCopies) {
+            const { error: uErr } = await supabase
+              .from(cfg.pageTable)
+              .update({ thumbnail_svg: reusable, updated_at: nowIso })
+              .in("id", grp.ids);
+            if (!uErr) {
+              autoCopied += grp.ids.length;
+              await syncNoteCoverToStudyIndex(supabase, cfg.pageTable, ccUnder, Number(p.chapter_num) || 1, grp.sciKey, grp.pageType, reusable);
+            }
+            continue;
+          }
+          if (jobs.length >= limit) break;
+          jobs.push({
+            parentTable: cfg.parentTable,
+            pageTable: cfg.pageTable,
+            fkCol: cfg.fkCol,
+            kind: "section",
+            parentId: pid,
+            course_code: ccUnder,
+            chapter_num: Number(p.chapter_num) || 1,
+            chapter_title: String(p.chapter_title || `Chapter ${p.chapter_num || 1}`),
+            plan_summary: String(p.plan_summary || ""),
+            section_id: grp.secTag,
+            section_title: grp.secTitle,
+            sci_sec_key: grp.sciKey,
+            page_type: grp.pageType,
+            page_ids: grp.ids,
+          });
+        }
+      }
+    }
+  }
+
+  return { jobs, autoCopied };
+}
+
+async function syncNoteCoverToStudyIndex(
+  supabase: any,
+  pageTable: "amharic_note_pages" | "cheat_sheet_pages",
+  ccUnder: string,
+  chapterNum: number,
+  sciSecKey: string,
+  pageType: "sheet" | "glossary",
+  svg: string
+): Promise<void> {
+  if (!sciSecKey) return;
+  try {
+    const sourceId = `${ccUnder}::ch${chapterNum}::${sciSecKey}`;
+    const thumbUri = svgToDataUri(svg);
+    let q = supabase
+      .from("study_content_items")
+      .update({ thumbnail_url: thumbUri, updated_at: new Date().toISOString() })
+      .eq("source_table", pageTable)
+      .eq("source_id", sourceId)
+      .eq("is_active", true);
+    if (pageType === "glossary") {
+      q = q.or("thumbnail_url.is.null,thumbnail_url.eq.");
+    }
+    await q;
+  } catch {}
+}
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (!(await isAuthorized(req))) {
@@ -1059,34 +1318,35 @@ serve(async (req) => {
   }
 
   // PHASE 2 (AUTO FALLTHROUGH OR EXPLICIT mode="thumbnails"): Generate & store SVG thumbnails for book_audio_section lessons
-  const ladder = await loadBestFirstSvgLadder(supabase, overrideModel);
-  const deadModelsInRun = new Set<string>();
+  if (runMode === "thumbnails" || runMode === "auto") {
+    const ladder = await loadBestFirstSvgLadder(supabase, overrideModel);
+    const deadModelsInRun = new Set<string>();
 
-  const { data: claimedRows, error: claimErr } = await supabase.rpc("acquire_study_thumbnail_jobs", {
-    p_limit: thumbBatchSize,
-  });
-
-  if (claimErr) {
-    return new Response(JSON.stringify({ ok: false, error: claimErr.message }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    const { data: claimedRows, error: claimErr } = await supabase.rpc("acquire_study_thumbnail_jobs", {
+      p_limit: thumbBatchSize,
     });
-  }
 
-  const jobs = Array.isArray(claimedRows) ? claimedRows : [];
-  if (jobs.length === 0) {
-    return new Response(JSON.stringify({
-      ok: true,
-      mode: "thumbnails",
-      requested_mode: runMode,
-      claimed: 0,
-      message: runMode === "auto"
-        ? "All active summaries and book_audio_section thumbnails are complete."
-        : "All active book_audio_section thumbnails are complete.",
-    }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
+    if (claimErr) {
+      return new Response(JSON.stringify({ ok: false, error: claimErr.message }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const jobs = Array.isArray(claimedRows) ? claimedRows : [];
+    if (jobs.length === 0) {
+      if (runMode === "thumbnails") {
+        return new Response(JSON.stringify({
+          ok: true,
+          mode: "thumbnails",
+          requested_mode: runMode,
+          claimed: 0,
+          message: "All active book_audio_section thumbnails are complete.",
+        }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    } else {
 
   let succeeded = 0;
   let skipped = 0;
@@ -1209,19 +1469,140 @@ serve(async (req) => {
   });
   await Promise.all(workers);
 
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        mode: "thumbnails",
+        requested_mode: runMode,
+        ladder_order: ladder.map((l) => l.model_id),
+        dead_models: Array.from(deadModelsInRun),
+        claimed: jobs.length,
+        concurrency: workerCount,
+        succeeded,
+        skipped,
+        failed,
+        halted_no_keys: haltedNoKeys,
+        details,
+      }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+    }
+  }
+
+  // PHASE 3 (AUTO FALLTHROUGH OR EXPLICIT mode="note_covers"): Missing Amharic Notes & Cheat Sheets SVG covers
+  const { jobs: coverJobs, autoCopied } = await collectMissingNoteCoverJobs(supabase, thumbBatchSize);
+  if (coverJobs.length === 0) {
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        mode: "note_covers",
+        requested_mode: runMode,
+        claimed: 0,
+        auto_copied: autoCopied,
+        message: runMode === "auto"
+          ? "All summaries, audio covers, and Amharic/Cheat Sheet covers are complete."
+          : "All Amharic/Cheat Sheet covers are complete.",
+      }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  const coverLadder = await loadBestFirstSvgLadder(supabase, overrideModel);
+  const coverDeadModels = new Set<string>();
+  let coverSucceeded = 0;
+  let coverFailed = 0;
+  let coverHaltedNoKeys = false;
+  let coverCursor = 0;
+  const coverDetails: any[] = [];
+
+  async function processCoverOne(job: NoteCoverJob) {
+    if (coverHaltedNoKeys) return;
+    try {
+      const tableLabel = job.parentTable === "amharic_notes" ? "Amharic Notes" : "Cheat Sheets";
+      const { systemPrompt, userPrompt } = buildNoteCoverPrompt({
+        kind: job.kind,
+        tableLabel,
+        course_code: job.course_code,
+        chapter_num: job.chapter_num,
+        chapter_title: job.chapter_title,
+        section_id: job.section_id,
+        section_title: job.section_title,
+        page_type: job.page_type,
+        plan_summary: job.plan_summary,
+      });
+
+      const out = await callGeminiSvgWithLadder(supabase, systemPrompt, userPrompt, coverLadder, coverDeadModels);
+      if (out.noKeysLeft) {
+        coverHaltedNoKeys = true;
+        coverDetails.push({ course_code: job.course_code, chapter_num: job.chapter_num, kind: job.kind, status: "requeued_no_keys" });
+        return;
+      }
+
+      const finalSvg = /\bpreserveAspectRatio\s*=/i.test(out.svg)
+        ? out.svg
+        : out.svg.replace(/^<svg\b/i, '<svg preserveAspectRatio="xMidYMid slice"');
+      const nowIso = new Date().toISOString();
+
+      if (job.kind === "chapter") {
+        const { error: uErr } = await supabase
+          .from(job.parentTable)
+          .update({ thumbnail_svg: finalSvg, updated_at: nowIso })
+          .eq("id", job.parentId);
+        if (uErr) throw new Error(`${job.parentTable} update: ${uErr.message}`);
+      } else {
+        const { error: uErr } = await supabase
+          .from(job.pageTable)
+          .update({ thumbnail_svg: finalSvg, updated_at: nowIso })
+          .in("id", job.page_ids);
+        if (uErr) throw new Error(`${job.pageTable} update: ${uErr.message}`);
+        await syncNoteCoverToStudyIndex(supabase, job.pageTable, job.course_code, job.chapter_num, job.sci_sec_key, job.page_type, finalSvg);
+      }
+
+      coverSucceeded++;
+      coverDetails.push({
+        table: job.kind === "chapter" ? job.parentTable : job.pageTable,
+        course_code: job.course_code,
+        chapter_num: job.chapter_num,
+        kind: job.kind,
+        section_id: job.section_id || null,
+        pages_updated: job.kind === "chapter" ? 1 : job.page_ids.length,
+        model: out.modelUsed,
+        status: "done",
+      });
+    } catch (err: any) {
+      coverFailed++;
+      coverDetails.push({
+        table: job.kind === "chapter" ? job.parentTable : job.pageTable,
+        course_code: job.course_code,
+        chapter_num: job.chapter_num,
+        kind: job.kind,
+        section_id: job.section_id || null,
+        status: "failed",
+        error: String(err?.message || err).slice(0, 300),
+      });
+    }
+  }
+
+  const coverWorkers = Math.min(concurrency, coverJobs.length);
+  await Promise.all(Array.from({ length: coverWorkers }, async () => {
+    while (coverCursor < coverJobs.length) {
+      const idx = coverCursor++;
+      if (idx >= coverJobs.length) break;
+      await processCoverOne(coverJobs[idx]);
+    }
+  }));
+
   return new Response(
     JSON.stringify({
       ok: true,
-      mode: "thumbnails",
-      ladder_order: ladder.map((l) => l.model_id),
-      dead_models: Array.from(deadModelsInRun),
-      claimed: jobs.length,
-      concurrency: workerCount,
-      succeeded,
-      skipped,
-      failed,
-      halted_no_keys: haltedNoKeys,
-      details,
+      mode: "note_covers",
+      requested_mode: runMode,
+      claimed: coverJobs.length,
+      auto_copied: autoCopied,
+      succeeded: coverSucceeded,
+      failed: coverFailed,
+      halted_no_keys: coverHaltedNoKeys,
+      details: coverDetails,
     }),
     { headers: { ...corsHeaders, "Content-Type": "application/json" } }
   );
