@@ -1178,7 +1178,29 @@
     "sq_reply_to": "Reply to {name}",
     "sq_asked_by": "{tag} • Asked by {name}",
     "sq_reply_ph": "Write your explanation or answer here...",
-    "sq_reply_sent": "Reply sent to their DMs!"
+    "sq_reply_sent": "Reply sent to their DMs!",
+
+    "onb_courses_title": "Your Courses This Semester",
+    "onb_courses_sub": "Pick the courses you are taking so we keep your app focused and clutter-free.",
+    "onb_courses_idk": "I don't know yet",
+    "onb_courses_selected": "{count} selected",
+    "onb_courses_loading": "Loading courses...",
+    "onb_courses_empty": "No courses available right now. You can pick them later in Settings.",
+
+    "editor_my_courses": "My Semester Courses",
+    "editor_courses_all_active": "All Courses (Not Set)",
+    "editor_courses_count": "{count} Courses Selected",
+    "editor_courses_count_single": "1 Course Selected",
+    "editor_courses_hint": "Only selected courses appear across Study, Exams, Flashcards, Notes, and Miron Studio. Clear all to show everything.",
+    "editor_courses_show_all": "Show All Courses",
+    "editor_courses_clear_all": "Reset to All",
+    "editor_courses_save_selection": "Done",
+
+    "course_tip_hidden_title": "Looking for {course}?",
+    "course_tip_hidden_desc": "{course} isn't active in your semester courses yet.",
+    "course_tip_hidden_cta": "Adjust in Settings",
+    "course_tip_manage": "Manage Courses",
+    "course_tip_empty_enrolled": "No materials found in your active courses yet."
   },
   "am": {
     "nav_home": "ዋና ገጽ",
@@ -2358,6 +2380,28 @@
     "onb_target_dept_sub": "በሚቀጥለው ዓመት የትኛውን ክፍል መግባት ይፈልጋሉ?",
     "onb_welcome_title": "እንኳን ወደ LinkUp በደህና መጡ!",
     "onb_ready_freshman": "ሚሮን የFreshman {stream} መማሪያዎችን አዘጋጅቶልዎታል። የጥናት ማዕከልዎ ዝግጁ ነው።",
-    "onb_ready_dept": "ለ<strong>{dept}</strong> የተዘጋጁ መጻሕፍት በመገንባት ላይ ናቸው።<br/><br/>እስከዚያው ቻትን፣ የግል ማስታወሻን እና ሚሮን AIን ሙሉ በሙሉ መጠቀም ይችላሉ።"
+    "onb_ready_dept": "ለ<strong>{dept}</strong> የተዘጋጁ መጻሕፍት በመገንባት ላይ ናቸው።<br/><br/>እስከዚያው ቻትን፣ የግል ማስታወሻን እና ሚሮን AIን ሙሉ በሙሉ መጠቀም ይችላሉ።",
+
+    "onb_courses_title": "የዚህ ሴሚስተር ኮርሶችዎ",
+    "onb_courses_sub": "መተግበሪያው ያለተጨማሪ መጨናነቅ የሚማሩባቸውን ኮርሶች ብቻ እንዲያሳይዎ ይምረጡ።",
+    "onb_courses_idk": "ገና አላውቅም",
+    "onb_courses_selected": "{count} ተመርጠዋል",
+    "onb_courses_loading": "ኮርሶችን በመጫን ላይ...",
+    "onb_courses_empty": "በአሁኑ ጊዜ ምንም ኮርስ አልተገኘም። ቆየት ብለው በቅንብሮች ውስጥ መምረጥ ይችላሉ።",
+
+    "editor_my_courses": "የሴሚስተር ኮርሶቼ",
+    "editor_courses_all_active": "ሁሉም ኮርሶች (አልተመረጠም)",
+    "editor_courses_count": "{count} ኮርሶች ተመርጠዋል",
+    "editor_courses_count_single": "1 ኮርስ ተመርጧል",
+    "editor_courses_hint": "በጥናት፣ በፈተና፣ በፍላሽ ካርድ፣ በማስታወሻ እና በሚሮን ስቱዲዮ የሚታዩት የመረጧቸው ኮርሶች ብቻ ናቸው። ሁሉንም ለማሳየት ምርጫዎን ያጽዱ።",
+    "editor_courses_show_all": "ሁሉንም ኮርሶች አሳይ",
+    "editor_courses_clear_all": "ወደ ሁሉም መልስ",
+    "editor_courses_save_selection": "ተጠናቋል",
+
+    "course_tip_hidden_title": "{course}ን እየፈለጉ ነው?",
+    "course_tip_hidden_desc": "{course} በመረጧቸው የሴሚስተር ኮርሶች ውስጥ ገና አልተካተተም።",
+    "course_tip_hidden_cta": "በቅንብሮች ያስተካክሉ",
+    "course_tip_manage": "ኮርሶችን ያስተካክሉ",
+    "course_tip_empty_enrolled": "በመረጧቸው ኮርሶች ውስጥ እስካሁን ምንም ግብዓት አልተገኘም።"
   }
 }
