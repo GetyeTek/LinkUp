@@ -20,7 +20,7 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const EMBEDDING_MODEL = (process.env.EMBEDDING_MODEL || 'gemini-embedding-001').trim();
 const EMBEDDING_DIM = 768;
 const EMBED_BATCH_SIZE = Math.max(1, parseInt(process.env.EMBED_BATCH_SIZE || '6', 10));
-const EMBED_MAX_CHARS = Math.max(200, parseInt(process.env.EMBED_MAX_CHARS || '1100', 10));
+const EMBED_MAX_CHARS = Math.max(200, parseInt(process.env.EMBED_MAX_CHARS || '1800', 10));
 const EMBED_DELAY_MS = Math.max(0, parseInt(process.env.EMBED_DELAY_MS || '1400', 10));
 const TARGET_COURSE = normCourse(process.env.TARGET_COURSE || '');
 const ONLY_ADAPTERS = new Set(
@@ -165,16 +165,10 @@ function hashItem(item, embedText) {
             c: item.course_code,
             ch: item.chapter_num,
             tag: item.section_tag,
-            ord: item.section_order,
             title: item.title,
-            sub: item.subtitle,
-            thumb: item.thumbnail_url,
-            dur: item.duration_seconds,
-            pages: item.book_pages,
+            sum: String(item.summary || '').trim(),
             kw: item.keywords,
-            dl: item.deep_link,
-            meta: item.meta,
-            e: embedText.slice(0, 2200)
+            e: embedText.slice(0, EMBED_MAX_CHARS)
         }))
         .digest('hex')
         .slice(0, 24);
@@ -216,14 +210,39 @@ async function cooldownKey(keyId, seconds = 300) {
     } catch (e) {}
 }
 
-function classifyGemini429(errBody) {
+async function deactivateKey(keyId, reason = '') {
+    try {
+        const { error } = await supabase
+            .from('api_keys')
+            .update({ is_active: false, cooldown_until: null })
+            .eq('id', keyId);
+        if (error) {
+            console.warn(`⚠️ Failed to deactivate key #${keyId}: ${error.message}`);
+        } else {
+            console.warn(`🚫 Deactivated API key #${keyId} (${reason})`);
+        }
+    } catch (e) {
+        console.warn(`⚠️ Error deactivating key #${keyId}: ${e.message}`);
+    }
+}
+
+function classifyGeminiError(status, errBody) {
     const compact = String(errBody || '').replace(/\s+/g, ' ').trim();
-    const isHardZeroOrDaily = /limit\s*[:=]\s*0\b/i.test(compact) || /PerDay/i.test(compact);
+    const isBannedOrInvalid = status === 401
+        || status === 403
+        || /PERMISSION_DENIED|ACCESS_DENIED|API_KEY_INVALID|CONSUMER_SUSPENDED|ACCOUNT_DELETED/i.test(compact);
+    const isHardZero = status === 429 && (
+        /"quota_limit_value"\s*:\s*"0"/i.test(compact)
+        || /"limit"\s*:\s*0\b/i.test(compact)
+        || /limit\s*[:=]\s*0\b/i.test(compact)
+        || /limit_value\s*[:=]\s*0\b/i.test(compact)
+    );
+    const isDaily = status === 429 && !isHardZero && /PerDay/i.test(compact);
     const delayMatch = compact.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i)
         || compact.match(/retry in\s+(\d+(?:\.\d+)?)s/i);
     const parsedDelay = delayMatch ? Math.ceil(parseFloat(delayMatch[1])) : 45;
-    const cooldownSec = isHardZeroOrDaily ? 1800 : Math.min(90, Math.max(20, parsedDelay));
-    return { compact, isHardZeroOrDaily, cooldownSec };
+    const cooldownSec = isDaily ? 1800 : Math.min(90, Math.max(20, parsedDelay));
+    return { compact, isBannedOrInvalid, isHardZero, isDaily, cooldownSec };
 }
 
 async function callEmbedRequest(apiKey, texts) {
@@ -267,22 +286,37 @@ async function callEmbedRequest(apiKey, texts) {
     return { ok: true, vectors: embs.map(e => l2Normalize(e.values || [])) };
 }
 
-async function embedBatchWithPool(texts, maxKeyRotations = 8) {
+async function embedBatchWithPool(texts, maxKeyRotations = 12) {
     let lastErr = null;
     for (let attempt = 1; attempt <= maxKeyRotations; attempt++) {
         const keyObj = await getLeasedGeminiKey();
         try {
             const out = await callEmbedRequest(keyObj.api_key, texts);
             if (!out.ok) {
-                const { compact, isHardZeroOrDaily, cooldownSec } = classifyGemini429(out.errBody);
+                const { compact, isBannedOrInvalid, isHardZero, isDaily, cooldownSec } = classifyGeminiError(out.status, out.errBody);
+                lastErr = new Error(`[Key #${keyObj.id} | size=${texts.length}] HTTP ${out.status}: ${compact.slice(0, 900)}`);
+
+                if (isBannedOrInvalid) {
+                    await deactivateKey(keyObj.id, `HTTP ${out.status} banned/denied`);
+                    console.warn(`⚠️ Embed attempt ${attempt}/${maxKeyRotations} skipped banned/denied key: ${lastErr.message}`);
+                    await sleep(400);
+                    continue;
+                }
+
+                if (isHardZero) {
+                    await deactivateKey(keyObj.id, 'quota_limit=0');
+                    console.warn(`⚠️ Embed attempt ${attempt}/${maxKeyRotations} skipped zero-quota key: ${lastErr.message}`);
+                    await sleep(400);
+                    continue;
+                }
+
                 if (out.status === 429) {
                     await cooldownKey(keyObj.id, cooldownSec);
                 }
-                lastErr = new Error(`[Key #${keyObj.id} | size=${texts.length}] HTTP ${out.status}: ${compact.slice(0, 900)}`);
-                console.warn(`⚠️ Embed attempt ${attempt}/${maxKeyRotations} failed (${isHardZeroOrDaily ? 'HARD/DAILY' : 'RATE'} cd=${cooldownSec}s): ${lastErr.message}`);
+                console.warn(`⚠️ Embed attempt ${attempt}/${maxKeyRotations} failed (${isDaily ? 'DAILY' : 'RATE'} cd=${cooldownSec}s): ${lastErr.message}`);
 
-                // Auto-split on per-minute 429 burst if chunk > 1 and not a hard zero-quota key
-                if (out.status === 429 && !isHardZeroOrDaily && texts.length > 1) {
+                // Auto-split only on real temporary per-minute 429 bursts
+                if (out.status === 429 && !isDaily && texts.length > 1) {
                     const mid = Math.ceil(texts.length / 2);
                     console.log(`   ✂️ Auto-splitting batch ${texts.length} -> [${mid}, ${texts.length - mid}] to stay under per-minute token cap...`);
                     await sleep(1000);
@@ -365,9 +399,10 @@ const SOURCE_ADAPTERS = [
                     const embedText = [
                         `${cc.replace(/_/g, ' ')} Chapter ${chNum || ''} ${r.chapter_title || ''}`,
                         `${sectionTag ? sectionTag + ' ' : ''}${r.section_title || ''}`,
+                        epSummary ? `Summary: ${epSummary}` : '',
                         kwRaw.join(', '),
                         visualEnglish,
-                        cleanScript.slice(0, 1200)
+                        cleanScript.slice(0, 900)
                     ].filter(Boolean).join('\n');
 
                     return {
@@ -388,7 +423,7 @@ const SOURCE_ADAPTERS = [
                             summary: epSummary,
                             book_pages: bookPages,
                             keywords: kw,
-                            search_text: `${cc} ${r.chapter_title || ''} ${sectionTag} ${r.section_title || ''} ${kw.join(' ')}`.toLowerCase(),
+                            search_text: `${cc} ${r.chapter_title || ''} ${sectionTag} ${r.section_title || ''} ${kw.join(' ')} ${epSummary || ''}`.toLowerCase(),
                             deep_link: {
                                 action: 'play_micro',
                                 lesson_id: r.id,
@@ -451,12 +486,14 @@ const SOURCE_ADAPTERS = [
 
                     const secTag = String(sec.section_tag || extractSectionTag(sec.title || r.section_title) || '').trim();
                     const secTitle = String(sec.title || r.section_title || 'Lecture').trim();
+                    const secSummary = String(sec.summary || '').replace(/\s+/g, ' ').trim() || null;
                     const pages = normPages([r.page_number]);
                     const embedText = [
                         `${cc.replace(/_/g, ' ')} ${r.chapter_title || ''}`,
                         `${secTag ? secTag + ' ' : ''}${secTitle}`,
-                        scriptSlice || cleanFullScript.slice(0, 1500)
-                    ].join('\n');
+                        secSummary ? `Summary: ${secSummary}` : '',
+                        scriptSlice || cleanFullScript.slice(0, 1200)
+                    ].filter(Boolean).join('\n');
 
                     out.push({
                         item: {
@@ -473,9 +510,10 @@ const SOURCE_ADAPTERS = [
                             subtitle: `${secTag ? `${secTag} • ` : ''}${r.chapter_title || cc.replace(/_/g, ' ')}`,
                             thumbnail_url: svgToDataUri(sec.thumbnail_svg),
                             duration_seconds: dur,
+                            summary: secSummary,
                             book_pages: pages,
                             keywords: normKeywords([r.chapter_title, secTitle, secTag]),
-                            search_text: `${cc} ${r.chapter_title || ''} ${secTag} ${secTitle}`.toLowerCase(),
+                            search_text: `${cc} ${r.chapter_title || ''} ${secTag} ${secTitle} ${secSummary || ''}`.toLowerCase(),
                             deep_link: {
                                 action: 'play_book_audio',
                                 lesson_id: r.id,
@@ -582,9 +620,10 @@ const SOURCE_ADAPTERS = [
                     `${g.cc.replace(/_/g, ' ')} Chapter ${g.chNum} ${g.chapterTitle}`,
                     `${g.sectionTag ? g.sectionTag + ' ' : ''}${g.sectionTitle}`,
                     g.shortTitles.join(' • '),
+                    g.sectionSummary ? `Summary: ${g.sectionSummary}` : '',
                     kw.join(', '),
                     g.bodySnippets.join('\n')
-                ].join('\n');
+                ].filter(Boolean).join('\n');
 
                 return {
                     item: {
@@ -604,7 +643,7 @@ const SOURCE_ADAPTERS = [
                         summary: g.sectionSummary || null,
                         book_pages: pages,
                         keywords: kw,
-                        search_text: `${g.cc} ${g.chapterTitle} ${g.sectionTag} ${g.sectionTitle} ${g.shortTitles.join(' ')} ${kw.join(' ')}`.toLowerCase(),
+                        search_text: `${g.cc} ${g.chapterTitle} ${g.sectionTag} ${g.sectionTitle} ${g.shortTitles.join(' ')} ${kw.join(' ')} ${g.sectionSummary || ''}`.toLowerCase(),
                         deep_link: {
                             action: 'open_amharic_note',
                             course_code: g.rawCourseCode,
@@ -711,9 +750,10 @@ const SOURCE_ADAPTERS = [
                     `${g.cc.replace(/_/g, ' ')} Chapter ${g.chNum} ${g.chapterTitle}`,
                     `${g.sectionTag ? g.sectionTag + ' ' : ''}${g.sectionTitle}`,
                     g.shortTitles.join(' • '),
+                    g.sectionSummary ? `Summary: ${g.sectionSummary}` : '',
                     kw.join(', '),
                     g.bodySnippets.join('\n')
-                ].join('\n');
+                ].filter(Boolean).join('\n');
 
                 return {
                     item: {
@@ -733,7 +773,7 @@ const SOURCE_ADAPTERS = [
                         summary: g.sectionSummary || null,
                         book_pages: pages,
                         keywords: kw,
-                        search_text: `${g.cc} ${g.chapterTitle} ${g.sectionTag} ${g.sectionTitle} ${g.shortTitles.join(' ')} ${kw.join(' ')}`.toLowerCase(),
+                        search_text: `${g.cc} ${g.chapterTitle} ${g.sectionTag} ${g.sectionTitle} ${g.shortTitles.join(' ')} ${kw.join(' ')} ${g.sectionSummary || ''}`.toLowerCase(),
                         deep_link: {
                             action: 'open_cheat_sheet',
                             course_code: g.rawCourseCode,
@@ -827,9 +867,10 @@ const SOURCE_ADAPTERS = [
                 const embedText = [
                     `${g.cc.replace(/_/g, ' ')} Chapter ${g.chNum || ''} ${g.chapterTitle}`,
                     `Flashcards: ${g.sectionId ? g.sectionId + ' ' : ''}${g.sectionTitle}`,
+                    secSum ? `Summary: ${secSum}` : '',
                     kw.join(', '),
                     g.samples.join('\n')
-                ].join('\n');
+                ].filter(Boolean).join('\n');
 
                 return {
                     item: {
@@ -849,7 +890,7 @@ const SOURCE_ADAPTERS = [
                         summary: secSum || null,
                         book_pages: pages,
                         keywords: normKeywords([...kw, g.chapterTitle, g.sectionTitle]),
-                        search_text: `${g.cc} ${g.chapterTitle} ${g.sectionId || ''} ${g.sectionTitle} ${kw.join(' ')}`.toLowerCase(),
+                        search_text: `${g.cc} ${g.chapterTitle} ${g.sectionId || ''} ${g.sectionTitle} ${kw.join(' ')} ${secSum || ''}`.toLowerCase(),
                         deep_link: {
                             action: 'open_flashcards',
                             course_code: g.rawCourseCode,
@@ -882,7 +923,7 @@ async function run() {
         const existingRows = await fetchAllRows(() => {
             let q = supabase
                 .from('study_content_items')
-                .select('id, source_table, source_id, sub_key, course_code, content_hash, embedding_model, is_active, embedding, summary_status, thumbnail_url');
+                .select('id, source_table, source_id, sub_key, course_code, content_hash, embedding_model, is_active, embedding, summary, summary_status, thumbnail_url');
             if (TARGET_COURSE) q = q.eq('course_code', TARGET_COURSE);
             return q;
         });
@@ -895,6 +936,7 @@ async function run() {
                 model: r.embedding_model,
                 isActive: r.is_active,
                 hasEmbedding: Boolean(r.embedding),
+                summary: r.summary ? String(r.summary).trim() : null,
                 summaryStatus: r.summary_status || 'pending',
                 thumbnailUrl: r.thumbnail_url || null
             });
@@ -923,8 +965,18 @@ async function run() {
                 const key = `${item.source_table}::${item.source_id}::${item.sub_key || ''}`;
                 seenKeys.add(key);
 
-                const contentHash = hashItem(item, embedText);
                 const prev = existingMap.get(key);
+                const sourceSummary = (item.summary && String(item.summary).trim()) ? String(item.summary).trim() : null;
+                const effectiveSummary = sourceSummary || prev?.summary || null;
+                const lines = embedText.split('\n');
+                const effectiveEmbedText = (!sourceSummary && effectiveSummary)
+                    ? [lines[0], lines[1], `Summary: ${effectiveSummary}`, ...lines.slice(2)].filter(Boolean).join('\n')
+                    : embedText;
+                const effectiveSearchText = (!sourceSummary && effectiveSummary && !item.search_text.includes(effectiveSummary.toLowerCase()))
+                    ? `${item.search_text} ${effectiveSummary.toLowerCase()}`
+                    : item.search_text;
+
+                const contentHash = hashItem({ ...item, summary: effectiveSummary }, effectiveEmbedText);
                 const isUnchanged = prev
                     && prev.isActive
                     && prev.hash === contentHash
@@ -933,6 +985,12 @@ async function run() {
                     && !FORCE_REEMBED;
 
                 if (isUnchanged) {
+                    if (item.thumbnail_url && item.thumbnail_url !== prev.thumbnailUrl) {
+                        await supabase
+                            .from('study_content_items')
+                            .update({ thumbnail_url: item.thumbnail_url, updated_at: new Date().toISOString() })
+                            .eq('id', prev.id);
+                    }
                     skipped++;
                     continue;
                 }
@@ -940,13 +998,16 @@ async function run() {
                 toUpsert.push({
                     item: {
                         ...item,
+                        search_text: effectiveSearchText,
+                        summary: sourceSummary,
                         content_hash: contentHash,
                         embedding_model: EMBEDDING_MODEL,
                         is_active: true,
                         indexed_at: new Date().toISOString(),
                         updated_at: new Date().toISOString()
                     },
-                    embedText,
+                    hasSourceSummary: Boolean(sourceSummary),
+                    embedText: effectiveEmbedText,
                     existingId: prev?.id || null,
                     existingSummaryStatus: prev?.summaryStatus || 'pending',
                     existingThumbnailUrl: prev?.thumbnailUrl || null
@@ -998,7 +1059,7 @@ async function run() {
                     if (!row.thumbnail_url && w.existingThumbnailUrl) {
                         row.thumbnail_url = w.existingThumbnailUrl;
                     }
-                    if (w.item.summary && String(w.item.summary).trim()) {
+                    if (w.hasSourceSummary && w.item.summary) {
                         row.summary = String(w.item.summary).trim();
                         row.summary_status = 'done';
                         row.summary_model = 'playbook';
@@ -1044,17 +1105,36 @@ async function run() {
     if (idsToRebuild.length === 0) {
         console.log('   No active items to link.');
     } else {
-        const LINK_CHUNK = 40;
+        const LINK_CHUNK = 15;
         let totalWritten = 0;
-        for (let i = 0; i < idsToRebuild.length; i += LINK_CHUNK) {
-            const batchIds = idsToRebuild.slice(i, i + LINK_CHUNK);
+
+        async function rebuildChunkWithRetry(batchIds, attempt = 1) {
             const { data: res, error } = await supabase.rpc('batch_rebuild_content_links', {
                 p_item_ids: batchIds,
                 p_course_code: null,
                 p_top_k: TOP_K_LINKS
             });
-            if (error) throw new Error(`Chunked link rebuild failed at ${i}: ${error.message}`);
-            totalWritten += res?.links_written || 0;
+            if (!error) return res?.links_written || 0;
+
+            const isTimeout = /timeout|57014/i.test(error.message || '');
+            if (isTimeout && batchIds.length > 1) {
+                const mid = Math.ceil(batchIds.length / 2);
+                console.warn(`   ⏳ Link chunk of ${batchIds.length} timed out; splitting -> [${mid}, ${batchIds.length - mid}]`);
+                const left = await rebuildChunkWithRetry(batchIds.slice(0, mid), 1);
+                const right = await rebuildChunkWithRetry(batchIds.slice(mid), 1);
+                return left + right;
+            }
+            if (attempt < 3) {
+                console.warn(`   ⚠️ Link chunk retry ${attempt}/3 (size=${batchIds.length}): ${error.message}`);
+                await sleep(1200 * attempt);
+                return rebuildChunkWithRetry(batchIds, attempt + 1);
+            }
+            throw new Error(`Chunked link rebuild failed (size=${batchIds.length}): ${error.message}`);
+        }
+
+        for (let i = 0; i < idsToRebuild.length; i += LINK_CHUNK) {
+            const batchIds = idsToRebuild.slice(i, i + LINK_CHUNK);
+            totalWritten += await rebuildChunkWithRetry(batchIds);
             console.log(`   🔗 Linked ${Math.min(i + LINK_CHUNK, idsToRebuild.length)}/${idsToRebuild.length} items (${totalWritten} edges total)`);
         }
         console.log(`   ✅ Graph complete: ${idsToRebuild.length} items, ${totalWritten} edges written.`);
