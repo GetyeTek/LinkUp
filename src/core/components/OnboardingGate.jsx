@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { supabase, translateText } from '@linkup-platform/sdk-core';
+import { supabase, translateText, normalizeCourseKey, formatCourseCodeLabel } from '@linkup-platform/sdk-core';
 import AvatarCropperModal from './AvatarCropperModal.jsx';
 import ProfileAvatarPicker from './ProfileAvatarPicker.jsx';
 import UsernameField from './UsernameField.jsx';
@@ -93,13 +93,16 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
     // Phase 2 State (Academic Wizard)
     const [stepIndex, setStepIndex] = useState(0);
     const [universities, setUniversities] = useState([]);
+    const [availableCourses, setAvailableCourses] = useState([]);
+    const [loadingCourses, setLoadingCourses] = useState(true);
     const [academicData, setAcademicData] = useState({
         university_id: '',
         program: '',
         department: '',
         stream: '',
         target_department: '',
-        year: ''
+        year: '',
+        enrolled_courses: []
     });
   
     useEffect(() => {
@@ -107,7 +110,36 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
             const { data } = await supabase.from('universities').select('id, name').order('name');
             if (data) setUniversities(data);
         };
+        const fetchCourses = async () => {
+            setLoadingCourses(true);
+            try {
+                const { data } = await supabase
+                    .from('books')
+                    .select('course_code, title, friendly_name, icon')
+                    .eq('is_published', true)
+                    .order('title', { ascending: true });
+                if (Array.isArray(data)) {
+                    const seen = new Set();
+                    const list = [];
+                    data.forEach(b => {
+                        const key = normalizeCourseKey(b.course_code);
+                        if (!key || seen.has(key)) return;
+                        seen.add(key);
+                        list.push({
+                            key,
+                            codeLabel: formatCourseCodeLabel(b.course_code),
+                            name: b.friendly_name || (b.title || '').replace(/^General\s+/i, '') || key,
+                            icon: b.icon || 'fa-book-open'
+                        });
+                    });
+                    list.sort((a, b) => a.name.localeCompare(b.name));
+                    setAvailableCourses(list);
+                }
+            } catch (e) {}
+            setLoadingCourses(false);
+        };
         fetchUnis();
+        fetchCourses();
     }, []);
   
     useEffect(() => {
@@ -189,9 +221,9 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
         const base = ['intro', 'university', 'program', 'department'];
         if (!academicData.department) return base;
         if (academicData.department === 'Freshman') {
-            return [...base, 'stream', 'target_department', 'finish'];
+            return [...base, 'stream', 'target_department', 'courses', 'finish'];
         } else {
-            return [...base, 'year', 'finish'];
+            return [...base, 'year', 'courses', 'finish'];
         }
     };
   
@@ -242,6 +274,10 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                 }
             }
 
+            const normalizedEnrolled = Array.isArray(academicData.enrolled_courses)
+                ? Array.from(new Set(academicData.enrolled_courses.map(normalizeCourseKey).filter(Boolean)))
+                : [];
+
             const updatePayload = {
                 username: username,
                 full_name: finalFullName,
@@ -253,14 +289,15 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                 department: academicData.department || null,
                 year: academicData.year || null,
                 freshman_stream: academicData.stream || null,
-                target_department: academicData.target_department || null
+                target_department: academicData.target_department || null,
+                enrolled_courses: normalizedEnrolled.length > 0 ? normalizedEnrolled : null
             };
   
             const targetId = userProfile?.id || sessionUser?.id;
             const { error } = await supabase.from('profiles').update(updatePayload).eq('id', targetId);
             if (error) throw error;
             
-            onComplete(username, finalFullName, finalAvatarUrl);
+            onComplete(username, finalFullName, finalAvatarUrl, updatePayload);
         } catch (err) {
             console.error("Profile update failed:", err);
             setClaimError(err.message || "Failed to save profile. Please try again.");
@@ -597,6 +634,81 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                     </div>
                 )}
   
+                {currentWizardId === 'courses' && (
+                    <div className="wizard-step">
+                        <h2 className="onboarding-title">{t('onb_courses_title', 'Your Courses This Semester')}</h2>
+                        <p className="onboarding-subtitle">{t('onb_courses_sub', 'Pick the courses you are taking so we keep your app focused and clutter-free.')}</p>
+                        {academicData.enrolled_courses.length > 0 && (
+                            <div className="wizard-courses-count-pill">
+                                <i className="fas fa-check-circle"></i>
+                                <span>{t('onb_courses_selected', '{count} selected').replace('{count}', String(academicData.enrolled_courses.length))}</span>
+                            </div>
+                        )}
+                        {loadingCourses ? (
+                            <div className="wizard-courses-loading">
+                                <i className="fas fa-circle-notch fa-spin"></i>
+                                <span>{t('onb_courses_loading', 'Loading courses...')}</span>
+                            </div>
+                        ) : availableCourses.length === 0 ? (
+                            <p className="onboarding-subtitle" style={{ marginTop: '1.25rem' }}>
+                                {t('onb_courses_empty', 'No courses available right now. You can pick them later in Settings.')}
+                            </p>
+                        ) : (
+                            <div className="wizard-courses-grid">
+                                {availableCourses.map(course => {
+                                    const isPicked = academicData.enrolled_courses.includes(course.key);
+                                    return (
+                                        <button
+                                            key={course.key}
+                                            type="button"
+                                            className={`wizard-course-chip ${isPicked ? 'active' : ''}`}
+                                            onClick={() => {
+                                                setAcademicData(prev => {
+                                                    const exists = prev.enrolled_courses.includes(course.key);
+                                                    const next = exists
+                                                        ? prev.enrolled_courses.filter(k => k !== course.key)
+                                                        : [...prev.enrolled_courses, course.key];
+                                                    return { ...prev, enrolled_courses: next };
+                                                });
+                                            }}
+                                        >
+                                            <div className="wcc-left">
+                                                <i className={`fa-solid ${course.icon} wcc-icon`}></i>
+                                                <div className="wcc-text">
+                                                    <span className="wcc-name">{course.name}</span>
+                                                    <span className="wcc-code">{course.codeLabel}</span>
+                                                </div>
+                                            </div>
+                                            <span className="wcc-check">
+                                                <i className={`fas ${isPicked ? 'fa-check' : 'fa-plus'}`}></i>
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                        <button
+                            type="button"
+                            className="wizard-idk-btn"
+                            onClick={() => {
+                                setAcademicData(prev => ({ ...prev, enrolled_courses: [] }));
+                                advanceWizard();
+                            }}
+                        >
+                            {t('onb_courses_idk', "I don't know yet")}
+                        </button>
+                        <div className="wizard-nav-row" style={{ marginTop: '0.75rem' }}>
+                            <button className="btn-wizard-back" onClick={backWizard}><i className="fas fa-arrow-left"></i></button>
+                            <button
+                                className="btn-wizard-next"
+                                onClick={advanceWizard}
+                                disabled={availableCourses.length > 0 && academicData.enrolled_courses.length === 0}
+                            >
+                                {t('common_next', 'Next')}
+                            </button>
+                        </div>
+                    </div>
+                )}
                 {currentWizardId === 'finish' && (
                     <div className="wizard-step">
                         <div className="wizard-finish-state">
