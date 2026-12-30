@@ -117,7 +117,7 @@ const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode, fallback
             alt={alt || ""} 
             className={className} 
             decoding="async"
-            style={{ width: 'auto', maxWidth: '100%', height: 'auto', display: 'block', margin: '0 auto', ...imgStyle }}
+            style={Object.keys(imgStyle).length > 0 ? imgStyle : undefined}
             onError={() => setHasError(true)}
         />
     );
@@ -1647,11 +1647,11 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'bullet-list' || bType === 'anthro-bullet-list') {
-            const charMap = { 'arrow': '➢', 'check': '✓', 'dot': '•', 'star': '❖', 'default': '•' };
-            const isCharMode = block.bullet === 'char' || block.bullet === 'arrow' || block.bullet === 'dot' || block.bullet === 'star' || Boolean(block.char);
+            const charMap = { 'arrow': '➢', 'check': '✓', 'dot': '•', 'square': '▪', 'star': '❖', 'diamond': '❖', 'default': '•' };
+            const isCharMode = block.bullet === 'char' || block.bullet === 'arrow' || block.bullet === 'dot' || block.bullet === 'square' || block.bullet === 'star' || Boolean(block.char);
             let bImg = 'bullet-swirl.png';
             let fallbackChar = '➢';
-            if (block.bullet === 'spark') { bImg = 'bullet-spark.png'; fallbackChar = '❖'; }
+            if (block.bullet === 'spark' || block.bullet === 'diamond') { bImg = 'bullet-spark.png'; fallbackChar = '❖'; }
             if (block.bullet === 'checkmark' || block.bullet === 'check') { bImg = 'bullet-check.png'; fallbackChar = '✓'; }
             const bulletChar = block.char || charMap[block.bullet] || charMap['default'];
 
