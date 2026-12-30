@@ -798,6 +798,7 @@
         // =====================================================================
         // 1. CONSTANTS, DEFAULT PROMPTS & STATE
         // =====================================================================
+        const PROMPT_SCHEMA_VERSION = 2;
         const STORAGE_KEY = 'omni_parity_auditor_state_v1';
         const LOGS_KEY = 'omni_parity_auditor_logs_v1';
         const REGISTRY_LS_KEY = 'omni_parity_auditor_registry_v1';
@@ -868,14 +869,30 @@
             'If the attached data bundle includes an "AUTOMATED PRE-CHECK" section, remember those are automated machine checks that can miss subtle issues OR produce false positives. You MUST inspect the ENTIRE attached PDF and live data deeply yourself.',
             '',
             '=====================================================================',
+            'DEEP TOC HEALING RULES (FIX ALL IRREGULARITIES)',
+            '=====================================================================',
+            '- Audit every entry in books.toc against the REAL headings and page numbers in the PDF.',
+            '- Heal duplicate numbering (e.g. two sections numbered 6.2.2), wrong chapter prefixes inside a chapter (e.g. Chapter 4 listing 3.1 or 5.1), swapped/out-of-order numbering (e.g. 6.3.3 before 6.3.2), skipped numbers, scraper-overwritten titles, and wrong page links.',
+            '- Verify every entry obeys: toc.page + page_offset === physical book_pages.page_number.',
+            '- Clearly note in Turn 1 which TOC errors came from the DB scraper vs quirks in the printed PDF itself.',
+            '',
+            '=====================================================================',
+            'IMAGE STUBS & HARDCODED URL RULES (MATCHES inspector.html)',
+            '=====================================================================',
+            '- If a figure, map, photo, or complex diagram CANNOT be accurately drawn as a clean inline SVG, leave a relative stub matching inspector.html exactly:',
+            '  {"type":"<prefix>-figure","url":"assets/page_<PHYSICAL_PDF_PAGE>_img_<N>.png","caption":"...","source":"..."}',
+            '- NEVER invent fake URLs or hardcode new raw supabase.co URLs for new/missing images — the app/RPC/inspector.html resolves "assets/page_X_img_Y.png" automatically.',
+            '- IMPORTANT SAFETY CHECK FOR EXISTING URLS: Only convert an existing hardcoded https://...supabase.co/... URL to "assets/filename.png" if books.title matches the storage folder name. If books.title differs from the PDF filename (e.g. Civics vs Moral and Civics.pdf, English Skill I/II vs Communicative English...), KEEP the existing working URL intact so images do NOT 404 — just flag it in Turn 1 summary.',
+            '',
+            '=====================================================================',
             'GOLDEN RULES FOR CLEAN, ZERO-REGRESSION PATCHES',
             '=====================================================================',
             '1. Fix course-specific visuals inside <css_patch> (books.custom_css, scoped to #book-layer) FIRST. Only patch <registry_patch> (shared Registry.jsx) when block logic is genuinely missing or broken.',
             '2. Never rewrite an entire 25KB custom_css or entire Registry.jsx — emit surgical <replace><old>...</old><new>...</new></replace> blocks.',
-            '3. Every <old> or <anchor> string MUST match the provided CSS or Registry snippet verbatim and be unique.',
+            '3. Every <old> or <anchor> string MUST match the provided CSS or Registry snippet verbatim (include enough surrounding lines to stay unique inside this course block).',
             '4. Always emit valid double-quoted JSON inside <toc>, <page>, and <block>.',
             '5. Keep raw literal CSS, JSX, SVG, and JSON inside XML tags — do NOT HTML-escape <, >, &, or quotes, and do NOT use CDATA.',
-            '6. Fix global items (book_meta, toc, css_patch, registry_patch) in Batch 1, then page/block fixes in subsequent batches.',
+            '6. Fix global items (book_meta, toc, css_patch, registry_patch) in Batch 1, then page/block fixes in subsequent batches. Keep ALL edits for the SAME physical page grouped inside the same batch so block indices never drift.',
             '7. If the entire book already has 100% parity with ZERO anomalies, set "batches_count": 0 in Turn 1.',
             '',
             '=====================================================================',
@@ -976,6 +993,7 @@
         ];
 
         let state = {
+            promptSchemaVersion: PROMPT_SCHEMA_VERSION,
             pdfRoot: '/storage/emulated/0/Download/Modules/All',
             workRoot: '/storage/emulated/0/Download/Parity_Audit_Work',
             backupRoot: '/storage/emulated/0/Download/Parity_Backups',
@@ -1121,7 +1139,15 @@
                     const dr = await Omni.fs.read(state.workRoot.replace(/\/+$/, '') + '/.parity_auditor_state.json');
                     if (dr) parsed = JSON.parse(dr);
                 }
-                if (parsed) Object.assign(state, parsed);
+                if (parsed) {
+                    const prevSchema = parsed.promptSchemaVersion || 0;
+                    if (prevSchema < PROMPT_SCHEMA_VERSION) {
+                        delete parsed.sysPrompt;
+                        delete parsed.promptSteps;
+                        parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
+                    }
+                    Object.assign(state, parsed);
+                }
             } catch (_) {}
             if (!Array.isArray(state.promptSteps) || state.promptSteps.length < 2) state.promptSteps = JSON.parse(JSON.stringify(DEFAULT_STEPS));
             if (!state.completedCodes) state.completedCodes = {};
@@ -1426,6 +1452,47 @@
             const courseSlice = body.slice(startIdx, endIdx);
             return '// [EXACT SLICE FROM Registry.jsx: Shared Header + prefix="' + normPref + '" Block]\n' +
                 headerPart + '\n// --- ACTIVE COURSE BLOCK ---\n' + courseSlice;
+        }
+        function findPrefixBlockRange(fullReg, prefix) {
+            if (!fullReg || !prefix) return null;
+            const normPref = prefix === 'emerging' ? 'emte' : prefix;
+            const renderStart = fullReg.indexOf('export const renderBookBlock');
+            if (renderStart === -1) return null;
+            const body = fullReg.slice(renderStart);
+            const pat = new RegExp("if\\s*\\(\\s*prefix\\s*===\\s*'" + normPref + "'");
+            const m = pat.exec(body);
+            if (!m) return null;
+            const braceOpen = body.indexOf('{', m.index);
+            if (braceOpen === -1) return null;
+            let depth = 0, endRel = body.length, inStr = null, esc = false;
+            for (let i = braceOpen; i < body.length; i++) {
+                const ch = body[i];
+                if (inStr) {
+                    if (esc) esc = false;
+                    else if (ch === '\\') esc = true;
+                    else if (ch === inStr) inStr = null;
+                    continue;
+                }
+                if (ch === "'" || ch === '"' || ch === '`') { inStr = ch; continue; }
+                if (ch === '{') depth++;
+                else if (ch === '}') {
+                    depth--;
+                    if (depth === 0) { endRel = i + 1; break; }
+                }
+            }
+            return { start: renderStart + m.index, end: renderStart + endRel };
+        }
+
+        function applyScopedRegistryOp(fullReg, op, prefix) {
+            const globalTry = applyFuzzyTextOp(fullReg, op);
+            if (globalTry.ok) return globalTry;
+            if (!/Ambiguous/i.test(globalTry.reason || '')) return globalTry;
+            const range = findPrefixBlockRange(fullReg, prefix);
+            if (!range) return globalTry;
+            const scoped = fullReg.slice(range.start, range.end);
+            const scopedTry = applyFuzzyTextOp(scoped, op);
+            if (!scopedTry.ok) return { ok: false, reason: scopedTry.reason + ' (even inside ' + prefix + ' block)' };
+            return { ok: true, text: fullReg.slice(0, range.start) + scopedTry.text + fullReg.slice(range.end), scopedTo: prefix };
         }
 
         // =====================================================================
@@ -2232,8 +2299,8 @@
                             let localBackup = regTxt;
                             let okCount = 0;
                             patch.registryOps.forEach(function(op, i) {
-                                const r = applyFuzzyTextOp(regTxt, op);
-                                if (r.ok) { regTxt = r.text; okCount++; logger('🧩 Registry op #' + (i + 1) + ' (' + op.op + ') applied', 'log-teal'); }
+                                const r = applyScopedRegistryOp(regTxt, op, book.prefix || '');
+                                if (r.ok) { regTxt = r.text; okCount++; logger('🧩 Registry op #' + (i + 1) + ' (' + op.op + (r.scopedTo ? ', scoped to ' + r.scopedTo : '') + ') applied', 'log-teal'); }
                                 else { applied.failed++; logger('⚠️ Registry op #' + (i + 1) + ' skipped: ' + r.reason, 'log-amber'); }
                             });
                             if (okCount > 0) {
@@ -2245,6 +2312,11 @@
                                 if (state.registryPath) {
                                     try { await Omni.fs.write(state.registryPath, regTxt); } catch (_) {}
                                 }
+                                try {
+                                    const histPath = state.backupRoot.replace(/\/+$/, '') + '/_registry_history/Registry_after_' + cleanCourseDir(book.course_code) + '_' + stampNow() + '.jsx';
+                                    await Omni.fs.write(histPath, regTxt);
+                                    logger('🗂️ Snapshot saved -> ' + histPath, 'log-muted');
+                                } catch (_) {}
                             }
                         } finally { resolve(); }
                     });
