@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { supabase, usePlatform } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, normalizeCourseKey, formatCourseCodeLabel } from '@linkup-platform/sdk-core';
 import AvatarCropperModal from './AvatarCropperModal.jsx';
 import ProfileAvatarPicker from './ProfileAvatarPicker.jsx';
 import UsernameField from './UsernameField.jsx';
@@ -47,10 +47,13 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
     }, [isOpen, initialSelectedFile]);
     
     const [activeSelectionModal, setActiveSelectionModal] = useState(null); // { fieldKey, title, options }
+    const [isCoursesModalOpen, setIsCoursesModalOpen] = useState(false);
+    const [availableCourses, setAvailableCourses] = useState([]);
+    const [loadingCourses, setLoadingCourses] = useState(false);
 
     const [editForm, setEditForm] = useState({
         sureName: '', fatherName: '', username: '', bio: '', email: '', phone: '', sex: '', university_id: '', 
-        program: '', department: '', freshman_stream: '', target_department: '', year: ''
+        program: '', department: '', freshman_stream: '', target_department: '', year: '', enrolled_courses: []
     });
     const [isLinkingPhone, setIsLinkingPhone] = useState(false);
 
@@ -76,6 +79,49 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
         if (!isOpen) return;
         supabase.from('universities').select('id, name').order('name')
             .then(({ data }) => { if (data) setUniversities(data); });
+
+        const mapCourses = (rows) => {
+            const seen = new Set();
+            const list = [];
+            rows.forEach(b => {
+                if (b.isExamTrigger || b.isFlashcardTrigger || b.isCheatSheetTrigger || b.isAmharicNotesTrigger) return;
+                const key = normalizeCourseKey(b.course_code);
+                if (!key || seen.has(key)) return;
+                seen.add(key);
+                list.push({
+                    key,
+                    codeLabel: formatCourseCodeLabel(b.course_code),
+                    name: b.friendly_name || (b.title || '').replace(/^General\s+/i, '') || key,
+                    icon: b.icon || 'fa-book-open'
+                });
+            });
+            list.sort((a, b) => a.name.localeCompare(b.name));
+            return list;
+        };
+
+        try {
+            const cached = JSON.parse(localStorage.getItem('linkup_books_catalog') || 'null');
+            if (Array.isArray(cached) && cached.length > 0) {
+                const mapped = mapCourses(cached);
+                if (mapped.length > 0) {
+                    setAvailableCourses(mapped);
+                    return;
+                }
+            }
+        } catch (e) {}
+
+        setLoadingCourses(true);
+        supabase.from('books')
+            .select('course_code, title, friendly_name, icon')
+            .eq('is_published', true)
+            .order('title', { ascending: true })
+            .then(({ data }) => {
+                if (Array.isArray(data)) {
+                    setAvailableCourses(mapCourses(data));
+                }
+                setLoadingCourses(false);
+            })
+            .catch(() => setLoadingCourses(false));
     }, [isOpen]);
 
     // Auto-scroll and spotlight the missing field
@@ -109,7 +155,10 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                 department: userProfile.department || '',
                 freshman_stream: userProfile.freshman_stream || '',
                 target_department: userProfile.target_department || '',
-                year: userProfile.year || ''
+                year: userProfile.year || '',
+                enrolled_courses: Array.isArray(userProfile.enrolled_courses)
+                    ? Array.from(new Set(userProfile.enrolled_courses.map(normalizeCourseKey).filter(Boolean)))
+                    : []
             };
             setEditForm(initialData);
             setOriginalForm(initialData);
@@ -184,7 +233,10 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
             department: editForm.department || null,
             freshman_stream: isFreshman ? (editForm.freshman_stream || null) : null,
             target_department: isFreshman ? (editForm.target_department || null) : null,
-            year: !isFreshman ? (editForm.year || null) : null
+            year: !isFreshman ? (editForm.year || null) : null,
+            enrolled_courses: Array.isArray(editForm.enrolled_courses) && editForm.enrolled_courses.length > 0
+                ? Array.from(new Set(editForm.enrolled_courses.map(normalizeCourseKey).filter(Boolean)))
+                : null
         };
 
         const { data: updatedProfile, error } = await supabase
@@ -430,6 +482,25 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                                 <SelectionField label={t('editor_year_of_study', 'Year of Study')} value={editForm.year} fieldKey="year" placeholder={t('editor_select_prompt', 'Select...')} onOpen={(key, title) => setActiveSelectionModal({ fieldKey: key, title, options: YEARS })} />
                             )}
                         </div>
+                        <div id="pe-field-courses" className="input-group-sm" style={{ marginTop: '1rem' }}>
+                            <label>{t('editor_my_courses', 'My Semester Courses')}</label>
+                            <div
+                                className="pe-dropdown-summary"
+                                onClick={() => setIsCoursesModalOpen(true)}
+                            >
+                                <span className={editForm.enrolled_courses.length > 0 ? 'has-value' : 'is-empty'}>
+                                    {editForm.enrolled_courses.length === 0
+                                        ? t('editor_courses_all_active', 'All Courses (Not Set)')
+                                        : editForm.enrolled_courses.length === 1
+                                            ? t('editor_courses_count_single', '1 Course Selected')
+                                            : t('editor_courses_count', '{count} Courses Selected').replace('{count}', String(editForm.enrolled_courses.length))}
+                                </span>
+                                <i className="fas fa-chevron-down"></i>
+                            </div>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary-dark)', lineHeight: 1.45, marginTop: '4px' }}>
+                                {t('editor_courses_hint', 'Only selected courses appear across Study, Exams, Flashcards, Notes, and Miron Studio. Clear all to show everything.')}
+                            </div>
+                        </div>
                     </div>
                 </div>
                 
@@ -465,6 +536,87 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                 </footer>
             </div>
 
+            {/* Multi-Select Semester Courses Modal */}
+            {isCoursesModalOpen && (
+                <div className="custom-modal-overlay" onClick={() => setIsCoursesModalOpen(false)} style={{ zIndex: 7000 }}>
+                    <div className="custom-modal-card selection-modal-card" onClick={e => e.stopPropagation()} style={{ maxWidth: '440px', width: '100%' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary-dark)' }}>
+                                    {t('editor_my_courses', 'My Semester Courses')}
+                                </h3>
+                                <span style={{ fontSize: '0.75rem', color: 'var(--accent-teal)', fontWeight: 600 }}>
+                                    {editForm.enrolled_courses.length === 0
+                                        ? t('editor_courses_all_active', 'All Courses (Not Set)')
+                                        : t('onb_courses_selected', '{count} selected').replace('{count}', String(editForm.enrolled_courses.length))}
+                                </span>
+                            </div>
+                            <button className="icon-button" onClick={() => setIsCoursesModalOpen(false)} style={{ width: '32px', height: '32px', color: 'var(--text-secondary-dark)' }}>
+                                <i className="fas fa-times"></i>
+                            </button>
+                        </div>
+
+                        {loadingCourses ? (
+                            <div className="wizard-courses-loading">
+                                <i className="fas fa-circle-notch fa-spin"></i>
+                                <span>{t('onb_courses_loading', 'Loading courses...')}</span>
+                            </div>
+                        ) : (
+                            <div className="wizard-courses-grid" style={{ maxHeight: '52vh', marginTop: '0.5rem' }}>
+                                {availableCourses.map(course => {
+                                    const isPicked = editForm.enrolled_courses.includes(course.key);
+                                    return (
+                                        <button
+                                            key={course.key}
+                                            type="button"
+                                            className={`wizard-course-chip ${isPicked ? 'active' : ''}`}
+                                            onClick={() => {
+                                                setEditForm(prev => {
+                                                    const exists = prev.enrolled_courses.includes(course.key);
+                                                    const next = exists
+                                                        ? prev.enrolled_courses.filter(k => k !== course.key)
+                                                        : [...prev.enrolled_courses, course.key];
+                                                    return { ...prev, enrolled_courses: next };
+                                                });
+                                            }}
+                                        >
+                                            <div className="wcc-left">
+                                                <i className={`fa-solid ${course.icon} wcc-icon`}></i>
+                                                <div className="wcc-text">
+                                                    <span className="wcc-name">{course.name}</span>
+                                                    <span className="wcc-code">{course.codeLabel}</span>
+                                                </div>
+                                            </div>
+                                            <span className="wcc-check">
+                                                <i className={`fas ${isPicked ? 'fa-check' : 'fa-plus'}`}></i>
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        <div style={{ display: 'flex', gap: '10px', marginTop: '1rem' }}>
+                            <button
+                                type="button"
+                                className="pe-btn cancel"
+                                style={{ flex: 1 }}
+                                onClick={() => setEditForm(prev => ({ ...prev, enrolled_courses: [] }))}
+                            >
+                                {t('editor_courses_clear_all', 'Reset to All')}
+                            </button>
+                            <button
+                                type="button"
+                                className="pe-btn save"
+                                style={{ flex: 1 }}
+                                onClick={() => setIsCoursesModalOpen(false)}
+                            >
+                                {t('editor_courses_save_selection', 'Done')}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
             {/* Reusable Full-Screen / Bottom Sheet Selection Modal */}
             {activeSelectionModal && (
                 <div className="custom-modal-overlay" onClick={() => setActiveSelectionModal(null)} style={{ zIndex: 7000 }}>
