@@ -177,3 +177,162 @@
 .wizard-finish-icon { font-size: 3.5rem; color: var(--accent-teal); filter: drop-shadow(0 0 15px rgba(66, 215, 184, 0.4)); margin-bottom: 0.5rem; }
 .wizard-finish-state p { color: var(--text-secondary-dark); line-height: 1.5; font-size: 0.95rem; }
 .theme-light .wizard-finish-state strong { color: var(--text-primary-dark) !important; }
+/* --- MULTI-SELECT COURSES STEP & PICKER --- */
+.wizard-courses-count-pill {
+    align-self: center;
+    margin-top: 0.65rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--accent-teal);
+    background: rgba(66, 215, 184, 0.12);
+    border: 1px solid rgba(66, 215, 184, 0.3);
+    padding: 4px 12px;
+    border-radius: 99px;
+}
+
+.wizard-courses-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 2rem 0;
+    color: var(--accent-teal);
+    font-size: 0.88rem;
+}
+
+.wizard-courses-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 0.85rem;
+    max-height: 270px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.wizard-courses-grid::-webkit-scrollbar { width: 4px; }
+.wizard-courses-grid::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 4px; }
+
+.wizard-course-chip {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--surface-dark);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary-dark);
+    font-family: 'Poppins', sans-serif;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.18s ease;
+}
+
+.wizard-course-chip:hover {
+    border-color: rgba(66, 215, 184, 0.45);
+}
+
+.wizard-course-chip.active {
+    background: rgba(66, 215, 184, 0.12);
+    border-color: var(--accent-teal);
+    box-shadow: 0 0 12px rgba(66, 215, 184, 0.15);
+}
+
+.wcc-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.wcc-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: rgba(66, 215, 184, 0.12);
+    color: var(--accent-teal);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+
+.wcc-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.wcc-name {
+    font-size: 0.86rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.wcc-code {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--text-secondary-dark);
+}
+
+.wcc-check {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1px solid var(--border-color);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.7rem;
+    color: var(--text-secondary-dark);
+    flex-shrink: 0;
+}
+
+.wizard-course-chip.active .wcc-check {
+    background: var(--accent-teal);
+    border-color: var(--accent-teal);
+    color: #0c0c0c;
+}
+
+.wizard-idk-btn {
+    width: 100%;
+    margin-top: 0.8rem;
+    padding: 10px;
+    border-radius: 12px;
+    background: transparent;
+    border: 1px dashed var(--border-color);
+    color: var(--text-secondary-dark);
+    font-family: 'Poppins', sans-serif;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.wizard-idk-btn:hover {
+    color: var(--text-primary-dark);
+    border-color: rgba(66, 215, 184, 0.45);
+}
+
+.theme-light .wizard-course-chip {
+    background: #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.theme-light .wizard-course-chip.active {
+    background: rgba(13, 148, 136, 0.1);
+}
+
+.theme-light .wizard-courses-grid::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.18);
+}
