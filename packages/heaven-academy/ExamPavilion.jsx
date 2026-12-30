@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { invokeBookReader } from './api.js';
-import { supabase, usePlatform, getCachedBook, getCachedBookCover } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, getCachedBook, getCachedBookCover, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
 import ExamSession from './ExamSession.jsx';
 import './ExamPavilion.css';
 
@@ -142,14 +142,29 @@ const ExamPavilion = ({
         return list;
     }, [allExams, homeUniversityId]);
 
-    // Filtered subjects in Lobby
+    // Filtered subjects in Lobby (strictly enrolled courses)
+    const enrolledSubjectHubs = useMemo(() => {
+        return subjectHubs.filter(s => isCourseEnrolled(userProfile, s.code));
+    }, [subjectHubs, userProfile?.enrolled_courses]);
+
     const filteredSubjectHubs = useMemo(() => {
-        if (!subjectSearch.trim()) return subjectHubs;
+        if (!subjectSearch.trim()) return enrolledSubjectHubs;
         const q = subjectSearch.toLowerCase().trim();
-        return subjectHubs.filter(s => 
+        return enrolledSubjectHubs.filter(s => 
             s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)
         );
-    }, [subjectHubs, subjectSearch]);
+    }, [enrolledSubjectHubs, subjectSearch]);
+
+    const hiddenSearchMatch = useMemo(() => {
+        if (!subjectSearch.trim()) return null;
+        const q = subjectSearch.toLowerCase().trim();
+        return subjectHubs.find(s =>
+            !isCourseEnrolled(userProfile, s.code) &&
+            (s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q))
+        ) || null;
+    }, [subjectHubs, subjectSearch, userProfile?.enrolled_courses]);
+
+    const hasHiddenSubjects = subjectHubs.length > enrolledSubjectHubs.length;
 
     // Handle opening a Subject Vault
     const handleOpenSubject = (subject) => {
@@ -309,13 +324,55 @@ const ExamPavilion = ({
                                 <i className="fas fa-circle-notch fa-spin fa-2x"></i>
                                 <p>{t('common_loading', 'Cataloging University Archives...')}</p>
                             </div>
-                        ) : filteredSubjectHubs.length === 0 ? (
-                            <div className="pav-empty-state">
-                                <i className="fas fa-book-open"></i>
-                                <h3>{t('exam_no_courses_found', 'No Courses Found')}</h3>
-                                <p>{t('exam_no_match_desc', 'No examination papers matched "{query}".').replace('{query}', subjectSearch)}</p>
-                            </div>
                         ) : (
+                            <>
+                                {hiddenSearchMatch && (
+                                    <div style={{
+                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+                                        background: 'var(--surface-dark)', border: '1px solid rgba(66, 215, 184, 0.4)',
+                                        borderRadius: '14px', padding: '12px 14px', marginBottom: '1rem'
+                                    }}>
+                                        <div style={{ minWidth: 0 }}>
+                                            <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--accent-teal)' }}>
+                                                {t('course_tip_hidden_title', 'Looking for {course}?').replace('{course}', hiddenSearchMatch.name)}
+                                            </div>
+                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary-dark)', marginTop: '2px' }}>
+                                                {t('course_tip_hidden_desc', "{course} isn't active in your semester courses yet.").replace('{course}', hiddenSearchMatch.name)}
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => { onClose?.(); openCourseSettings(); }}
+                                            style={{
+                                                background: 'var(--accent-teal)', color: '#0c0c0c', border: 'none', borderRadius: '99px',
+                                                padding: '8px 12px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0
+                                            }}
+                                        >
+                                            {t('course_tip_hidden_cta', 'Adjust in Settings')}
+                                        </button>
+                                    </div>
+                                )}
+                                {filteredSubjectHubs.length === 0 ? (
+                                    <div className="pav-empty-state">
+                                        <i className="fas fa-book-open"></i>
+                                        <h3>{t('exam_no_courses_found', 'No Courses Found')}</h3>
+                                        <p>{subjectSearch.trim() ? t('exam_no_match_desc', 'No examination papers matched "{query}".').replace('{query}', subjectSearch) : t('course_tip_empty_enrolled', 'No materials found in your active courses yet.')}</p>
+                                        {hasHiddenSubjects && !hiddenSearchMatch && (
+                                            <button
+                                                type="button"
+                                                onClick={() => { onClose?.(); openCourseSettings(); }}
+                                                style={{
+                                                    marginTop: '10px', background: 'rgba(66, 215, 184, 0.14)', color: 'var(--accent-teal)',
+                                                    border: '1px solid rgba(66, 215, 184, 0.4)', borderRadius: '99px', padding: '8px 16px',
+                                                    fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer'
+                                                }}
+                                            >
+                                                <i className="fas fa-sliders" style={{ marginRight: '6px' }}></i>
+                                                {t('course_tip_manage', 'Manage Courses')}
+                                            </button>
+                                        )}
+                                    </div>
+                                ) : (
                             <div className="pav-subject-grid">
                                 {filteredSubjectHubs.map(hub => (
                                     <div 
@@ -355,6 +412,8 @@ const ExamPavilion = ({
                                     </div>
                                 ))}
                             </div>
+                                )}
+                            </>
                         )}
                     </main>
                 </div>
