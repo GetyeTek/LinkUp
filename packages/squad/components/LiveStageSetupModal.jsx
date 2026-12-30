@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { supabase, usePlatform, getAvailableCourseTags } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, getAvailableCourseTags, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
 import { generateMironLecture } from '../api.js';
 import './LiveStageSetupModal.css';
 
@@ -186,6 +186,11 @@ const LiveStageSetupModal = ({
         }
     };
 
+    const visibleBooks = books.filter(b => isCourseEnrolled(userProfile, b.course_code));
+    const hasHiddenBooks = books.length > visibleBooks.length;
+    const visibleCourseOptions = courseOptions.filter(c => isCourseEnrolled(userProfile, c.code));
+    const hasHiddenCourseOptions = courseOptions.length > visibleCourseOptions.length;
+
     const isChildNode = selectedNode && (!selectedNode.children || selectedNode.children.length === 0);
 
     return createPortal(
@@ -224,7 +229,7 @@ const LiveStageSetupModal = ({
                         <>
                             {!selectedBook ? (
                                 <div className="books-grid">
-                                    {books.map(b => (
+                                    {visibleBooks.map(b => (
                                         <div key={b.id} className="book-selector-card" onClick={() => setSelectedBook(b)}>
                                             <div className="book-icon-thumb">
                                                 {b.cover_url ? (
@@ -239,6 +244,14 @@ const LiveStageSetupModal = ({
                                             </div>
                                         </div>
                                     ))}
+                                    {visibleBooks.length === 0 && hasHiddenBooks && (
+                                        <div style={{ color: 'var(--text-secondary-dark)', gridColumn: 'span 2', textAlign: 'center', margin: '1.5rem 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+                                            <span>{t('course_tip_empty_enrolled', 'No materials found in your active courses yet.')}</span>
+                                            <button type="button" className="squad-join-btn" onClick={() => { onClose(); openCourseSettings(); }}>
+                                                <i className="fas fa-sliders"></i> {t('course_tip_manage', 'Manage Courses')}
+                                            </button>
+                                        </div>
+                                    )}
                                     {books.length === 0 && (
                                         <div style={{ color: '#888', gridColumn: 'span 2', textAlign: 'center', margin: '2rem 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
                                             {loadingBooks ? (
@@ -279,7 +292,7 @@ const LiveStageSetupModal = ({
                             <div className="pc-group">
                                 <label className="pc-label">{t('live_course', userProfile?.sex, 'Course')}</label>
                                 <div className="ls-course-pills-wrap">
-                                    {courseOptions.map(c => (
+                                    {visibleCourseOptions.map(c => (
                                         <div 
                                             key={c.name} 
                                             className={`ls-course-pill ${liveSetupData.course === c.name ? 'active' : ''}`} 
@@ -296,6 +309,16 @@ const LiveStageSetupModal = ({
                                         <i className="fas fa-users"></i>
                                         <span>General</span>
                                     </div>
+                                    {hasHiddenCourseOptions && (
+                                        <div
+                                            className="ls-course-pill"
+                                            style={{ borderStyle: 'dashed', color: 'var(--accent-teal)' }}
+                                            onClick={() => { onClose(); openCourseSettings(); }}
+                                        >
+                                            <i className="fas fa-sliders"></i>
+                                            <span>{t('course_tip_manage', 'Manage Courses')}</span>
+                                        </div>
+                                    )}
                                 </div>
                                 <input type="text" className="pc-input" placeholder={t('live_course_ph', userProfile?.sex, 'Or type custom course name...')} value={liveSetupData.course} onChange={e => setLiveSetupData({...liveSetupData, course: e.target.value})} />
                             </div>
