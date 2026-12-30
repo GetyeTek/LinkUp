@@ -185,13 +185,33 @@ function l2Normalize(vec) {
 async function fetchAllRows(buildQuery, pageSize = 1000) {
     const rows = [];
     let from = 0;
+    let curSize = Math.max(1, pageSize);
+    let transientRetries = 0;
     while (true) {
-        const { data, error } = await buildQuery().range(from, from + pageSize - 1);
-        if (error) throw error;
+        const { data, error } = await buildQuery().range(from, from + curSize - 1);
+        if (error) {
+            const msg = String(error.message || '');
+            const isTimeout = /timeout|57014/i.test(msg);
+            if (isTimeout && curSize > 1) {
+                const nextSize = Math.max(1, Math.floor(curSize / 2));
+                console.warn(`   ⏳ fetchAllRows timed out at pageSize=${curSize} (offset=${from}); retrying with pageSize=${nextSize}...`);
+                curSize = nextSize;
+                await sleep(500);
+                continue;
+            }
+            if (transientRetries < 3) {
+                transientRetries++;
+                console.warn(`   ⚠️ fetchAllRows retry ${transientRetries}/3 (offset=${from}): ${msg}`);
+                await sleep(1000 * transientRetries);
+                continue;
+            }
+            throw error;
+        }
+        transientRetries = 0;
         if (!Array.isArray(data) || data.length === 0) break;
         rows.push(...data);
-        if (data.length < pageSize) break;
-        from += pageSize;
+        if (data.length < curSize) break;
+        from += data.length;
     }
     return rows;
 }
@@ -353,9 +373,10 @@ const SOURCE_ADAPTERS = [
                 let q = supabase
                     .from('micro_lessons')
                     .select('id, course_code, chapter_number, script_number, chapter_title, section_id, section_ids, section_title, book_pages, keywords, metadata, duration_seconds, bounds_manifest, asset_summary, script_raw, status')
-                    .eq('status', 'ready');
+                    .eq('status', 'ready')
+                    .order('id', { ascending: true });
                 return q;
-            });
+            }, 100);
             return rows
                 .filter(r => !TARGET_COURSE || normCourse(r.course_code) === TARGET_COURSE)
                 .map(r => {
@@ -454,6 +475,8 @@ const SOURCE_ADAPTERS = [
                     .from('book_audio_lessons')
                     .select('id, book_id, course_code, chapter_title, section_title, page_number, duration_seconds, sections_manifest, script_raw, status')
                     .eq('status', 'ready')
+                    .order('id', { ascending: true }),
+                50
             );
             const out = [];
             for (const r of rows) {
@@ -554,6 +577,8 @@ const SOURCE_ADAPTERS = [
                     .from('amharic_note_pages')
                     .select('id, note_id, course_code, chapter_num, page_number, page_type, section_id, section_title, short_title, html_content, keywords, book_pages, is_published, is_free_override, thumbnail_svg')
                     .eq('is_published', true)
+                    .order('id', { ascending: true }),
+                150
             );
             const groups = new Map();
             for (const r of rows) {
@@ -685,6 +710,8 @@ const SOURCE_ADAPTERS = [
                     .from('cheat_sheet_pages')
                     .select('id, sheet_id, course_code, chapter_num, page_number, page_type, section_id, section_title, short_title, html_content, keywords, book_pages, is_published, is_free_override, thumbnail_svg')
                     .eq('is_published', true)
+                    .order('id', { ascending: true }),
+                150
             );
             const groups = new Map();
             for (const r of rows) {
@@ -809,6 +836,7 @@ const SOURCE_ADAPTERS = [
                         .from('course_flashcards')
                         .select('id, course_code, chapter_num, chapter_title, section_id, section_title, difficulty, ref_page, book_pages, keywords, front, back, is_published')
                         .eq('is_published', true)
+                        .order('id', { ascending: true })
                 ),
                 fetchAllRows(() =>
                     supabase
@@ -923,10 +951,11 @@ async function run() {
         const existingRows = await fetchAllRows(() => {
             let q = supabase
                 .from('study_content_items')
-                .select('id, source_table, source_id, sub_key, course_code, content_hash, embedding_model, is_active, embedding, summary, summary_status, thumbnail_url');
+                .select('id, source_table, source_id, sub_key, course_code, content_hash, embedding_model, is_active, embedding, summary, summary_status, thumbnail_url')
+                .order('id', { ascending: true });
             if (TARGET_COURSE) q = q.eq('course_code', TARGET_COURSE);
             return q;
-        });
+        }, 500);
 
         const existingMap = new Map();
         for (const r of existingRows) {
