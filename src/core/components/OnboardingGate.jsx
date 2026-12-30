@@ -520,7 +520,7 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
         )}
   
         {phase === 2 && (
-            <div className="onboarding-card">
+            <div className={`onboarding-card ${currentWizardId === 'courses' ? 'is-wide-step' : ''}`}>
                 <div className="wizard-progress-bar">
                     <div className="wizard-progress-fill" style={{ width: `${(stepIndex / (wizardSteps.length - 1)) * 100}%` }}></div>
                 </div>
@@ -667,7 +667,7 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                                                     const exists = prev.enrolled_courses.includes(course.key);
                                                     const next = exists
                                                         ? prev.enrolled_courses.filter(k => k !== course.key)
-                                                        : [...prev.enrolled_courses, course.key];
+                                                        : [...prev.enrolled_courses, course.key].sort();
                                                     return { ...prev, enrolled_courses: next };
                                                 });
                                             }}
