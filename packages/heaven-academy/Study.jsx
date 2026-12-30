@@ -9,7 +9,7 @@ import FlashcardPavilion from './components/FlashcardPavilion.jsx';
 import CheatSheetPavilion from './components/CheatSheetPavilion.jsx';
 import AmharicNotesPavilion from './components/AmharicNotesPavilion.jsx';
 import MathVisualizer from './components/MathVisualizer/MathVisualizer.jsx';
-import { supabase, usePlatform, getCachedBookCover, MironVoiceIcon } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, getCachedBookCover, MironVoiceIcon, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
 import './Study.css';
 
 const Study = () => {
@@ -245,7 +245,7 @@ const Study = () => {
                         <div className="vignette-bg pt-4">
                             <div className="preview-shelf-inner">
                                 <BookShelf 
-                                    items={books.slice(0, 14)} 
+                                    items={books.filter(b => b.isExamTrigger || b.isFlashcardTrigger || b.isCheatSheetTrigger || b.isAmharicNotesTrigger || isCourseEnrolled(userProfile, b.course_code)).slice(0, 14)} 
                                     previewMode={true} 
                                     onBookClick={setActiveBook} 
                                     onExamTrigger={() => setIsExamPavilionOpen(true)} 
@@ -332,7 +332,7 @@ const Study = () => {
                             const score = obsStats?.mastery_rating || 0;
                             const rank = obsStats?.my_standing && !obsStats.my_standing.is_hidden ? obsStats.my_standing.rank : null;
                             const quickCourses = books
-                                .filter(b => !b.isExamTrigger && !b.isFlashcardTrigger && !b.isCheatSheetTrigger && !b.isAmharicNotesTrigger)
+                                .filter(b => !b.isExamTrigger && !b.isFlashcardTrigger && !b.isCheatSheetTrigger && !b.isAmharicNotesTrigger && isCourseEnrolled(userProfile, b.course_code))
                                 .slice(0, 8);
 
                             return (
@@ -493,46 +493,107 @@ const Study = () => {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
                             <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', height: 'auto', paddingBottom: '2rem' }}>
                                 {(() => {
-                                    let currentList = shelfLevel === 'main' ? books : universities;
+                                    const query = searchQuery.toLowerCase().trim();
+                                    const matchesItem = (item) => {
+                                        const titleMatch = (item.title || item.name || '').toLowerCase().includes(query);
+                                        const friendlyMatch = (item.friendly_name || '').toLowerCase().includes(query);
+                                        const codeMatch = (item.course_code || '').toLowerCase().includes(query);
+                                        return titleMatch || friendlyMatch || codeMatch;
+                                    };
+
+                                    const isTool = (b) => b.isExamTrigger || b.isFlashcardTrigger || b.isCheatSheetTrigger || b.isAmharicNotesTrigger;
+                                    let currentList = shelfLevel === 'main'
+                                        ? books.filter(b => isTool(b) || isCourseEnrolled(userProfile, b.course_code))
+                                        : universities;
+
+                                    const hiddenSearchMatch = (shelfLevel === 'main' && query)
+                                        ? books.find(b => !isTool(b) && !isCourseEnrolled(userProfile, b.course_code) && matchesItem(b))
+                                        : null;
+                                    const hasHiddenCourses = shelfLevel === 'main' && books.some(b => !isTool(b) && !isCourseEnrolled(userProfile, b.course_code));
                                     
-                                    if (shelfLevel === 'main') {
-                                        if (activeCategory === 'Textbooks') {
-                                            currentList = currentList.filter(b => !b.isExamTrigger && !b.isFlashcardTrigger && !b.isCheatSheetTrigger && !b.isAmharicNotesTrigger);
-                                        }
+                                    if (shelfLevel === 'main' && activeCategory === 'Textbooks') {
+                                        currentList = currentList.filter(b => !isTool(b));
                                     }
 
-                                    if (searchQuery.trim()) {
-                                        const query = searchQuery.toLowerCase().trim();
-                                        currentList = currentList.filter(item => {
-                                            const titleMatch = (item.title || item.name || '').toLowerCase().includes(query);
-                                            const codeMatch = (item.course_code || '').toLowerCase().includes(query);
-                                            return titleMatch || codeMatch;
-                                        });
+                                    if (query) {
+                                        currentList = currentList.filter(matchesItem);
                                     }
+
+                                    const renderHiddenTip = () => {
+                                        if (!hiddenSearchMatch) return null;
+                                        const cName = hiddenSearchMatch.friendly_name || hiddenSearchMatch.title || hiddenSearchMatch.course_code;
+                                        return (
+                                            <div style={{
+                                                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+                                                background: 'rgba(18, 22, 28, 0.9)', border: '1px solid rgba(66, 215, 184, 0.4)',
+                                                borderRadius: '14px', padding: '12px 14px', marginBottom: '1rem', color: '#fff',
+                                                boxShadow: '0 8px 24px rgba(0,0,0,0.28)'
+                                            }}>
+                                                <div style={{ minWidth: 0 }}>
+                                                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#42d7b8' }}>
+                                                        {t('course_tip_hidden_title', 'Looking for {course}?').replace('{course}', cName)}
+                                                    </div>
+                                                    <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.75)', marginTop: '2px' }}>
+                                                        {t('course_tip_hidden_desc', "{course} isn't active in your semester courses yet.").replace('{course}', cName)}
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setIsLibraryOpen(false); openCourseSettings(); }}
+                                                    style={{
+                                                        background: '#42d7b8', color: '#0c0c0c', border: 'none', borderRadius: '99px',
+                                                        padding: '8px 12px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0
+                                                    }}
+                                                >
+                                                    {t('course_tip_hidden_cta', 'Adjust in Settings')}
+                                                </button>
+                                            </div>
+                                        );
+                                    };
 
                                     if (currentList.length === 0) {
                                         return (
-                                            <div className="library-search-empty">
-                                                <i className="fas fa-search"></i>
-                                                <p>{t('study_search_empty', 'No materials found matching "{query}".').replace('{query}', searchQuery)}</p>
-                                            </div>
+                                            <>
+                                                {renderHiddenTip()}
+                                                <div className="library-search-empty">
+                                                    <i className="fas fa-search"></i>
+                                                    <p>{query ? t('study_search_empty', 'No materials found matching "{query}".').replace('{query}', searchQuery) : t('course_tip_empty_enrolled', 'No materials found in your active courses yet.')}</p>
+                                                    {hasHiddenCourses && !hiddenSearchMatch && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { setIsLibraryOpen(false); openCourseSettings(); }}
+                                                            style={{
+                                                                marginTop: '6px', background: 'rgba(66, 215, 184, 0.14)', color: 'var(--accent-teal)',
+                                                                border: '1px solid rgba(66, 215, 184, 0.4)', borderRadius: '99px', padding: '8px 16px',
+                                                                fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer'
+                                                            }}
+                                                        >
+                                                            <i className="fas fa-sliders" style={{ marginRight: '6px' }}></i>
+                                                            {t('course_tip_manage', 'Manage Courses')}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </>
                                         );
                                     }
 
                                     return (
-                                        <BookShelf 
-                                            items={currentList} 
-                                            isUniversity={shelfLevel === 'universities'}
-                                            onBookClick={setActiveBook}
-                                            onUniversityClick={(uni) => {
-                                                setSelectedUniversity(uni);
-                                                setIsExamPavilionOpen(true);
-                                            }}
-                                            onExamTrigger={() => setIsExamPavilionOpen(true)}
-                                            onFlashcardTrigger={() => setIsFlashcardsOpen(true)}
-                                            onCheatSheetTrigger={() => setIsCheatSheetsOpen(true)}
-                                            onAmharicNotesTrigger={() => setIsAmharicNotesOpen(true)}
-                                        />
+                                        <>
+                                            {renderHiddenTip()}
+                                            <BookShelf 
+                                                items={currentList} 
+                                                isUniversity={shelfLevel === 'universities'}
+                                                onBookClick={setActiveBook}
+                                                onUniversityClick={(uni) => {
+                                                    setSelectedUniversity(uni);
+                                                    setIsExamPavilionOpen(true);
+                                                }}
+                                                onExamTrigger={() => setIsExamPavilionOpen(true)}
+                                                onFlashcardTrigger={() => setIsFlashcardsOpen(true)}
+                                                onCheatSheetTrigger={() => setIsCheatSheetsOpen(true)}
+                                                onAmharicNotesTrigger={() => setIsAmharicNotesOpen(true)}
+                                            />
+                                        </>
                                     );
                                 })()}
                             </div>
