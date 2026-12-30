@@ -1093,7 +1093,7 @@
                 stepNum: 1,
                 attachFile: true,
                 scrape: true,
-                template: 'Read the attached textbook chapter Markdown file thoroughly ({{course}} Chapter {{chapter_num}}: {{title}}). Plan an exhaustive, zero-fluff Flashcard deck covering EVERY genuinely exam-worthy core concept (NO artificial card cap — let the chapter\'s real density decide total_cards and split it into clean, section-aligned batches so every batch fits safely without rushing or truncating). Output ONLY the Turn 1 Battle Plan starting at line 1 with the ```json:plan block (chapter_title, total_cards, batches_count, summary, batches).'
+                template: 'Read the attached textbook chapter Markdown file thoroughly ({{course}} Chapter {{chapter_num}}: {{title}}). Plan an exhaustive, zero-fluff Flashcard deck covering EVERY genuinely exam-worthy core concept (NO artificial card cap — let the chapter\'s real density decide total_cards and split it into clean, section-aligned batches so every batch fits safely without rushing or truncating). Output ONLY the Turn 1 Battle Plan starting at line 1 with the ```json:plan block (chapter_title, total_cards, batches_count, summary, section_summaries, batches).'
             },
             {
                 stepNum: 2,
@@ -1122,7 +1122,7 @@
                 stepNum: 1,
                 attachFile: true,
                 scrape: true,
-                template: 'Read the attached textbook chapter Markdown file thoroughly ({{course}} Chapter {{chapter_num}}: {{title}}). Plan an EXHAUSTIVE, exam-focused Addis Ababa Amharic Notes deck covering EVERY tested concept rigorously (zero skipped concepts, zero filler activities, as many pages as needed!). Group 2-3 rich pages per batch turn. Output ONLY the Phase 1 Battle Plan beginning at line 1 with the ```json:plan block (chapter_title, total_pages, batches_count, summary, batches).'
+                template: 'Read the attached textbook chapter Markdown file thoroughly ({{course}} Chapter {{chapter_num}}: {{title}}). Plan an EXHAUSTIVE, exam-focused Addis Ababa Amharic Notes deck covering EVERY tested concept rigorously (zero skipped concepts, zero filler activities, as many pages as needed!). Group 2-3 rich pages per batch turn. Output ONLY the Phase 1 Battle Plan beginning at line 1 with the ```json:plan block (chapter_title, total_pages, batches_count, summary, section_summaries, batches).'
             },
             {
                 stepNum: 2,
@@ -1649,6 +1649,16 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                 });
             }
 
+            const existingParentRes = await sbFetch('/rest/v1/' + mInfo.parentTable + '?select=metadata&course_code=eq.' + encodeURIComponent(normCourse) + '&chapter_num=eq.' + encodeURIComponent(chNum) + '&limit=1', { method: 'GET' });
+            const existingParentRows = await existingParentRes.json();
+            const existingMeta = (Array.isArray(existingParentRows) && existingParentRows[0] && existingParentRows[0].metadata && typeof existingParentRows[0].metadata === 'object') ? existingParentRows[0].metadata : {};
+            const existingSecSums = (existingMeta.section_summaries && typeof existingMeta.section_summaries === 'object') ? existingMeta.section_summaries : {};
+            const incomingSecSums = (manifest.section_summaries && typeof manifest.section_summaries === 'object') ? manifest.section_summaries : {};
+            const mergedMeta = Object.assign({}, existingMeta, {
+                section_summaries: Object.assign({}, existingSecSums, incomingSecSums),
+                plan_summary: manifest.plan_summary || existingMeta.plan_summary || null
+            });
+
             const firstAvailableThumb = rowsToPush.find(function(r) { return r.thumbnail_svg; })?.thumbnail_svg || null;
             const parentPayload = [{
                 course_code: normCourse,
@@ -1659,10 +1669,7 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                 plan_summary: manifest.plan_summary || null,
                 model: manifest.model || null,
                 thumbnail_svg: chapterThumbSvg || firstAvailableThumb || null,
-                metadata: {
-                    section_summaries: (manifest.section_summaries && typeof manifest.section_summaries === 'object') ? manifest.section_summaries : {},
-                    plan_summary: manifest.plan_summary || null
-                },
+                metadata: mergedMeta,
                 is_published: true
             }];
             const parentRes = await sbFetch('/rest/v1/' + mInfo.parentTable + '?on_conflict=course_code,chapter_num', {
@@ -1955,6 +1962,16 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
             // Sync chapter metadata into book_flashcard_progress so existing 70% Pro/Gold paywall & chapter RPC keep working
             if (bookRow && bookRow.id) {
                 try {
+                    const existingFcRes = await sbFetch('/rest/v1/book_flashcard_progress?select=metadata&book_id=eq.' + encodeURIComponent(bookRow.id) + '&section_title=eq.' + encodeURIComponent(chapterTitle) + '&limit=1', { method: 'GET' });
+                    const existingFcRows = await existingFcRes.json();
+                    const existingFcMeta = (Array.isArray(existingFcRows) && existingFcRows[0] && existingFcRows[0].metadata && typeof existingFcRows[0].metadata === 'object') ? existingFcRows[0].metadata : {};
+                    const existingFcSecSums = (existingFcMeta.section_summaries && typeof existingFcMeta.section_summaries === 'object') ? existingFcMeta.section_summaries : {};
+                    const incomingFcSecSums = (manifest.section_summaries && typeof manifest.section_summaries === 'object') ? manifest.section_summaries : {};
+                    const mergedFcMeta = Object.assign({}, existingFcMeta, {
+                        section_summaries: Object.assign({}, existingFcSecSums, incomingFcSecSums),
+                        plan_summary: manifest.plan_summary || existingFcMeta.plan_summary || null
+                    });
+
                     await sbFetch('/rest/v1/book_flashcard_progress?on_conflict=book_id,section_title', {
                         method: 'POST',
                         headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
@@ -1970,10 +1987,7 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                             status: 'completed',
                             error_message: null,
                             locked_until: null,
-                            metadata: {
-                                section_summaries: (manifest.section_summaries && typeof manifest.section_summaries === 'object') ? manifest.section_summaries : {},
-                                plan_summary: manifest.plan_summary || null
-                            },
+                            metadata: mergedFcMeta,
                             updated_at: new Date().toISOString()
                         }])
                     });
@@ -2102,25 +2116,32 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                     Omni.toast('All chapters already have covers!');
                     return;
                 }
-
                 const leased = new Set();
-                const prof = acquireNextFreeHealthyProfile(leased, null);
-                if (!prof) {
-                    log('THUMBS', '🛑 No healthy AI Studio profile available.', 'text-rose-400 font-bold');
-                    return;
-                }
-                const activeModel = getActiveModelForProfile(prof.id);
-                log('THUMBS', '🎨 Backfilling covers for ' + workList.length + ' ' + mInfo.label + ' chapter(s) using ' + prof.name + '...', 'text-cyan-300 font-bold');
+                let activeProf = null;
+                let activeModel = '';
+                const BATCH_SIZE = 2;
+                const COVER_SYS_PROMPT = 'You are an expert educational vector illustrator. Output ONLY compact, self-contained 4:3 SVG mini-poster covers wrapped in the requested HTML comment tags — zero prose, zero markdown fences, zero <script>, zero <style>, zero <foreignObject>, zero external URLs, zero CSS variables (use baked-in rich hex colors & linearGradient/radialGradient only). Keep focal graphics centered inside the middle 75% of viewBox="0 0 320 240" with preserveAspectRatio="xMidYMid slice". ZERO tiny text or sentences (at most 0-3 giant bold symbols/formula >= 28px). Every cover must look bold, luminous, distinct, and pop in both dark and light app cards.';
 
-                warmSession = await Omni.studio.createSession({ profile: prof.id, model: activeModel, temporaryChat: true });
-                await warmSession.configure({
-                    thinkingLevel: 'Low',
-                    temporaryChat: true,
-                    sysTitle: 'LinkUp SVG Cover Artist',
-                    sysPrompt: 'You are an expert educational vector illustrator. Output ONLY compact, self-contained 4:3 SVG mini-poster covers wrapped in the requested HTML comment tags — zero prose, zero markdown fences, zero <script>, zero <style>, zero <foreignObject>, zero external URLs, zero CSS variables (use baked-in rich hex colors & linearGradient/radialGradient only). Keep focal graphics centered inside the middle 75% of viewBox="0 0 320 240" with preserveAspectRatio="xMidYMid slice". ZERO tiny text or sentences (at most 0-3 giant bold symbols/formula >= 28px). Every cover must look bold, luminous, distinct, and pop in both dark and light app cards.',
-                    model: activeModel
-                });
-                const BATCH_SIZE = 3;
+                async function ensureThumbSession() {
+                    if (warmSession && activeProf && isProfileHealthy(activeProf.id)) return true;
+                    if (warmSession) { try { await warmSession.close(); } catch (_) {} warmSession = null; }
+                    if (activeProf) { leased.delete(activeProf.id); activeProf = null; }
+                    await refreshProfileHealth();
+                    activeProf = acquireNextFreeHealthyProfile(leased, null);
+                    if (!activeProf) return false;
+                    activeModel = getActiveModelForProfile(activeProf.id);
+                    log('THUMBS', '🎨 Using profile ' + activeProf.name + ' (' + activeModel + ')...', 'text-cyan-300 font-bold');
+                    warmSession = await Omni.studio.createSession({ profile: activeProf.id, model: activeModel, temporaryChat: true });
+                    await warmSession.configure({
+                        thinkingLevel: 'Low',
+                        temporaryChat: true,
+                        sysTitle: 'LinkUp SVG Cover Artist',
+                        sysPrompt: COVER_SYS_PROMPT,
+                        model: activeModel
+                    });
+                    return true;
+                }
+
                 const queue = workList.map(function(w, idx) {
                     const groups = new Map();
                     w.pages.forEach(function(p) {
@@ -2140,7 +2161,30 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                 });
                 let sent = 0;
 
+                log('THUMBS', '🎨 Backfilling covers for ' + workList.length + ' ' + mInfo.label + ' chapter(s) (batch=' + BATCH_SIZE + ', auto-rotate enabled)...', 'text-cyan-300 font-bold');
+
                 while (queue.length > 0 && !isAborted) {
+                    let ready = false;
+                    try {
+                        ready = await ensureThumbSession();
+                    } catch (bootErr) {
+                        const bLow = String(bootErr.message || '').toLowerCase();
+                        if (activeProf) {
+                            if (bLow.includes('verify') || bLow.includes('unusual')) quarantineProfile(activeProf.id, 'VERIFY', bootErr.message);
+                            else markProfileModelQuotaExhausted(activeProf.id, activeModel);
+                            leased.delete(activeProf.id); activeProf = null;
+                        }
+                        if (warmSession) { try { await warmSession.close(); } catch (_) {} warmSession = null; }
+                        log('THUMBS', '⚠️ Session boot failed, rotating profile: ' + bootErr.message, 'text-amber-300');
+                        if (getHealthyEnabledProfiles().length === 0) { failed += queue.length; break; }
+                        continue;
+                    }
+                    if (!ready) {
+                        log('THUMBS', '🛑 No healthy AI Studio profile remaining.', 'text-rose-400 font-bold');
+                        failed += queue.length;
+                        break;
+                    }
+
                     const batch = queue.splice(0, BATCH_SIZE);
                     const asks = [];
                     batch.forEach(function(item) {
@@ -2154,6 +2198,7 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                     btn.textContent = 'Batch ' + (sent + 1) + ' (' + queue.length + ' left)...';
                     document.getElementById('label-chapter-prog').textContent = 'Covers: ' + updatedChapters + '/' + workList.length + ' chapters';
 
+                    let rotatedMidBatch = false;
                     try {
                         let pack = { sections: new Map() };
                         if (asks.length > 0) {
@@ -2194,27 +2239,42 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                             }
                         }
                     } catch (err) {
-                        log('THUMBS', '❌ Batch failed: ' + err.message, 'text-rose-400');
-                        if (/quota|exhaust|429|verif/i.test(err.message)) {
-                            failed += batch.length + queue.length;
-                            break;
+                        const errStr = String(err.message || '');
+                        const isVerify = /verify|unusual activity|verification required/i.test(errStr);
+                        const isQuota = /quota|exhaust|resource_exhausted|rate limit|429/i.test(errStr);
+                        if (isVerify || isQuota) {
+                            rotatedMidBatch = true;
+                            if (activeProf) {
+                                if (isVerify) quarantineProfile(activeProf.id, 'VERIFY', errStr);
+                                else markProfileModelQuotaExhausted(activeProf.id, activeModel);
+                                leased.delete(activeProf.id);
+                                activeProf = null;
+                            }
+                            if (warmSession) { try { await warmSession.close(); } catch (_) {} warmSession = null; }
+                            queue.unshift.apply(queue, batch);
+                            log('THUMBS', '🔄 ' + (isVerify ? 'Verify lock' : 'Quota hit') + ' — rotating to next healthy profile...', 'text-amber-300 font-bold');
+                            continue;
                         }
+                        log('THUMBS', '❌ Batch failed: ' + errStr, 'text-rose-400');
                     }
 
-                    batch.forEach(function(item) {
-                        item.sections = item.sections.filter(function(s) { return s.ids.length > 0; });
-                        const label = item.chapter.course_code + ' Ch ' + item.chapter.chapter_num;
-                        if (!item.needChapter && item.sections.length === 0) {
-                            updatedChapters++;
-                            log('THUMBS', '✅ ' + label + ' covered', 'text-emerald-300');
-                        } else if (++item.tries < 2) {
-                            queue.push(item);
-                        } else {
-                            failed++;
-                            log('THUMBS', '⚠️ ' + label + ' still incomplete', 'text-amber-300');
-                        }
-                    });
+                    if (!rotatedMidBatch) {
+                        batch.forEach(function(item) {
+                            item.sections = item.sections.filter(function(s) { return s.ids.length > 0; });
+                            const label = item.chapter.course_code + ' Ch ' + item.chapter.chapter_num;
+                            if (!item.needChapter && item.sections.length === 0) {
+                                updatedChapters++;
+                                log('THUMBS', '✅ ' + label + ' covered', 'text-emerald-300');
+                            } else if (++item.tries < 2) {
+                                queue.push(item);
+                            } else {
+                                failed++;
+                                log('THUMBS', '⚠️ ' + label + ' still incomplete', 'text-amber-300');
+                            }
+                        });
+                    }
                 }
+                if (activeProf) { leased.delete(activeProf.id); activeProf = null; }
                 refreshSupabaseBadge('Backfilled ' + updatedChapters + ' Ch', 'bg-emerald-950 text-emerald-300 border-emerald-600');
                 log('THUMBS', '🏁 Backfill complete: ' + updatedChapters + ' chapter(s), ' + updatedPages + ' page(s) covered' + (failed ? (', ' + failed + ' failed') : '') + '. Run link-study-content.yml to refresh Related Feed!', 'text-emerald-300 font-bold');
                 Omni.toast('Covered ' + updatedChapters + ' ch!');
