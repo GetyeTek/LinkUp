@@ -108,8 +108,25 @@ function isUuidLike(s: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 }
 
+async function deactivateGeminiKey(supabase: any, keyId: unknown, reason: string): Promise<void> {
+  if (keyId === undefined || keyId === null) return;
+  try {
+    const { error } = await supabase
+      .from("api_keys")
+      .update({ is_active: false, cooldown_until: null })
+      .eq("id", keyId);
+    if (error) {
+      console.warn(`Failed to deactivate api_key #${keyId}: ${error.message}`);
+    } else {
+      console.warn(`Deactivated api_key #${keyId} (${reason})`);
+    }
+  } catch (err: any) {
+    console.warn(`Error deactivating api_key #${keyId}: ${err?.message || err}`);
+  }
+}
+
 function classifyGeminiError(status: number, body: string): {
-  kind: "quota_hard" | "quota_rate" | "bad_key" | "transient" | "bad_model" | "bad_request";
+  kind: "quota_hard" | "quota_daily" | "quota_rate" | "bad_key" | "transient" | "bad_model" | "bad_request";
   cooldownSec: number;
   detail: string;
 } {
@@ -120,19 +137,27 @@ function classifyGeminiError(status: number, body: string): {
     return { kind: "bad_model", cooldownSec: 0, detail: compact.slice(0, 260) };
   }
   if (status === 429 || low.includes("resource_exhausted") || low.includes("quota")) {
-    const isHard = /limit\s*[:=]\s*0\b/i.test(compact) || /perday|daily/i.test(compact);
+    const isHardZero = /"quota_limit_value"\s*:\s*"0"/i.test(compact)
+      || /"limit"\s*:\s*0\b/i.test(compact)
+      || /limit\s*[:=]\s*0\b/i.test(compact)
+      || /limit_value\s*[:=]\s*0\b/i.test(compact);
+    const isDaily = !isHardZero && /perday|daily/i.test(compact);
     const delayMatch = compact.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i)
       || compact.match(/retry in\s+(\d+(?:\.\d+)?)s/i);
-    // Bench exhausted keys for 15 minutes (900s) so other 200+ keys take their turn without poison-pill recycling
-    const parsedDelay = delayMatch ? Math.max(60, Math.ceil(parseFloat(delayMatch[1]))) : 900;
+    // Bench temporarily exhausted keys for 15-30 min so healthy keys take over cleanly
+    const parsedDelay = delayMatch ? Math.max(60, Math.ceil(parseFloat(delayMatch[1]))) : (isDaily ? 1800 : 900);
     return {
-      kind: isHard ? "quota_hard" : "quota_rate",
-      cooldownSec: Math.min(1800, Math.max(300, parsedDelay)),
+      kind: isHardZero ? "quota_hard" : (isDaily ? "quota_daily" : "quota_rate"),
+      cooldownSec: isHardZero ? 0 : Math.min(1800, Math.max(300, parsedDelay)),
       detail: compact.slice(0, 260),
     };
   }
-  if (status === 401 || (status === 403 && !low.includes("billing")) || low.includes("api_key_invalid") || low.includes("api key not valid")) {
-    return { kind: "bad_key", cooldownSec: 1800, detail: compact.slice(0, 260) };
+  if (
+    status === 401
+    || (status === 403 && !low.includes("billing"))
+    || /api_key_invalid|api key not valid|permission_denied|access_denied|consumer_suspended|account_deleted/i.test(low)
+  ) {
+    return { kind: "bad_key", cooldownSec: 0, detail: compact.slice(0, 260) };
   }
   if (status === 400) {
     return { kind: "bad_request", cooldownSec: 0, detail: compact.slice(0, 260) };
@@ -368,6 +393,140 @@ async function fetchSourceContent(supabase: any, item: any): Promise<{ text: str
   ].filter(Boolean).join("\n");
   return { text: fallback, extraNote: "Metadata fallback" };
 }
+// Serialize concurrent read-merge-write updates targeting the same parent row within a run
+const sourceWriteLocks = new Map<string, Promise<void>>();
+async function withSourceLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = sourceWriteLocks.get(key) || Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  sourceWriteLocks.set(key, prev.then(() => current));
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (sourceWriteLocks.get(key) === current) sourceWriteLocks.delete(key);
+  }
+}
+
+async function writeSummaryBackToSource(supabase: any, item: any, summary: string): Promise<boolean> {
+  const cleanSummary = String(summary || "").trim();
+  if (!cleanSummary) return false;
+  const table = String(item.source_table || "");
+  const sourceId = String(item.source_id || "");
+  const meta = parseJsonSafe(item.meta) || {};
+  const ccUnder = normCourseUnderscore(item.course_code);
+  const ccSpace = normCourseSpace(item.course_code);
+  const nowIso = new Date().toISOString();
+
+  try {
+    if (table === "micro_lessons" && isUuidLike(sourceId)) {
+      return await withSourceLock(`micro_lessons::${sourceId}`, async () => {
+        const { data, error } = await supabase
+          .from("micro_lessons")
+          .select("metadata")
+          .eq("id", sourceId)
+          .maybeSingle();
+        if (error || !data) return false;
+        const nextMeta = { ...(parseJsonSafe(data.metadata) || {}), summary: cleanSummary };
+        const { error: upErr } = await supabase
+          .from("micro_lessons")
+          .update({ metadata: nextMeta, updated_at: nowIso })
+          .eq("id", sourceId);
+        return !upErr;
+      });
+    }
+
+    if (table === "book_audio_lessons" && isUuidLike(sourceId)) {
+      const secIdx = Math.max(0, Number(meta.section_index ?? (item.sub_key !== "" ? Number(item.sub_key) : 0)) || 0);
+      return await withSourceLock(`book_audio_lessons::${sourceId}`, async () => {
+        const { data, error } = await supabase
+          .from("book_audio_lessons")
+          .select("sections_manifest, section_title, duration_seconds")
+          .eq("id", sourceId)
+          .maybeSingle();
+        if (error || !data) return false;
+        const rawManifest = parseJsonSafe(data.sections_manifest);
+        let nextManifest: any[];
+        if (Array.isArray(rawManifest) && rawManifest.length > secIdx) {
+          nextManifest = rawManifest.map((entry, idx) =>
+            idx === secIdx && entry && typeof entry === "object"
+              ? { ...entry, summary: cleanSummary }
+              : entry
+          );
+        } else if (secIdx === 0 && (!Array.isArray(rawManifest) || rawManifest.length === 0)) {
+          nextManifest = [{
+            section_tag: String(item.section_tag || ""),
+            title: String(data.section_title || item.title || "Lecture"),
+            start_time: 0,
+            end_time: Number(data.duration_seconds) || 1,
+            duration: Number(data.duration_seconds) || 1,
+            summary: cleanSummary,
+          }];
+        } else {
+          return false;
+        }
+        const { error: upErr } = await supabase
+          .from("book_audio_lessons")
+          .update({ sections_manifest: nextManifest, updated_at: nowIso })
+          .eq("id", sourceId);
+        return !upErr;
+      });
+    }
+
+    if (table === "amharic_note_pages" || table === "cheat_sheet_pages") {
+      const parentTable = table === "amharic_note_pages" ? "amharic_notes" : "cheat_sheets";
+      const secKey = String(item.section_tag || item.title || "").trim();
+      if (!secKey || item.chapter_num === null || item.chapter_num === undefined) return false;
+      const lockKey = `${parentTable}::${ccUnder}::${item.chapter_num}`;
+      return await withSourceLock(lockKey, async () => {
+        const { data, error } = await supabase
+          .from(parentTable)
+          .select("id, metadata")
+          .in("course_code", [ccUnder, ccSpace])
+          .eq("chapter_num", item.chapter_num)
+          .limit(1);
+        if (error || !Array.isArray(data) || !data[0]) return false;
+        const row = data[0];
+        const curMeta = parseJsonSafe(row.metadata) || {};
+        const curSums = (curMeta.section_summaries && typeof curMeta.section_summaries === "object") ? curMeta.section_summaries : {};
+        const nextMeta = { ...curMeta, section_summaries: { ...curSums, [secKey]: cleanSummary } };
+        const { error: upErr } = await supabase
+          .from(parentTable)
+          .update({ metadata: nextMeta, updated_at: nowIso })
+          .eq("id", row.id);
+        return !upErr;
+      });
+    }
+
+    if (table === "course_flashcards") {
+      const secKey = String(item.section_tag || item.title || "").trim();
+      const targetCh = String(item.chapter_title || "").trim().toLowerCase();
+      if (!secKey || !targetCh) return false;
+      const lockKey = `book_flashcard_progress::${ccUnder}::${targetCh}`;
+      return await withSourceLock(lockKey, async () => {
+        const { data, error } = await supabase
+          .from("book_flashcard_progress")
+          .select("id, chapter_title, metadata")
+          .in("course_code", [ccSpace, ccUnder]);
+        if (error || !Array.isArray(data) || data.length === 0) return false;
+        const match = data.find((r: any) => String(r.chapter_title || "").trim().toLowerCase() === targetCh);
+        if (!match) return false;
+        const curMeta = parseJsonSafe(match.metadata) || {};
+        const curSums = (curMeta.section_summaries && typeof curMeta.section_summaries === "object") ? curMeta.section_summaries : {};
+        const nextMeta = { ...curMeta, section_summaries: { ...curSums, [secKey]: cleanSummary } };
+        const { error: upErr } = await supabase
+          .from("book_flashcard_progress")
+          .update({ metadata: nextMeta, updated_at: nowIso })
+          .eq("id", match.id);
+        return !upErr;
+      });
+    }
+  } catch (err: any) {
+    console.warn(`Source summary write-back failed (${table}/${sourceId}): ${err?.message || err}`);
+  }
+  return false;
+}
 
 async function loadLightestFirstLadder(supabase: any, overrideModel: string): Promise<Array<{ model_id: string; needs_non_selective: boolean }>> {
   let rows: any[] = [];
@@ -420,6 +579,7 @@ async function callGeminiWithLadder(
     const excludeSelective = Boolean(modelSpec.needs_non_selective) || /^gemini-2\.5-flash/i.test(modelId);
     let useThinkingConfig = true;
     let shortOutputRetries = 0;
+    let deadKeySkips = 0;
 
     for (let kTry = 1; kTry <= KEYS_PER_MODEL; kTry++) {
       const { data: leased, error: leaseErr } = await supabase.rpc("lease_gemini_api_key", {
@@ -501,10 +661,19 @@ async function callGeminiWithLadder(
             kTry--;
             continue;
           }
-                    if (res.status === 429) {
+          if (res.status === 429) {
             await supabase.from("gemini_429_log").insert({ key_id: keyId, model_id: modelId, body: errBody.slice(0, 3000) });
           }
-if (info.cooldownSec > 0 && keyId !== undefined && keyId !== null) {
+          if (info.kind === "quota_hard" || info.kind === "bad_key") {
+            await deactivateGeminiKey(supabase, keyId, `${modelId} ${info.kind} HTTP ${res.status}`);
+            if (deadKeySkips < 10) {
+              deadKeySkips++;
+              kTry--;
+            }
+            await sleep(200);
+            continue;
+          }
+          if (info.cooldownSec > 0 && keyId !== undefined && keyId !== null) {
             try {
               await supabase.rpc("cooldown_gemini_api_key", { p_id: keyId, p_seconds: info.cooldownSec });
             } catch {}
@@ -677,6 +846,7 @@ async function callGeminiSvgWithLadder(
     const excludeSelective = Boolean(modelSpec.needs_non_selective) || /^gemini-2\.5-flash/i.test(modelId);
     let useThinkingConfig = true;
     let badSvgRetries = 0;
+    let deadKeySkips = 0;
 
     for (let kTry = 1; kTry <= KEYS_PER_MODEL; kTry++) {
       const { data: leased, error: leaseErr } = await supabase.rpc("lease_gemini_api_key", {
@@ -753,6 +923,15 @@ async function callGeminiSvgWithLadder(
           if (res.status === 429) {
             await supabase.from("gemini_429_log").insert({ key_id: keyId, model_id: modelId, body: errBody.slice(0, 3000) });
           }
+          if (info.kind === "quota_hard" || info.kind === "bad_key") {
+            await deactivateGeminiKey(supabase, keyId, `${modelId} ${info.kind} HTTP ${res.status}`);
+            if (deadKeySkips < 10) {
+              deadKeySkips++;
+              kTry--;
+            }
+            await sleep(200);
+            continue;
+          }
           if (info.cooldownSec > 0 && keyId !== undefined && keyId !== null) {
             try {
               await supabase.rpc("cooldown_gemini_api_key", { p_id: keyId, p_seconds: info.cooldownSec });
@@ -826,7 +1005,7 @@ serve(async (req) => {
   if (runMode === "summary") {
     const ladder = await loadLightestFirstLadder(supabase, overrideModel);
     const deadModelsInRun = new Set<string>();
-    const { data: claimedRows, error: claimErr } = await supabase.rpc("acquire_study_summary_jobs", { p_limit: Math.min(12, batchSize) });
+    const { data: claimedRows, error: claimErr } = await supabase.rpc("acquire_study_summary_jobs", { p_limit: Math.min(15, batchSize) });
     if (claimErr) {
       return new Response(JSON.stringify({ ok: false, error: claimErr.message }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
@@ -856,8 +1035,9 @@ serve(async (req) => {
           return;
         }
         await supabase.from("study_content_items").update({ summary: out.summary, summary_status: "done", summary_error: null, summary_model: out.modelUsed, summary_locked_until: null, summary_updated_at: new Date().toISOString() }).eq("id", item.id);
+        const sourceSynced = await writeSummaryBackToSource(supabase, item, out.summary);
         succeeded++;
-        details.push({ id: item.id, type: item.item_type, model: out.modelUsed, status: "done" });
+        details.push({ id: item.id, type: item.item_type, model: out.modelUsed, status: "done", source_synced: sourceSynced });
       } catch (err: any) {
         failed++;
         await supabase.from("study_content_items").update({ summary_status: "failed", summary_error: String(err?.message || err).slice(0, 500), summary_locked_until: null, updated_at: new Date().toISOString() }).eq("id", item.id);
