@@ -35,6 +35,39 @@ export const getAvatarFallback = (name) => {
     return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1e1e1e&color=42d7b8`;
 };
 
+export const normalizeCourseKey = (code) => {
+    return String(code || '').trim().toUpperCase().replace(/\s+/g, '_');
+};
+
+export const getEnrolledCourseKeys = (userProfile) => {
+    const raw = userProfile?.enrolled_courses;
+    if (!Array.isArray(raw) || raw.length === 0) return null;
+    const keys = raw.map(normalizeCourseKey).filter(Boolean);
+    return keys.length > 0 ? new Set(keys) : null;
+};
+
+export const isCourseEnrolled = (userProfile, code) => {
+    const enrolled = getEnrolledCourseKeys(userProfile);
+    if (!enrolled) return true;
+    const key = normalizeCourseKey(code);
+    if (!key) return true;
+    return enrolled.has(key);
+};
+
+export const formatCourseCodeLabel = (code) => {
+    return String(code || '').trim().replace(/_/g, ' ').toUpperCase();
+};
+
+export const openCourseSettings = () => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('navigate-tab', {
+        detail: {
+            tab: 'profile',
+            payload: { action: 'open_course_settings' }
+        }
+    }));
+};
+
 export const getCachedBook = (query) => {
     if (!query) return null;
     try {
@@ -42,9 +75,11 @@ export const getCachedBook = (query) => {
         if (!raw) return null;
         const list = JSON.parse(raw);
         const q = String(query).trim().toLowerCase();
+        const qNorm = normalizeCourseKey(query);
         return list.find(b => 
             (b.id && b.id.toLowerCase() === q) || 
             (b.course_code && b.course_code.toLowerCase() === q) ||
+            (b.course_code && qNorm && normalizeCourseKey(b.course_code) === qNorm) ||
             (b.title && b.title.toLowerCase() === q)
         ) || null;
     } catch (e) {
