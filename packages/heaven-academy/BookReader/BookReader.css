@@ -530,6 +530,12 @@
 .reader-root.theme-dark #book-layer mark {
     color: #000000 !important;
 }
+.reader-root.theme-dark #book-layer .anthro-bullet-img,
+.reader-root.theme-dark #book-layer .entre-bullet-img,
+.reader-root.theme-dark #book-layer .book-bullet-img {
+    filter: invert(1);
+    mix-blend-mode: screen;
+}
 .reader-root.theme-dark #book-layer .flen2-activity-box,
 .reader-root.theme-dark #book-layer .flen2-note-box,
 .reader-root.theme-dark #book-layer .flen2-wordbank-box,
