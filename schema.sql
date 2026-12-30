@@ -1,5 +1,5 @@
 -- AUTO-GENERATED SCHEMA DUMP
--- Date: 2026-12-29T16:36:30.020Z
+-- Date: 2026-12-30T06:04:04.469Z
 
 -- ========================
 -- TABLES & COLUMNS
@@ -7260,6 +7260,124 @@ BEGIN
         'images', v_images,
         'materials', v_materials
     );
+END;
+
+
+-- Function: acquire_study_thumbnail_jobs
+
+DECLARE
+    v_now timestamptz := now();
+    v_ids uuid[];
+BEGIN
+    IF auth.role() IS DISTINCT FROM 'service_role' THEN
+        RAISE EXCEPTION 'Access Denied: service_role authorization required.';
+    END IF;
+
+    SELECT array_agg(sub.id)
+    INTO v_ids
+    FROM (
+        SELECT sci.id
+        FROM public.study_content_items sci
+        WHERE sci.is_active = true
+          AND sci.item_type = 'book_audio_section'
+          AND (sci.thumbnail_url IS NULL OR btrim(sci.thumbnail_url) = '')
+          AND (
+              COALESCE(sci.meta->>'thumb_status', 'pending') = 'pending'
+              OR (
+                  sci.meta->>'thumb_status' = 'failed'
+                  AND COALESCE((sci.meta->>'thumb_attempts')::int, 0) < 5
+              )
+              OR (
+                  sci.meta->>'thumb_status' = 'processing'
+                  AND (
+                      sci.meta->>'thumb_locked_until' IS NULL
+                      OR (sci.meta->>'thumb_locked_until')::timestamptz < v_now
+                  )
+              )
+          )
+        ORDER BY
+            CASE WHEN COALESCE(sci.meta->>'thumb_status', 'pending') = 'pending' THEN 0 ELSE 1 END ASC,
+            COALESCE((sci.meta->>'thumb_attempts')::int, 0) ASC,
+            sci.course_code ASC,
+            sci.chapter_num ASC NULLS LAST,
+            sci.section_order ASC NULLS LAST
+        LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 8), 25))
+        FOR UPDATE SKIP LOCKED
+    ) sub;
+
+    IF v_ids IS NULL OR array_length(v_ids, 1) IS NULL THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    UPDATE public.study_content_items sci
+    SET
+        meta = COALESCE(sci.meta, '{}'::jsonb) || jsonb_build_object(
+            'thumb_status', 'processing',
+            'thumb_locked_until', (v_now + interval '3 minutes')::text,
+            'thumb_attempts', COALESCE((sci.meta->>'thumb_attempts')::int, 0) + 1
+        ),
+        updated_at = v_now
+    WHERE sci.id = ANY(v_ids)
+    RETURNING sci.*;
+END;
+
+
+-- Function: save_book_audio_section_thumbnail
+
+DECLARE
+    v_now timestamptz := now();
+    v_idx integer := GREATEST(0, COALESCE(p_section_index, 0));
+BEGIN
+    IF auth.role() IS DISTINCT FROM 'service_role' THEN
+        RAISE EXCEPTION 'Access Denied: service_role authorization required.';
+    END IF;
+
+    UPDATE public.book_audio_lessons bal
+    SET
+        sections_manifest = CASE
+            WHEN jsonb_typeof(bal.sections_manifest) = 'array'
+                 AND jsonb_array_length(bal.sections_manifest) > v_idx
+            THEN jsonb_set(
+                bal.sections_manifest,
+                ARRAY[v_idx::text, 'thumbnail_svg'],
+                to_jsonb(p_svg),
+                true
+            )
+            WHEN v_idx = 0 AND (
+                bal.sections_manifest IS NULL
+                OR jsonb_typeof(bal.sections_manifest) <> 'array'
+                OR jsonb_array_length(bal.sections_manifest) = 0
+            )
+            THEN jsonb_build_array(
+                jsonb_build_object(
+                    'section_tag', '',
+                    'title', COALESCE(bal.section_title, 'Lecture'),
+                    'start_time', 0,
+                    'end_time', COALESCE(bal.duration_seconds, 1),
+                    'duration', COALESCE(bal.duration_seconds, 1),
+                    'thumbnail_svg', p_svg
+                )
+            )
+            ELSE bal.sections_manifest
+        END,
+        updated_at = v_now
+    WHERE bal.id = p_lesson_id;
+
+    UPDATE public.study_content_items sci
+    SET
+        thumbnail_url = p_thumb_url,
+        meta = COALESCE(sci.meta, '{}'::jsonb) || jsonb_build_object(
+            'thumb_status', 'done',
+            'thumb_model', p_model,
+            'thumb_error', NULL,
+            'thumb_locked_until', NULL,
+            'thumb_updated_at', v_now::text
+        ),
+        updated_at = v_now
+    WHERE sci.id = p_item_id;
+
+    RETURN jsonb_build_object('ok', true);
 END;
 
 
