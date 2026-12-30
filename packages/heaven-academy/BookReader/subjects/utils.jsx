@@ -76,9 +76,24 @@ export const resolveAssetUrl = (url, bookTitle = '') => {
         return `${GATEWAY_BASE}/storage/v1/object/public/book-assets/icons/${bareName}.png?v=${epoch}`;
     }
 
-    // 5. Resolve relative paths using the current book's actual title folder
+    // 5. Resolve relative paths using the exact Supabase Storage PDF folder name
+    const folderAliases = {
+        'civics': 'Moral and Civics',
+        'moral & civics': 'Moral and Civics',
+        'moral and citizenship education': 'Moral and Civics',
+        'english skill i': 'Communicative English Language Skills I',
+        'english i': 'Communicative English Language Skills I',
+        'english skill ii': 'Communicative English Language Skills II',
+        'english ii': 'Communicative English Language Skills II',
+        'math for natural science': 'Mathematics for Natural Sciences',
+        'mathematics ii': 'Mathematics for Natural Sciences',
+        'math for social science': 'Mathematics for Social Sciences',
+        'mathematics i': 'Mathematics for Social Sciences',
+        'history of ethiopia': 'History'
+    };
+    const resolvedFolderTitle = folderAliases[cleanBookTitle.toLowerCase()] || cleanBookTitle;
     const filename = clean.replace(/^(\.\/|\/)?assets\//i, '').replace(/^(\.\/|\/)/, '');
-    const folderPart = cleanBookTitle ? `${encodeURIComponent(cleanBookTitle)}.pdf/` : '';
+    const folderPart = resolvedFolderTitle ? `${encodeURIComponent(resolvedFolderTitle)}.pdf/` : '';
     const base = `${GATEWAY_BASE}/storage/v1/object/public/book-assets/${folderPart}${filename}`;
     return `${base}?v=${epoch}`;
 };
