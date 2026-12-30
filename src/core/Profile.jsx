@@ -10,7 +10,7 @@ import './Profile.css';
 
 import AppearanceOverlay from './components/AppearanceOverlay.jsx';
 const Profile = () => {
-    const { user: userProfile, sessionUser, theme, language, t, updateUserProfile } = usePlatform();
+    const { user: userProfile, sessionUser, theme, language, t, updateUserProfile, routePayload, clearRoutePayload } = usePlatform();
     const [overlays, setOverlays] = useState({ observatory: false, mission: false, privacy: false, appearance: false });
     const [isEditingProfile, setIsEditingProfile] = useState(false);
     const [isAvatarFullscreen, setIsAvatarFullscreen] = useState(false);
@@ -41,6 +41,14 @@ const Profile = () => {
         window.addEventListener('open-profile-editor', handleOpenEditor);
         return () => window.removeEventListener('open-profile-editor', handleOpenEditor);
     }, []);
+    // Handle deep-link directly to Account Settings -> My Semester Courses
+    useEffect(() => {
+        if (routePayload?.action === 'open_course_settings') {
+            setEditorHighlightTarget('courses');
+            setIsEditingProfile(true);
+            clearRoutePayload?.();
+        }
+    }, [routePayload, clearRoutePayload]);
 
     // Global Listener to open Mission Control externally
     useEffect(() => {
