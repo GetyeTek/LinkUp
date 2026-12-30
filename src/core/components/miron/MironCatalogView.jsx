@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useDeferredValue } from 'react';
-import { getCachedBook, MironVoiceIcon } from '@linkup-platform/sdk-core';
+import { getCachedBook, MironVoiceIcon, usePlatform, isCourseEnrolled } from '@linkup-platform/sdk-core';
 import { proxyUrl } from './useMironLecture.js';
 
 const formatDurationBadge = (totalSecs) => {
@@ -26,8 +26,10 @@ const MironCatalogView = ({
     onOpenChapterHub,
     onOpenAllMicro,
     onSelectChapter,
-    onResumeLastSession
+    onResumeLastSession,
+    onOpenCourseSettings = null
 }) => {
+    const { user: userProfile } = usePlatform();
     const [microFilter, setMicroFilter] = useState('all'); // 'all' | 'unwatched' | 'done'
 
     const buildLectureTree = (sections, tocTitleMap = {}) => {
@@ -156,18 +158,35 @@ const MironCatalogView = ({
 
     const deferredQuery = useDeferredValue(searchQuery);
 
+    const visibleBooks = useMemo(
+        () => books.filter(b => isCourseEnrolled(userProfile, b.course_code)),
+        [books, userProfile?.enrolled_courses]
+    );
+
+    const hasHiddenBooks = books.length > visibleBooks.length;
+
+    const hiddenSearchMatch = useMemo(() => {
+        const q = deferredQuery.trim().toLowerCase();
+        if (!q) return null;
+        return books.find(b => {
+            if (isCourseEnrolled(userProfile, b.course_code)) return false;
+            const hay = `${b.title || ''} ${b.course_code || ''} ${b.friendly_name || ''}`.toLowerCase();
+            return hay.includes(q);
+        }) || null;
+    }, [books, deferredQuery, userProfile?.enrolled_courses]);
+
     const matchedBookIds = useMemo(() => {
         const q = deferredQuery.trim().toLowerCase();
         if (!q) return null;
         const ids = new Set();
-        books.forEach(b => {
+        visibleBooks.forEach(b => {
             const hay = `${b.title || ''} ${b.course_code || ''} ${b.friendly_name || ''}`.toLowerCase();
             if (hay.includes(q)) ids.add(b.id);
         });
         return ids;
-    }, [books, deferredQuery]);
+    }, [visibleBooks, deferredQuery]);
 
-    const matchedCount = matchedBookIds ? matchedBookIds.size : books.length;
+    const matchedCount = matchedBookIds ? matchedBookIds.size : visibleBooks.length;
 
     const hasResumable = Boolean(resumeProgress?.bookId);
 
@@ -254,21 +273,59 @@ const MironCatalogView = ({
                         </div>
                     )}
 
+                    {hiddenSearchMatch && (
+                        <div style={{
+                            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+                            background: 'var(--surface-dark)', border: '1px solid rgba(66, 215, 184, 0.4)',
+                            borderRadius: '14px', padding: '12px 14px', marginBottom: '1rem'
+                        }}>
+                            <div style={{ minWidth: 0 }}>
+                                <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--accent-teal)' }}>
+                                    {t('course_tip_hidden_title', 'Looking for {course}?').replace('{course}', hiddenSearchMatch.friendly_name || hiddenSearchMatch.title || hiddenSearchMatch.course_code)}
+                                </div>
+                                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary-dark)', marginTop: '2px' }}>
+                                    {t('course_tip_hidden_desc', "{course} isn't active in your semester courses yet.").replace('{course}', hiddenSearchMatch.friendly_name || hiddenSearchMatch.title || hiddenSearchMatch.course_code)}
+                                </div>
+                            </div>
+                            {onOpenCourseSettings && (
+                                <button
+                                    type="button"
+                                    onClick={onOpenCourseSettings}
+                                    style={{
+                                        background: 'var(--accent-teal)', color: '#0c0c0c', border: 'none', borderRadius: '99px',
+                                        padding: '8px 12px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0
+                                    }}
+                                >
+                                    {t('course_tip_hidden_cta', 'Adjust in Settings')}
+                                </button>
+                            )}
+                        </div>
+                    )}
                     {matchedCount === 0 && (
                         <div className="ml-catalog-empty-search">
                             <i className="fas fa-book-open"></i>
-                            <p>{t('ml_no_courses_match', 'No courses matched "{query}".').replace('{query}', searchQuery.trim())}</p>
-                            <button
-                                type="button"
-                                className="ml-catalog-reset-btn"
-                                onClick={() => setSearchQuery('')}
-                            >
-                                {t('ml_clear_search_btn', 'Clear Search')}
-                            </button>
+                            <p>{searchQuery.trim() ? t('ml_no_courses_match', 'No courses matched "{query}".').replace('{query}', searchQuery.trim()) : t('course_tip_empty_enrolled', 'No materials found in your active courses yet.')}</p>
+                            {searchQuery.trim() ? (
+                                <button
+                                    type="button"
+                                    className="ml-catalog-reset-btn"
+                                    onClick={() => setSearchQuery('')}
+                                >
+                                    {t('ml_clear_search_btn', 'Clear Search')}
+                                </button>
+                            ) : hasHiddenBooks && onOpenCourseSettings ? (
+                                <button
+                                    type="button"
+                                    className="ml-catalog-reset-btn"
+                                    onClick={onOpenCourseSettings}
+                                >
+                                    {t('course_tip_manage', 'Manage Courses')}
+                                </button>
+                            ) : null}
                         </div>
                     )}
                     <div className="ml-courses-grid" style={matchedCount === 0 ? { display: 'none' } : undefined}>
-                        {books.map(b => {
+                        {visibleBooks.map(b => {
                             const readySections = readyCountByBook[b.id] || 0;
                             const readyVideos = readyMicroCountByCourse[normCode(b.course_code)] || 0;
                             const isMatch = !matchedBookIds || matchedBookIds.has(b.id);
