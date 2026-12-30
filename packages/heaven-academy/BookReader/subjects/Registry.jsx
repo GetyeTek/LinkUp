@@ -15,7 +15,14 @@ const bulletCharMap = {
 };
 
 export const resolveBookPrefix = (courseCode, bookTitle, explicitPrefix = null) => {
-    if (explicitPrefix) return explicitPrefix;
+    const title = (bookTitle || '').toLowerCase();
+    const code = (courseCode || '').toLowerCase();
+    if (explicitPrefix) {
+        if (explicitPrefix === 'flen' && (code.includes('1012') || title.includes('flen2') || /\bii\b/i.test(bookTitle || ''))) {
+            return 'flen2';
+        }
+        return explicitPrefix;
+    }
     if (courseCode) {
         const cached = getCachedBook(courseCode);
         if (cached?.prefix) return cached.prefix;
@@ -24,7 +31,6 @@ export const resolveBookPrefix = (courseCode, bookTitle, explicitPrefix = null) 
         const cached = getCachedBook(bookTitle);
         if (cached?.prefix) return cached.prefix;
     }
-    const title = (bookTitle || '').toLowerCase();
     if (title.includes('anthro')) return 'anthro';
     if (title.includes('biol')) return 'biol';
     if (title.includes('chem')) return 'chem';
@@ -38,9 +44,9 @@ export const resolveBookPrefix = (courseCode, bookTitle, explicitPrefix = null) 
     if (title.includes('math')) return 'math';
     if (title.includes('civic') || title.includes('moral') || title.includes('mced')) return 'mced';
     if (title.includes('entre') || title.includes('mgmt')) return 'entre';
+    if (title.includes('fitness') || title.includes('spsc') || code.includes('spsc')) return 'spsc';
     if (title.includes('phys')) return 'phys';
     if (title.includes('psyc')) return 'psych';
-    const code = (courseCode || '').toLowerCase();
     if (title.includes('english') && (title.includes('ii') || code.includes('1012') || title.includes('flen2'))) return 'flen2';
     if (title.includes('english') || code.includes('flen')) return 'flen';
     return '';
@@ -117,6 +123,203 @@ const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode, fallback
     );
 };
 
+const renderSafeLogicSvg = (svgMarkup, maxWidth = null) => {
+    const safeSvg = DOMPurify.sanitize(String(svgMarkup || ''), {
+        USE_PROFILES: { svg: true, svgFilters: true },
+        ADD_TAGS: ['pattern', 'mask', 'clipPath', 'defs', 'marker'],
+        ADD_ATTR: ['viewBox', 'preserveAspectRatio', 'marker-end', 'markerWidth', 'markerHeight', 'refX', 'refY', 'orient', 'text-anchor', 'dominant-baseline', 'transform', 'clip-path', 'mask', 'patternUnits', 'font-family', 'font-size', 'font-style', 'font-weight', 'width', 'height', 'fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'points', 'd', 'id', 'style']
+    });
+    return (
+        <div
+            style={{ width: '100%', maxWidth: maxWidth || '100%', margin: '0 auto', display: 'flex', justifyContent: 'center', alignItems: 'center' }}
+            dangerouslySetInnerHTML={{ __html: safeSvg }}
+        />
+    );
+};
+
+const stripAngleBrackets = (val) => String(val || '').replace(/[<>]/g, '');
+
+const buildLogicVennSvg = (cfg = {}, uid = '0') => {
+    const form = (cfg.form || '').toUpperCase();
+    let shadeLeft = Boolean(cfg.shadeLeft);
+    let shadeOverlap = Boolean(cfg.shadeOverlap);
+    let shadeRight = Boolean(cfg.shadeRight);
+    let shadeOutside = Boolean(cfg.shadeOutside);
+    let xLeft = Boolean(cfg.xLeft);
+    let xOverlap = Boolean(cfg.xOverlap);
+    let xRight = Boolean(cfg.xRight);
+    let xOutside = Boolean(cfg.xOutside);
+
+    if (form === 'A') shadeLeft = true;
+    else if (form === 'E') shadeOverlap = true;
+    else if (form === 'I') xOverlap = true;
+    else if (form === 'O') xLeft = true;
+    else if (form === 'NOT-A') xLeft = true;
+    else if (form === 'NOT-E') xOverlap = true;
+    else if (form === 'NOT-I') shadeOverlap = true;
+    else if (form === 'NOT-O') shadeLeft = true;
+    else if (form === 'CONTRA-E' || form === 'CONTRAPOSITIVE-E') shadeOutside = true;
+    else if (form === 'CONTRA-I' || form === 'CONTRAPOSITIVE-I') xOutside = true;
+
+    const leftLabel = stripAngleBrackets(cfg.leftLabel || (cfg.useAB ? 'A' : 'S'));
+    const rightLabel = stripAngleBrackets(cfg.rightLabel || (cfg.useAB ? 'B' : 'P'));
+    const patId = `logic-hatch-${String(uid).replace(/[^a-zA-Z0-9_-]/g, '')}`;
+    const clipLeftId = `clip-l-${patId}`;
+    const maskNotLeftId = `mask-nl-${patId}`;
+    const maskNotRightId = `mask-nr-${patId}`;
+    const maskNotBothId = `mask-nb-${patId}`;
+
+    const w = cfg.compact ? 145 : 175;
+    const h = cfg.compact ? 82 : 96;
+    const cx1 = cfg.compact ? 54 : 66;
+    const cx2 = cfg.compact ? 91 : 109;
+    const cy = cfg.compact ? 40 : 46;
+    const r = cfg.compact ? 30 : 35;
+
+    let fills = '';
+    if (shadeOutside) fills += `<rect x="4" y="4" width="${w - 8}" height="${h - 14}" fill="url(#${patId})" mask="url(#${maskNotBothId})" />`;
+    if (shadeLeft) fills += `<circle cx="${cx1}" cy="${cy}" r="${r}" fill="url(#${patId})" mask="url(#${maskNotRightId})" />`;
+    if (shadeRight) fills += `<circle cx="${cx2}" cy="${cy}" r="${r}" fill="url(#${patId})" mask="url(#${maskNotLeftId})" />`;
+    if (shadeOverlap) fills += `<g clip-path="url(#${clipLeftId})"><circle cx="${cx2}" cy="${cy}" r="${r}" fill="url(#${patId})" /></g>`;
+
+    let marks = '';
+    const midX = (cx1 + cx2) / 2;
+    const lMarkX = cx1 - r * 0.42;
+    const rMarkX = cx2 + r * 0.42;
+    if (xLeft) marks += `<text x="${lMarkX}" y="${cy + 5}" text-anchor="middle" fill="#c0392b" font-family="Arial, sans-serif" font-size="14" font-weight="bold">X</text>`;
+    if (xOverlap) marks += `<text x="${midX}" y="${cy + 5}" text-anchor="middle" fill="#c0392b" font-family="Arial, sans-serif" font-size="14" font-weight="bold">X</text>`;
+    if (xRight) marks += `<text x="${rMarkX}" y="${cy + 5}" text-anchor="middle" fill="#c0392b" font-family="Arial, sans-serif" font-size="14" font-weight="bold">X</text>`;
+    if (xOutside) marks += `<text x="${w - 14}" y="18" text-anchor="middle" fill="#c0392b" font-family="Arial, sans-serif" font-size="14" font-weight="bold">X</text>`;
+
+    const labelY = cy + r + 4;
+    const lx = cx1 - r - 6;
+    const rx = cx2 + r + 6;
+
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+        <defs>
+            <pattern id="${patId}" width="6" height="5" patternUnits="userSpaceOnUse">
+                <line x1="0" y1="2.5" x2="6" y2="2.5" stroke="#8b2626" stroke-width="1.1" />
+            </pattern>
+            <clipPath id="${clipLeftId}"><circle cx="${cx1}" cy="${cy}" r="${r}" /></clipPath>
+            <mask id="${maskNotRightId}"><rect width="${w}" height="${h}" fill="white" /><circle cx="${cx2}" cy="${cy}" r="${r}" fill="black" /></mask>
+            <mask id="${maskNotLeftId}"><rect width="${w}" height="${h}" fill="white" /><circle cx="${cx1}" cy="${cy}" r="${r}" fill="black" /></mask>
+            <mask id="${maskNotBothId}"><rect width="${w}" height="${h}" fill="white" /><circle cx="${cx1}" cy="${cy}" r="${r}" fill="black" /><circle cx="${cx2}" cy="${cy}" r="${r}" fill="black" /></mask>
+        </defs>
+        ${fills}
+        <circle cx="${cx1}" cy="${cy}" r="${r}" fill="none" stroke="#222" stroke-width="1.1" />
+        <circle cx="${cx2}" cy="${cy}" r="${r}" fill="none" stroke="#222" stroke-width="1.1" />
+        ${marks}
+        <text x="${lx}" y="${labelY}" text-anchor="middle" font-family="Times New Roman, serif" font-style="italic" font-size="13" fill="#000">${leftLabel}</text>
+        <text x="${rx}" y="${labelY}" text-anchor="middle" font-family="Times New Roman, serif" font-style="italic" font-size="13" fill="#000">${rightLabel}</text>
+    </svg>`;
+};
+
+const buildLogicSquareSvg = (variant = 'traditional') => {
+    const isModern = String(variant).toLowerCase().includes('modern') || String(variant).toLowerCase().includes('boolean');
+    const strokeColor = '#4f81bd';
+    if (isModern) {
+        return `<svg width="420" height="250" viewBox="0 0 420 250" xmlns="http://www.w3.org/2000/svg">
+            <rect x="125" y="45" width="170" height="150" fill="none" stroke="${strokeColor}" stroke-width="1.5" stroke-dasharray="6,6" />
+            <line x1="125" y1="45" x2="295" y2="195" stroke="${strokeColor}" stroke-width="1.5" />
+            <line x1="295" y1="45" x2="125" y2="195" stroke="${strokeColor}" stroke-width="1.5" />
+            <text x="115" y="42" text-anchor="end" font-family="Arial, sans-serif" font-weight="bold" font-size="14" fill="#000">A</text>
+            <text x="305" y="42" text-anchor="start" font-family="Arial, sans-serif" font-weight="bold" font-size="14" fill="#000">E</text>
+            <text x="115" y="202" text-anchor="end" font-family="Arial, sans-serif" font-weight="bold" font-size="14" fill="#000">I</text>
+            <text x="305" y="202" text-anchor="start" font-family="Arial, sans-serif" font-weight="bold" font-size="14" fill="#000">O</text>
+            <text x="210" y="22" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#000">Logically</text>
+            <text x="210" y="36" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#000">undetermined</text>
+            <text x="210" y="214" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#000">Logically</text>
+            <text x="210" y="228" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#000">undetermined</text>
+            <text x="114" y="116" text-anchor="end" font-family="Arial, sans-serif" font-size="12" fill="#000">Logically</text>
+            <text x="114" y="130" text-anchor="end" font-family="Arial, sans-serif" font-size="12" fill="#000">undetermined</text>
+            <text x="306" y="116" text-anchor="start" font-family="Arial, sans-serif" font-size="12" fill="#000">Logically</text>
+            <text x="306" y="130" text-anchor="start" font-family="Arial, sans-serif" font-size="12" fill="#000">undetermined</text>
+            <g transform="translate(210,120) rotate(41)">
+                <rect x="-45" y="-12" width="90" height="16" fill="#fff" />
+                <text x="0" y="0" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#000">Contra  dictory</text>
+            </g>
+            <g transform="translate(210,120) rotate(-41)">
+                <rect x="-45" y="-12" width="90" height="16" fill="#fff" />
+                <text x="0" y="0" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#000">Contra  dictory</text>
+            </g>
+        </svg>`;
+    }
+    return `<svg width="460" height="245" viewBox="0 0 460 245" xmlns="http://www.w3.org/2000/svg">
+        <rect x="135" y="40" width="190" height="160" fill="none" stroke="${strokeColor}" stroke-width="1.6" />
+        <line x1="135" y1="40" x2="325" y2="200" stroke="${strokeColor}" stroke-width="1.5" />
+        <line x1="325" y1="40" x2="135" y2="200" stroke="${strokeColor}" stroke-width="1.5" />
+        <text x="135" y="32" text-anchor="middle" font-family="Arial, sans-serif" font-weight="bold" font-size="14" fill="#000">A</text>
+        <text x="325" y="32" text-anchor="middle" font-family="Arial, sans-serif" font-weight="bold" font-size="14" fill="#000">E</text>
+        <text x="135" y="218" text-anchor="middle" font-family="Arial, sans-serif" font-weight="bold" font-size="14" fill="#000">I</text>
+        <text x="325" y="218" text-anchor="middle" font-family="Arial, sans-serif" font-weight="bold" font-size="14" fill="#000">O</text>
+        <text x="230" y="32" text-anchor="middle" font-family="Arial, sans-serif" font-size="12.5" fill="#000">Contrary</text>
+        <text x="230" y="218" text-anchor="middle" font-family="Arial, sans-serif" font-size="12.5" fill="#000">Subcontrary</text>
+        <text x="118" y="124" text-anchor="end" font-family="Arial, sans-serif" font-size="12.5" fill="#000">Subalternation</text>
+        <text x="342" y="124" text-anchor="start" font-family="Arial, sans-serif" font-size="12.5" fill="#000">Subalternation</text>
+        <text x="122" y="64" text-anchor="end" font-family="Arial, sans-serif" font-size="12" fill="#000">T</text>
+        <polygon points="135,76 131,68 139,68" fill="${strokeColor}" />
+        <text x="122" y="182" text-anchor="end" font-family="Arial, sans-serif" font-size="12" fill="#000">F</text>
+        <polygon points="135,164 131,172 139,172" fill="${strokeColor}" />
+        <text x="338" y="64" text-anchor="start" font-family="Arial, sans-serif" font-size="12" fill="#000">T</text>
+        <polygon points="325,76 321,68 329,68" fill="${strokeColor}" />
+        <text x="338" y="182" text-anchor="start" font-family="Arial, sans-serif" font-size="12" fill="#000">F</text>
+        <polygon points="325,164 321,172 329,172" fill="${strokeColor}" />
+        <g transform="translate(230,120) rotate(40)">
+            <rect x="-44" y="-11" width="88" height="14" fill="#fff" />
+            <text x="0" y="0" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#000">Contra  dictory</text>
+        </g>
+        <g transform="translate(230,120) rotate(-40)">
+            <rect x="-44" y="-11" width="88" height="14" fill="#fff" />
+            <text x="0" y="0" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#000">Contra  dictory</text>
+        </g>
+    </svg>`;
+};
+
+const buildLogicDiagramSvg = (variant) => {
+    if (variant === 'conditional') {
+        return `<svg width="480" height="145" viewBox="0 0 480 145" xmlns="http://www.w3.org/2000/svg">
+            <text x="200" y="20" text-anchor="middle" font-family="Times New Roman, serif" font-style="italic" font-weight="bold" font-size="14">Antecedent</text>
+            <text x="355" y="20" text-anchor="middle" font-family="Times New Roman, serif" font-style="italic" font-weight="bold" font-size="14">Consequent</text>
+            <line x1="185" y1="26" x2="145" y2="48" stroke="#000" stroke-width="1.3" />
+            <polygon points="145,48 153,47 149,41" fill="#000" />
+            <line x1="340" y1="26" x2="300" y2="48" stroke="#000" stroke-width="1.3" />
+            <polygon points="300,48 308,47 304,41" fill="#000" />
+            <text x="240" y="64" text-anchor="middle" font-family="Times New Roman, serif" font-style="italic" font-weight="bold" font-size="14">If ---------------------------- then ---------------------------------.</text>
+            <text x="200" y="92" text-anchor="middle" font-family="Times New Roman, serif" font-style="italic" font-weight="bold" font-size="14">Consequent</text>
+            <text x="345" y="92" text-anchor="middle" font-family="Times New Roman, serif" font-style="italic" font-weight="bold" font-size="14">Antecedent</text>
+            <line x1="185" y1="98" x2="145" y2="120" stroke="#000" stroke-width="1.3" />
+            <polygon points="145,120 153,119 149,113" fill="#000" />
+            <line x1="330" y1="98" x2="290" y2="120" stroke="#000" stroke-width="1.3" />
+            <polygon points="290,120 298,119 294,113" fill="#000" />
+            <text x="240" y="136" text-anchor="middle" font-family="Times New Roman, serif" font-style="italic" font-weight="bold" font-size="14">---------------------------- if ---------------------------------.</text>
+        </svg>`;
+    }
+    if (variant === 'argument-vs-explanation') {
+        return `<svg width="560" height="170" viewBox="0 0 560 170" xmlns="http://www.w3.org/2000/svg">
+            <text x="45" y="18" font-family="Times New Roman, serif" font-weight="bold" font-size="14">Argument</text>
+            <rect x="45" y="28" width="90" height="28" fill="#fff" stroke="#000" stroke-width="1.2" />
+            <text x="90" y="47" text-anchor="middle" font-family="Times New Roman, serif" font-size="14">Premise</text>
+            <polygon points="145,38 175,38 175,32 192,42 175,52 175,46 145,46" fill="#fff" stroke="#000" stroke-width="1.2" />
+            <text x="198" y="47" font-family="Times New Roman, serif" font-size="13.5">Accepted fact</text>
+            <polygon points="82,62 98,62 98,94 106,94 90,112 74,94 82,94" fill="#4f81bd" stroke="#2f528f" stroke-width="1.2" />
+            <polygon points="120,90 165,90 165,83 185,95 165,107 165,100 120,100" fill="#fff" stroke="#000" stroke-width="1.2" />
+            <text x="192" y="99" font-family="Times New Roman, serif" font-size="13.5">Claimed to prove</text>
+            <rect x="45" y="122" width="90" height="28" fill="#fff" stroke="#000" stroke-width="1.2" />
+            <text x="90" y="141" text-anchor="middle" font-family="Times New Roman, serif" font-size="14">Conclusion</text>
+            <text x="315" y="18" font-family="Times New Roman, serif" font-weight="bold" font-size="14">Explanation</text>
+            <rect x="315" y="28" width="105" height="28" fill="#fff" stroke="#000" stroke-width="1.2" />
+            <text x="367" y="47" text-anchor="middle" font-family="Times New Roman, serif" font-size="14">Explanans</text>
+            <polygon points="360,62 376,62 376,94 384,94 368,112 352,94 360,94" fill="#4f81bd" stroke="#2f528f" stroke-width="1.2" />
+            <polygon points="396,90 436,90 436,83 456,95 436,107 436,100 396,100" fill="#fff" stroke="#000" stroke-width="1.2" />
+            <text x="462" y="99" font-family="Times New Roman, serif" font-size="13.5">Claimed to shed light on</text>
+            <rect x="315" y="122" width="105" height="28" fill="#fff" stroke="#000" stroke-width="1.2" />
+            <text x="367" y="141" text-anchor="middle" font-family="Times New Roman, serif" font-size="14">Explanandum</text>
+            <polygon points="432,132 462,132 462,126 479,136 462,146 462,140 432,140" fill="#fff" stroke="#000" stroke-width="1.2" />
+            <text x="485" y="141" font-family="Times New Roman, serif" font-size="13.5">Accepted fact</text>
+        </svg>`;
+    }
+    return '';
+};
 export const renderBookBlock = (block, idx, actions) => {
     if (!block) return null;
 
@@ -137,6 +340,94 @@ export const renderBookBlock = (block, idx, actions) => {
     if (prefix === 'logic') {
         if (bType === 'logic-header') {
             return <div key={idx} className={`logic-running-header logic-header ${customClass}`} style={style} />;
+        }
+
+        if (bType === 'logic-footer') {
+            const rawVal = block.val || block.page || '';
+            const numMatch = String(rawVal).match(/\d+/);
+            const num = numMatch ? parseInt(numMatch[0], 10) : null;
+            const pageLabel = block.pageLabel || (num !== null ? (num <= 65 ? `Page ${num}` : `${num}`) : rawVal);
+            return (
+                <div key={idx} className={`book-footer univ-footer type-logic-footer logic-footer ${customClass}`} style={style}>
+                    <span className="footer-authors logic-footer-authors">{formatText(block.authors || 'By: Teklay G. (AkU), Adane T. (MU), and Zelalem M. (HMU)')}</span>
+                    <span className="footer-page logic-footer-page">{formatText(String(pageLabel))}</span>
+                </div>
+            );
+        }
+
+        if (bType === 'logic-cover' || bType === 'cover') {
+            return (
+                <div key={idx} className={`logic-cover-container ${customClass}`} style={style}>
+                    <div className="logic-cover-ministry">
+                        <div>{formatText(block.country || 'FEDERAL DEMOCRATIC REPUBLIC OF ETHIOPIA')}</div>
+                        <div>{formatText(block.ministry || 'MINISTRY OF SCIENCE AND HIGHER EDUCATION')}</div>
+                    </div>
+                    <div className="logic-cover-title-wrap">
+                        <div>{formatText(block.title || 'LOGIC AND CRITICAL THINKING')}</div>
+                        <div>{formatText(block.code || 'COURSE CODE: PHIL 1011')}</div>
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'title-page' || bType === 'logic-title-page') {
+            const list = Array.isArray(block.authors) ? block.authors : (Array.isArray(block.contributors) ? block.contributors : null);
+            return (
+                <div key={idx} className={`logic-title-container ${customClass}`} style={style}>
+                    {(block.main || block.title) && (
+                        <div className="logic-title-main">{formatText(block.main || block.title || '')}</div>
+                    )}
+                    {block.sub && <div className="logic-title-sub">{formatText(block.sub)}</div>}
+                    {list ? (
+                        <div className="logic-contributors">
+                            <div>{formatText(block.preparedLabel || 'PREPARED BY:')}</div>
+                            {list.map((a, aI) => <div key={aI}>{formatText(a)}</div>)}
+                        </div>
+                    ) : block.contributors ? (
+                        <div className="logic-contributors">{formatText(block.contributors)}</div>
+                    ) : null}
+                    {(block.date || block.location) && (
+                        <div className="logic-title-date-block">
+                            {block.date && <div>{formatText(block.date)}</div>}
+                            {block.location && <div>{formatText(block.location)}</div>}
+                        </div>
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'logic-org' || bType === 'organization') {
+            return (
+                <div key={idx} className={customClass} style={style}>
+                    <div className="logic-org-title">{formatText(block.title || 'ORGANIZATION OF THE MODULE:')}</div>
+                    <ol className="logic-org-list">
+                        {(block.items || []).map((it, oIdx) => (
+                            <li key={oIdx}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</li>
+                        ))}
+                    </ol>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'chapter-title' || bType === 'logic-chapter-header' || bType === 'chapter-header') {
+            if (block.number !== undefined && block.number !== null && block.number !== '') {
+                return (
+                    <div key={idx} className={`chapter-header ${customClass}`} style={style}>
+                        <span className="logic-chapter-num">CHAPTER {formatText(String(block.number))}</span>
+                        <span className="logic-chapter-title">{formatText(block.title || block.body || '')}</span>
+                        {renderAIExtension(block, actions)}
+                    </div>
+                );
+            }
+            return (
+                <div key={idx} className={`logic-section-banner ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
         }
 
         if (bType === 'header' || bType === 'logic-section-header') {
@@ -160,25 +451,50 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'logic-examples-pair' || bType === 'examples-pair') {
+        if (bType === 'logic-toc' || bType === 'toc') {
+            const entries = block.entries || block.items || [];
             return (
-                <div key={idx} className={`logic-examples-pair ${customClass}`} style={style}>
-                    {(block.columns || block.examples || []).map((col, cIdx) => (
-                        <div key={cIdx} className="logic-examples-col">
-                            {col.label && <span className="logic-example-label">{formatText(col.label)}</span>}
-                            {col.premises && Array.isArray(col.premises) && (
-                                <div className="book-argument-block logic-argument-block">
-                                    {col.premises.map((p, pI) => <div key={pI} className="book-argument-premise logic-argument-premise">{formatText(p)}</div>)}
-                                    <hr className="book-argument-line logic-argument-line" />
-                                    {col.conclusion && <div className="book-argument-conclusion logic-argument-conclusion">{formatText(col.conclusion)}</div>}
+                <div key={idx} className={customClass} style={style}>
+                    {block.title && <div className="logic-toc-title">{formatText(block.title)}</div>}
+                    <div className="logic-toc-container">
+                        {entries.map((entry, eIdx) => {
+                            const text = typeof entry === 'string' ? entry : (entry.text || entry.label || entry.title || '');
+                            const lvl = typeof entry === 'object' && entry !== null ? (entry.level || 0) : 0;
+                            const pg = typeof entry === 'object' && entry !== null ? (entry.page || '') : '';
+                            return (
+                                <div key={eIdx} className={`logic-toc-entry logic-toc-level-${lvl}`}>
+                                    <span className="logic-toc-text">{formatText(text)}</span>
+                                    <span className="logic-toc-dots"></span>
+                                    <span className="logic-toc-page">{formatText(String(pg))}</span>
                                 </div>
-                            )}
-                            {col.lines && Array.isArray(col.lines) && (
-                                <div className="logic-example-body">
-                                    {col.lines.map((l, lI) => <div key={lI}>{formatText(l)}</div>)}
-                                </div>
-                            )}
-                            {col.body && <div className="logic-example-body">{formatText(col.body)}</div>}
+                            );
+                        })}
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'bullet-list' || bType === 'logic-bullet-list') {
+            const items = block.items || [];
+            if (items.length >= 10 && items.every(it => String(typeof it === 'object' && it !== null ? it.text : it).trim().length <= 24)) {
+                return (
+                    <div key={idx} className={`logic-indicators-grid ${customClass}`} style={style}>
+                        {items.map((item, bIdx) => (
+                            <div key={bIdx}>{formatText(typeof item === 'object' && item !== null ? item.text : item)}</div>
+                        ))}
+                        {renderAIExtension(block, actions)}
+                    </div>
+                );
+            }
+            const logicCharMap = { 'arrow': '➢', 'diamond': '❖', 'check': '✓', 'dot': '•', 'star': '★', 'spade': '✦', 'pointer': '☞', 'dash': '-', 'default': '•' };
+            const bChar = block.char || logicCharMap[block.bullet] || logicCharMap['default'];
+            return (
+                <div key={idx} className={`logic-bullet-list ${customClass}`} style={style}>
+                    {items.map((text, bIdx) => (
+                        <div key={bIdx} className="logic-bullet-item">
+                            <div className="logic-bullet-char">{bChar}</div>
+                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
                         </div>
                     ))}
                     {renderAIExtension(block, actions)}
@@ -186,55 +502,59 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'logic-footer') {
-            const rawVal = block.val || block.page || '';
-            const numMatch = String(rawVal).match(/\d+/);
-            const num = numMatch ? parseInt(numMatch[0], 10) : null;
-            const pageLabel = block.pageLabel || (num !== null ? (num <= 65 ? `Page ${num}` : `${num}`) : rawVal);
+        if (bType === 'logic-grid' || bType === 'logic-indicators') {
+            const cols = block.columns || block.cols || 3;
             return (
-                <div key={idx} className={`book-footer univ-footer type-logic-footer logic-footer ${customClass}`} style={style}>
-                    {block.authors && <span className="footer-authors logic-footer-authors">{formatText(block.authors)}</span>}
-                    <span className="footer-page logic-footer-page">{formatText(String(pageLabel))}</span>
-                </div>
-            );
-        }
-
-        if (bType === 'title-page' || bType === 'logic-title-page') {
-            return (
-                <div key={idx} className={`logic-title-container ${customClass}`} style={style}>
-                    {block.main && <div className="logic-title-main">{formatText(block.main)}</div>}
-                    {block.sub && <div className="logic-title-sub">{formatText(block.sub)}</div>}
-                    {block.contributors && (
-                        <div className="logic-contributors">
-                            {Array.isArray(block.contributors)
-                                ? block.contributors.map((c, cI) => <div key={cI}>{formatText(c)}</div>)
-                                : formatText(block.contributors)}
-                        </div>
-                    )}
-                    {(block.date || block.location) && (
-                        <div className="logic-title-date-block">
-                            {block.date && <div>{formatText(block.date)}</div>}
-                            {block.location && <div>{formatText(block.location)}</div>}
-                        </div>
-                    )}
+                <div key={idx} className={customClass} style={style}>
+                    {block.title && <div className="logic-grid-title">{formatText(block.title)}</div>}
+                    <div className="logic-grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+                        {Array.isArray(block.headers) && block.headers.map((h, hIdx) => (
+                            <div key={`h-${hIdx}`} className="logic-grid-header">{formatText(h)}</div>
+                        ))}
+                        {(block.items || []).map((cell, cIdx) => (
+                            <div key={`c-${cIdx}`}>{formatText(typeof cell === 'object' && cell !== null ? cell.text : cell)}</div>
+                        ))}
+                    </div>
                     {renderAIExtension(block, actions)}
                 </div>
             );
         }
 
-        if (bType === 'logic-activity') {
+        if (bType === 'logic-activity' || bType === 'activity-box') {
             return (
                 <div key={idx} className={`logic-activity-box ${customClass}`} style={style}>
                     {(block.label || block.title) && (
                         <span className="logic-activity-label">{formatText(block.label || block.title)}</span>
                     )}
                     {block.body && <span>{formatText(block.body)}</span>}
+                    {Array.isArray(block.items) && (
+                        <div className="logic-bullet-list" style={{ margin: '6px 0 0 0', paddingLeft: '18px' }}>
+                            {block.items.map((it, iIdx) => (
+                                <div key={iIdx} className="logic-bullet-item" style={{ fontStyle: 'italic' }}>
+                                    <div className="logic-bullet-char">✓</div>
+                                    <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     {renderAIExtension(block, actions)}
                 </div>
             );
         }
 
-        if (bType === 'logic-note') {
+        if (bType === 'logic-callout' || bType === 'callout-box') {
+            return (
+                <div key={idx} className={`logic-callout-box ${customClass}`} style={style}>
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
+                        <div key={iIdx} style={{ marginTop: '4px' }}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'logic-note' || bType === 'note-box') {
             return (
                 <div key={idx} className={`logic-note-box ${customClass}`} style={style}>
                     <span className="logic-note-label">{formatText(block.label || 'Note:')}</span>
@@ -248,7 +568,7 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'logic-formula') {
+        if (bType === 'logic-formula' || bType === 'formula-box' || bType === 'equation') {
             const rawBody = String(block.body || block.text || '');
             const hasRule = /-{4,}/.test(rawBody);
             if (hasRule) {
@@ -274,7 +594,32 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'logic-quote') {
+        if (bType === 'logic-argument' || (Array.isArray(block.premises) && bType !== 'logic-examples-pair' && bType !== 'examples-pair')) {
+            return (
+                <div key={idx} className={`book-argument-block logic-argument-block ${customClass}`} style={style}>
+                    {(block.premises || []).map((p, pI) => (
+                        <div key={pI} className="book-argument-premise logic-argument-premise">{formatText(p)}</div>
+                    ))}
+                    <hr className={`book-argument-line logic-argument-line ${block.solidLine ? 'solid' : ''}`.trim()} />
+                    <div className="book-argument-conclusion logic-argument-conclusion">{formatText(block.conclusion || '')}</div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'logic-standard-form') {
+            return (
+                <div key={idx} className={`logic-standard-form ${customClass}`} style={style}>
+                    {(block.lines || block.items || []).map((l, lI) => (
+                        <div key={lI}>{formatText(typeof l === 'object' && l !== null ? l.text : l)}</div>
+                    ))}
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'logic-quote' || bType === 'quote') {
             return (
                 <div key={idx} className={`logic-quote-block ${customClass}`} style={style}>
                     {formatText(block.body || block.text || '')}
@@ -288,188 +633,16 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'logic-example') {
-            return (
-                <div key={idx} className={`book-block type-logic-example ${customClass}`} style={style}>
-                    <div>
-                        <span className="logic-example-label">{formatText(block.label || block.title || 'Example:')}</span>
-                    </div>
-                    {Array.isArray(block.lines) ? (
-                        <div className="logic-example-body">
-                            {block.lines.map((l, lI) => <div key={lI}>{formatText(l)}</div>)}
-                        </div>
-                    ) : block.body ? (
-                        <div className="logic-example-body">{formatText(block.body)}</div>
-                    ) : null}
-                    {renderAIExtension(block, actions)}
-                </div>
-            );
-        }
-
-        if (bType === 'logic-self-check') {
-            const lineCount = block.lines !== undefined ? block.lines : 2;
-            return (
-                <div key={idx} className={`book-block type-logic-self-check ${customClass}`} style={style}>
-                    <div className="logic-exercise-question">
-                        {block.number !== undefined && <b>{formatText(String(block.number))}. </b>}
-                        {formatText(block.question || block.body || '')}
-                    </div>
-                    {Array.from({ length: lineCount }).map((_, lIdx) => (
-                        <div key={lIdx} className="logic-exercise-line" />
-                    ))}
-                    {renderAIExtension(block, actions)}
-                </div>
-            );
-        }
-
-        if (bType === 'logic-reference' || bType === 'reference') {
-            return (
-                <div key={idx} className={`logic-reference-item ${customClass}`} style={style}>
-                    {formatText(block.body || block.text || '')}
-                    {renderAIExtension(block, actions)}
-                </div>
-            );
-        }
-
-        if (bType === 'logic-footnote' || bType === 'footnote') {
-            return (
-                <div key={idx} className={`logic-footnote ${customClass}`} style={style}>
-                    {block.number && <sup>{formatText(String(block.number))} </sup>}
-                    {formatText(block.body || block.text || '')}
-                </div>
-            );
-        }
-
-        if (bType === 'bullet-list' && Array.isArray(block.items) && block.items.length >= 10 &&
-            block.items.every(it => String(typeof it === 'object' && it !== null ? it.text : it).trim().length <= 24)) {
-            return (
-                <div key={idx} className={`logic-indicators-grid ${customClass}`} style={style}>
-                    {block.items.map((item, bIdx) => (
-                        <div key={bIdx}>{formatText(typeof item === 'object' && item !== null ? item.text : item)}</div>
-                    ))}
-                    {renderAIExtension(block, actions)}
-                </div>
-            );
-        }
-    }
-    // 00-dup. DISABLED duplicate Logic block (superseded by the first Logic block above). Safe to delete up to "// 00b. Global Affairs".
-    if (false && prefix === 'logic') {
-        if (bType === 'logic-header') {
-            return <div key={idx} className={`logic-header ${customClass}`} style={style} />;
-        }
-
-        if (bType === 'logic-footer') {
-            const rawVal = block.val || block.page || '';
-            const numMatch = String(rawVal).match(/\d+/);
-            const num = numMatch ? parseInt(numMatch[0], 10) : null;
-            const pageLabel = block.pageLabel || (num !== null ? (num <= 65 ? `Page ${num}` : `${num}`) : rawVal);
-            return (
-                <div key={idx} className={`book-footer univ-footer type-logic-footer logic-footer ${customClass}`} style={style}>
-                    {block.authors && <span className="footer-authors logic-footer-authors">{formatText(block.authors)}</span>}
-                    <span className="footer-page logic-footer-page">{formatText(String(pageLabel))}</span>
-                </div>
-            );
-        }
-
-        if (bType === 'title-page' || bType === 'logic-title-page') {
-            return (
-                <div key={idx} className={`logic-title-container ${customClass}`} style={style}>
-                    {block.main && <div className="logic-title-main">{formatText(block.main)}</div>}
-                    {block.sub && <div className="logic-title-sub">{formatText(block.sub)}</div>}
-                    {block.contributors && (
-                        <div className="logic-contributors">
-                            {Array.isArray(block.contributors)
-                                ? block.contributors.map((c, cI) => <div key={cI}>{formatText(c)}</div>)
-                                : formatText(block.contributors)}
-                        </div>
-                    )}
-                    {(block.date || block.location) && (
-                        <div className="logic-title-date-block">
-                            {block.date && <div>{formatText(block.date)}</div>}
-                            {block.location && <div>{formatText(block.location)}</div>}
-                        </div>
-                    )}
-                    {renderAIExtension(block, actions)}
-                </div>
-            );
-        }
-
-        if (bType === 'logic-activity') {
-            return (
-                <div key={idx} className={`logic-activity-box ${customClass}`} style={style}>
-                    {(block.label || block.title) && (
-                        <span className="logic-activity-label">{formatText(block.label || block.title)}</span>
-                    )}
-                    {block.body && <span>{formatText(block.body)}</span>}
-                    {renderAIExtension(block, actions)}
-                </div>
-            );
-        }
-
-        if (bType === 'logic-note') {
-            return (
-                <div key={idx} className={`logic-note-box ${customClass}`} style={style}>
-                    <span className="logic-note-label">{formatText(block.label || 'Note:')}</span>
-                    <div className="logic-note-body">
-                        {Array.isArray(block.lines)
-                            ? block.lines.map((l, lI) => <div key={lI}>{formatText(l)}</div>)
-                            : formatText(block.body || block.text || '')}
-                    </div>
-                    {renderAIExtension(block, actions)}
-                </div>
-            );
-        }
-
-        if (bType === 'logic-formula') {
-            const rawBody = String(block.body || block.text || '');
-            const hasRule = /-{4,}/.test(rawBody);
-            if (hasRule) {
-                const parts = rawBody.split(/-{4,}/);
-                const preLines = parts[0].trim().split(/\n|(?<=\.)\s+/).map(s => s.trim()).filter(Boolean);
-                const conLines = (parts[1] || '').trim().split(/\n|(?<=\.)\s+/).map(s => s.trim()).filter(Boolean);
-                return (
-                    <div key={idx} className={`logic-formula-box ${customClass}`} style={style}>
-                        <div style={{ textAlign: 'left', display: 'inline-block' }}>
-                            {preLines.map((l, lI) => <div key={`p-${lI}`}>{formatText(l)}</div>)}
-                            <hr className="logic-argument-line" />
-                            {conLines.map((l, lI) => <div key={`c-${lI}`}>{formatText(l)}</div>)}
-                        </div>
-                        {renderAIExtension(block, actions)}
-                    </div>
-                );
-            }
-            return (
-                <div key={idx} className={`logic-formula-box ${customClass}`} style={style}>
-                    {formatText(rawBody)}
-                    {renderAIExtension(block, actions)}
-                </div>
-            );
-        }
-
-        if (bType === 'logic-quote') {
-            return (
-                <div key={idx} className={`logic-quote-block ${customClass}`} style={style}>
-                    {formatText(block.body || block.text || '')}
-                    {(block.author || block.citation) && (
-                        <div style={{ textAlign: 'right', fontStyle: 'normal', marginTop: '4px' }}>
-                            {formatText(block.author || block.citation)}
-                        </div>
-                    )}
-                    {renderAIExtension(block, actions)}
-                </div>
-            );
-        }
-
-        if (bType === 'logic-examples-pair' || bType === 'examples-pair') {
+        if (bType === 'logic-examples-pair' || bType === 'logic-argument-pair' || bType === 'examples-pair') {
             return (
                 <div key={idx} className={`logic-examples-pair ${customClass}`} style={style}>
                     {(block.columns || block.examples || []).map((col, cIdx) => (
                         <div key={cIdx} className="logic-examples-col">
-                            {col.label && <span className="logic-example-label">{formatText(col.label)}</span>}
+                            {(col.label || col.title) && <span className="logic-example-label">{formatText(col.label || col.title)}</span>}
                             {col.premises && Array.isArray(col.premises) && (
                                 <div className="book-argument-block logic-argument-block">
                                     {col.premises.map((p, pI) => <div key={pI} className="book-argument-premise logic-argument-premise">{formatText(p)}</div>)}
-                                    <hr className="book-argument-line logic-argument-line" />
+                                    <hr className={`book-argument-line logic-argument-line ${col.solidLine ? 'solid' : ''}`.trim()} />
                                     {col.conclusion && <div className="book-argument-conclusion logic-argument-conclusion">{formatText(col.conclusion)}</div>}
                                 </div>
                             )}
@@ -486,7 +659,7 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'logic-example') {
+        if (bType === 'logic-example' || bType === 'example') {
             return (
                 <div key={idx} className={`book-block type-logic-example ${customClass}`} style={style}>
                     <div>
@@ -504,7 +677,7 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'logic-self-check') {
+        if (bType === 'logic-self-check' || bType === 'self-check') {
             const lineCount = block.lines !== undefined ? block.lines : 2;
             return (
                 <div key={idx} className={`book-block type-logic-self-check ${customClass}`} style={style}>
@@ -520,7 +693,11 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'logic-reference' || bType === 'reference') {
+        if (bType === 'logic-divider' || bType === 'divider') {
+            return <div key={idx} className={`logic-divider ${customClass}`} style={style} />;
+        }
+
+        if (bType === 'logic-reference' || bType === 'reference-item' || bType === 'reference') {
             return (
                 <div key={idx} className={`logic-reference-item ${customClass}`} style={style}>
                     {formatText(block.body || block.text || '')}
@@ -538,13 +715,108 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'bullet-list' && Array.isArray(block.items) && block.items.length >= 10 &&
-            block.items.every(it => String(typeof it === 'object' && it !== null ? it.text : it).trim().length <= 24)) {
+        if (bType === 'logic-table' || bType === 'table' || (Array.isArray(block.rows) && bType !== 'logic-venn' && bType !== 'venn-diagram')) {
             return (
-                <div key={idx} className={`logic-indicators-grid ${customClass}`} style={style}>
-                    {block.items.map((item, bIdx) => (
-                        <div key={bIdx}>{formatText(typeof item === 'object' && item !== null ? item.text : item)}</div>
-                    ))}
+                <div key={idx} className={customClass} style={style}>
+                    {(block.caption || block.title) && (
+                        <div className="logic-table-caption">{formatText(block.caption || block.title)}</div>
+                    )}
+                    <table className={`logic-table ${block.fullWidth ? 'full-width' : ''} ${block.tableClass || ''}`.trim()}>
+                        <tbody>
+                            {(block.rows || []).map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                    {Array.isArray(row) && row.map((c, cIdx) => {
+                                        const isHeader = (rIdx === 0 && block.headerStyle !== false);
+                                        const Tag = isHeader ? 'th' : 'td';
+                                        const content = typeof c === 'object' && c !== null ? c.text : c;
+                                        const cellStyle = typeof c === 'object' && c !== null && c.align ? { textAlign: c.align } : {};
+                                        return (
+                                            <Tag key={cIdx} colSpan={c?.colSpan} rowSpan={c?.rowSpan} style={cellStyle}>
+                                                {formatText(content)}
+                                            </Tag>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'logic-venn' || bType === 'venn-diagram') {
+            return (
+                <div key={idx} className={`logic-venn-container ${customClass}`} style={style}>
+                    {Array.isArray(block.rows) ? (
+                        <table className="logic-venn-table">
+                            <thead>
+                                <tr>
+                                    <th>{formatText(block.leftHeader || 'Given statement form')}</th>
+                                    <th></th>
+                                    <th>{formatText(block.rightHeader || 'Result')}</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {block.rows.map((r, rIdx) => (
+                                    <tr key={rIdx}>
+                                        <td className="prop-cell">{formatText(r.leftProp || '')}</td>
+                                        <td>{renderSafeLogicSvg(buildLogicVennSvg({ ...(r.left || {}), compact: true, useAB: true }, `${idx}-l-${rIdx}`), '145px')}</td>
+                                        <td className="prop-cell">{formatText(r.rightProp || '')}</td>
+                                        <td>{renderSafeLogicSvg(buildLogicVennSvg({ ...(r.right || {}), compact: true, useAB: true }, `${idx}-r-${rIdx}`), '145px')}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    ) : block.svgCode ? (
+                        <DynamicImage svgCode={block.svgCode} alt={block.caption || 'Venn diagram'} bookTitle={effectiveBookTitle} />
+                    ) : block.url ? (
+                        <DynamicImage src={block.url} alt={block.caption || 'Venn diagram'} bookTitle={effectiveBookTitle} />
+                    ) : (block.proposition || block.label) ? (
+                        <div className="logic-venn-row">
+                            <div className="logic-venn-prop">{formatText(block.proposition || block.label)}</div>
+                            <div>{renderSafeLogicSvg(buildLogicVennSvg(block, `s-${idx}`), block.compact ? '145px' : '175px')}</div>
+                        </div>
+                    ) : (
+                        renderSafeLogicSvg(buildLogicVennSvg(block, `s-${idx}`), block.compact ? '145px' : '175px')
+                    )}
+                    {block.caption && (
+                        <div style={{ fontStyle: 'italic', fontSize: '13.5px', marginTop: '6px' }}>{formatText(block.caption)}</div>
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'logic-square' || bType === 'square-of-opposition') {
+            const isModern = String(block.variant || 'traditional').toLowerCase().includes('modern') || String(block.variant || '').toLowerCase().includes('boolean');
+            return (
+                <div key={idx} className={`logic-square-container ${customClass}`} style={style}>
+                    {block.svgCode ? (
+                        <DynamicImage svgCode={block.svgCode} alt="Square of opposition" bookTitle={effectiveBookTitle} />
+                    ) : block.url ? (
+                        <DynamicImage src={block.url} alt="Square of opposition" bookTitle={effectiveBookTitle} />
+                    ) : (
+                        renderSafeLogicSvg(buildLogicSquareSvg(block.variant || 'traditional'), isModern ? '420px' : '460px')
+                    )}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'logic-diagram') {
+            const diagSvg = buildLogicDiagramSvg(block.variant);
+            const maxW = block.variant === 'conditional' ? '480px' : '560px';
+            return (
+                <div key={idx} className={`logic-diagram-container ${customClass}`} style={style}>
+                    {block.svgCode ? (
+                        <DynamicImage svgCode={block.svgCode} alt="Logic diagram" bookTitle={effectiveBookTitle} />
+                    ) : block.url ? (
+                        <DynamicImage src={block.url} alt="Logic diagram" bookTitle={effectiveBookTitle} />
+                    ) : diagSvg ? (
+                        renderSafeLogicSvg(diagSvg, maxW)
+                    ) : null}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -1934,7 +2206,7 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'emte-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+        if (bType !== 'emte-cover' && bType !== 'cover' && (bType === 'emte-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode)) {
             const imgUrl = block.url || block.src || block.imageUrl || block.img;
             const captionText = block.caption || block.title || '';
             const figStyle = { ...style };
@@ -2130,7 +2402,7 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'mced-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+        if (bType !== 'mced-cover' && bType !== 'cover' && (bType === 'mced-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode)) {
             const imgUrl = block.url || block.src || block.imageUrl || block.img;
             const captionText = block.caption || block.title || '';
             const figStyle = { ...style };
@@ -2358,7 +2630,7 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'geog-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+        if (bType !== 'geog-cover' && bType !== 'cover' && (bType === 'geog-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode)) {
             const imgUrl = block.url || block.src || block.imageUrl || block.img;
             const captionText = block.caption || block.title || '';
             const figStyle = { ...style };
@@ -3701,7 +3973,7 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'chem-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode) {
+        if (bType !== 'chem-cover' && bType !== 'cover' && (bType === 'chem-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode)) {
             const imgUrl = block.url || block.src || block.imageUrl || block.img;
             const captionText = block.caption || block.title || '';
             const figStyle = { ...style };
