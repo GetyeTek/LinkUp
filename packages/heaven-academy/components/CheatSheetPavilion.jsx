@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { supabase, getCachedBookCover, usePlatform } from '@linkup-platform/sdk-core';
+import { supabase, getCachedBookCover, usePlatform, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
 import CheatSheetViewer from './CheatSheetViewer.jsx';
 import './CheatSheetPavilion.css';
 const svgToDataUri = (svg) => {
@@ -10,7 +10,7 @@ const svgToDataUri = (svg) => {
 };
 
 const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
-    const { theme, t } = usePlatform();
+    const { theme, t, user: userProfile } = usePlatform();
     const isLight = theme === 'light';
 
     useEffect(() => {
@@ -67,6 +67,20 @@ const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
         }
     };
 
+    const visibleCourses = useMemo(
+        () => courses.filter(c => isCourseEnrolled(userProfile, c.course_code)),
+        [courses, userProfile?.enrolled_courses]
+    );
+    const hasHiddenCourses = courses.length > visibleCourses.length;
+    const hiddenSearchMatch = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q || selectedCourse) return null;
+        return courses.find(c =>
+            !isCourseEnrolled(userProfile, c.course_code) &&
+            (`${c.course_code || ''} ${c.course_code.replace(/_/g, ' ')} ${c.title || ''} ${c.book_title || ''}`.toLowerCase().includes(q))
+        ) || null;
+    }, [courses, searchQuery, selectedCourse, userProfile?.enrolled_courses]);
+
     const isDictionaryView = filterType === 'glossary' || Boolean(searchQuery.trim());
 
     // Hybrid search display: keep Dictionary per-page; bundle multi-hit sibling matches into 1 clean Section card
@@ -104,12 +118,14 @@ const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
                 }
             }
         });
-        return ordered.map((item) => ({
-            ...item,
-            is_locked: item._isGrouped ? item._allLocked : item.is_locked,
-            book_pages: Array.from(item._pagesSet).sort((a, b) => a - b)
-        }));
-    }, [searchResults, filterType]);
+        return ordered
+            .filter(item => isCourseEnrolled(userProfile, item.course_code))
+            .map((item) => ({
+                ...item,
+                is_locked: item._isGrouped ? item._allLocked : item.is_locked,
+                book_pages: Array.from(item._pagesSet).sort((a, b) => a - b)
+            }));
+    }, [searchResults, filterType, userProfile?.enrolled_courses]);
 
     // Debounced metadata & Dictionary search
     useEffect(() => {
@@ -237,6 +253,32 @@ const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
                                     ? `${displaySearchResults.length} Dictionary ${displaySearchResults.length === 1 ? 'entry' : 'entries'}`
                                     : `${displaySearchResults.length} matching ${displaySearchResults.length === 1 ? 'result' : 'results'}`}
                         </span>
+                        {hiddenSearchMatch && (
+                            <div style={{
+                                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+                                background: 'var(--surface-dark)', border: '1px solid rgba(66, 215, 184, 0.4)',
+                                borderRadius: '14px', padding: '12px 14px', marginBottom: '0.85rem'
+                            }}>
+                                <div style={{ minWidth: 0 }}>
+                                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--accent-teal)' }}>
+                                        {t('course_tip_hidden_title', 'Looking for {course}?').replace('{course}', hiddenSearchMatch.title || hiddenSearchMatch.course_code.replace(/_/g, ' '))}
+                                    </div>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary-dark)', marginTop: '2px' }}>
+                                        {t('course_tip_hidden_desc', "{course} isn't active in your semester courses yet.").replace('{course}', hiddenSearchMatch.title || hiddenSearchMatch.course_code.replace(/_/g, ' '))}
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => { onClose?.(); openCourseSettings(); }}
+                                    style={{
+                                        background: 'var(--accent-teal)', color: '#0c0c0c', border: 'none', borderRadius: '99px',
+                                        padding: '8px 12px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0
+                                    }}
+                                >
+                                    {t('course_tip_hidden_cta', 'Adjust in Settings')}
+                                </button>
+                            </div>
+                        )}
                         {searching ? (
                             <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--accent-teal)' }}>
                                 <i className="fas fa-circle-notch fa-spin fa-lg"></i>
@@ -358,7 +400,21 @@ const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
                     </>
                 ) : (
                     <>
-                        <span className="csp-section-tag">Visual Quick Reference</span>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                            <span className="csp-section-tag" style={{ margin: 0 }}>Visual Quick Reference</span>
+                            {hasHiddenCourses && (
+                                <button
+                                    type="button"
+                                    onClick={() => { onClose?.(); openCourseSettings(); }}
+                                    style={{
+                                        background: 'none', border: 'none', color: 'var(--accent-teal)',
+                                        fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px'
+                                    }}
+                                >
+                                    <i className="fas fa-sliders"></i> {t('course_tip_manage', 'Manage Courses')}
+                                </button>
+                            )}
+                        </div>
                         {loadingCourses ? (
                             <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--accent-teal)' }}>
                                 <i className="fas fa-circle-notch fa-spin fa-2x"></i>
@@ -368,13 +424,26 @@ const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
                                 <i className="fas fa-triangle-exclamation" style={{ color: '#fb7185' }}></i>
                                 <p>{coursesError}</p>
                             </div>
-                        ) : courses.length === 0 ? (
+                        ) : visibleCourses.length === 0 ? (
                             <div className="csp-empty">
                                 <i className="fas fa-layer-group"></i>
-                                <p>No cheat sheets available yet. New visual study sheets will appear here as courses are added.</p>
+                                <p>{hasHiddenCourses ? t('course_tip_empty_enrolled', 'No materials found in your active courses yet.') : 'No cheat sheets available yet. New visual study sheets will appear here as courses are added.'}</p>
+                                {hasHiddenCourses && (
+                                    <button
+                                        type="button"
+                                        onClick={() => { onClose?.(); openCourseSettings(); }}
+                                        style={{
+                                            marginTop: '10px', background: 'rgba(66, 215, 184, 0.14)', color: 'var(--accent-teal)',
+                                            border: '1px solid rgba(66, 215, 184, 0.4)', borderRadius: '99px', padding: '8px 16px',
+                                            fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer'
+                                        }}
+                                    >
+                                        {t('course_tip_manage', 'Manage Courses')}
+                                    </button>
+                                )}
                             </div>
                         ) : (
-                            courses.map((course) => {
+                            visibleCourses.map((course) => {
                                 const codeWithSpace = course.course_code.replace(/_/g, ' ');
                                 const cover = course.cover_url || getCachedBookCover(codeWithSpace) || getCachedBookCover(course.course_code) || getCachedBookCover(course.book_title || course.title);
                                 return (
