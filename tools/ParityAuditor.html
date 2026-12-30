@@ -1,0 +1,2806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>PDF Parity Auditor</title>
+    <style>
+        :root {
+            --bg: #080b10;
+            --surface: #0f141c;
+            --surface-2: #161d27;
+            --border: rgba(255, 255, 255, 0.08);
+            --border-strong: rgba(255, 255, 255, 0.14);
+            --teal: #42e6c5;
+            --teal-soft: rgba(66, 230, 197, 0.12);
+            --emerald: #34d399;
+            --amber: #fbbf24;
+            --rose: #fb7185;
+            --cyan: #67e8f9;
+            --indigo: #818cf8;
+            --text: #eef2f7;
+            --muted: #94a3b8;
+            --dim: #64748b;
+        }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            padding: 12px 12px calc(92px + env(safe-area-inset-bottom, 0px));
+            max-width: 1024px;
+            margin: 0 auto;
+        }
+        h1, h2, h3, p { margin: 0; }
+        .hidden { display: none !important; }
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 14px;
+        }
+        .panel-inner {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 10px 12px;
+        }
+        .field {
+            width: 100%;
+            background: var(--bg);
+            border: 1px solid var(--border-strong);
+            color: #f1f5f9;
+            border-radius: 10px;
+            padding: 9px 10px;
+            font-size: 12px;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+        .field:focus { border-color: var(--teal); }
+        textarea.field { resize: vertical; line-height: 1.45; }
+        .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+        .btn {
+            border: 1px solid var(--border-strong);
+            background: #1a2331;
+            color: var(--text);
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: opacity 0.15s ease, transform 0.1s ease;
+        }
+        .btn:active { transform: scale(0.98); }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .btn-teal {
+            background: var(--teal);
+            color: #06211c;
+            border-color: transparent;
+        }
+        .btn-emerald {
+            background: var(--emerald);
+            color: #052e16;
+            border-color: transparent;
+        }
+        .btn-amber {
+            background: rgba(251, 191, 36, 0.16);
+            color: var(--amber);
+            border-color: rgba(251, 191, 36, 0.4);
+        }
+        .btn-rose {
+            background: #e11d48;
+            color: #fff;
+            border-color: transparent;
+        }
+        .btn-indigo {
+            background: rgba(129, 140, 248, 0.16);
+            color: #c7d2fe;
+            border-color: rgba(129, 140, 248, 0.35);
+        }
+        .btn-sm { padding: 5px 9px; font-size: 11px; border-radius: 8px; }
+        .btn-launch {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 14px;
+            font-size: 14px;
+            font-weight: 900;
+            color: #041b17;
+            cursor: pointer;
+            background: linear-gradient(95deg, #42e6c5, #5eead4 55%, #94a3ff);
+            box-shadow: 0 8px 24px rgba(66, 230, 197, 0.22);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .btn-launch:active { transform: scale(0.99); }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 700;
+            border: 1px solid var(--border-strong);
+            background: #17202e;
+            color: #cbd5e1;
+            white-space: nowrap;
+        }
+        .badge-teal { background: rgba(66,230,197,0.12); color: var(--teal); border-color: rgba(66,230,197,0.35); }
+        .badge-emerald { background: rgba(52,211,153,0.12); color: var(--emerald); border-color: rgba(52,211,153,0.35); }
+        .badge-amber { background: rgba(251,191,36,0.14); color: var(--amber); border-color: rgba(251,191,36,0.35); }
+        .badge-rose { background: rgba(251,113,133,0.14); color: var(--rose); border-color: rgba(251,113,133,0.38); }
+        .badge-cyan { background: rgba(103,232,249,0.12); color: var(--cyan); border-color: rgba(103,232,249,0.35); }
+
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding-bottom: 10px;
+            margin-bottom: 14px;
+            border-bottom: 1px solid var(--border-strong);
+        }
+        .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .brand-icon {
+            width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center; font-size: 18px;
+            background: var(--teal-soft); border: 1px solid rgba(66,230,197,0.32);
+        }
+        .brand h1 { font-size: 16px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .brand p { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .stack > * + * { margin-top: 12px; }
+        .stack-sm > * + * { margin-top: 8px; }
+        .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .grid-2 { display: grid; grid-template-columns: 1fr; gap: 8px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+        .grid-5 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+        .fleet-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+        @media (min-width: 600px) {
+            .grid-2 { grid-template-columns: repeat(2, 1fr); }
+            .grid-3 { grid-template-columns: repeat(3, 1fr); }
+            .grid-5 { grid-template-columns: repeat(3, 1fr); }
+            .fleet-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (min-width: 900px) {
+            .grid-5 { grid-template-columns: repeat(5, 1fr); }
+            .fleet-grid { grid-template-columns: repeat(3, 1fr); }
+        }
+
+        .section-title { font-size: 12px; font-weight: 800; color: var(--teal); letter-spacing: 0.05em; text-transform: uppercase; }
+        .hint { font-size: 10.5px; color: var(--dim); line-height: 1.35; }
+        .label { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+        .toggle-row {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; cursor: pointer;
+            font-size: 12px;
+        }
+        .toggle-row input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--teal); flex-shrink: 0; }
+        .progress-track { width: 100%; height: 8px; border-radius: 999px; background: #1c2432; overflow: hidden; }
+        .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #42e6c5, #818cf8); transition: width 0.3s ease; }
+
+        .course-row {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+            padding: 10px 11px; border-radius: 12px; border: 1px solid var(--border);
+            background: rgba(0,0,0,0.35); font-size: 12px;
+        }
+        .course-row.is-done { opacity: 0.65; border-color: rgba(52,211,153,0.28); }
+        .course-row.is-skipped { opacity: 0.5; border-style: dashed; }
+        .course-num {
+            width: 22px; height: 22px; border-radius: 999px; flex-shrink: 0;
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 10px; font-weight: 800; background: #1e293b; color: #cbd5e1;
+        }
+        .course-row.is-done .course-num { background: rgba(52,211,153,0.16); color: var(--emerald); border: 1px solid rgba(52,211,153,0.4); }
+
+        #terminal {
+            width: 100%; height: 230px; margin: 0;
+            background: rgba(0,0,0,0.92); border: 1px solid var(--border-strong); border-radius: 12px;
+            padding: 10px 12px; font-size: 11px; line-height: 1.5; color: #4ade80;
+            overflow-y: auto; white-space: pre-wrap; word-break: break-word; user-select: text;
+        }
+        .log-teal { color: var(--teal); }
+        .log-emerald { color: var(--emerald); }
+        .log-amber { color: var(--amber); }
+        .log-rose { color: var(--rose); }
+        .log-cyan { color: var(--cyan); }
+        .log-muted { color: var(--muted); }
+
+        .worker-card {
+            background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+            padding: 11px; cursor: pointer; transition: border-color 0.15s ease;
+        }
+        .worker-card:hover { border-color: rgba(66,230,197,0.5); }
+        .pulse-dot {
+            width: 8px; height: 8px; border-radius: 999px; background: var(--teal); display: inline-block;
+            animation: pulseDot 1.4s ease-in-out infinite;
+        }
+        @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+        .bottom-nav {
+            position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+            background: rgba(11, 15, 22, 0.94);
+            backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+            border-top: 1px solid var(--border-strong);
+            padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+        }
+        .bottom-nav-inner {
+            max-width: 600px; margin: 0 auto;
+            display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px;
+        }
+        .deck-tab-btn {
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+            padding: 6px 2px; border-radius: 12px; font-size: 10px; font-weight: 700;
+            color: #8b99ad; background: transparent; border: 1px solid transparent; cursor: pointer;
+        }
+        .deck-tab-btn .tab-icon { font-size: 16px; line-height: 1.1; }
+        .deck-tab-btn.is-active {
+            color: var(--teal); background: var(--teal-soft); border-color: rgba(66,230,197,0.28);
+        }
+
+        .overlay-backdrop {
+            position: fixed; inset: 0; z-index: 60;
+            background: rgba(0,0,0,0.88); backdrop-filter: blur(6px);
+            display: flex; align-items: center; justify-content: center; padding: 12px;
+        }
+        .modal-card {
+            width: 100%; max-width: 880px; max-height: 88vh;
+            background: var(--surface); border: 1px solid var(--border-strong); border-radius: 16px;
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        .modal-head {
+            padding: 12px 14px; border-bottom: 1px solid var(--border);
+            background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        }
+        .modal-sub {
+            padding: 8px 14px; border-bottom: 1px solid var(--border);
+            background: rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+            font-size: 11px; color: var(--muted);
+        }
+        .modal-body { padding: 12px 14px; overflow-y: auto; flex: 1; }
+        .stream-pre {
+            width: 100%; min-height: 260px; margin: 0;
+            background: rgba(0,0,0,0.78); border: 1px solid var(--border); border-radius: 12px;
+            padding: 10px 12px; font-size: 11px; line-height: 1.5; color: #e2e8f0;
+            white-space: pre-wrap; word-break: break-word; overflow-y: auto; user-select: text;
+        }
+        .night-curtain {
+            position: fixed; inset: 0; z-index: 100; background: #000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; padding: 24px; user-select: none;
+        }
+        .scroll-list { max-height: 360px; overflow-y: auto; padding-right: 2px; }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: #263040; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="brand">
+            <div class="brand-icon">🩺</div>
+            <div style="min-width:0;">
+                <h1>PDF Parity Auditor</h1>
+                <p>Full PDF vs Supabase vs Registry • Auto-Push • Backup &amp; Undo</p>
+            </div>
+        </div>
+        <div class="row" style="flex-wrap:nowrap;">
+            <span id="factory-badge" class="badge">Idle</span>
+            <button id="btn-emergency-abort" type="button" class="btn btn-rose btn-sm hidden">🛑 Stop</button>
+        </div>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- DECK 1: MISSION CONTROL                                             -->
+    <!-- =================================================================== -->
+    <section id="deck-mission" class="deck-pane stack">
+        <div class="panel stack">
+            <div class="between">
+                <div>
+                    <h2 style="font-size:14px; font-weight:800; color:#fff;">⚡ Parity Audit Engine</h2>
+                    <p class="hint" style="margin-top:2px;">1 Book per Chat • Warm Session Reuse • Global Fixes → Page Fixes</p>
+                </div>
+                <div class="row mono">
+                    <span id="stat-books" class="badge badge-teal">0 Books</span>
+                    <span id="stat-db-ops" class="badge badge-emerald">0 DB</span>
+                    <span id="stat-reg-ops" class="badge badge-amber">0 Reg</span>
+                    <span id="stat-active" class="badge badge-cyan">0 Active</span>
+                </div>
+            </div>
+
+            <div class="panel-inner stack-sm">
+                <div class="between" style="font-size:12px;">
+                    <span id="label-course-prog" style="color:#cbd5e1;">Queue: Ready</span>
+                    <span id="label-batch-prog" class="mono" style="color:var(--teal); font-weight:800;">0 / 0 Books</span>
+                </div>
+                <div class="progress-track"><div id="bar-prog" class="progress-fill"></div></div>
+            </div>
+
+            <button id="btn-master-launch" type="button" class="btn-launch">
+                <span>🚀</span><span>Launch Parity Auditor</span>
+            </button>
+
+            <div class="grid-2">
+                <label class="toggle-row">
+                    <div>
+                        <div style="font-weight:700; color:#e2e8f0;">☁️ Auto-Push Fixes Live</div>
+                        <div class="hint">Backs up old data first, then patches Supabase immediately</div>
+                    </div>
+                    <input type="checkbox" id="check-auto-push" checked>
+                </label>
+                <label class="toggle-row">
+                    <div>
+                        <div style="font-weight:700; color:#e2e8f0;">☀️ Keep Screen Awake</div>
+                        <div class="hint">Prevents Android timer throttling during long runs</div>
+                    </div>
+                    <input type="checkbox" id="check-keep-awake" checked>
+                </label>
+            </div>
+
+            <div class="panel-inner between">
+                <label class="row" style="cursor:pointer; flex:1; min-width:0;">
+                    <input type="checkbox" id="check-night-dimmer" style="width:17px; height:17px; accent-color:var(--indigo);">
+                    <div style="min-width:0;">
+                        <div style="font-size:12px; font-weight:700; color:#c7d2fe;">🌙 OLED Night Dimmer</div>
+                        <div class="hint">1% brightness black shield for overnight runs</div>
+                    </div>
+                </label>
+                <button id="btn-dim-now" type="button" class="btn btn-indigo btn-sm">Dim</button>
+            </div>
+
+            <div id="overlay-perm-banner" class="hidden panel-inner between" style="border-color:rgba(251,191,36,0.45); background:rgba(251,191,36,0.08);">
+                <span style="font-size:11.5px; color:var(--amber);">⚠️ Allow "Display over other apps" for background stability &amp; Night Dimmer.</span>
+                <button id="btn-grant-overlay" type="button" class="btn btn-amber btn-sm">Grant</button>
+            </div>
+        </div>
+
+        <div class="stack-sm">
+            <div class="between" style="padding:0 2px;">
+                <span class="section-title">Warm Session Fleet • Tap Card to Stream</span>
+                <span id="fleet-note" class="hint mono">1 Worker</span>
+            </div>
+            <div id="worker-cards-grid" class="fleet-grid">
+                <div class="panel hint" style="text-align:center; padding:18px; grid-column:1/-1;">Workers appear here once launched</div>
+            </div>
+        </div>
+
+        <div class="stack-sm">
+            <div class="between" style="padding:0 2px;">
+                <span class="section-title" style="color:var(--muted);">📋 Audit Terminal</span>
+                <div class="row">
+                    <button id="btn-copy-logs" type="button" class="btn btn-sm">Copy Logs</button>
+                    <label class="row hint" style="cursor:pointer; gap:4px;">
+                        <input type="checkbox" id="check-auto-scroll" checked style="accent-color:var(--teal);">
+                        <span>Auto</span>
+                    </label>
+                    <button id="btn-clear-logs" type="button" class="btn btn-sm">Clear</button>
+                </div>
+            </div>
+            <pre id="terminal" class="mono">System ready. Configure Supabase in Fleet, paste Registry.jsx if patching engine code, scan PDFs in Courses, then Launch.</pre>
+        </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- DECK 2: COURSES & PDF QUEUE                                         -->
+    <!-- =================================================================== -->
+    <section id="deck-courses" class="deck-pane stack hidden">
+        <div class="panel stack">
+            <div class="between">
+                <div>
+                    <h2 class="section-title">PDF Discovery &amp; Course Queue</h2>
+                    <p class="hint" style="margin-top:2px;">Matches PDFs in <span class="mono" style="color:var(--teal);" id="pdf-root-lbl">/storage/emulated/0/Download/Modules/All</span> against Supabase <span class="mono">books</span>.</p>
+                </div>
+                <div class="row">
+                    <button id="btn-discover" type="button" class="btn btn-teal btn-sm">🔍 Scan &amp; Match PDFs</button>
+                    <button id="btn-enable-all" type="button" class="btn btn-sm">Enable All</button>
+                    <button id="btn-reset-done" type="button" class="btn btn-sm">Reset Done</button>
+                </div>
+            </div>
+
+            <div class="row" style="font-size:11px;">
+                <span id="queue-summary" class="badge">0 matched</span>
+                <span id="skipped-summary" class="badge badge-amber">0 skipped</span>
+            </div>
+
+            <div id="course-queue-list" class="stack-sm scroll-list">
+                <div class="panel-inner hint" style="text-align:center; padding:18px;">Tap <strong>Scan &amp; Match PDFs</strong> after saving Supabase credentials in Fleet.</div>
+            </div>
+        </div>
+
+        <div class="panel stack-sm">
+            <div class="between">
+                <h2 class="section-title" style="color:var(--amber);">Skipped Unrecognized / Test PDFs</h2>
+                <span class="hint">Ignored automatically (e.g. Programming.pdf, Combined_First_15_Pages.pdf)</span>
+            </div>
+            <div id="skipped-pdf-list" class="row">
+                <span class="hint">None scanned yet.</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- DECK 3: REGISTRY.JSX WORKSPACE                                      -->
+    <!-- =================================================================== -->
+    <section id="deck-registry" class="deck-pane stack hidden">
+        <div class="panel stack">
+            <div class="between">
+                <div>
+                    <h2 class="section-title">Registry.jsx Workspace (No IDE Hopping)</h2>
+                    <p class="hint" style="margin-top:2px;">Paste your live <span class="mono">Registry.jsx</span> once. Patches update this copy safely with backups.</p>
+                </div>
+                <div class="row">
+                    <span id="reg-status-badge" class="badge">Empty</span>
+                    <span id="reg-patch-badge" class="badge badge-amber">0 patches</span>
+                </div>
+            </div>
+
+            <div class="row">
+                <button id="btn-reg-load-file" type="button" class="btn btn-sm">📂 Load from Path</button>
+                <button id="btn-reg-pull-ide" type="button" class="btn btn-sm">⬇️ Pull from IDE</button>
+                <button id="btn-reg-copy" type="button" class="btn btn-teal btn-sm">📋 Copy Updated</button>
+                <button id="btn-reg-save-file" type="button" class="btn btn-emerald btn-sm">💾 Save to Disk</button>
+                <button id="btn-reg-restore-bak" type="button" class="btn btn-amber btn-sm">↩ Undo Last</button>
+            </div>
+
+            <div>
+                <label class="label">Optional Local Registry File Path (for Load/Save)</label>
+                <input id="input-reg-path" type="text" class="field mono" placeholder="/storage/emulated/0/Download/Parity_Audit_Work/Registry.jsx">
+            </div>
+
+            <div>
+                <label class="label">Live Working Copy of <span class="mono">packages/heaven-academy/BookReader/subjects/Registry.jsx</span></label>
+                <textarea id="textarea-registry" rows="16" class="field mono" style="font-size:11px;" placeholder="Paste the full contents of Registry.jsx here (optional if you only want DB/CSS/content fixes)..."></textarea>
+            </div>
+        </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- DECK 4: PROMPTS & MODEL PARAMETERS                                  -->
+    <!-- =================================================================== -->
+    <section id="deck-prompts" class="deck-pane stack hidden">
+        <div class="panel stack">
+            <h2 class="section-title">Model &amp; Generation Parameters</h2>
+
+            <div class="grid-3">
+                <div>
+                    <label class="label">Primary Model</label>
+                    <input id="input-model" type="text" class="field" style="font-weight:700;">
+                </div>
+                <div>
+                    <label class="label">Secondary (Fallback) Model</label>
+                    <input id="input-secondary-model" type="text" class="field" style="color:var(--cyan); font-weight:700;">
+                </div>
+                <div>
+                    <label class="label">Thinking Level</label>
+                    <select id="select-thinking" class="field" style="color:var(--emerald); font-weight:700;">
+                        <option value="High">High</option>
+                        <option value="Default">Default</option>
+                        <option value="Low">Low</option>
+                        <option value="Minimal">Minimal</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="label">Temperature (blank = default)</label>
+                    <input id="input-temperature" type="number" step="0.05" min="0" max="2" placeholder="e.g. 0.2" class="field mono">
+                </div>
+                <div>
+                    <label class="label">Temp Chat</label>
+                    <select id="select-temp-chat" class="field">
+                        <option value="true">Incognito (Recommended)</option>
+                        <option value="false">Persistent</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="label">Max Continuation Turns</label>
+                    <input id="input-max-cont" type="number" min="0" max="10" class="field mono">
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div>
+                    <label class="label">Max Fix Batches / Safety Cap (0 = unlimited)</label>
+                    <input id="input-max-batches" type="number" min="0" max="50" class="field mono">
+                </div>
+                <div>
+                    <label class="label">Fallback Enabled on Session Config</label>
+                    <select id="select-fallback-enabled" class="field">
+                        <option value="true">Enabled</option>
+                        <option value="false">Disabled</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <label class="toggle-row">
+                    <div>
+                        <div style="font-weight:700; color:var(--teal);">♻️ Preserve Warm Sessions</div>
+                        <div class="hint">Reuses live WebView via newChat() until quota hit</div>
+                    </div>
+                    <input type="checkbox" id="check-preserve-session" checked>
+                </label>
+                <label class="toggle-row">
+                    <div>
+                        <div style="font-weight:700; color:#e2e8f0;">🧪 Include Automated Pre-Check Notes</div>
+                        <div class="hint">Adds factual DB gap hints (labeled "must verify deeply")</div>
+                    </div>
+                    <input type="checkbox" id="check-include-prescan" checked>
+                </label>
+            </div>
+
+            <label class="toggle-row">
+                <div>
+                    <div style="font-weight:700; color:#e2e8f0;">✂️ Slice Registry.jsx to Active Course</div>
+                    <div class="hint">Sends only this course's block + shared helpers to save tokens (off = send full file)</div>
+                </div>
+                <input type="checkbox" id="check-slice-registry" checked>
+            </label>
+
+            <div>
+                <label class="label">System Preset Title</label>
+                <input id="input-sys-title" type="text" class="field" style="color:var(--teal); font-weight:600;">
+            </div>
+            <div>
+                <div class="between" style="margin-bottom:4px;">
+                    <label class="label" style="margin:0;">System Instruction (XML Parity Contract)</label>
+                    <button id="btn-reset-prompts" type="button" class="btn btn-sm">Reset Defaults</button>
+                </div>
+                <textarea id="input-sys-prompt" rows="10" class="field mono" style="font-size:11px;"></textarea>
+            </div>
+        </div>
+
+        <div class="panel stack">
+            <div>
+                <h2 class="section-title">Multi-Turn Audit Prompt Chain</h2>
+                <p class="hint mono" style="margin-top:2px;">Vars: {{title}}, {{course_code}}, {{prefix}}, {{page_offset}}, {{pdf_name}}, {{db_pages_count}}, {{prescan_notes}}, {{batch_num}}, {{total_batches}}, {{batch_focus}}, {{batch_ops}}</p>
+            </div>
+            <div id="prompt-chain-list" class="stack-sm"></div>
+        </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- DECK 5: FLEET, STORAGE & SUPABASE                                   -->
+    <!-- =================================================================== -->
+    <section id="deck-fleet" class="deck-pane stack hidden">
+        <div class="panel stack">
+            <h2 class="section-title">Fleet Concurrency</h2>
+            <div class="panel-inner between">
+                <div>
+                    <div style="font-size:12px; font-weight:700; color:#fff;">Simultaneous Warm Workers</div>
+                    <div class="hint">Default 1 (safest for full PDF RAM + Registry edits). Raise if needed.</div>
+                </div>
+                <div class="row">
+                    <button id="btn-conc-minus" type="button" class="btn btn-sm" style="width:34px; height:34px;">-</button>
+                    <input id="input-concurrency" type="number" min="1" max="8" value="1" class="field mono" style="width:54px; text-align:center; font-weight:900; color:var(--teal);">
+                    <button id="btn-conc-plus" type="button" class="btn btn-sm" style="width:34px; height:34px;">+</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel stack">
+            <div class="between">
+                <div>
+                    <h2 class="section-title">Profile Rotation Pool</h2>
+                    <p class="hint">Auto-rotates on quota or verify lock across healthy profiles</p>
+                </div>
+                <button id="btn-refresh-profiles" type="button" class="btn btn-sm">Refresh</button>
+            </div>
+            <div id="profiles-container" class="grid-5">
+                <span class="hint">Loading profiles...</span>
+            </div>
+        </div>
+
+        <div class="panel stack">
+            <h2 class="section-title">Storage Paths</h2>
+            <div>
+                <label class="label">1. Original PDFs Folder</label>
+                <input id="input-pdf-root" type="text" class="field mono">
+            </div>
+            <div>
+                <label class="label">2. Work Bundle Temp Folder (for JSON/CSS/Registry bundle)</label>
+                <input id="input-work-root" type="text" class="field mono">
+            </div>
+            <div>
+                <label class="label">3. Backup Folder (Auto-Saved Before Every Live Push)</label>
+                <input id="input-backup-root" type="text" class="field mono" style="color:var(--emerald);">
+            </div>
+            <label class="toggle-row">
+                <div>
+                    <div style="font-weight:700; color:#e2e8f0;">💾 Save Raw XML Turn Backups</div>
+                    <div class="hint">Logs every AI Studio plan &amp; XML patch batch to disk</div>
+                </div>
+                <input type="checkbox" id="check-save-raw" checked>
+            </label>
+        </div>
+
+        <div class="panel stack">
+            <div class="between">
+                <div>
+                    <h2 class="section-title" style="color:var(--emerald);">☁️ Supabase Live Connection</h2>
+                    <p class="hint">Saved ONLY in localStorage on this phone (never mirrored to disk JSON).</p>
+                </div>
+                <span id="sb-status-badge" class="badge">Not Configured</span>
+            </div>
+            <div>
+                <label class="label">Supabase Project URL</label>
+                <input id="input-sb-url" type="url" placeholder="https://your-project-ref.supabase.co" class="field mono">
+            </div>
+            <div>
+                <label class="label">Service Role Key <span style="color:var(--amber);">(secret • required for live writes)</span></label>
+                <div class="row" style="flex-wrap:nowrap;">
+                    <input id="input-sb-key" type="password" placeholder="eyJhbGciOi... or sb_secret_..." class="field mono" style="flex:1;">
+                    <button id="btn-sb-toggle" type="button" class="btn btn-sm" style="height:36px;">Show</button>
+                </div>
+            </div>
+            <div class="row">
+                <button id="btn-sb-test" type="button" class="btn btn-teal">Test Connection</button>
+                <button id="btn-sb-load-books" type="button" class="btn btn-emerald">Refresh Books &amp; Match PDFs</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" aria-label="Parity Auditor Navigation">
+        <div class="bottom-nav-inner">
+            <button id="tab-mission" class="deck-tab-btn is-active" type="button"><span class="tab-icon">🚀</span><span>Mission</span></button>
+            <button id="tab-courses" class="deck-tab-btn" type="button"><span class="tab-icon">📚</span><span>Courses</span></button>
+            <button id="tab-registry" class="deck-tab-btn" type="button"><span class="tab-icon">🧩</span><span>Registry</span></button>
+            <button id="tab-prompts" class="deck-tab-btn" type="button"><span class="tab-icon">🧠</span><span>Prompts</span></button>
+            <button id="tab-fleet" class="deck-tab-btn" type="button"><span class="tab-icon">⚙️</span><span>Fleet</span></button>
+        </div>
+    </nav>
+
+    <!-- OLED Night Curtain Fallback -->
+    <div id="oled-night-curtain" class="night-curtain hidden">
+        <div style="font-size:11px; font-weight:800; letter-spacing:0.12em; color:#334155; text-transform:uppercase;">🌙 Night Shift OLED Curtain</div>
+        <div id="curtain-status" class="mono" style="font-size:13px; color:#475569; margin:10px 0 22px;">Parity Auditor running...</div>
+        <button id="btn-wake-curtain" type="button" class="btn btn-sm" style="background:#090d14; color:var(--teal); border-color:#1e293b;">☀️ Wake Screen (or Double-Tap)</button>
+    </div>
+
+    <!-- Live Stream Modal -->
+    <div id="modal-stream" class="overlay-backdrop hidden">
+        <div class="modal-card">
+            <div class="modal-head">
+                <div style="min-width:0;">
+                    <h3 id="modal-title" style="font-size:14px; font-weight:800; color:#fff;">Worker Stream</h3>
+                    <p id="modal-sub" class="hint" style="color:var(--teal);">Idle</p>
+                </div>
+                <div class="row" style="flex-wrap:nowrap;">
+                    <button id="btn-modal-copy" type="button" class="btn btn-sm">Copy</button>
+                    <button id="btn-modal-close" type="button" class="btn btn-sm">✕</button>
+                </div>
+            </div>
+            <div class="modal-sub mono">
+                <div class="row">
+                    <span><strong id="modal-chars" style="color:var(--emerald);">0</strong> chars</span>
+                    <span><strong id="modal-kb" style="color:var(--teal);">0.0 KB</strong></span>
+                    <span id="modal-state" style="color:var(--amber);">Idle</span>
+                </div>
+                <label class="row" style="cursor:pointer; gap:5px;">
+                    <input type="checkbox" id="modal-autoscroll" checked style="accent-color:var(--teal);">
+                    <span>Auto-scroll</span>
+                </label>
+            </div>
+            <div class="modal-body stack-sm">
+                <div id="modal-thoughts-box" class="panel-inner stack-sm hidden">
+                    <div class="between" style="font-size:10px; font-weight:700; color:var(--amber);">
+                        <span>🧠 Reasoning</span>
+                        <span id="modal-thoughts-count" style="color:var(--dim);">0</span>
+                    </div>
+                    <pre id="modal-thoughts" class="mono" style="margin:0; font-size:11px; color:var(--muted); max-height:130px; overflow-y:auto; white-space:pre-wrap;"></pre>
+                </div>
+                <pre id="modal-output" class="stream-pre mono">(Waiting for tokens...)</pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =====================================================================
+        // 0. SYNCHRONOUS OMNI CLIENT SDK
+        // =====================================================================
+        (function() {
+            if (window.Omni) return;
+            const callbacks = new Map();
+            window.__omniRpcResolve = function(id, data) {
+                const cb = callbacks.get(id);
+                if (cb) { callbacks.delete(id); cb.resolve(data); }
+            };
+            window.__omniRpcReject = function(id, errorMsg) {
+                const cb = callbacks.get(id);
+                if (cb) { callbacks.delete(id); cb.reject(new Error(errorMsg)); }
+            };
+            window.__omniRpcProgress = function(id, data) {
+                const cb = callbacks.get(id);
+                if (cb && typeof cb.onProgress === 'function') cb.onProgress(data);
+            };
+            function rpcCall(method, args, onProgress) {
+                return new Promise(function(resolve, reject) {
+                    if (!window.__OmniStudioLabBridge) {
+                        return reject(new Error('OmniStudioLabBridge is not attached'));
+                    }
+                    const id = 'call_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+                    callbacks.set(id, { resolve: resolve, reject: reject, onProgress: onProgress });
+                    try {
+                        window.__OmniStudioLabBridge[method](id, ...(args || []));
+                    } catch (e) {
+                        callbacks.delete(id);
+                        reject(e);
+                    }
+                });
+            }
+            window.Omni = {
+                profiles: { list: function() { return rpcCall('profilesList', []); } },
+                studio: {
+                    createSession: function(opts) {
+                        opts = opts || {};
+                        const profile = opts.profile || opts.profileId || 'default';
+                        const model = opts.model || '';
+                        const bootPromise = (opts.temporaryChat !== undefined && window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.studioCreateSessionWithOpts)
+                            ? rpcCall('studioCreateSessionWithOpts', [JSON.stringify(opts)])
+                            : rpcCall('studioCreateSession', [profile, model]);
+                        return bootPromise.then(function(res) {
+                            const sId = res.sessionId;
+                            return {
+                                id: sId,
+                                profile: profile,
+                                configure: function(configOpts) { return rpcCall('studioConfigureSession', [sId, JSON.stringify(configOpts || {})]); },
+                                send: function(turnOpts, onProgress) { return rpcCall('studioSendSessionTurn', [sId, JSON.stringify(turnOpts || {})], onProgress); },
+                                newChat: function() { return rpcCall('studioNewChatSession', [sId]); },
+                                close: function() { return rpcCall('studioCloseSession', [sId]); }
+                            };
+                        });
+                    },
+                    abort: function() { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.studioAbort(); }
+                },
+                python: { run: function(code, onProgress) { return rpcCall('pythonRun', [code], onProgress); } },
+                ide: {
+                    pullFiles: function(project, files) { return rpcCall('idePullFiles', [project, JSON.stringify(files || [])]); },
+                    commitCxp: function(xml) { return rpcCall('ideCommitCxp', [xml]); }
+                },
+                fs: {
+                    read: function(path) { return rpcCall('fsRead', [path]); },
+                    write: function(path, content) { return rpcCall('fsWrite', [path, content]); },
+                    list: function(path) { return rpcCall('fsList', [path]); }
+                },
+                wakeLock: {
+                    acquire: function(tag) { return rpcCall('wakeLockAcquire', [tag || 'ParityAuditor']); },
+                    release: function() { return rpcCall('wakeLockRelease', []); }
+                },
+                screen: {
+                    keepAwake: function(enabled) { return rpcCall('screenKeepAwake', [!!enabled]); },
+                    setNightDimmer: function(enabled, statusText) { return rpcCall('nightDimmerSet', [!!enabled, String(statusText || '')]); },
+                    updateNightDimmer: function(statusText) {
+                        if (window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.nightDimmerUpdate) {
+                            window.__OmniStudioLabBridge.nightDimmerUpdate(String(statusText || ''));
+                        }
+                    }
+                },
+                overlay: {
+                    canDraw: function() { return !!(window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.canDrawOverlays && window.__OmniStudioLabBridge.canDrawOverlays()); },
+                    request: function() { if (window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.requestOverlayPermission) window.__OmniStudioLabBridge.requestOverlayPermission(); }
+                },
+                toast: function(msg) { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.toast(String(msg)); },
+                vibrate: function(ms) { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.vibrate(Number(ms) || 50); },
+                copy: function(text) { if (window.__OmniStudioLabBridge) window.__OmniStudioLabBridge.copyToClipboard(String(text)); },
+                getClipboard: function() { return (window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.getClipboardText) ? window.__OmniStudioLabBridge.getClipboardText() : ''; }
+            };
+        })();
+
+        // =====================================================================
+        // 1. CONSTANTS, DEFAULT PROMPTS & STATE
+        // =====================================================================
+        const STORAGE_KEY = 'omni_parity_auditor_state_v1';
+        const LOGS_KEY = 'omni_parity_auditor_logs_v1';
+        const REGISTRY_LS_KEY = 'omni_parity_auditor_registry_v1';
+        const SB_URL_KEY = 'omni_parity_auditor_sb_url_v1';
+        const SB_KEY_KEY = 'omni_parity_auditor_sb_key_v1';
+
+        const PDF_TO_COURSE_MAP = {
+            'anthropology.pdf': 'ANTH 1012',
+            'biology.pdf': 'BIOL 1012',
+            'chemistry.pdf': 'CHEM 1012',
+            'communicative english language skills i.pdf': 'FLEN 1011',
+            'communicative english language skills ii.pdf': 'FLEN 1012',
+            'economics.pdf': 'ECON 1011',
+            'emerging technology.pdf': 'EMTE 1012',
+            'entrepreneurship.pdf': 'MGMT 1012',
+            'geography.pdf': 'GEES 1011',
+            'global affairs.pdf': 'GLTR 1012',
+            'history.pdf': 'HIST 1012',
+            'inclusiveness.pdf': 'INCL 1012',
+            'logic and critical thinking.pdf': 'LOCT 1011',
+            'mathematics for natural sciences.pdf': 'MATH 1012',
+            'mathematics for social sciences.pdf': 'MATH 1011',
+            'moral and civics.pdf': 'MCIE 1012',
+            'physical fitness.pdf': 'SPSC 1011',
+            'physics.pdf': 'PHYS 1011',
+            'psychology.pdf': 'PSYC 1011'
+        };
+
+        const SKIP_PDF_PATTERNS = [
+            /combined[_\s-]*first/i,
+            /^programming\.pdf$/i,
+            /sample|test|temp|draft|backup/i
+        ];
+
+        const DEFAULT_SYS_PROMPT = [
+            'You are LinkUp Parity Auditor — a ruthless, pixel-obsessed academic publishing QA engineer. Your SOLE mission is to bring a live React/Supabase textbook into EXACT 1-to-1 visual, structural, and content parity with the original attached PDF.',
+            '',
+            'DO NOT HOLD BACK. Report and fix EVERY anomaly you find:',
+            '- Missing pages, duplicate pages, shifted page numbers, or empty pages',
+            '- Wrong/truncated text, typos from OCR, broken formulas/math/symbols, wrong tables, wrong bullets, missing icons/diagrams',
+            '- Wrong visual styling (fonts, sizes, colors, borders, backgrounds, margins, spacing, headers, footers, covers, dark-mode contrast)',
+            '- Missing or buggy renderer logic in Registry.jsx (unknown block types, wrong mapping, broken layouts, cover hijacks)',
+            '- Wrong books.prefix, books.page_offset, or wrong/missing books.toc entries',
+            '',
+            'If fixes are large, DO NOT compress, truncate, or skip anything! Split them cleanly into as many batches/parts as needed.',
+            '',
+            '=====================================================================',
+            'TWO TYPES OF PAGE NUMBERS (CRITICAL — NEVER CONFUSE THEM)',
+            '=====================================================================',
+            '1. Physical PDF page (book_pages.page_number): 1, 2, 3... exact slot in the PDF file (paired with page_key like "page-42").',
+            '2. Printed textbook page (books.toc + page footer text + books.page_offset):',
+            '   Formula: toc.page + page_offset === physical book_pages.page_number.',
+            '   Example: if page_offset = 3 and Chapter 1 is printed on page 4, then toc.page = 4 and physical page_number = 7.',
+            '   - When editing an existing page, match by pdf_page (physical slot) and keep other pages untouched.',
+            '   - When inserting a genuinely missing page (e.g. PDF page 42 was skipped), use <page pdf_page="42"> — do NOT renumber pages 43+.',
+            '   - Only use <shift_pages from="N" delta="+1" /> if a whole run of pages is genuinely offset.',
+            '',
+            '=====================================================================',
+            'REAL SUPABASE SCHEMA (STRICT)',
+            '=====================================================================',
+            'Table books: id, title, course_code, prefix, page_offset, toc (jsonb array of {page, title, children}), custom_css (text)',
+            'Table book_pages: id, book_id, page_number (int), page_key (text), manual_flag (text|null), content_json (jsonb array of blocks)',
+            'Note: book_pages has NO is_cover column!',
+            '',
+            '=====================================================================',
+            'PRE-CHECK DISCLAIMER',
+            '=====================================================================',
+            'If the attached data bundle includes an "AUTOMATED PRE-CHECK" section, remember those are automated machine checks that can miss subtle issues OR produce false positives. You MUST inspect the ENTIRE attached PDF and live data deeply yourself.',
+            '',
+            '=====================================================================',
+            'GOLDEN RULES FOR CLEAN, ZERO-REGRESSION PATCHES',
+            '=====================================================================',
+            '1. Fix course-specific visuals inside <css_patch> (books.custom_css, scoped to #book-layer) FIRST. Only patch <registry_patch> (shared Registry.jsx) when block logic is genuinely missing or broken.',
+            '2. Never rewrite an entire 25KB custom_css or entire Registry.jsx — emit surgical <replace><old>...</old><new>...</new></replace> blocks.',
+            '3. Every <old> or <anchor> string MUST match the provided CSS or Registry snippet verbatim and be unique.',
+            '4. Always emit valid double-quoted JSON inside <toc>, <page>, and <block>.',
+            '5. Keep raw literal CSS, JSX, SVG, and JSON inside XML tags — do NOT HTML-escape <, >, &, or quotes, and do NOT use CDATA.',
+            '6. Fix global items (book_meta, toc, css_patch, registry_patch) in Batch 1, then page/block fixes in subsequent batches.',
+            '7. If the entire book already has 100% parity with ZERO anomalies, set "batches_count": 0 in Turn 1.',
+            '',
+            '=====================================================================',
+            'TURN 1: FULL DEEP AUDIT & BATTLE PLAN (NO PATCH XML YET)',
+            '=====================================================================',
+            'Output this exact fenced JSON block at line 1:',
+            '```json:plan',
+            '{',
+            '  "course_code": "ANTH 1012",',
+            '  "pdf_pages_observed": 153,',
+            '  "db_pages_count": 153,',
+            '  "verified_page_offset": 0,',
+            '  "verified_prefix": "anthro",',
+            '  "anomalies_count": 6,',
+            '  "batches_count": 2,',
+            '  "summary": "Clear summary of every anomaly found across meta, TOC, CSS, Registry, and pages.",',
+            '  "batches": [',
+            '    { "batch": 1, "focus": "Global meta, TOC, CSS & Registry fixes", "ops": "book_meta, toc, css_patch, registry_patch" },',
+            '    { "batch": 2, "focus": "Missing/broken pages 42, 87 & block fixes on 12, 19", "ops": "page, block" }',
+            '  ]',
+            '}',
+            '```',
+            'Below the json:plan block, write a concise bulleted list of every anomaly found (with exact PDF page numbers vs printed page numbers) and wait for approval.',
+            '',
+            '=====================================================================',
+            'TURN 2+: INTUITIVE <parity_patch> XML DELIVERY',
+            '=====================================================================',
+            'Output ONLY ONE <parity_patch>...</parity_patch> block per batch (no prose before or after):',
+            '',
+            '<parity_patch>',
+            '  <summary>Short title of this patch batch</summary>',
+            '',
+            '  <!-- Optional: fix books table metadata -->',
+            '  <book_meta prefix="flen2" page_offset="3" />',
+            '',
+            '  <!-- Optional: replace full books.toc JSON array -->',
+            '  <toc>',
+            '    [{"page":1,"title":"Chapter 1: Intro","children":[{"page":2,"title":"1.1 Basics","children":[]}]}]',
+            '  </toc>',
+            '',
+            '  <!-- Optional: surgical edits to books.custom_css -->',
+            '  <css_patch>',
+            '    <replace>',
+            '      <old>exact unique existing CSS lines</old>',
+            '      <new>updated CSS lines</new>',
+            '    </replace>',
+            '    <append>',
+            '      /* new CSS rule appended to bottom */',
+            '    </append>',
+            '  </css_patch>',
+            '',
+            '  <!-- Optional: surgical edits to pasted Registry.jsx -->',
+            '  <registry_patch>',
+            '    <replace>',
+            '      <old>exact unique existing JS/JSX lines</old>',
+            '      <new>updated JS/JSX lines</new>',
+            '    </replace>',
+            '    <insert_after>',
+            '      <anchor>exact unique existing line(s)</anchor>',
+            '      <code>new JS/JSX lines inserted after anchor</code>',
+            '    </insert_after>',
+            '    <insert_before>',
+            '      <anchor>exact unique existing line(s)</anchor>',
+            '      <code>new JS/JSX lines inserted before anchor</code>',
+            '    </insert_before>',
+            '  </registry_patch>',
+            '',
+            '  <!-- Optional: collision-free shift of physical page_number slots -->',
+            '  <shift_pages from="42" delta="+1" />',
+            '',
+            '  <!-- Optional: insert missing page or replace full content_json of a physical PDF page -->',
+            '  <page pdf_page="42" page_key="page-42" manual_flag="">',
+            '    [{"type":"paragraph","body":"..."},{"type":"footer","val":"39"}]',
+            '  </page>',
+            '',
+            '  <!-- Optional: surgical single-block edit on an existing physical PDF page (0-based index) -->',
+            '  <block pdf_page="12" index="3" action="replace">',
+            '    {"type":"paragraph","body":"corrected block text"}',
+            '  </block>',
+            '  <!-- action can be: replace | insert_before | insert_after | delete -->',
+            '',
+            '  <!-- Optional: remove a confirmed duplicate/junk physical page -->',
+            '  <delete_page pdf_page="99" />',
+            '</parity_patch>'
+        ].join('\n');
+
+        const DEFAULT_STEPS = [
+            {
+                stepNum: 1,
+                attachFiles: true,
+                template: 'Audit {{title}} ({{course_code}}, prefix={{prefix}}, current page_offset={{page_offset}}, DB pages={{db_pages_count}}).\n\nI attached:\n1. The COMPLETE original PDF ({{pdf_name}})\n2. The live book bundle (books meta, toc, custom_css, active Registry.jsx slice, and all book_pages JSON)\n\n{{prescan_notes}}\n\nInspect the ENTIRE PDF deeply against the live JSON, TOC, CSS, and Registry slice. Do NOT hold back — catch every missing page, content/OCR error, table/diagram/bullet mismatch, TOC/offset mismatch, CSS discrepancy, or Registry bug. Output ONLY Turn 1: the ```json:plan block at line 1 followed by the concise anomaly breakdown.'
+            },
+            {
+                stepNum: 2,
+                attachFiles: false,
+                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}}.\nFocus: {{batch_focus}}\nExpected ops: {{batch_ops}}\n\nDo NOT hold back or skip any detail. If a patch gets long, keep writing cleanly (continuation is handled automatically). Output ONLY the single <parity_patch>...</parity_patch> XML block with exact verbatim <old>/<anchor> matches and valid JSON.'
+            }
+        ];
+
+        let state = {
+            pdfRoot: '/storage/emulated/0/Download/Modules/All',
+            workRoot: '/storage/emulated/0/Download/Parity_Audit_Work',
+            backupRoot: '/storage/emulated/0/Download/Parity_Backups',
+            registryPath: '/storage/emulated/0/Download/Parity_Audit_Work/Registry.jsx',
+            concurrencyLimit: 1,
+            autoPush: true,
+            preserveSession: true,
+            includePreScan: true,
+            sliceRegistry: true,
+            saveRaw: true,
+            keepScreenAwake: true,
+            nightDimmer: false,
+            model: 'Gemini Helium',
+            secondaryModel: 'Gemini Hydrogen',
+            thinkingLevel: 'High',
+            temperature: '',
+            tempChat: true,
+            fallbackEnabled: true,
+            maxContinuations: 5,
+            maxBatches: 0,
+            sysTitle: 'LinkUp Parity Auditor',
+            sysPrompt: DEFAULT_SYS_PROMPT,
+            promptSteps: JSON.parse(JSON.stringify(DEFAULT_STEPS)),
+            enabledProfileIds: ['default'],
+            courses: [],
+            skippedPdfs: [],
+            completedCodes: {},
+            lastBackups: {}
+        };
+
+        let isRunning = false;
+        let isAborted = false;
+        let totalBooksDone = 0;
+        let totalDbOps = 0;
+        let totalRegOps = 0;
+        let registryPatchesApplied = 0;
+        let registryBackupText = '';
+        let registryLock = Promise.resolve();
+        let profileRotationIdx = 0;
+        let deviceProfiles = [{ id: 'default', name: 'Default' }];
+        let profileHealthMap = {};
+        const sessionQuarantined = new Set();
+        const profileModelQuotaState = {};
+        const workerStreams = {};
+        let activeModalSlot = null;
+        let persistentLogs = [];
+        let pendingDiskLogs = [];
+        let diskLogTimer = null;
+
+        // =====================================================================
+        // 2. HELPERS & LOGGING
+        // =====================================================================
+        function escHtml(s) {
+            return String(s || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+        function normKey(s) {
+            return String(s || '').toLowerCase().replace(/\.pdf$/i, '').replace(/[^a-z0-9]/g, '');
+        }
+        function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+        function stampNow() { return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19); }
+        function cleanCourseDir(code) { return String(code || 'BOOK').replace(/[^a-zA-Z0-9_-]/g, '_').toUpperCase(); }
+        function mkOpenTag(name) { return '<' + name; }
+        function mkCloseTag(name) { return '<' + '/' + name + '>'; }
+        function stripCodeFences(txt) {
+            let s = String(txt || '').trim();
+            const fence = '```';
+            if (s.startsWith(fence)) {
+                s = s.replace(/^```[a-zA-Z0-9:_-]*\s*\r?\n?/, '').replace(/\r?\n?```\s*$/, '').trim();
+            }
+            return s;
+        }
+        function relaxedJsonParse(raw) {
+            const s = stripCodeFences(raw).replace(/,\s*([}\]])/g, '$1').trim();
+            return JSON.parse(s);
+        }
+
+        const terminalEl = document.getElementById('terminal');
+        const badgeEl = document.getElementById('factory-badge');
+        const btnLaunch = document.getElementById('btn-master-launch');
+        const btnAbort = document.getElementById('btn-emergency-abort');
+
+        function setStatus(text, cls) {
+            badgeEl.className = 'badge ' + (cls || '');
+            badgeEl.textContent = text;
+        }
+        function flushDiskLogs() {
+            if (!pendingDiskLogs.length || !window.Omni || !Omni.fs) return;
+            const chunk = pendingDiskLogs.join('\n') + '\n';
+            pendingDiskLogs = [];
+            const p = state.workRoot.replace(/\/+$/, '') + '/parity_audit.log';
+            Omni.fs.read(p).then(function(ex) {
+                return Omni.fs.write(p, (ex ? ex + '\n' : '') + chunk);
+            }).catch(function() {
+                Omni.fs.write(p, chunk).catch(function() {});
+            });
+        }
+        function log(worker, msg, cls) {
+            const t = new Date().toLocaleTimeString();
+            const pfx = worker ? '[' + worker + '] ' : '';
+            const plain = '[' + new Date().toISOString().slice(0, 10) + ' ' + t + '] ' + pfx + String(msg);
+            const html = '<div class="' + (cls || '') + '">[' + t + '] ' + escHtml(pfx + msg) + '</div>';
+            terminalEl.innerHTML += html;
+            persistentLogs.push({ html: html, plain: plain });
+            if (persistentLogs.length > 400) persistentLogs.shift();
+            try { localStorage.setItem(LOGS_KEY, JSON.stringify(persistentLogs.slice(-220))); } catch (_) {}
+            pendingDiskLogs.push(plain);
+            if (diskLogTimer) clearTimeout(diskLogTimer);
+            diskLogTimer = setTimeout(flushDiskLogs, 2200);
+            if (document.getElementById('check-auto-scroll').checked) terminalEl.scrollTop = terminalEl.scrollHeight;
+        }
+        function restoreLogs() {
+            try {
+                const raw = localStorage.getItem(LOGS_KEY);
+                if (!raw) return;
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr) && arr.length) {
+                    persistentLogs = arr;
+                    terminalEl.innerHTML = '<div class="log-muted">--- Restored ' + arr.length + ' log lines ---</div>' +
+                        arr.map(function(x) { return x.html || ''; }).join('');
+                    terminalEl.scrollTop = terminalEl.scrollHeight;
+                }
+            } catch (_) {}
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                if (window.Omni && Omni.fs) {
+                    Omni.fs.write(state.workRoot.replace(/\/+$/, '') + '/.parity_auditor_state.json', JSON.stringify(state, null, 2)).catch(function() {});
+                }
+            } catch (_) {}
+        }
+        async function loadState() {
+            try {
+                let parsed = null;
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) parsed = JSON.parse(raw);
+                else if (window.Omni && Omni.fs) {
+                    const dr = await Omni.fs.read(state.workRoot.replace(/\/+$/, '') + '/.parity_auditor_state.json');
+                    if (dr) parsed = JSON.parse(dr);
+                }
+                if (parsed) Object.assign(state, parsed);
+            } catch (_) {}
+            if (!Array.isArray(state.promptSteps) || state.promptSteps.length < 2) state.promptSteps = JSON.parse(JSON.stringify(DEFAULT_STEPS));
+            if (!state.completedCodes) state.completedCodes = {};
+            if (!state.lastBackups) state.lastBackups = {};
+            if (!Array.isArray(state.courses)) state.courses = [];
+            if (!Array.isArray(state.skippedPdfs)) state.skippedPdfs = [];
+            applyStateToUI();
+        }
+
+        function applyStateToUI() {
+            document.getElementById('input-pdf-root').value = state.pdfRoot;
+            document.getElementById('pdf-root-lbl').textContent = state.pdfRoot;
+            document.getElementById('input-work-root').value = state.workRoot;
+            document.getElementById('input-backup-root').value = state.backupRoot;
+            document.getElementById('input-reg-path').value = state.registryPath;
+            document.getElementById('input-concurrency').value = state.concurrencyLimit || 1;
+            document.getElementById('fleet-note').textContent = (state.concurrencyLimit || 1) + ' Worker' + ((state.concurrencyLimit || 1) === 1 ? '' : 's');
+            document.getElementById('check-auto-push').checked = state.autoPush !== false;
+            document.getElementById('check-preserve-session').checked = state.preserveSession !== false;
+            document.getElementById('check-include-prescan').checked = state.includePreScan !== false;
+            document.getElementById('check-slice-registry').checked = state.sliceRegistry !== false;
+            document.getElementById('check-save-raw').checked = state.saveRaw !== false;
+            document.getElementById('check-keep-awake').checked = state.keepScreenAwake !== false;
+            document.getElementById('check-night-dimmer').checked = !!state.nightDimmer;
+            document.getElementById('input-model').value = state.model || 'Gemini Helium';
+            document.getElementById('input-secondary-model').value = state.secondaryModel || 'Gemini Hydrogen';
+            document.getElementById('select-thinking').value = state.thinkingLevel || 'High';
+            document.getElementById('input-temperature').value = state.temperature !== undefined ? state.temperature : '';
+            document.getElementById('select-temp-chat').value = String(state.tempChat !== false);
+            document.getElementById('select-fallback-enabled').value = String(state.fallbackEnabled !== false);
+            document.getElementById('input-max-cont').value = state.maxContinuations !== undefined ? state.maxContinuations : 5;
+            document.getElementById('input-max-batches').value = state.maxBatches !== undefined ? state.maxBatches : 0;
+            document.getElementById('input-sys-title').value = state.sysTitle || 'LinkUp Parity Auditor';
+            document.getElementById('input-sys-prompt').value = state.sysPrompt || DEFAULT_SYS_PROMPT;
+            document.getElementById('input-sb-url').value = localStorage.getItem(SB_URL_KEY) || '';
+            document.getElementById('input-sb-key').value = localStorage.getItem(SB_KEY_KEY) || '';
+            const regText = localStorage.getItem(REGISTRY_LS_KEY) || '';
+            document.getElementById('textarea-registry').value = regText;
+            refreshRegistryBadge();
+            refreshSbBadge();
+            renderPromptSteps();
+            renderCourseQueue();
+            renderSkippedPdfs();
+        }
+
+        // =====================================================================
+        // 3. TABS, CONTROLS & POWER
+        // =====================================================================
+        const tabs = {
+            mission: ['tab-mission', 'deck-mission'],
+            courses: ['tab-courses', 'deck-courses'],
+            registry: ['tab-registry', 'deck-registry'],
+            prompts: ['tab-prompts', 'deck-prompts'],
+            fleet: ['tab-fleet', 'deck-fleet']
+        };
+        function switchDeck(name) {
+            Object.keys(tabs).forEach(function(k) {
+                document.getElementById(tabs[k][0]).classList.toggle('is-active', k === name);
+                document.getElementById(tabs[k][1]).classList.toggle('hidden', k !== name);
+            });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        Object.keys(tabs).forEach(function(k) {
+            document.getElementById(tabs[k][0]).onclick = function() { switchDeck(k); };
+        });
+
+        function bindInput(id, key, parseFn) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.onchange = function() {
+                state[key] = parseFn ? parseFn(el) : el.value.trim();
+                saveState();
+                if (id === 'input-pdf-root') document.getElementById('pdf-root-lbl').textContent = state.pdfRoot;
+            };
+        }
+        bindInput('input-pdf-root', 'pdfRoot');
+        bindInput('input-work-root', 'workRoot');
+        bindInput('input-backup-root', 'backupRoot');
+        bindInput('input-reg-path', 'registryPath');
+        bindInput('input-model', 'model');
+        bindInput('input-secondary-model', 'secondaryModel');
+        bindInput('select-thinking', 'thinkingLevel');
+        bindInput('input-temperature', 'temperature');
+        bindInput('select-temp-chat', 'tempChat', function(el) { return el.value === 'true'; });
+        bindInput('select-fallback-enabled', 'fallbackEnabled', function(el) { return el.value === 'true'; });
+        bindInput('input-max-cont', 'maxContinuations', function(el) { return Math.max(0, parseInt(el.value, 10) || 0); });
+        bindInput('input-max-batches', 'maxBatches', function(el) { return Math.max(0, parseInt(el.value, 10) || 0); });
+        bindInput('check-auto-push', 'autoPush', function(el) { return el.checked; });
+        bindInput('check-preserve-session', 'preserveSession', function(el) { return el.checked; });
+        bindInput('check-include-prescan', 'includePreScan', function(el) { return el.checked; });
+        bindInput('check-slice-registry', 'sliceRegistry', function(el) { return el.checked; });
+        bindInput('check-save-raw', 'saveRaw', function(el) { return el.checked; });
+        document.getElementById('input-sys-title').oninput = function() { state.sysTitle = this.value; saveState(); };
+        document.getElementById('input-sys-prompt').oninput = function() { state.sysPrompt = this.value; saveState(); };
+        document.getElementById('btn-reset-prompts').onclick = function() {
+            state.sysPrompt = DEFAULT_SYS_PROMPT;
+            state.promptSteps = JSON.parse(JSON.stringify(DEFAULT_STEPS));
+            saveState(); applyStateToUI(); Omni.toast('Prompts reset to defaults');
+        };
+
+        function setConc(v) {
+            const n = Math.max(1, Math.min(8, parseInt(v, 10) || 1));
+            state.concurrencyLimit = n;
+            document.getElementById('input-concurrency').value = n;
+            document.getElementById('fleet-note').textContent = n + ' Worker' + (n === 1 ? '' : 's');
+            saveState();
+        }
+        document.getElementById('btn-conc-minus').onclick = function() { setConc((state.concurrencyLimit || 1) - 1); };
+        document.getElementById('btn-conc-plus').onclick = function() { setConc((state.concurrencyLimit || 1) + 1); };
+        document.getElementById('input-concurrency').onchange = function() { setConc(this.value); };
+
+        document.getElementById('btn-copy-logs').onclick = function() {
+            if (!persistentLogs.length) return Omni.toast('No logs yet');
+            Omni.copy(persistentLogs.map(function(l) { return l.plain; }).join('\n'));
+            Omni.toast('Copied ' + persistentLogs.length + ' lines');
+        };
+        document.getElementById('btn-clear-logs').onclick = function() {
+            terminalEl.innerHTML = '<div class="log-muted">Terminal cleared.</div>';
+            persistentLogs = [];
+            try { localStorage.removeItem(LOGS_KEY); } catch (_) {}
+        };
+
+        const curtainEl = document.getElementById('oled-night-curtain');
+        const curtainStatusEl = document.getElementById('curtain-status');
+        let lastCurtainTap = 0;
+        async function dimScreen(msg) {
+            if (curtainStatusEl && msg) curtainStatusEl.textContent = msg;
+            try {
+                if (Omni.screen) {
+                    const r = await Omni.screen.setNightDimmer(true, msg || 'Parity Auditor running...');
+                    if (!r || !r.overlayMode) curtainEl.classList.remove('hidden');
+                    return;
+                }
+            } catch (_) {}
+            curtainEl.classList.remove('hidden');
+        }
+        async function wakeScreen() {
+            curtainEl.classList.add('hidden');
+            try { if (Omni.screen) await Omni.screen.setNightDimmer(false, ''); } catch (_) {}
+        }
+        function refreshOverlayBanner() {
+            const ok = Omni.overlay && Omni.overlay.canDraw();
+            document.getElementById('overlay-perm-banner').classList.toggle('hidden', !!ok);
+        }
+        document.getElementById('btn-grant-overlay').onclick = function() { if (Omni.overlay) Omni.overlay.request(); };
+        document.getElementById('check-keep-awake').onchange = async function() {
+            state.keepScreenAwake = this.checked; saveState();
+            if (isRunning && Omni.screen) try { await Omni.screen.keepAwake(state.keepScreenAwake); } catch (_) {}
+        };
+        document.getElementById('check-night-dimmer').onchange = async function() {
+            state.nightDimmer = this.checked; saveState();
+            if (isRunning) { if (state.nightDimmer) await dimScreen('Night Shift active...'); else await wakeScreen(); }
+        };
+        document.getElementById('btn-dim-now').onclick = function() { dimScreen(document.getElementById('label-batch-prog').textContent); };
+        document.getElementById('btn-wake-curtain').onclick = wakeScreen;
+        curtainEl.onclick = function() {
+            const now = Date.now();
+            if (now - lastCurtainTap <= 650) wakeScreen(); else lastCurtainTap = now;
+        };
+        window.addEventListener('focus', refreshOverlayBanner);
+
+        function renderPromptSteps() {
+            const list = document.getElementById('prompt-chain-list');
+            list.innerHTML = '';
+            state.promptSteps.forEach(function(step, idx) {
+                const box = document.createElement('div');
+                box.className = 'panel-inner stack-sm';
+                const top = document.createElement('div');
+                top.className = 'between';
+                const lbl = document.createElement('span');
+                lbl.style.cssText = 'font-size:12px; font-weight:700; color:var(--teal);';
+                lbl.textContent = idx === 0 ? 'Turn 1 • Full Audit & Battle Plan' : 'Turn ' + (idx + 1) + ' • XML Patch Batch Delivery';
+                const attLbl = document.createElement('label');
+                attLbl.className = 'row hint';
+                attLbl.style.cssText = 'cursor:pointer; gap:5px;';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox'; cb.checked = !!step.attachFiles; cb.style.accentColor = 'var(--teal)';
+                cb.onchange = function() { step.attachFiles = cb.checked; saveState(); };
+                attLbl.appendChild(cb); attLbl.appendChild(document.createTextNode('Attach PDF + Bundle'));
+                top.appendChild(lbl); top.appendChild(attLbl);
+                const ta = document.createElement('textarea');
+                ta.rows = idx === 0 ? 6 : 5;
+                ta.className = 'field mono';
+                ta.style.fontSize = '11px';
+                ta.value = step.template || '';
+                ta.oninput = function() { step.template = ta.value; saveState(); };
+                box.appendChild(top); box.appendChild(ta);
+                list.appendChild(box);
+            });
+        }
+
+        // =====================================================================
+        // 4. REGISTRY.JSX WORKSPACE (NO IDE HOPPING)
+        // =====================================================================
+        function getRegistryText() { return document.getElementById('textarea-registry').value || ''; }
+        function setRegistryText(txt) {
+            document.getElementById('textarea-registry').value = txt || '';
+            try { localStorage.setItem(REGISTRY_LS_KEY, txt || ''); } catch (_) {}
+            refreshRegistryBadge();
+        }
+        function refreshRegistryBadge() {
+            const len = getRegistryText().length;
+            const b = document.getElementById('reg-status-badge');
+            const pb = document.getElementById('reg-patch-badge');
+            if (len > 0) {
+                b.className = 'badge badge-emerald';
+                b.textContent = (len / 1024).toFixed(1) + ' KB loaded';
+            } else {
+                b.className = 'badge';
+                b.textContent = 'Empty';
+            }
+            pb.textContent = registryPatchesApplied + ' patch' + (registryPatchesApplied === 1 ? '' : 'es');
+            document.getElementById('stat-reg-ops').textContent = registryPatchesApplied + ' Reg';
+        }
+        document.getElementById('textarea-registry').oninput = function() {
+            try { localStorage.setItem(REGISTRY_LS_KEY, this.value); } catch (_) {}
+            refreshRegistryBadge();
+        };
+        document.getElementById('btn-reg-load-file').onclick = async function() {
+            const p = document.getElementById('input-reg-path').value.trim();
+            if (!p) return Omni.toast('Enter Registry.jsx path first');
+            try {
+                const txt = await Omni.fs.read(p);
+                if (!txt) throw new Error('Empty file');
+                registryBackupText = txt;
+                setRegistryText(txt);
+                Omni.toast('Loaded Registry.jsx (' + (txt.length / 1024).toFixed(1) + ' KB)');
+                log('REG', 'Loaded Registry.jsx from ' + p, 'log-emerald');
+            } catch (e) { Omni.toast('Load failed: ' + e.message); }
+        };
+        document.getElementById('btn-reg-pull-ide').onclick = async function() {
+            try {
+                const files = await Omni.ide.pullFiles('LinkUp', ['packages/heaven-academy/BookReader/subjects/Registry.jsx']);
+                if (!files || !files[0] || !files[0].content) throw new Error('No content returned');
+                registryBackupText = files[0].content;
+                setRegistryText(files[0].content);
+                Omni.toast('Pulled Registry.jsx from LinkUp!');
+                log('REG', 'Pulled live Registry.jsx from Conduit IDE', 'log-emerald');
+            } catch (e) {
+                log('REG', 'IDE pull failed: ' + e.message, 'log-rose');
+                Omni.toast('IDE pull failed — paste manually');
+            }
+        };
+        document.getElementById('btn-reg-copy').onclick = function() {
+            const txt = getRegistryText();
+            if (!txt) return Omni.toast('Registry.jsx is empty');
+            Omni.copy(txt);
+            Omni.toast('Copied Registry.jsx (' + (txt.length / 1024).toFixed(1) + ' KB)');
+        };
+        document.getElementById('btn-reg-save-file').onclick = async function() {
+            const txt = getRegistryText();
+            const p = document.getElementById('input-reg-path').value.trim();
+            if (!txt || !p) return Omni.toast('Need content & path');
+            try {
+                await Omni.fs.write(p, txt);
+                Omni.toast('Saved Registry.jsx to disk!');
+                log('REG', 'Saved Registry.jsx -> ' + p, 'log-emerald');
+            } catch (e) { Omni.toast('Save failed: ' + e.message); }
+        };
+        document.getElementById('btn-reg-restore-bak').onclick = function() {
+            if (!registryBackupText) return Omni.toast('No backup snapshot yet');
+            setRegistryText(registryBackupText);
+            Omni.toast('Restored previous Registry.jsx snapshot');
+            log('REG', 'Restored Registry.jsx from in-memory backup', 'log-amber');
+        };
+
+        function sliceRegistryForPrefix(fullReg, prefix) {
+            if (!fullReg || !state.sliceRegistry || fullReg.length < 36000 || !prefix) return fullReg;
+            const normPref = prefix === 'emerging' ? 'emte' : prefix;
+            const renderStart = fullReg.indexOf('export const renderBookBlock');
+            if (renderStart === -1) return fullReg;
+            const headerPart = fullReg.slice(0, renderStart);
+            const body = fullReg.slice(renderStart);
+            const pat = new RegExp("if\\s*\\(\\s*prefix\\s*===\\s*'" + normPref + "'");
+            const m = pat.exec(body);
+            if (!m) {
+                return '// [Note: No dedicated if(prefix === "' + normPref + '") block found yet in Registry.jsx; showing resolveBookPrefix + DynamicImage + end fallback]\n' +
+                    headerPart.slice(0, 6000) + '\n...\n' + body.slice(Math.max(0, body.length - 12000));
+            }
+            const startIdx = m.index;
+            const braceOpen = body.indexOf('{', startIdx);
+            if (braceOpen === -1) return fullReg;
+            let depth = 0;
+            let endIdx = body.length;
+            let inStr = null;
+            let esc = false;
+            for (let i = braceOpen; i < body.length; i++) {
+                const ch = body[i];
+                if (inStr) {
+                    if (esc) esc = false;
+                    else if (ch === '\\') esc = true;
+                    else if (ch === inStr) inStr = null;
+                    continue;
+                }
+                if (ch === "'" || ch === '"' || ch === '`') { inStr = ch; continue; }
+                if (ch === '{') depth++;
+                else if (ch === '}') {
+                    depth--;
+                    if (depth === 0) { endIdx = i + 1; break; }
+                }
+            }
+            const courseSlice = body.slice(startIdx, endIdx);
+            return '// [EXACT SLICE FROM Registry.jsx: Shared Header + prefix="' + normPref + '" Block]\n' +
+                headerPart + '\n// --- ACTIVE COURSE BLOCK ---\n' + courseSlice;
+        }
+
+        // =====================================================================
+        // 5. SUPABASE LIVE REST API (LOCALSTORAGE-ONLY SECRETS)
+        // =====================================================================
+        function getSbConfig() {
+            const url = (localStorage.getItem(SB_URL_KEY) || '').trim().replace(/\/+$/, '');
+            const key = (localStorage.getItem(SB_KEY_KEY) || '').trim();
+            return { url: url, key: key, ready: !!(url && key && /^https?:\/\//i.test(url)) };
+        }
+        function refreshSbBadge(text, cls) {
+            const b = document.getElementById('sb-status-badge');
+            if (text) { b.textContent = text; b.className = 'badge ' + cls; return; }
+            const cfg = getSbConfig();
+            if (cfg.ready) { b.textContent = 'Ready'; b.className = 'badge badge-emerald'; }
+            else { b.textContent = 'Not Configured'; b.className = 'badge'; }
+        }
+        document.getElementById('input-sb-url').oninput = function() { localStorage.setItem(SB_URL_KEY, this.value.trim()); refreshSbBadge(); };
+        document.getElementById('input-sb-key').oninput = function() { localStorage.setItem(SB_KEY_KEY, this.value.trim()); refreshSbBadge(); };
+        document.getElementById('btn-sb-toggle').onclick = function() {
+            const inp = document.getElementById('input-sb-key');
+            const show = inp.type === 'password';
+            inp.type = show ? 'text' : 'password';
+            this.textContent = show ? 'Hide' : 'Show';
+        };
+        async function sbFetch(path, opts) {
+            const cfg = getSbConfig();
+            if (!cfg.ready) throw new Error('Set Supabase URL & Service Role Key in Fleet tab first');
+            const headers = Object.assign({
+                'apikey': cfg.key,
+                'Authorization': 'Bearer ' + cfg.key,
+                'Content-Type': 'application/json'
+            }, (opts && opts.headers) || {});
+            const res = await fetch(cfg.url + path, Object.assign({}, opts, { headers: headers }));
+            if (!res.ok) {
+                let txt = '';
+                try { txt = await res.text(); } catch (_) {}
+                throw new Error('HTTP ' + res.status + (txt ? ': ' + txt.slice(0, 240) : ''));
+            }
+            return res;
+        }
+        async function fetchAllBooksFromDb() {
+            const res = await sbFetch('/rest/v1/books?select=id,title,friendly_name,course_code,prefix,page_offset,toc,custom_css,is_published&order=course_code.asc', { method: 'GET' });
+            return await res.json();
+        }
+        async function fetchAllPagesForBook(bookId) {
+            let all = [];
+            let offset = 0;
+            const limit = 500;
+            while (true) {
+                const res = await sbFetch(
+                    '/rest/v1/book_pages?select=id,book_id,page_number,page_key,manual_flag,content_json&book_id=eq.' + encodeURIComponent(bookId) + '&order=page_number.asc&limit=' + limit + '&offset=' + offset,
+                    { method: 'GET' }
+                );
+                const chunk = await res.json();
+                if (!Array.isArray(chunk) || chunk.length === 0) break;
+                all = all.concat(chunk);
+                if (chunk.length < limit) break;
+                offset += limit;
+            }
+            return all;
+        }
+        document.getElementById('btn-sb-test').onclick = async function() {
+            this.disabled = true; this.textContent = 'Testing...';
+            try {
+                const books = await fetchAllBooksFromDb();
+                refreshSbBadge('OK (' + books.length + ' books)', 'badge-emerald');
+                log('SB', 'Connected! Found ' + books.length + ' books in Supabase.', 'log-emerald');
+                Omni.toast('Connected (' + books.length + ' books)');
+            } catch (e) {
+                refreshSbBadge('Error', 'badge-rose');
+                log('SB', 'Connection failed: ' + e.message, 'log-rose');
+                Omni.toast('Connection failed');
+            } finally { this.disabled = false; this.textContent = 'Test Connection'; }
+        };
+
+        // =====================================================================
+        // 6. PDF DISCOVERY & STRICT COURSE MATCHING
+        // =====================================================================
+        async function discoverAndMatchPdfs(silent) {
+            const pdfRoot = state.pdfRoot.replace(/\/+$/, '');
+            let files = [];
+            try {
+                files = await Omni.fs.list(pdfRoot);
+            } catch (e) {
+                log('SCAN', 'Failed listing ' + pdfRoot + ': ' + e.message, 'log-rose');
+                if (!silent) Omni.toast('Cannot read PDF folder');
+                return 0;
+            }
+            const pdfFiles = files
+                .map(function(f) { return String(f).replace(/\/+$/, '').trim(); })
+                .filter(function(f) { return /\.pdf$/i.test(f); })
+                .sort();
+
+            let dbBooks = [];
+            try {
+                if (!getSbConfig().ready) throw new Error('Supabase not configured');
+                dbBooks = await fetchAllBooksFromDb();
+            } catch (e) {
+                log('SCAN', 'Cannot load Supabase books: ' + e.message, 'log-amber');
+                if (!silent) Omni.toast('Configure Supabase in Fleet first');
+                return 0;
+            }
+
+            const byCode = new Map();
+            const byNormTitle = new Map();
+            dbBooks.forEach(function(b) {
+                if (b.course_code) byCode.set(b.course_code.trim().toUpperCase(), b);
+                if (b.title) byNormTitle.set(normKey(b.title), b);
+                if (b.friendly_name) byNormTitle.set(normKey(b.friendly_name), b);
+            });
+
+            const existingEnabled = new Map();
+            state.courses.forEach(function(c) { existingEnabled.set(c.course_code, c.enabled !== false); });
+
+            const matched = [];
+            const skipped = [];
+
+            pdfFiles.forEach(function(fileName) {
+                const lower = fileName.toLowerCase();
+                if (SKIP_PDF_PATTERNS.some(function(re) { return re.test(fileName); })) {
+                    skipped.push({ fileName: fileName, reason: 'ignored/test' });
+                    return;
+                }
+                let book = null;
+                const mappedCode = PDF_TO_COURSE_MAP[lower];
+                if (mappedCode) book = byCode.get(mappedCode.toUpperCase()) || null;
+                if (!book) book = byNormTitle.get(normKey(fileName)) || null;
+
+                if (!book) {
+                    skipped.push({ fileName: fileName, reason: 'no DB match' });
+                    return;
+                }
+                matched.push({
+                    book_id: book.id,
+                    course_code: book.course_code,
+                    title: book.title,
+                    prefix: book.prefix || '',
+                    page_offset: book.page_offset || 0,
+                    pdf_name: fileName,
+                    pdf_path: pdfRoot + '/' + fileName,
+                    is_published: book.is_published !== false,
+                    enabled: existingEnabled.has(book.course_code) ? existingEnabled.get(book.course_code) : true
+                });
+            });
+
+            state.courses = matched;
+            state.skippedPdfs = skipped;
+            saveState();
+            renderCourseQueue();
+            renderSkippedPdfs();
+            log('SCAN', 'Matched ' + matched.length + ' textbook PDF(s); skipped ' + skipped.length + ' unrecognized/test file(s).', 'log-teal');
+            if (!silent) Omni.toast('Matched ' + matched.length + ' • Skipped ' + skipped.length);
+            return matched.length;
+        }
+        document.getElementById('btn-discover').onclick = function() { discoverAndMatchPdfs(false); };
+        document.getElementById('btn-sb-load-books').onclick = function() { discoverAndMatchPdfs(false); };
+        document.getElementById('btn-enable-all').onclick = function() {
+            state.courses.forEach(function(c) { c.enabled = true; });
+            saveState(); renderCourseQueue();
+        };
+        document.getElementById('btn-reset-done').onclick = function() {
+            state.completedCodes = {};
+            saveState(); renderCourseQueue();
+            Omni.toast('Cleared completed checkmarks');
+        };
+
+        function renderSkippedPdfs() {
+            const box = document.getElementById('skipped-pdf-list');
+            document.getElementById('skipped-summary').textContent = state.skippedPdfs.length + ' skipped';
+            if (!state.skippedPdfs.length) {
+                box.innerHTML = '<span class="hint">No skipped files.</span>';
+                return;
+            }
+            box.innerHTML = state.skippedPdfs.map(function(s) {
+                return '<span class="badge badge-amber">⏭ ' + escHtml(s.fileName) + ' (' + escHtml(s.reason) + ')</span>';
+            }).join('');
+        }
+
+        function renderCourseQueue() {
+            const box = document.getElementById('course-queue-list');
+            document.getElementById('queue-summary').textContent = state.courses.length + ' matched';
+            if (!state.courses.length) {
+                box.innerHTML = '<div class="panel-inner hint" style="text-align:center; padding:18px;">No courses matched yet. Tap <strong>Scan &amp; Match PDFs</strong>.</div>';
+                return;
+            }
+            box.innerHTML = '';
+            state.courses.forEach(function(c, idx) {
+                const isDone = !!state.completedCodes[c.course_code];
+                const row = document.createElement('div');
+                row.className = 'course-row' + (isDone ? ' is-done' : '');
+
+                const left = document.createElement('div');
+                left.className = 'row';
+                left.style.cssText = 'min-width:0; flex:1; flex-wrap:nowrap;';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox'; cb.checked = c.enabled !== false; cb.style.accentColor = 'var(--teal)';
+                cb.onchange = function() { c.enabled = cb.checked; saveState(); renderCourseQueue(); };
+                const num = document.createElement('span');
+                num.className = 'course-num';
+                num.textContent = isDone ? '✓' : (idx + 1);
+                const meta = document.createElement('div');
+                meta.style.minWidth = '0';
+                meta.innerHTML = '<div style="font-weight:800; color:' + (c.enabled !== false ? '#fff' : '#64748b') + ';">' + escHtml(c.title) + ' <span class="mono" style="color:var(--teal); font-size:10px;">' + escHtml(c.course_code) + '</span></div>' +
+                    '<div class="hint mono">' + escHtml(c.pdf_name) + ' • prefix=' + escHtml(c.prefix || '?') + ' • offset=' + c.page_offset + (c.is_published ? '' : ' • UNPUB') + '</div>';
+                left.appendChild(cb); left.appendChild(num); left.appendChild(meta);
+
+                const right = document.createElement('div');
+                right.className = 'row';
+                right.style.flexWrap = 'nowrap';
+                const btnRun = document.createElement('button');
+                btnRun.type = 'button'; btnRun.className = 'btn btn-teal btn-sm'; btnRun.textContent = '▶ Run';
+                btnRun.onclick = function() { launchAuditor(c); };
+                if (state.lastBackups[c.course_code]) {
+                    const btnUndo = document.createElement('button');
+                    btnUndo.type = 'button'; btnUndo.className = 'btn btn-amber btn-sm'; btnUndo.textContent = '↩';
+                    btnUndo.title = 'Rollback last backup for ' + c.course_code;
+                    btnUndo.onclick = function() { rollbackCourse(c.course_code); };
+                    right.appendChild(btnUndo);
+                }
+                const btnUp = document.createElement('button');
+                btnUp.type = 'button'; btnUp.className = 'btn btn-sm'; btnUp.textContent = '▲'; btnUp.disabled = idx === 0;
+                btnUp.onclick = function() {
+                    const t = state.courses[idx - 1]; state.courses[idx - 1] = state.courses[idx]; state.courses[idx] = t;
+                    saveState(); renderCourseQueue();
+                };
+                const btnDn = document.createElement('button');
+                btnDn.type = 'button'; btnDn.className = 'btn btn-sm'; btnDn.textContent = '▼'; btnDn.disabled = idx === state.courses.length - 1;
+                btnDn.onclick = function() {
+                    const t = state.courses[idx + 1]; state.courses[idx + 1] = state.courses[idx]; state.courses[idx] = t;
+                    saveState(); renderCourseQueue();
+                };
+                right.appendChild(btnRun); right.appendChild(btnUp); right.appendChild(btnDn);
+                row.appendChild(left); row.appendChild(right);
+                box.appendChild(row);
+            });
+        }
+
+        // =====================================================================
+        // 7. PROFILE ROTATION POOL & QUARANTINE
+        // =====================================================================
+        function getActiveModel(profileId) {
+            const st = profileModelQuotaState[profileId];
+            const sec = (state.secondaryModel || '').trim();
+            if (st && st.primaryDead && sec && !st.secondaryDead) return sec;
+            return (state.model || 'Gemini Helium').trim();
+        }
+        function markModelQuotaHit(profileId, modelUsed) {
+            if (!profileModelQuotaState[profileId]) profileModelQuotaState[profileId] = { primaryDead: false, secondaryDead: false };
+            const sec = (state.secondaryModel || '').trim();
+            if (sec && modelUsed === sec) profileModelQuotaState[profileId].secondaryDead = true;
+            else profileModelQuotaState[profileId].primaryDead = true;
+            const canFallback = !!sec && profileModelQuotaState[profileId].primaryDead && !profileModelQuotaState[profileId].secondaryDead;
+            if (!canFallback) { quarantineProfile(profileId, 'QUOTA', 'Quota hit'); return false; }
+            return true;
+        }
+        function quarantineProfile(profileId, kind, reason) {
+            sessionQuarantined.add(profileId);
+            if (!profileHealthMap[profileId]) profileHealthMap[profileId] = { id: profileId };
+            if (kind === 'VERIFY') { profileHealthMap[profileId].needsVerification = true; profileHealthMap[profileId].verificationReason = reason; }
+            else profileHealthMap[profileId].isQuotaExhausted = true;
+            renderProfiles();
+        }
+        function isProfileHealthy(profileId) {
+            if (sessionQuarantined.has(profileId)) return false;
+            const st = profileModelQuotaState[profileId];
+            const sec = (state.secondaryModel || '').trim();
+            if (st && st.primaryDead && (!sec || st.secondaryDead)) return false;
+            const h = profileHealthMap[profileId];
+            if (!h) return true;
+            return !h.needsVerification && !h.isQuotaExhausted;
+        }
+        async function refreshProfiles() {
+            try {
+                if (Omni.profiles && Omni.profiles.list) {
+                    const list = await Omni.profiles.list();
+                    if (Array.isArray(list) && list.length) {
+                        const map = {};
+                        deviceProfiles = list.map(function(p) {
+                            map[p.id] = p;
+                            return { id: p.id, name: p.name || p.id };
+                        });
+                        profileHealthMap = map;
+                        renderProfiles();
+                        return true;
+                    }
+                }
+            } catch (_) {}
+            renderProfiles();
+            return false;
+        }
+        function renderProfiles() {
+            const c = document.getElementById('profiles-container');
+            c.innerHTML = '';
+            deviceProfiles.forEach(function(p) {
+                const h = profileHealthMap[p.id] || {};
+                const locked = !!h.needsVerification;
+                const quota = !!h.isQuotaExhausted || sessionQuarantined.has(p.id);
+                const lbl = document.createElement('label');
+                lbl.className = 'panel-inner between';
+                lbl.style.cssText = 'cursor:pointer; font-size:11.5px;' + (locked ? 'border-color:rgba(251,191,36,0.5); opacity:0.75;' : quota ? 'border-color:rgba(251,113,133,0.5); opacity:0.75;' : '');
+                const left = document.createElement('div');
+                left.className = 'row'; left.style.cssText = 'flex-wrap:nowrap; min-width:0;';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox'; cb.className = 'prof-cb'; cb.value = p.id; cb.style.accentColor = 'var(--teal)';
+                cb.checked = !state.enabledProfileIds || state.enabledProfileIds.includes(p.id);
+                cb.onchange = function() {
+                    state.enabledProfileIds = Array.from(document.querySelectorAll('.prof-cb:checked')).map(function(x) { return x.value; });
+                    saveState();
+                };
+                const nm = document.createElement('span');
+                nm.style.cssText = 'font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+                nm.textContent = p.name;
+                left.appendChild(cb); left.appendChild(nm);
+                const b = document.createElement('span');
+                b.className = 'badge ' + (locked ? 'badge-amber' : quota ? 'badge-rose' : 'badge-emerald');
+                b.textContent = locked ? 'Verify' : quota ? 'Quota' : ((h.promptsSentToday || 0) + 'p');
+                lbl.appendChild(left); lbl.appendChild(b);
+                c.appendChild(lbl);
+            });
+        }
+        document.getElementById('btn-refresh-profiles').onclick = function() { refreshProfiles().then(function() { Omni.toast('Profiles refreshed'); }); };
+        function getEnabledProfiles() {
+            const picked = Array.from(document.querySelectorAll('.prof-cb:checked')).map(function(cb) {
+                return deviceProfiles.find(function(p) { return p.id === cb.value; }) || { id: cb.value, name: cb.value };
+            });
+            return picked.length ? picked : deviceProfiles;
+        }
+        function getHealthyProfiles() { return getEnabledProfiles().filter(function(p) { return isProfileHealthy(p.id); }); }
+        function acquireProfile(leased, prefId) {
+            const healthy = getHealthyProfiles();
+            if (!healthy.length) return null;
+            if (prefId && !leased.has(prefId)) {
+                const pr = healthy.find(function(p) { return p.id === prefId; });
+                if (pr) { leased.add(pr.id); return pr; }
+            }
+            for (let i = 0; i < healthy.length; i++) {
+                const cand = healthy[(profileRotationIdx + i) % healthy.length];
+                if (!leased.has(cand.id)) {
+                    profileRotationIdx = (profileRotationIdx + i + 1) % healthy.length;
+                    leased.add(cand.id);
+                    return cand;
+                }
+            }
+            return null;
+        }
+
+        // =====================================================================
+        // 8. LIVE STREAM MODAL & CONTINUATION STITCHING
+        // =====================================================================
+        const modalEl = document.getElementById('modal-stream');
+        function updateModal(slotIdx) {
+            const s = workerStreams[slotIdx]; if (!s) return;
+            document.getElementById('modal-title').textContent = s.workerName;
+            document.getElementById('modal-sub').textContent = s.course + ' • ' + s.turn;
+            document.getElementById('modal-chars').textContent = s.chars.toLocaleString();
+            document.getElementById('modal-kb').textContent = s.kb + ' KB';
+            document.getElementById('modal-state').textContent = s.state;
+            const tb = document.getElementById('modal-thoughts-box');
+            if (s.thoughts && s.thoughts.trim()) {
+                tb.classList.remove('hidden');
+                document.getElementById('modal-thoughts').textContent = s.thoughts;
+                document.getElementById('modal-thoughts-count').textContent = s.thoughts.length.toLocaleString() + ' chars';
+            } else tb.classList.add('hidden');
+            const out = document.getElementById('modal-output');
+            out.textContent = s.output || '(Waiting for tokens...)';
+            if (document.getElementById('modal-autoscroll').checked) out.scrollTop = out.scrollHeight;
+        }
+        document.getElementById('btn-modal-close').onclick = function() { modalEl.classList.add('hidden'); activeModalSlot = null; };
+        document.getElementById('btn-modal-copy').onclick = function() {
+            const s = activeModalSlot !== null ? workerStreams[activeModalSlot] : null;
+            if (s && s.output) { Omni.copy(s.output); Omni.toast('Copied ' + s.kb + ' KB'); }
+        };
+
+        function stitchContinuation(baseText, nextChunk) {
+            if (!baseText) return nextChunk || '';
+            if (!nextChunk) return baseText;
+            let clean = String(nextChunk);
+            const fences = baseText.match(/```/g);
+            if (fences && fences.length % 2 === 1) clean = clean.replace(/^\s*```[a-zA-Z0-9_-]*\r?\n/, '');
+            let overlap = 0;
+            const max = Math.min(500, baseText.length, clean.length);
+            for (let L = max; L >= 10; L--) {
+                const tail = baseText.slice(-L);
+                if (tail.trim().length >= 8 && clean.startsWith(tail)) { overlap = L; break; }
+            }
+            return baseText + clean.slice(overlap);
+        }
+        function buildContinuationPrompt(acc) {
+            return '[SYSTEM CONTINUATION DIRECTIVE]\n' +
+                'Your previous reply hit MAX_TOKENS. Continue at the EXACT next character below with zero greeting, zero repeat, and without re-opening an open tag or fence.\n' +
+                '<<<EXACT_TAIL>>>\n' + acc.slice(-380) + '\n<<<END_TAIL>>>\nOutput ONLY the raw continuation:';
+        }
+
+        // =====================================================================
+        // 9. LIGHT FACTUAL PRE-CHECK (LABELED CLEARLY AS AUTOMATED HINT)
+        // =====================================================================
+        function buildPreScanNotes(book, pages) {
+            if (!state.includePreScan) {
+                return 'Automated pre-check skipped by user. Inspect the entire attached PDF and live data thoroughly yourself.';
+            }
+            const issues = [];
+            const nums = pages.map(function(p) { return parseInt(p.page_number, 10); }).filter(function(n) { return !isNaN(n); }).sort(function(a, b) { return a - b; });
+            if (!nums.length) {
+                issues.push('- DB has 0 pages for this book.');
+            } else {
+                const minP = nums[0], maxP = nums[nums.length - 1];
+                const seen = new Set();
+                const dups = [];
+                nums.forEach(function(n) { if (seen.has(n)) dups.push(n); seen.add(n); });
+                if (dups.length) issues.push('- Duplicate page_number slots: ' + Array.from(new Set(dups)).join(', '));
+                const gaps = [];
+                for (let n = 1; n <= maxP; n++) if (!seen.has(n)) gaps.push(n);
+                if (gaps.length) issues.push('- Missing page_number slots between 1..' + maxP + ': ' + gaps.slice(0, 40).join(', ') + (gaps.length > 40 ? ' ...' : ''));
+                const empties = pages.filter(function(p) { return !Array.isArray(p.content_json) || p.content_json.length === 0; }).map(function(p) { return p.page_number; });
+                if (empties.length) issues.push('- Empty content_json pages: ' + empties.slice(0, 30).join(', '));
+                const badKeys = pages.filter(function(p) { return !p.page_key || !String(p.page_key).trim(); }).map(function(p) { return p.page_number; });
+                if (badKeys.length) issues.push('- Blank page_key on pages: ' + badKeys.slice(0, 20).join(', '));
+                if (!book.custom_css || book.custom_css.trim().length < 50) issues.push('- custom_css is empty or nearly empty.');
+                const off = parseInt(book.page_offset, 10) || 0;
+                const badToc = [];
+                const walkToc = function(nodes) {
+                    if (!Array.isArray(nodes)) return;
+                    nodes.forEach(function(nd) {
+                        const pg = parseInt(nd.page, 10);
+                        if (isNaN(pg) || (pg + off < 1) || (pg + off > maxP)) {
+                            badToc.push((nd.title || '?') + ' (printed ' + nd.page + ' -> phys ' + (pg + off) + ')');
+                        }
+                        if (Array.isArray(nd.children)) walkToc(nd.children);
+                    });
+                };
+                walkToc(book.toc);
+                if (badToc.length) issues.push('- TOC entries pointing out of DB range (offset=' + off + '): ' + badToc.slice(0, 12).join('; '));
+            }
+            return '=== AUTOMATED PRE-CHECK (MAY HAVE FALSE POSITIVES OR MISS REAL BUGS) ===\n' +
+                'These are quick factual database hints only. You are REQUIRED to inspect the ENTIRE attached PDF and live data deeply yourself!\n' +
+                (issues.length ? issues.join('\n') : '- No obvious DB sequence gaps or empty pages detected (still inspect every detail vs PDF!).') +
+                '\n=== END AUTOMATED PRE-CHECK ===';
+        }
+
+        // =====================================================================
+        // 10. RELAXED, RAW-TEXT <parity_patch> PARSER (ZERO XML-ESCAPE CRASHES)
+        // =====================================================================
+        function parseTagAttrs(attrStr) {
+            const attrs = {};
+            const re = /([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/g;
+            let m;
+            while ((m = re.exec(attrStr || '')) !== null) {
+                attrs[m[1].toLowerCase()] = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : m[4]);
+            }
+            return attrs;
+        }
+
+        function extractAllBlocks(text, tagNames) {
+            const results = [];
+            const src = String(text || '');
+            const namesPat = tagNames.join('|');
+            const openRe = new RegExp('<(' + namesPat + ')(\\s[^>]*)?(\\/?)>', 'gi');
+            let m;
+            while ((m = openRe.exec(src)) !== null) {
+                const tag = m[1].toLowerCase();
+                const attrs = parseTagAttrs(m[2] || '');
+                const selfClose = m[3] === '/';
+                if (selfClose) {
+                    results.push({ tag: tag, attrs: attrs, body: '', start: m.index, end: openRe.lastIndex });
+                    continue;
+                }
+                const closeStr = mkCloseTag(tag).toLowerCase();
+                const restLower = src.toLowerCase();
+                const closeIdx = restLower.indexOf(closeStr, openRe.lastIndex);
+                if (closeIdx === -1) {
+                    // Relaxed recovery: if unclosed, grab until end of text
+                    results.push({ tag: tag, attrs: attrs, body: src.slice(openRe.lastIndex).trim(), start: m.index, end: src.length });
+                    break;
+                }
+                results.push({ tag: tag, attrs: attrs, body: src.slice(openRe.lastIndex, closeIdx), start: m.index, end: closeIdx + closeStr.length });
+                openRe.lastIndex = closeIdx + closeStr.length;
+            }
+            return results;
+        }
+
+        function extractChildText(block, tagNames) {
+            const found = extractAllBlocks(block, tagNames);
+            return found.length ? found[0].body : null;
+        }
+
+        function parseSubEditOps(containerBody) {
+            const ops = [];
+            const aliasesOld = ['old', 'fi' + 'nd', 'search'];
+            const aliasesNew = ['new', 'with', 'replace_' + 'with'];
+            const aliasesAnchor = ['anchor', 'anc' + 'hor'];
+            const aliasesCode = ['code', 'body', 'con' + 'tent', 'text'];
+
+            const wrappers = extractAllBlocks(containerBody, ['replace', 'replace_' + 'block', 'insert_after', 'insert_before', 'append']);
+            wrappers.forEach(function(w) {
+                if (w.tag === 'append') {
+                    ops.push({ op: 'append', text: w.body.trim() });
+                } else if (w.tag === 'insert_after' || w.tag === 'insert_before') {
+                    const anc = extractChildText(w.body, aliasesAnchor);
+                    const cod = extractChildText(w.body, aliasesCode);
+                    if (anc !== null && cod !== null) ops.push({ op: w.tag, anchor: anc, code: cod });
+                } else {
+                    const oldTxt = extractChildText(w.body, aliasesOld);
+                    const newTxt = extractChildText(w.body, aliasesNew);
+                    if (oldTxt !== null && newTxt !== null) ops.push({ op: 'replace', old: oldTxt, new: newTxt });
+                }
+            });
+
+            // Relaxed fallback: bare <old>/<new> directly inside container without <replace> wrapper
+            if (ops.length === 0) {
+                const bareOld = extractAllBlocks(containerBody, aliasesOld);
+                const bareNew = extractAllBlocks(containerBody, aliasesNew);
+                const count = Math.min(bareOld.length, bareNew.length);
+                for (let i = 0; i < count; i++) {
+                    ops.push({ op: 'replace', old: bareOld[i].body, new: bareNew[i].body });
+                }
+            }
+            return ops;
+        }
+
+        function parseParityPatchXml(rawText) {
+            const cleaned = stripCodeFences(rawText);
+            const patchWrap = extractAllBlocks(cleaned, ['parity_patch', 'patch', 'fix_patch']);
+            const body = patchWrap.length ? patchWrap[0].body : cleaned;
+
+            const result = {
+                summary: '',
+                bookMeta: null,
+                toc: null,
+                cssOps: [],
+                registryOps: [],
+                shiftOps: [],
+                pageOps: [],
+                blockOps: [],
+                deletePages: []
+            };
+
+            const sumB = extractAllBlocks(body, ['summary', 'com' + 'ment']);
+            if (sumB.length) result.summary = sumB[0].body.trim();
+
+            const metaB = extractAllBlocks(body, ['book_meta', 'update_book_meta', 'meta']);
+            if (metaB.length) {
+                const a = metaB[0].attrs;
+                const meta = {};
+                if (a.prefix !== undefined) meta.prefix = a.prefix.trim();
+                if (a.page_offset !== undefined) meta.page_offset = parseInt(a.page_offset, 10);
+                else if (a.pageoffset !== undefined) meta.page_offset = parseInt(a.pageoffset, 10);
+                if (a.title !== undefined && a.title.trim()) meta.title = a.title.trim();
+                if (Object.keys(meta).length) result.bookMeta = meta;
+            }
+
+            const tocB = extractAllBlocks(body, ['toc', 'replace_toc', 'update_toc']);
+            if (tocB.length && tocB[0].body.trim()) {
+                try {
+                    const parsedToc = relaxedJsonParse(tocB[0].body);
+                    if (Array.isArray(parsedToc)) result.toc = parsedToc;
+                } catch (e) {
+                    result.tocError = e.message;
+                }
+            }
+
+            extractAllBlocks(body, ['css_patch', 'patch_css', 'css']).forEach(function(b) {
+                result.cssOps = result.cssOps.concat(parseSubEditOps(b.body));
+            });
+
+            extractAllBlocks(body, ['registry_patch', 'patch_registry', 'registry']).forEach(function(b) {
+                result.registryOps = result.registryOps.concat(parseSubEditOps(b.body));
+            });
+
+            extractAllBlocks(body, ['shift_pages', 'shift']).forEach(function(b) {
+                const from = parseInt(b.attrs.from || b.attrs.start_page || b.attrs.start, 10);
+                const delta = parseInt(b.attrs.delta || b.attrs.shift || b.attrs.by, 10);
+                if (!isNaN(from) && !isNaN(delta) && delta !== 0) {
+                    result.shiftOps.push({ from: from, delta: delta });
+                }
+            });
+
+            extractAllBlocks(body, ['page', 'upsert_page', 'patch_page', 'insert_page']).forEach(function(b) {
+                const pn = parseInt(b.attrs.pdf_page || b.attrs.page || b.attrs.page_number, 10);
+                if (isNaN(pn) || pn < 1) return;
+                const pk = (b.attrs.page_key || b.attrs.key || ('page-' + pn)).trim();
+                const mf = b.attrs.manual_flag !== undefined ? b.attrs.manual_flag : undefined;
+                result.pageOps.push({ pdf_page: pn, page_key: pk, manual_flag: mf, rawJson: b.body });
+            });
+
+            extractAllBlocks(body, ['block', 'patch_page_block', 'patch_block']).forEach(function(b) {
+                const pn = parseInt(b.attrs.pdf_page || b.attrs.page || b.attrs.page_number, 10);
+                const idx = parseInt(b.attrs.index !== undefined ? b.attrs.index : b.attrs.block_index, 10);
+                const act = String(b.attrs.action || b.attrs.op || 'replace').toLowerCase().trim();
+                if (isNaN(pn) || pn < 1 || isNaN(idx) || idx < 0) return;
+                result.blockOps.push({ pdf_page: pn, index: idx, action: act, rawJson: b.body });
+            });
+
+            extractAllBlocks(body, ['delete_page', 'remove_page']).forEach(function(b) {
+                const pn = parseInt(b.attrs.pdf_page || b.attrs.page || b.attrs.page_number, 10);
+                if (!isNaN(pn) && pn >= 1) result.deletePages.push(pn);
+            });
+
+            return result;
+        }
+
+        function applyFuzzyTextOp(source, op) {
+            const text = String(source || '');
+            if (op.op === 'append') {
+                return { ok: true, text: text.replace(/\s*$/, '') + '\n\n' + op.text + '\n' };
+            }
+            const needleRaw = String(op.op === 'replace' ? op.old : op.anchor);
+            const needle = needleRaw.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+            if (!needle.trim()) return { ok: false, reason: 'Empty anchor/old string' };
+
+            // 1. Exact match first
+            const firstIdx = text.indexOf(needle);
+            if (firstIdx !== -1) {
+                const secondIdx = text.indexOf(needle, firstIdx + needle.length);
+                if (secondIdx !== -1) return { ok: false, reason: 'Ambiguous match (found >1 times)' };
+                if (op.op === 'replace') {
+                    return { ok: true, text: text.slice(0, firstIdx) + op.new.replace(/^\r?\n/, '').replace(/\r?\n$/, '') + text.slice(firstIdx + needle.length) };
+                }
+                const ins = op.code.replace(/^\r?\n/, '');
+                if (op.op === 'insert_after') {
+                    return { ok: true, text: text.slice(0, firstIdx + needle.length) + '\n' + ins + text.slice(firstIdx + needle.length) };
+                }
+                if (op.op === 'insert_before') {
+                    return { ok: true, text: text.slice(0, firstIdx) + ins + '\n' + text.slice(firstIdx) };
+                }
+            }
+
+            // 2. Relaxed line-trimmed fallback (handles CRLF or minor indentation slips)
+            const srcLines = text.replace(/\r\n/g, '\n').split('\n');
+            const ndlLines = needle.replace(/\r\n/g, '\n').split('\n').map(function(l) { return l.trim(); });
+            while (ndlLines.length && !ndlLines[0]) ndlLines.shift();
+            while (ndlLines.length && !ndlLines[ndlLines.length - 1]) ndlLines.pop();
+            if (!ndlLines.length) return { ok: false, reason: 'Empty normalized needle' };
+
+            const hits = [];
+            for (let i = 0; i <= srcLines.length - ndlLines.length; i++) {
+                let match = true;
+                for (let j = 0; j < ndlLines.length; j++) {
+                    if (srcLines[i + j].trim() !== ndlLines[j]) { match = false; break; }
+                }
+                if (match) hits.push(i);
+            }
+            if (hits.length === 0) return { ok: false, reason: 'Match not found' };
+            if (hits.length > 1) return { ok: false, reason: 'Ambiguous trimmed match (' + hits.length + ' hits)' };
+
+            const at = hits[0];
+            if (op.op === 'replace') {
+                const repLines = op.new.replace(/\r\n/g, '\n').replace(/^\n/, '').replace(/\n$/, '').split('\n');
+                srcLines.splice(at, ndlLines.length, ...repLines);
+            } else if (op.op === 'insert_after') {
+                const insLines = op.code.replace(/\r\n/g, '\n').replace(/^\n/, '').split('\n');
+                srcLines.splice(at + ndlLines.length, 0, ...insLines);
+            } else if (op.op === 'insert_before') {
+                const insLines = op.code.replace(/\r\n/g, '\n').replace(/^\n/, '').split('\n');
+                srcLines.splice(at, 0, ...insLines);
+            }
+            return { ok: true, text: srcLines.join('\n') };
+        }
+
+        function extractPlan(raw) {
+            const tryP = function(s) {
+                try {
+                    const o = relaxedJsonParse(s);
+                    if (o && o.batches_count !== undefined) return o;
+                } catch (_) {}
+                return null;
+            };
+            const m = String(raw || '').match(/```json:plan\s*([\s\S]*?)\s*```/i);
+            if (m) { const p = tryP(m[1]); if (p) return p; }
+            const f = String(raw || '').match(/```(?:json)?\s*([\s\S]*?)\s*```/gi) || [];
+            for (let i = 0; i < f.length; i++) {
+                const p = tryP(f[i]); if (p) return p;
+            }
+            const o = String(raw || '').match(/\{[\s\S]*?"batches_count"\s*:\s*\d+[\s\S]*?\}/);
+            return o ? tryP(o[0]) : null;
+        }
+
+        // =====================================================================
+        // 11. BACKUP, ROLLBACK & LIVE PATCH EXECUTOR
+        // =====================================================================
+        async function createBookBackup(book, pages) {
+            const dir = state.backupRoot.replace(/\/+$/, '') + '/' + cleanCourseDir(book.course_code) + '/' + stampNow();
+            await Omni.fs.write(dir + '/book_meta.json', JSON.stringify({
+                id: book.id, title: book.title, course_code: book.course_code,
+                prefix: book.prefix, page_offset: book.page_offset, toc: book.toc
+            }, null, 2));
+            await Omni.fs.write(dir + '/custom_css.css', book.custom_css || '');
+            await Omni.fs.write(dir + '/pages_full.json', JSON.stringify(pages || []));
+            const regTxt = getRegistryText();
+            if (regTxt) await Omni.fs.write(dir + '/Registry.jsx.bak', regTxt);
+            state.lastBackups[book.course_code] = dir;
+            saveState();
+            renderCourseQueue();
+            return dir;
+        }
+
+        async function rollbackCourse(courseCode) {
+            const dir = state.lastBackups[courseCode];
+            if (!dir) return Omni.toast('No backup found for ' + courseCode);
+            try {
+                log('UNDO', 'Restoring ' + courseCode + ' from ' + dir + '...', 'log-amber');
+                const meta = JSON.parse(await Omni.fs.read(dir + '/book_meta.json'));
+                const css = await Omni.fs.read(dir + '/custom_css.css');
+                const pages = JSON.parse(await Omni.fs.read(dir + '/pages_full.json'));
+
+                await sbFetch('/rest/v1/books?id=eq.' + encodeURIComponent(meta.id), {
+                    method: 'PATCH',
+                    headers: { 'Prefer': 'return=minimal' },
+                    body: JSON.stringify({
+                        prefix: meta.prefix, page_offset: meta.page_offset,
+                        toc: meta.toc, custom_css: css
+                    })
+                });
+                const currentPages = await fetchAllPagesForBook(meta.id);
+                const oldIds = new Set(pages.map(function(p) { return p.id; }));
+                for (let i = 0; i < currentPages.length; i++) {
+                    if (!oldIds.has(currentPages[i].id)) {
+                        await sbFetch('/rest/v1/book_pages?id=eq.' + encodeURIComponent(currentPages[i].id), { method: 'DELETE' });
+                    }
+                }
+                const CHUNK = 10;
+                for (let i = 0; i < pages.length; i += CHUNK) {
+                    await sbFetch('/rest/v1/book_pages?on_conflict=id', {
+                        method: 'POST',
+                        headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+                        body: JSON.stringify(pages.slice(i, i + CHUNK).map(function(p) {
+                            return { id: p.id, book_id: meta.id, page_number: p.page_number, page_key: p.page_key, manual_flag: p.manual_flag || null, content_json: p.content_json };
+                        }))
+                    });
+                }
+                try {
+                    const regBak = await Omni.fs.read(dir + '/Registry.jsx.bak');
+                    if (regBak) setRegistryText(regBak);
+                } catch (_) {}
+                log('UNDO', '✅ Rolled back ' + courseCode + ' (' + pages.length + ' pages restored)!', 'log-emerald');
+                Omni.toast('Rolled back ' + courseCode + '!');
+            } catch (e) {
+                log('UNDO', '❌ Rollback failed: ' + e.message, 'log-rose');
+                Omni.toast('Rollback failed — check logs');
+            }
+        }
+
+        async function applyParityPatch(patch, book, pageMap, logger) {
+            const applied = { db: 0, reg: 0, failed: 0 };
+            const shouldPush = state.autoPush !== false;
+
+            if (patch.tocError) {
+                logger('⚠️ TOC JSON parse error: ' + patch.tocError, 'log-amber');
+                applied.failed++;
+            }
+
+            // 1. books table meta + toc + css_patch
+            const bookUpdates = {};
+            if (patch.bookMeta) {
+                if (patch.bookMeta.prefix !== undefined) { bookUpdates.prefix = patch.bookMeta.prefix; book.prefix = patch.bookMeta.prefix; }
+                if (patch.bookMeta.page_offset !== undefined && !isNaN(patch.bookMeta.page_offset)) {
+                    bookUpdates.page_offset = patch.bookMeta.page_offset; book.page_offset = patch.bookMeta.page_offset;
+                }
+                if (patch.bookMeta.title) { bookUpdates.title = patch.bookMeta.title; book.title = patch.bookMeta.title; }
+            }
+            if (patch.toc) {
+                bookUpdates.toc = patch.toc;
+                book.toc = patch.toc;
+            }
+            if (patch.cssOps.length) {
+                let cssTxt = book.custom_css || '';
+                let cssChanged = 0;
+                patch.cssOps.forEach(function(op, i) {
+                    const r = applyFuzzyTextOp(cssTxt, op);
+                    if (r.ok) { cssTxt = r.text; cssChanged++; logger('🎨 CSS op #' + (i + 1) + ' (' + op.op + ') applied', 'log-teal'); }
+                    else { applied.failed++; logger('⚠️ CSS op #' + (i + 1) + ' skipped: ' + r.reason, 'log-amber'); }
+                });
+                if (cssChanged > 0) {
+                    bookUpdates.custom_css = cssTxt;
+                    book.custom_css = cssTxt;
+                }
+            }
+            if (Object.keys(bookUpdates).length > 0) {
+                if (shouldPush) {
+                    await sbFetch('/rest/v1/books?id=eq.' + encodeURIComponent(book.id), {
+                        method: 'PATCH',
+                        headers: { 'Prefer': 'return=minimal' },
+                        body: JSON.stringify(bookUpdates)
+                    });
+                    logger('☁️ Pushed books update (' + Object.keys(bookUpdates).join(', ') + ')', 'log-emerald');
+                } else {
+                    logger('📝 [DRY-RUN] Would update books (' + Object.keys(bookUpdates).join(', ') + ')', 'log-cyan');
+                }
+                applied.db++;
+            }
+
+            // 2. Registry.jsx surgical patch (mutex-protected across parallel workers)
+            if (patch.registryOps.length) {
+                await new Promise(function(resolve) {
+                    registryLock = registryLock.then(async function() {
+                        try {
+                            let regTxt = getRegistryText();
+                            if (!regTxt) {
+                                logger('⚠️ Registry.jsx workspace is empty — skipped ' + patch.registryOps.length + ' registry op(s). Paste it in Registry tab to apply.', 'log-amber');
+                                applied.failed += patch.registryOps.length;
+                                return;
+                            }
+                            if (!registryBackupText) registryBackupText = regTxt;
+                            let localBackup = regTxt;
+                            let okCount = 0;
+                            patch.registryOps.forEach(function(op, i) {
+                                const r = applyFuzzyTextOp(regTxt, op);
+                                if (r.ok) { regTxt = r.text; okCount++; logger('🧩 Registry op #' + (i + 1) + ' (' + op.op + ') applied', 'log-teal'); }
+                                else { applied.failed++; logger('⚠️ Registry op #' + (i + 1) + ' skipped: ' + r.reason, 'log-amber'); }
+                            });
+                            if (okCount > 0) {
+                                registryBackupText = localBackup;
+                                setRegistryText(regTxt);
+                                registryPatchesApplied += okCount;
+                                applied.reg += okCount;
+                                refreshRegistryBadge();
+                                if (state.registryPath) {
+                                    try { await Omni.fs.write(state.registryPath, regTxt); } catch (_) {}
+                                }
+                            }
+                        } finally { resolve(); }
+                    });
+                });
+            }
+
+            // 3. Collision-free page shifts
+            for (let s = 0; s < patch.shiftOps.length; s++) {
+                const sh = patch.shiftOps[s];
+                const affected = Array.from(pageMap.values())
+                    .filter(function(p) { return p.page_number >= sh.from; })
+                    .sort(function(a, b) { return sh.delta > 0 ? b.page_number - a.page_number : a.page_number - b.page_number; });
+                for (let i = 0; i < affected.length; i++) {
+                    const p = affected[i];
+                    const nextNum = p.page_number + sh.delta;
+                    const nextKey = /^page-\d+$/i.test(p.page_key || '') ? ('page-' + nextNum) : p.page_key;
+                    if (shouldPush) {
+                        await sbFetch('/rest/v1/book_pages?id=eq.' + encodeURIComponent(p.id), {
+                            method: 'PATCH',
+                            headers: { 'Prefer': 'return=minimal' },
+                            body: JSON.stringify({ page_number: nextNum, page_key: nextKey })
+                        });
+                    }
+                    pageMap.delete(p.page_number);
+                    p.page_number = nextNum;
+                    p.page_key = nextKey;
+                    pageMap.set(nextNum, p);
+                }
+                applied.db += affected.length;
+                logger((shouldPush ? '☁️ Shifted ' : '📝 [DRY-RUN] Shift ') + affected.length + ' pages from #' + sh.from + ' by ' + (sh.delta > 0 ? '+' : '') + sh.delta, 'log-emerald');
+            }
+
+            // 4. Full page upsert (replace existing or insert missing slot)
+            for (let i = 0; i < patch.pageOps.length; i++) {
+                const po = patch.pageOps[i];
+                let blocks;
+                try {
+                    const parsed = relaxedJsonParse(po.rawJson);
+                    blocks = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.content) ? parsed.content : [parsed]);
+                } catch (e) {
+                    applied.failed++;
+                    logger('⚠️ Page #' + po.pdf_page + ' JSON error: ' + e.message, 'log-amber');
+                    continue;
+                }
+                const existing = pageMap.get(po.pdf_page);
+                if (existing) {
+                    const bodyObj = { content_json: blocks };
+                    if (po.manual_flag !== undefined) bodyObj.manual_flag = po.manual_flag || null;
+                    if (po.page_key) bodyObj.page_key = po.page_key;
+                    if (shouldPush) {
+                        await sbFetch('/rest/v1/book_pages?id=eq.' + encodeURIComponent(existing.id), {
+                            method: 'PATCH',
+                            headers: { 'Prefer': 'return=minimal' },
+                            body: JSON.stringify(bodyObj)
+                        });
+                    }
+                    existing.content_json = blocks;
+                    if (po.manual_flag !== undefined) existing.manual_flag = po.manual_flag || null;
+                    logger((shouldPush ? '☁️ Updated PDF page #' : '📝 [DRY-RUN] Update PDF page #') + po.pdf_page + ' (' + blocks.length + ' blocks)', 'log-emerald');
+                } else {
+                    const newRow = {
+                        book_id: book.id,
+                        page_number: po.pdf_page,
+                        page_key: po.page_key || ('page-' + po.pdf_page),
+                        manual_flag: po.manual_flag || null,
+                        content_json: blocks
+                    };
+                    if (shouldPush) {
+                        const res = await sbFetch('/rest/v1/book_pages', {
+                            method: 'POST',
+                            headers: { 'Prefer': 'return=representation' },
+                            body: JSON.stringify([newRow])
+                        });
+                        const arr = await res.json();
+                        if (arr && arr[0]) pageMap.set(po.pdf_page, arr[0]);
+                    } else {
+                        pageMap.set(po.pdf_page, Object.assign({ id: 'dry-' + po.pdf_page }, newRow));
+                    }
+                    logger((shouldPush ? '☁️ INSERTED missing PDF page #' : '📝 [DRY-RUN] Insert missing PDF page #') + po.pdf_page + ' (' + blocks.length + ' blocks)', 'log-emerald');
+                }
+                applied.db++;
+            }
+
+            // 5. Surgical single-block edits
+            const dirtyBlockPages = new Set();
+            for (let i = 0; i < patch.blockOps.length; i++) {
+                const bo = patch.blockOps[i];
+                const pg = pageMap.get(bo.pdf_page);
+                if (!pg) {
+                    applied.failed++;
+                    logger('⚠️ Block op skipped: PDF page #' + bo.pdf_page + ' not found in DB', 'log-amber');
+                    continue;
+                }
+                if (!Array.isArray(pg.content_json)) pg.content_json = [];
+                if (bo.action === 'delete') {
+                    if (bo.index < pg.content_json.length) {
+                        pg.content_json.splice(bo.index, 1);
+                        dirtyBlockPages.add(bo.pdf_page);
+                    }
+                } else {
+                    let obj;
+                    try { obj = relaxedJsonParse(bo.rawJson); }
+                    catch (e) { applied.failed++; logger('⚠️ Block JSON error p.' + bo.pdf_page + '[' + bo.index + ']: ' + e.message, 'log-amber'); continue; }
+                    if (bo.action === 'insert_before') pg.content_json.splice(bo.index, 0, obj);
+                    else if (bo.action === 'insert_after') pg.content_json.splice(bo.index + 1, 0, obj);
+                    else {
+                        if (bo.index < pg.content_json.length) pg.content_json[bo.index] = obj;
+                        else pg.content_json.push(obj);
+                    }
+                    dirtyBlockPages.add(bo.pdf_page);
+                }
+            }
+            for (const pn of dirtyBlockPages) {
+                const pg = pageMap.get(pn);
+                if (shouldPush) {
+                    await sbFetch('/rest/v1/book_pages?id=eq.' + encodeURIComponent(pg.id), {
+                        method: 'PATCH',
+                        headers: { 'Prefer': 'return=minimal' },
+                        body: JSON.stringify({ content_json: pg.content_json })
+                    });
+                }
+                applied.db++;
+                logger((shouldPush ? '☁️ Patched block(s) on PDF page #' : '📝 [DRY-RUN] Patch block(s) on PDF page #') + pn, 'log-emerald');
+            }
+
+            // 6. Explicit page deletes
+            for (let i = 0; i < patch.deletePages.length; i++) {
+                const pn = patch.deletePages[i];
+                const pg = pageMap.get(pn);
+                if (!pg) continue;
+                if (shouldPush) {
+                    await sbFetch('/rest/v1/book_pages?id=eq.' + encodeURIComponent(pg.id), { method: 'DELETE' });
+                }
+                pageMap.delete(pn);
+                applied.db++;
+                logger((shouldPush ? '🗑️ Deleted duplicate/junk PDF page #' : '📝 [DRY-RUN] Delete PDF page #') + pn, 'log-amber');
+            }
+
+            totalDbOps += applied.db;
+            totalRegOps += applied.reg;
+            document.getElementById('stat-db-ops').textContent = totalDbOps + ' DB';
+            document.getElementById('stat-reg-ops').textContent = totalRegOps + ' Reg';
+            return applied;
+        }
+
+        // =====================================================================
+        // 12. SINGLE-BOOK WARM-SESSION EXECUTION
+        // =====================================================================
+        async function executeBook(course, prof, slotIdx, ui, warmSessions) {
+            const pId = prof.id;
+            const pName = prof.name;
+            let activeModel = getActiveModel(pId);
+            const rawDir = state.backupRoot.replace(/\/+$/, '') + '/' + cleanCourseDir(course.course_code) + '/_raw_' + stampNow();
+            const cLog = function(m, cls) { log(pName, '[' + course.course_code + '] ' + m, cls); };
+            const detectLock = function(msg) {
+                const low = String(msg || '').toLowerCase();
+                if (low.includes('verify-account') || low.includes('must be verified') || low.includes('unusual activity') || low.includes('verification required')) return 'VERIFY';
+                if (low.includes('quota exhausted') || low.includes('resource_exhausted') || low.includes('resource exhausted') || low.includes('rate limit') || low.includes('429')) return 'QUOTA';
+                return null;
+            };
+
+            let session = warmSessions[pId] || null;
+            async function ensureSession(forceNew, targetModel) {
+                const m = targetModel || activeModel;
+                if (forceNew && session) {
+                    try { await session.close(); } catch (_) {}
+                    session = null; warmSessions[pId] = null;
+                }
+                if (!session) {
+                    cLog('Booting warm session (model=' + m + ')...', 'log-cyan');
+                    session = await Omni.studio.createSession({ profile: pId, model: m, temporaryChat: state.tempChat });
+                    if (state.preserveSession) warmSessions[pId] = session;
+                } else {
+                    cLog('Reusing warm session via newChat() (1 book per chat)...', 'log-cyan');
+                    if (session.newChat) await session.newChat();
+                }
+                const cfg = {
+                    thinkingLevel: state.thinkingLevel || 'High',
+                    temporaryChat: state.tempChat !== false,
+                    fallbackEnabled: state.fallbackEnabled !== false,
+                    sysTitle: (state.sysTitle || 'LinkUp Parity Auditor').trim(),
+                    sysPrompt: state.sysPrompt || DEFAULT_SYS_PROMPT,
+                    model: m
+                };
+                const tempNum = parseFloat(state.temperature);
+                if (!isNaN(tempNum) && state.temperature !== '') cfg.temperature = tempNum;
+                await session.configure(cfg);
+                return session;
+            }
+
+            if (ui) { ui.task.textContent = course.course_code + ' • ' + course.title; ui.badge.textContent = pName; ui.prog.textContent = 'Fetching Supabase...'; }
+            cLog('=== START AUDIT: ' + course.title + ' ===', 'log-teal');
+
+            let book, pages;
+            try {
+                const bRes = await sbFetch('/rest/v1/books?select=id,title,friendly_name,course_code,prefix,page_offset,toc,custom_css&id=eq.' + encodeURIComponent(course.book_id) + '&limit=1', { method: 'GET' });
+                const bArr = await bRes.json();
+                book = bArr && bArr[0];
+                if (!book) throw new Error('Book row missing in Supabase');
+                pages = await fetchAllPagesForBook(book.id);
+                cLog('Loaded book meta + ' + pages.length + ' DB pages + ' + ((book.custom_css || '').length / 1024).toFixed(1) + ' KB CSS.');
+            } catch (e) {
+                cLog('DB fetch error: ' + e.message, 'log-rose');
+                return false;
+            }
+
+            const pageMap = new Map();
+            pages.forEach(function(p) { pageMap.set(p.page_number, p); });
+
+            // Build text bundle file (auto-injected inline by Omni SDK)
+            const fullReg = getRegistryText();
+            const regSlice = fullReg ? sliceRegistryForPrefix(fullReg, book.prefix || course.prefix) : '(No Registry.jsx loaded — emit registry_patch only if clearly needed)';
+            const preScanText = buildPreScanNotes(book, pages);
+            const bundleText = [
+                '=== LINKUP LIVE BOOK AUDIT BUNDLE ===',
+                'TITLE: ' + book.title,
+                'COURSE_CODE: ' + book.course_code,
+                'PREFIX: ' + (book.prefix || ''),
+                'PAGE_OFFSET: ' + (book.page_offset || 0),
+                'DB_PAGES_COUNT: ' + pages.length,
+                '',
+                preScanText,
+                '',
+                '=== BOOKS.TOC (JSON) ===',
+                JSON.stringify(book.toc || [], null, 2),
+                '',
+                '=== BOOKS.CUSTOM_CSS ===',
+                book.custom_css || '(EMPTY)',
+                '',
+                '=== REGISTRY.JSX (' + (state.sliceRegistry ? 'ACTIVE SLICE' : 'FULL') + ') ===',
+                regSlice,
+                '',
+                '=== BOOK_PAGES (ORDERED BY PHYSICAL page_number) ===',
+                JSON.stringify(pages.map(function(p) {
+                    return { page_number: p.page_number, page_key: p.page_key, manual_flag: p.manual_flag || '', content_json: p.content_json };
+                }))
+            ].join('\n');
+
+            const bundlePath = state.workRoot.replace(/\/+$/, '') + '/' + cleanCourseDir(course.course_code) + '_bundle.txt';
+            await Omni.fs.write(bundlePath, bundleText);
+            cLog('Prepared live bundle (' + (bundleText.length / 1024).toFixed(1) + ' KB) + PDF attachment.');
+
+            // Boot/reuse session
+            try { session = await ensureSession(false, activeModel); }
+            catch (e) {
+                const lock = detectLock(e.message);
+                if (lock === 'QUOTA' && markModelQuotaHit(pId, activeModel)) {
+                    activeModel = getActiveModel(pId);
+                    try { session = await ensureSession(true, activeModel); }
+                    catch (e2) { markModelQuotaHit(pId, activeModel); return false; }
+                } else {
+                    if (lock) quarantineProfile(pId, lock, e.message);
+                    cLog('Session boot failed: ' + e.message, 'log-rose');
+                    return false;
+                }
+            }
+
+            let backedUp = false;
+            async function ensureBackupOnce() {
+                if (backedUp) return;
+                const dir = await createBookBackup(book, pages);
+                backedUp = true;
+                cLog('💾 Auto-backup saved -> ' + dir, 'log-muted');
+            }
+
+            let plan = null;
+            let totalBatches = 1;
+            let turnIdx = 0;
+            const maxCap = parseInt(state.maxBatches, 10) || 0;
+            let okAll = true;
+
+            while (turnIdx <= totalBatches && !isAborted) {
+                const isPlan = turnIdx === 0;
+                const step = isPlan ? state.promptSteps[0] : (state.promptSteps[1] || state.promptSteps[0]);
+                const bInfo = (!isPlan && plan && Array.isArray(plan.batches))
+                    ? (plan.batches.find(function(b) { return parseInt(b.batch, 10) === turnIdx; }) || plan.batches[turnIdx - 1] || null)
+                    : null;
+                const label = isPlan ? (course.course_code + ' Audit Plan') : (course.course_code + ' Patch ' + turnIdx + '/' + totalBatches);
+                const prompt = (step.template || '')
+                    .replace(/\{\{title\}\}/gi, book.title || '')
+                    .replace(/\{\{course_code\}\}/gi, book.course_code || '')
+                    .replace(/\{\{prefix\}\}/gi, book.prefix || '')
+                    .replace(/\{\{page_offset\}\}/gi, String(book.page_offset || 0))
+                    .replace(/\{\{pdf_name\}\}/gi, course.pdf_name || '')
+                    .replace(/\{\{db_pages_count\}\}/gi, String(pages.length))
+                    .replace(/\{\{prescan_notes\}\}/gi, preScanText)
+                    .replace(/\{\{batch_num\}\}/gi, String(turnIdx))
+                    .replace(/\{\{total_batches\}\}/gi, String(totalBatches))
+                    .replace(/\{\{batch_focus\}\}/gi, (bInfo && bInfo.focus) || 'Remaining anomalies from plan')
+                    .replace(/\{\{batch_ops\}\}/gi, (bInfo && bInfo.ops) || 'any needed parity_patch tags');
+
+                const attachments = (isPlan && step.attachFiles !== false) ? [course.pdf_path, bundlePath] : [];
+                if (ui) ui.prog.textContent = isPlan ? 'Turn 1: Deep Audit...' : ('Patch ' + turnIdx + '/' + totalBatches + '...');
+                cLog('Sending ' + label + (attachments.length ? ' (PDF + bundle)' : ''));
+
+                let turnOk = false;
+                let retries = 0;
+                while (!turnOk && retries <= 1 && !isAborted) {
+                    try {
+                        function pub(thoughts, output, suf) {
+                            const chars = (output || '').length;
+                            const kb = (chars / 1024).toFixed(1);
+                            workerStreams[slotIdx] = {
+                                workerName: pName + ' (Slot ' + (slotIdx + 1) + ')',
+                                course: course.course_code,
+                                turn: label + (suf || ''),
+                                thoughts: thoughts || '',
+                                output: output || '',
+                                chars: chars,
+                                kb: kb,
+                                state: chars > 0 ? ('Streaming ' + kb + ' KB') : (thoughts ? 'Thinking...' : 'Waiting...')
+                            };
+                            if (ui) ui.prog.textContent = chars > 0 ? ('⚡ ' + kb + ' KB') : (thoughts ? '🧠 Thinking...' : 'Waiting...');
+                            if (activeModalSlot === slotIdx) updateModal(slotIdx);
+                        }
+
+                        let res = await session.send({ prompt: prompt, attachments: attachments, label: label }, function(p) {
+                            if (p) pub(p.thoughts, p.output, '');
+                        });
+                        if (!res || !res.output || !res.output.trim()) throw new Error('Empty AI Studio reply');
+
+                        let accOut = res.output;
+                        let accThoughts = res.thoughts || '';
+                        let cont = 0;
+                        const maxCont = parseInt(state.maxContinuations, 10) || 5;
+                        while ((res.truncated || res.finishReason === 2) && cont < maxCont && !isAborted) {
+                            cont++;
+                            cLog('MAX_TOKENS — continuation ' + cont + '/' + maxCont + '...', 'log-amber');
+                            const cr = await session.send({ prompt: buildContinuationPrompt(accOut), attachments: [], label: label + ' C' + cont }, function(p) {
+                                if (p) pub(accThoughts + (p.thoughts ? '\n' + p.thoughts : ''), stitchContinuation(accOut, p.output || ''), ' • C' + cont);
+                            });
+                            if (!cr || !cr.output || !cr.output.trim()) break;
+                            accOut = stitchContinuation(accOut, cr.output);
+                            if (cr.thoughts) accThoughts += '\n' + cr.thoughts;
+                            res = cr;
+                            pub(accThoughts, accOut, ' • C' + cont);
+                        }
+
+                        if (state.saveRaw) {
+                            await Omni.fs.write(rawDir + '/' + (isPlan ? 'turn_00_plan.md' : ('turn_' + pad2(turnIdx) + '_patch.xml')), accOut);
+                        }
+
+                        if (isPlan) {
+                            plan = extractPlan(accOut);
+                            if (plan) {
+                                totalBatches = Math.max(0, parseInt(plan.batches_count, 10) || 0);
+                                if (maxCap > 0 && totalBatches > maxCap) {
+                                    cLog('Capping batches ' + totalBatches + ' -> ' + maxCap + ' (per settings)', 'log-amber');
+                                    totalBatches = maxCap;
+                                }
+                                cLog('📋 Plan: ' + (plan.anomalies_count || '?') + ' anomalies across ' + totalBatches + ' batch(es).', 'log-cyan');
+                                if (totalBatches === 0) {
+                                    cLog('✅ Zero anomalies reported — 100% parity!', 'log-emerald');
+                                    return true;
+                                }
+                            } else if (/parity_patch|css_patch|registry_patch|upsert_page|<page\b|<block\b/i.test(accOut)) {
+                                cLog('Relaxed parser: Turn 1 returned XML directly — applying immediately!', 'log-amber');
+                                const directPatch = parseParityPatchXml(accOut);
+                                await ensureBackupOnce();
+                                await applyParityPatch(directPatch, book, pageMap, cLog);
+                                totalBatches = 0;
+                                return true;
+                            } else {
+                                throw new Error('Turn 1 returned neither json:plan nor <parity_patch>');
+                            }
+                        } else {
+                            const patch = parseParityPatchXml(accOut);
+                            const opTotal = (patch.bookMeta ? 1 : 0) + (patch.toc ? 1 : 0) + patch.cssOps.length + patch.registryOps.length + patch.shiftOps.length + patch.pageOps.length + patch.blockOps.length + patch.deletePages.length;
+                            if (opTotal === 0) {
+                                cLog('⚠️ Batch ' + turnIdx + ' had 0 recognizable patch ops — check raw log.', 'log-amber');
+                            } else {
+                                await ensureBackupOnce();
+                                const stats = await applyParityPatch(patch, book, pageMap, cLog);
+                                cLog('✅ Batch ' + turnIdx + '/' + totalBatches + ': ' + stats.db + ' DB op(s), ' + stats.reg + ' Reg op(s)' + (stats.failed ? (', ' + stats.failed + ' skipped') : ''), 'log-emerald');
+                            }
+                        }
+                        turnOk = true;
+                    } catch (err) {
+                        const lock = detectLock(err.message);
+                        if (lock === 'QUOTA') {
+                            if (markModelQuotaHit(pId, activeModel)) {
+                                activeModel = getActiveModel(pId);
+                                cLog('Quota hit — switching to fallback ' + activeModel, 'log-amber');
+                                try { await ensureSession(true, activeModel); continue; }
+                                catch (_) { markModelQuotaHit(pId, activeModel); retries = 99; break; }
+                            }
+                            retries = 99; break;
+                        }
+                        if (lock === 'VERIFY') {
+                            quarantineProfile(pId, 'VERIFY', err.message);
+                            retries = 99; break;
+                        }
+                        retries++;
+                        cLog('⚠️ Retry ' + retries + ': ' + err.message, 'log-amber');
+                        await new Promise(function(r) { setTimeout(r, 2000); });
+                    }
+                }
+
+                if (!turnOk) { okAll = false; break; }
+                turnIdx++;
+            }
+
+            if ((!state.preserveSession || !isProfileHealthy(pId)) && session) {
+                try { await session.close(); } catch (_) {}
+                warmSessions[pId] = null;
+            }
+            return okAll;
+        }
+
+        // =====================================================================
+        // 13. QUEUE LAUNCHER
+        // =====================================================================
+        async function launchAuditor(singleCourse) {
+            if (isRunning) return Omni.toast('Already running!');
+            if (!getSbConfig().ready) { switchDeck('fleet'); return Omni.toast('Set Supabase URL & Service Role Key first!'); }
+            if (!state.courses.length && !singleCourse) await discoverAndMatchPdfs(true);
+
+            const queue = singleCourse
+                ? [singleCourse]
+                : state.courses.filter(function(c) { return c.enabled !== false && !state.completedCodes[c.course_code]; });
+            if (!queue.length) return Omni.toast('No pending courses in queue!');
+
+            isRunning = true; isAborted = false;
+            sessionQuarantined.clear();
+            for (const k in profileModelQuotaState) delete profileModelQuotaState[k];
+            await refreshProfiles();
+            switchDeck('mission');
+
+            btnLaunch.classList.add('hidden');
+            btnAbort.classList.remove('hidden');
+            setStatus(singleCourse ? 'Single Book' : 'Auditing', 'badge-teal');
+
+            try { if (Omni.wakeLock) await Omni.wakeLock.acquire('ParityAuditor'); } catch (_) {}
+            if (state.keepScreenAwake !== false) try { if (Omni.screen) await Omni.screen.keepAwake(true); } catch (_) {}
+            if (state.nightDimmer) await dimScreen('Auditing ' + queue.length + ' book(s)...');
+
+            const total = queue.length;
+            let done = 0;
+            const slots = Math.min(Math.max(1, state.concurrencyLimit || 1), total);
+            document.getElementById('stat-active').textContent = slots + ' Active';
+            document.getElementById('label-batch-prog').textContent = '0 / ' + total + ' Books';
+            document.getElementById('bar-prog').style.width = '0%';
+
+            const grid = document.getElementById('worker-cards-grid');
+            grid.innerHTML = '';
+            const slotUIs = [];
+            for (let s = 0; s < slots; s++) {
+                const card = document.createElement('div');
+                card.className = 'worker-card stack-sm';
+                card.innerHTML = '<div class="between" style="font-size:11px;"><span style="font-weight:800; color:#fff; display:flex; align-items:center; gap:6px;"><span class="pulse-dot"></span>Slot ' + (s + 1) + '</span><span class="s-badge hint">Idle</span></div>' +
+                    '<div class="s-task" style="font-size:11.5px; color:var(--teal); font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Waiting...</div>' +
+                    '<div class="s-prog hint mono">Tap to stream</div>';
+                (function(idx) {
+                    card.onclick = function() { activeModalSlot = idx; updateModal(idx); modalEl.classList.remove('hidden'); };
+                })(s);
+                grid.appendChild(card);
+                slotUIs.push({ badge: card.querySelector('.s-badge'), task: card.querySelector('.s-task'), prog: card.querySelector('.s-prog') });
+                workerStreams[s] = { workerName: 'Slot ' + (s + 1), course: '—', turn: 'Idle', thoughts: '', output: '', chars: 0, kb: '0.0', state: 'Idle' };
+            }
+
+            const warmSessions = {};
+            const leased = new Set();
+
+            async function worker(slotIdx) {
+                let prefId = null;
+                while (queue.length > 0 && !isAborted) {
+                    await refreshProfiles();
+                    if (prefId && !isProfileHealthy(prefId)) {
+                        if (warmSessions[prefId]) { try { await warmSessions[prefId].close(); } catch (_) {} warmSessions[prefId] = null; }
+                        prefId = null;
+                    }
+                    const prof = acquireProfile(leased, prefId);
+                    if (!prof) {
+                        if (!getHealthyProfiles().length) {
+                            log(null, '🛑 All profiles hit quota or verify lock.', 'log-rose');
+                            break;
+                        }
+                        await new Promise(function(r) { setTimeout(r, 1000); });
+                        continue;
+                    }
+                    prefId = prof.id;
+                    const course = queue.shift();
+                    if (!course) { leased.delete(prof.id); break; }
+
+                    let ok = false;
+                    try { ok = await executeBook(course, prof, slotIdx, slotUIs[slotIdx], warmSessions); }
+                    finally { leased.delete(prof.id); }
+
+                    if (!isProfileHealthy(prof.id)) prefId = null;
+                    if (ok) {
+                        done++; totalBooksDone++;
+                        state.completedCodes[course.course_code] = true;
+                        saveState(); renderCourseQueue();
+                        const pct = Math.round((done / total) * 100);
+                        document.getElementById('stat-books').textContent = totalBooksDone + ' Books';
+                        document.getElementById('label-course-prog').textContent = 'Finished ' + course.course_code;
+                        document.getElementById('label-batch-prog').textContent = done + ' / ' + total + ' Books (' + pct + '%)';
+                        document.getElementById('bar-prog').style.width = pct + '%';
+                        if (curtainStatusEl) curtainStatusEl.textContent = course.course_code + ' • ' + done + '/' + total + ' books (' + pct + '%)';
+                        try { if (Omni.screen) Omni.screen.updateNightDimmer(done + '/' + total + ' books (' + pct + '%)'); } catch (_) {}
+                    } else if (!isAborted && !isProfileHealthy(prof.id)) {
+                        queue.unshift(course);
+                    }
+                }
+                if (slotUIs[slotIdx]) { slotUIs[slotIdx].badge.textContent = 'Done'; slotUIs[slotIdx].task.textContent = 'Finished'; slotUIs[slotIdx].prog.textContent = 'Idle'; }
+            }
+
+            try {
+                const runners = [];
+                for (let i = 0; i < slots; i++) runners.push(worker(i));
+                await Promise.all(runners);
+                if (isAborted) setStatus('Aborted', 'badge-rose');
+                else {
+                    setStatus('Complete', 'badge-emerald');
+                    log(null, '🏆 Parity audit complete! ' + done + '/' + total + ' books processed • ' + totalDbOps + ' DB ops • ' + totalRegOps + ' Registry ops.', 'log-emerald');
+                    Omni.toast('Done! ' + done + '/' + total + ' books audited');
+                    Omni.vibrate(250);
+                }
+            } catch (e) {
+                log(null, '💥 Runner error: ' + e.message, 'log-rose');
+            } finally {
+                for (const s of Object.values(warmSessions)) { if (s) try { await s.close(); } catch (_) {} }
+                await wakeScreen();
+                try { if (Omni.screen) await Omni.screen.keepAwake(false); } catch (_) {}
+                try { if (Omni.wakeLock) await Omni.wakeLock.release(); } catch (_) {}
+                isRunning = false;
+                btnLaunch.classList.remove('hidden');
+                btnAbort.classList.add('hidden');
+                document.getElementById('stat-active').textContent = '0 Active';
+            }
+        }
+
+        btnLaunch.onclick = function() { launchAuditor(null); };
+        btnAbort.onclick = function() {
+            isAborted = true;
+            try { Omni.studio.abort(); } catch (_) {}
+            try { if (Omni.wakeLock) Omni.wakeLock.release(); } catch (_) {}
+            setStatus('Stopping...', 'badge-rose');
+            log(null, '🛑 Stop signal sent.', 'log-rose');
+        };
+
+        async function init() {
+            let tries = 0;
+            while (!window.__OmniStudioLabBridge && tries < 30) {
+                await new Promise(function(r) { setTimeout(r, 40); });
+                tries++;
+            }
+            await loadState();
+            restoreLogs();
+            await refreshProfiles();
+            refreshOverlayBanner();
+            if (!state.courses.length && getSbConfig().ready && window.__OmniStudioLabBridge) {
+                await discoverAndMatchPdfs(true);
+            }
+        }
+        init();
+    </script>
+</body>
+</html>
