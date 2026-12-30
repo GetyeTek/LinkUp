@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { supabase, getCachedBookCover, usePlatform } from '@linkup-platform/sdk-core';
+import { supabase, getCachedBookCover, usePlatform, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
 import FlashcardArena from './FlashcardArena.jsx';
 import './FlashcardPavilion.css';
 
 const FlashcardPavilion = ({ onClose }) => {
-    const { theme, t } = usePlatform();
+    const { theme, t, user: userProfile } = usePlatform();
     const isLight = theme === 'light';
     const [stats, setStats] = useState({ mistakes_due: 0, course_decks: [] });
     const [activeSession, setActiveSession] = useState(null);
@@ -138,19 +138,55 @@ const FlashcardPavilion = ({ onClose }) => {
                     </div>
                 </div>
 
-                <span className="fcp-section-tag" style={{ marginTop: '12px' }}>📚 {t('flashcards_course_decks', 'Course Decks')}</span>
+                {(() => {
+                    const visibleDecks = stats.course_decks.filter(d => isCourseEnrolled(userProfile, d.course_code));
+                    const hasHiddenDecks = stats.course_decks.length > visibleDecks.length;
+                    return (
+                        <>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '12px' }}>
+                                <span className="fcp-section-tag" style={{ margin: 0 }}>📚 {t('flashcards_course_decks', 'Course Decks')}</span>
+                                {hasHiddenDecks && (
+                                    <button
+                                        type="button"
+                                        onClick={() => { onClose?.(); openCourseSettings(); }}
+                                        style={{
+                                            background: 'none', border: 'none', color: 'var(--accent-teal)',
+                                            fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px'
+                                        }}
+                                    >
+                                        <i className="fas fa-sliders"></i> {t('course_tip_manage', 'Manage Courses')}
+                                    </button>
+                                )}
+                            </div>
 
                 {loading ? (
                     <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--accent-teal)' }}>
                         <i className="fas fa-circle-notch fa-spin fa-2x"></i>
                     </div>
-                ) : stats.course_decks.length === 0 ? (
+                ) : visibleDecks.length === 0 ? (
                     <div className="fcp-empty-decks">
                         <i className="fas fa-layer-group"></i>
-                        <p style={{ whiteSpace: 'pre-line' }}>{t('ac_no_decks_yet', 'No course flashcard decks available yet.\nDecks will appear here as textbook sections are processed.')}</p>
+                        <p style={{ whiteSpace: 'pre-line' }}>
+                            {hasHiddenDecks
+                                ? t('course_tip_empty_enrolled', 'No materials found in your active courses yet.')
+                                : t('ac_no_decks_yet', 'No course flashcard decks available yet.\nDecks will appear here as textbook sections are processed.')}
+                        </p>
+                        {hasHiddenDecks && (
+                            <button
+                                type="button"
+                                onClick={() => { onClose?.(); openCourseSettings(); }}
+                                style={{
+                                    marginTop: '10px', background: 'rgba(66, 215, 184, 0.14)', color: 'var(--accent-teal)',
+                                    border: '1px solid rgba(66, 215, 184, 0.4)', borderRadius: '99px', padding: '8px 16px',
+                                    fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer'
+                                }}
+                            >
+                                {t('course_tip_manage', 'Manage Courses')}
+                            </button>
+                        )}
                     </div>
                 ) : (
-                    stats.course_decks.map((d) => {
+                    visibleDecks.map((d) => {
                         const deckCover = getCachedBookCover(d.course_code) || getCachedBookCover(d.title);
                         return (
                             <div 
@@ -184,6 +220,9 @@ const FlashcardPavilion = ({ onClose }) => {
                         );
                     })
                 )}
+                        </>
+                    );
+                })()}
             </main>
 
             {/* Friendly Empty / Informational Modal */}
