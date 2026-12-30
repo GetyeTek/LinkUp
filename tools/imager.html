@@ -7205,7 +7205,8 @@
             const hasSec = !!(d.section_id && String(d.section_id).trim());
             const hasPages = Array.isArray(d.book_pages) && d.book_pages.length > 0;
             const hasKw = Array.isArray(d.keywords) && d.keywords.length > 0;
-            return hasChTitle && hasSec && hasPages && hasKw;
+            const hasSum = !!(d.metadata && String(d.metadata.summary || '').trim());
+            return hasChTitle && hasSec && hasPages && hasKw && hasSum;
         }
 
         async function runDirectorMetadataBackfill() {
@@ -7246,7 +7247,7 @@
                 if (!hasSupabase) return 'local';
                 const findUrl = creds.supaUrl + '/rest/v1/micro_lessons?course_code=eq.' + encodeURIComponent(cc) +
                     '&chapter_number=eq.' + chNum + '&script_number=eq.' + scNum +
-                    '&select=id,asset_summary&limit=1';
+                    '&select=id,asset_summary,metadata&limit=1';
                 const fRes = await fetch(findUrl, {
                     headers: { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey }
                 });
@@ -7279,7 +7280,9 @@
                         section_ids: richMeta.section_ids,
                         book_pages: richMeta.book_pages,
                         keywords: richMeta.keywords,
-                        metadata: richMeta,
+                        metadata: Object.assign({}, row.metadata || {}, richMeta, {
+                            summary: richMeta.summary || (row.metadata && row.metadata.summary) || null
+                        }),
                         asset_summary: mergedSummary,
                         updated_at: new Date().toISOString()
                     })
@@ -7289,7 +7292,43 @@
                 return 'local + DB ✓';
             }
 
-            try {
+                        const dbMissingSummary = new Set();
+            const rowKey = (cc, ch, sc) => cc + '__' + ch + '__' + sc;
+            const dbUrl = creds.supaUrl + '/rest/v1/micro_lessons';
+            const dbHeaders = { 'Authorization': 'Bearer ' + creds.supaKey, 'apikey': creds.supaKey, 'Content-Type': 'application/json' };
+            if (hasSupabase) {
+                try {
+                    const r = await fetch(dbUrl + '?select=course_code,chapter_number,script_number,metadata&limit=1000', { headers: dbHeaders });
+                    (await r.json()).forEach(function(x) {
+                        if (!String((x.metadata && x.metadata.summary) || '').trim()) {
+                            dbMissingSummary.add(rowKey(x.course_code, x.chapter_number, x.script_number));
+                        }
+                    });
+                } catch (e) {
+                    log('META', '⚠️ Could not check DB summaries: ' + e.message, 'text-amber-300');
+                }
+            }
+
+            async function pushSummary(cc, chNum, scNum, summary) {
+                if (!hasSupabase) return 'local';
+                const fRes = await fetch(dbUrl + '?course_code=eq.' + encodeURIComponent(cc) +
+                    '&chapter_number=eq.' + chNum + '&script_number=eq.' + scNum + '&select=id,metadata&limit=1', { headers: dbHeaders });
+                if (!fRes.ok) throw new Error('DB lookup HTTP ' + fRes.status);
+                const row = (await fRes.json())[0];
+                if (!row) { missingDbRow++; return 'local (not in DB yet)'; }
+                const pRes = await fetch(dbUrl + '?id=eq.' + encodeURIComponent(row.id), {
+                    method: 'PATCH',
+                    headers: dbHeaders,
+                    body: JSON.stringify({
+                        metadata: Object.assign({}, row.metadata || {}, { summary: summary }),
+                        updated_at: new Date().toISOString()
+                    })
+                });
+                if (!pRes.ok) throw new Error('DB PATCH HTTP ' + pRes.status);
+                patchedDb++;
+                return 'local + DB ✓';
+            }
+try {
                 // 1. Discover every Video_Directed/<COURSE>/*.json on disk
                 const pyList = [
                     'import os, json',
@@ -7358,6 +7397,17 @@
                                     );
                                 } catch (_) {}
                                 cleanedDots++;
+                            }
+                            const cc = String(data.course_code || f.course_code).toUpperCase();
+                            const ch = parseInt(data.chapter_number, 10) || 1;
+                            const sc = parseInt(data.script_number, 10) || 1;
+                            if (dbMissingSummary.has(rowKey(cc, ch, sc))) {
+                                try {
+                                    await pushSummary(cc, ch, sc, data.metadata.summary);
+                                    log('META', '♻️ Restored summary: ' + cc + ' Ch' + ch + ' Sc' + sc, 'text-cyan-300');
+                                } catch (e) {
+                                    log('META', '⚠️ Restore failed: ' + e.message, 'text-amber-300');
+                                }
                             }
                             skippedComplete++;
                         } else {
@@ -7471,7 +7521,7 @@
                         try {
                             const tocInfo = await getCachedToc(cc, chNum);
                             const tocText = tocInfo ? tocInfo.tocText : '(No TOC file found — leave section_id empty unless stated in the title/script.)';
-                            const perScriptExcerptCap = batch.items.length <= 2 ? 1800 : (batch.items.length <= 4 ? 1200 : 850);
+                            const perScriptExcerptCap = 2400;
 
                             const scriptsBlock = batch.items.map(function(entry) {
                                 const scNum = parseInt(entry.data.script_number, 10) || 1;
@@ -7498,7 +7548,7 @@
                                 temporaryChat: true,
                                 model: activeModel,
                                 sysTitle: 'MicroLesson Batch Metadata Classifier',
-                                sysPrompt: 'You are a surgical textbook taxonomy classifier. Given one lean Chapter TOC and a batch of episodes from that chapter, output ONLY ONE raw valid JSON object (no prose, no extra text) with a "results" array containing ONE entry for EVERY script number provided. Match section_id/section_ids strictly verbatim from the TOC with NO trailing dots or colons (e.g. "2.5", NEVER "2.5."). Provide 6-10 crisp lowercase ENGLISH exam keywords per episode.'
+                                sysPrompt: 'You are a surgical textbook taxonomy classifier. Given one lean Chapter TOC and a batch of episodes from that chapter, output ONLY ONE raw valid JSON object (no prose, no extra text) with a "results" array containing ONE entry for EVERY script number provided. Match section_id/section_ids strictly verbatim from the TOC with NO trailing dots or colons (e.g. "2.5", NEVER "2.5."). Provide 6-10 crisp lowercase ENGLISH exam keywords per episode, plus a 55-90 word dense plain-English summary naming its concepts, examples and exam takeaways (no filler openers).'
                             });
 
                             const prompt = [
@@ -7518,7 +7568,8 @@
                                 '      "section_id": "Exact TOC section id with NO trailing dot (e.g. 2.1)",',
                                 '      "section_ids": ["Exact TOC section id(s) with NO trailing dot"],',
                                 '      "book_pages": [10, 14],',
-                                '      "keywords": ["6 to 10 crisp lowercase english exam terms"]',
+                                '      "keywords": ["6 to 10 crisp lowercase english exam terms"],',
+                                '      "summary": "55-90 word plain-English summary of this episode"',
                                 '    }',
                                 '  ]',
                                 '}'
@@ -7546,7 +7597,24 @@
                                     missedItems.push(entry);
                                     continue;
                                 }
+                                const d0 = entry.data;
+                                const onlySummary = hasCompleteDirectorMetadata(Object.assign({}, d0, { metadata: { summary: 'x' } }));
+                                if (onlySummary) {
+                                    const summary = String(rawMeta.summary || '').replace(/\s+/g, ' ').trim();
+                                    if (!summary) { missedItems.push(entry); continue; }
+                                    d0.metadata = Object.assign({}, d0.metadata, { summary: summary });
+                                    d0.updated_at = new Date().toISOString();
+                                    await Omni.fs.write(entry.file.path, JSON.stringify(d0, null, 2));
+                                    patchedLocal++;
+                                    let note = 'local';
+                                    try { note = await pushSummary(cc, chNum, scNum, summary); }
+                                    catch (e) { note = 'local (DB err: ' + e.message.slice(0, 40) + ')'; }
+                                    doneScripts++;
+                                    log(profile.name, '📝 ' + cc + ' Ch' + chNum + ' Sc' + scNum + ' summary added (' + note + ')', 'text-emerald-300');
+                                    continue;
+                                }
                                 const richMeta = resolveRichMetadata(rawMeta, tocInfo, { course_code: cc, chapter: chNum, section: secTitle });
+                                richMeta.summary = richMeta.summary || (d0.metadata && d0.metadata.summary) || null;
                                 if (!richMeta.chapter_title && !richMeta.section_id && richMeta.keywords.length === 0) {
                                     missedItems.push(entry);
                                     continue;
