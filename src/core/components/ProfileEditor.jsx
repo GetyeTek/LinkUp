@@ -157,7 +157,7 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                 target_department: userProfile.target_department || '',
                 year: userProfile.year || '',
                 enrolled_courses: Array.isArray(userProfile.enrolled_courses)
-                    ? Array.from(new Set(userProfile.enrolled_courses.map(normalizeCourseKey).filter(Boolean)))
+                    ? Array.from(new Set(userProfile.enrolled_courses.map(normalizeCourseKey).filter(Boolean))).sort()
                     : []
             };
             setEditForm(initialData);
@@ -235,7 +235,7 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
             target_department: isFreshman ? (editForm.target_department || null) : null,
             year: !isFreshman ? (editForm.year || null) : null,
             enrolled_courses: Array.isArray(editForm.enrolled_courses) && editForm.enrolled_courses.length > 0
-                ? Array.from(new Set(editForm.enrolled_courses.map(normalizeCourseKey).filter(Boolean)))
+                ? Array.from(new Set(editForm.enrolled_courses.map(normalizeCourseKey).filter(Boolean))).sort()
                 : null
         };
 
@@ -497,7 +497,20 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                                 </span>
                                 <i className="fas fa-chevron-down"></i>
                             </div>
-                            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary-dark)', lineHeight: 1.45, marginTop: '4px' }}>
+                            {editForm.enrolled_courses.length > 0 && (
+                                <div className="pe-course-preview-pills">
+                                    {editForm.enrolled_courses.map(codeKey => {
+                                        const match = availableCourses.find(c => c.key === codeKey);
+                                        return (
+                                            <span key={codeKey} className="pe-course-preview-pill">
+                                                <i className={`fa-solid ${match?.icon || 'fa-book-open'}`} style={{ fontSize: '0.62rem' }}></i>
+                                                <span>{match?.name || formatCourseCodeLabel(codeKey)}</span>
+                                            </span>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary-dark)', lineHeight: 1.45, marginTop: '6px' }}>
                                 {t('editor_courses_hint', 'Only selected courses appear across Study, Exams, Flashcards, Notes, and Miron Studio. Clear all to show everything.')}
                             </div>
                         </div>
@@ -538,31 +551,42 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
 
             {/* Multi-Select Semester Courses Modal */}
             {isCoursesModalOpen && (
-                <div className="custom-modal-overlay" onClick={() => setIsCoursesModalOpen(false)} style={{ zIndex: 7000 }}>
-                    <div className="custom-modal-card selection-modal-card" onClick={e => e.stopPropagation()} style={{ maxWidth: '440px', width: '100%' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                <div className="custom-modal-overlay" onClick={() => setIsCoursesModalOpen(false)} style={{ zIndex: 7000, padding: '0.85rem' }}>
+                    <div
+                        className="custom-modal-card selection-modal-card"
+                        onClick={e => e.stopPropagation()}
+                        style={{
+                            maxWidth: '680px',
+                            width: '100%',
+                            maxHeight: '88dvh',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            padding: '1.25rem 1.1rem 1rem'
+                        }}
+                    >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', flexShrink: 0 }}>
                             <div>
-                                <h3 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary-dark)' }}>
+                                <h3 style={{ margin: 0, fontSize: '1.18rem', color: 'var(--text-primary-dark)' }}>
                                     {t('editor_my_courses', 'My Semester Courses')}
                                 </h3>
-                                <span style={{ fontSize: '0.75rem', color: 'var(--accent-teal)', fontWeight: 600 }}>
+                                <span style={{ fontSize: '0.76rem', color: 'var(--accent-teal)', fontWeight: 600 }}>
                                     {editForm.enrolled_courses.length === 0
                                         ? t('editor_courses_all_active', 'All Courses (Not Set)')
                                         : t('onb_courses_selected', '{count} selected').replace('{count}', String(editForm.enrolled_courses.length))}
                                 </span>
                             </div>
-                            <button className="icon-button" onClick={() => setIsCoursesModalOpen(false)} style={{ width: '32px', height: '32px', color: 'var(--text-secondary-dark)' }}>
+                            <button className="icon-button" onClick={() => setIsCoursesModalOpen(false)} style={{ width: '34px', height: '34px', color: 'var(--text-secondary-dark)' }}>
                                 <i className="fas fa-times"></i>
                             </button>
                         </div>
 
                         {loadingCourses ? (
-                            <div className="wizard-courses-loading">
+                            <div className="wizard-courses-loading" style={{ flex: 1 }}>
                                 <i className="fas fa-circle-notch fa-spin"></i>
                                 <span>{t('onb_courses_loading', 'Loading courses...')}</span>
                             </div>
                         ) : (
-                            <div className="wizard-courses-grid" style={{ maxHeight: '52vh', marginTop: '0.5rem' }}>
+                            <div className="wizard-courses-grid" style={{ flex: 1, maxHeight: '62dvh', marginTop: '0.25rem', minHeight: 0 }}>
                                 {availableCourses.map(course => {
                                     const isPicked = editForm.enrolled_courses.includes(course.key);
                                     return (
@@ -575,7 +599,7 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                                                     const exists = prev.enrolled_courses.includes(course.key);
                                                     const next = exists
                                                         ? prev.enrolled_courses.filter(k => k !== course.key)
-                                                        : [...prev.enrolled_courses, course.key];
+                                                        : [...prev.enrolled_courses, course.key].sort();
                                                     return { ...prev, enrolled_courses: next };
                                                 });
                                             }}
@@ -596,7 +620,7 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                             </div>
                         )}
 
-                        <div style={{ display: 'flex', gap: '10px', marginTop: '1rem' }}>
+                        <div style={{ display: 'flex', gap: '10px', marginTop: '0.9rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border-color)', flexShrink: 0 }}>
                             <button
                                 type="button"
                                 className="pe-btn cancel"
