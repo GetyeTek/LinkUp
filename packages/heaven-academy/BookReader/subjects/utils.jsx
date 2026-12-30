@@ -1,5 +1,6 @@
 import React from 'react';
 
+import DOMPurify from 'dompurify';
 const GATEWAY_BASE = 'https://linkup-gateway.getyeteklu2.workers.dev';
 
 // One-Tap Cache Purger for Eruda / Dev Console (Admin Only)
@@ -174,8 +175,33 @@ export const formatText = (text) => {
         .replace(/\[rev-arrow:\s*([^\]]+)\s*\]/g, '<span class="chem-arrow-wrap"><span class="chem-arrow-cond">$1</span><span class="chem-arrow-symbol">⇌</span></span>')
         .replace(/\[rev-arrow\]/g, '<span class="chem-arrow-symbol">⇌</span>')
         .replace(/\[eval:\s*([^|\]]+)\s*\|\s*([^|\]]+)\s*\|\s*([^\]]+)\s*\]/g, '<span class="math-eval-bracket"><span class="eval-body">$1</span><span class="eval-limits"><span class="eval-upper">$3</span><span class="eval-lower">$2</span></span></span>')
-        .replace(/\[eval-bracket:\s*([^|\]]+)\s*\|\s*([^|\]]+)\s*\|\s*([^\]]+)\s*\]/g, '<span class="math-eval-bracket"><span class="eval-body">$1</span><span class="eval-limits"><span class="eval-upper">$2</span><span class="eval-lower">$3</span></span></span>')
-        .replace(/\[eval-bar:\s*([^|\]]+)\s*\|\s*([^|\]]+)\s*\|\s*([^\]]+)\s*\]/g, '<span class="math-eval-bar"><span class="eval-body">$1</span><span class="eval-limits"><span class="eval-upper">$2</span><span class="eval-lower">$3</span></span></span>')
+        .replace(/\[eval-bracket:\s*([^|\]]+)\s*\|\s*([^|\]]+)\s*\|\s*([^\]]+)\s*\]/g, '<span class="math-eval-bracket"><span class="eval-body">$1</span><span class="eval-limits"><span class="eval-upper">$3</span><span class="eval-lower">$2</span></span></span>')
+        .replace(/\[eval-bar:\s*([^|\]]+)\s*\|\s*([^|\]]+)\s*\|\s*([^\]]+)\s*\]/g, '<span class="math-eval-bar"><span class="eval-body">$1</span><span class="eval-limits"><span class="eval-upper">$3</span><span class="eval-lower">$2</span></span></span>')
+        .replace(/\\iiint/g, '∭')
+        .replace(/\\iint/g, '∬')
+        .replace(/\\int(?![A-Za-z])/g, '∫')
+        .replace(/\\oint/g, '∮')
+        .replace(/\\land|\\wedge/g, '∧')
+        .replace(/\\lor|\\vee/g, '∨')
+        .replace(/\\neg|\\sim(?![A-Za-z])/g, '¬')
+        .replace(/\\equiv/g, '≡')
+        .replace(/\\vdash/g, '⊢')
+        .replace(/\\forall/g, '∀')
+        .replace(/\\exists/g, '∃')
+        .replace(/\\notin/g, '∉')
+        .replace(/\\in(?![A-Za-z])/g, '∈')
+        .replace(/\\subseteq/g, '⊆')
+        .replace(/\\subset(?![A-Za-z])/g, '⊂')
+        .replace(/\\cup/g, '∪')
+        .replace(/\\cap/g, '∩')
+        .replace(/\\setminus/g, '∖')
+        .replace(/\\emptyset/g, '∅')
+        .replace(/\\mathbb\{R\}|\\Re(?![A-Za-z])/g, 'ℝ')
+        .replace(/\\mathbb\{Z\}/g, 'ℤ')
+        .replace(/\\mathbb\{N\}/g, 'ℕ')
+        .replace(/\\mathbb\{Q\}/g, 'ℚ')
+        .replace(/\\mathbb\{C\}/g, 'ℂ')
+        .replace(/\[(?:del|strike):\s*([^\]]+)\s*\]/g, '<del>$1</del>')
         .replace(/\[cases:\s*([^\]]+)\s*\]/g, (match, casesStr) => {
             const rows = casesStr.split('|').map(r => `<span>${r.trim()}</span>`).join('');
             return `<span class="math-piecewise-cases"><span class="case-brace">{</span><span class="case-rows">${rows}</span></span>`;
@@ -189,7 +215,7 @@ export const formatText = (text) => {
         cleaned = cleaned.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '<span class="math-fraction"><span class="numerator">$1</span><span class="denominator">$2</span></span>');
     } while (cleaned !== prev);
 
-    return <span dangerouslySetInnerHTML={{ __html: cleaned }} />;
+    return <span dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(cleaned) }} />;
 };
 
 export const renderAIExtension = (b, actions) => {
