@@ -113,7 +113,7 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
     const [layoutReady, setLayoutReady] = useState(false);
     const [reportQuestionId, setReportQuestionId] = useState(null);
     const [aiExploreEnabled, setAiExploreEnabled] = useState(book?.ai_explore_enabled ?? false);
-    const [bookPrefix, setBookPrefix] = useState(() => book?.prefix || resolveBookPrefix(book?.course_code, book?.title));
+    const [bookPrefix, setBookPrefix] = useState(() => resolveBookPrefix(book?.course_code, book?.title, book?.prefix));
 
     // Course Variant Modes: 'text' (standard PDF/JSON) | 'visual_am'
     const [visualLangs, setVisualLangs] = useState([]);
@@ -353,7 +353,7 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
                 setPages(sanitizedPages);
                 if (data.toc) setTocData(data.toc);
                 if (data.page_offset) setPageOffset(data.page_offset);
-                if (data.prefix) setBookPrefix(data.prefix);
+                if (data.prefix) setBookPrefix(resolveBookPrefix(book?.course_code, book?.title, data.prefix));
                 if (data.ai_explore_enabled !== undefined) {
                     setAiExploreEnabled(Boolean(data.ai_explore_enabled));
                 }
@@ -766,6 +766,10 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                                         pageNumber={page.page_number}
                                         pageOffset={pageOffset}
                                         isCover={Boolean(page.is_cover || page.isCover)}
+                                        hideHeader={Boolean(page.hideHeader)}
+                                        hideFooter={Boolean(page.hideFooter)}
+                                        authors={page.authors || ''}
+                                        pageLabel={page.pageLabel || ''}
                                         bookTitle={book?.title || ''}
                                         courseCode={book?.course_code || ''}
                                         prefix={activeEnginePrefix}
