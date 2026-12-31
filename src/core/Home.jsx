@@ -10,7 +10,6 @@ const timeAgo = (isoString) => {
 };
 
 import { MIRON_AVATAR_URL, MironVoiceIcon } from '@linkup-platform/sdk-core';
-import HomeQuestCard from './components/quest/HomeQuestCard.jsx';
 
 const Home = () => {
     const { shell, user: userProfile, unreadCount, language, t, liveStudySessions = [], liveSessionsLoading = false } = usePlatform();
@@ -321,8 +320,7 @@ const Home = () => {
                             </button>
                         </div>
                     </section>
-                    {/* Gamified Chapter Mastery Quest (Hidden until semester courses are picked) */}
-                    <HomeQuestCard deadlines={deadlines} />
+
 
                     <section className="priority-section">
                         <div className="section-label-row" style={{ padding: 0, marginBottom: '0.75rem' }}>
