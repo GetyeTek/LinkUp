@@ -159,11 +159,12 @@ const HomeQuestCard = ({ deadlines = [] }) => {
             const chNum = Number(st?.current_chapter_num || st?.starting_chapter_num || 1);
             const chs = extractBookChapters(bk.toc || []);
             const ch = chs.find(c => c.num === chNum) || chs[0] || { num: chNum, title: `Chapter ${chNum}` };
+            const friendlyName = bk.friendly_name || String(bk.title || k).replace(/^General\s+/i, '');
             moreQuests.push({
                 id: `${k}::${ch.num}`,
                 courseKey: k,
                 chapterNum: ch.num,
-                badge: `${formatCourseCodeLabel(k)} • ${t('csg_chapter_badge', 'Ch {num}').replace('{num}', String(ch.num))}`,
+                badge: `${friendlyName} • ${t('csg_chapter_badge', 'Ch {num}').replace('{num}', String(ch.num))}`,
                 title: ch.title,
                 coverUrl: proxyMediaUrl(bk.cover_url)
             });
@@ -195,7 +196,7 @@ const HomeQuestCard = ({ deadlines = [] }) => {
                     onClick={() => setActiveTabPill('quest')}
                 >
                     <span className="hqc-pill-mini-dot"></span>
-                    <span>{formatCourseCodeLabel(currentKey)}</span>
+                    <span>{courseDisplayName}</span>
                 </button>
                 <button
                     type="button"
@@ -369,14 +370,13 @@ const HomeQuestCard = ({ deadlines = [] }) => {
                                 onClick={() => handleSwitchCourse(k)}
                             >
                                 <div className="hqc-ct-top">
-                                    <span className="hqc-ct-code">{formatCourseCodeLabel(k)}</span>
+                                    <span className="hqc-ct-ch" style={{ marginTop: 0 }}>
+                                        {t('csg_chapter_badge', 'Ch {num}').replace('{num}', String(chNum))}
+                                    </span>
                                     <span className="hqc-ct-pct">{pct}%</span>
                                 </div>
                                 <div>
                                     <div className="hqc-ct-name">{cName}</div>
-                                    <div className="hqc-ct-ch">
-                                        {t('csg_chapter_badge', 'Ch {num}').replace('{num}', String(chNum))}
-                                    </div>
                                 </div>
                             </button>
                         );
