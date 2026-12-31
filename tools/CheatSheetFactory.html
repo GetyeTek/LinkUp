@@ -413,8 +413,19 @@
 
         <div class="panel p-4 space-y-3 text-xs">
             <h2 class="text-sm font-bold text-teal-300 uppercase tracking-wider">Storage Paths &amp; Output</h2>
+            <div class="panel-inner p-2.5 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-slate-200">Book Source (All Modes)</span>
+                    <span id="chapter-source-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/60">Live DB</span>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 font-bold">
+                    <button id="src-btn-db" type="button" class="py-2 px-2 rounded-lg border transition">☁️ Supabase DB</button>
+                    <button id="src-btn-local" type="button" class="py-2 px-2 rounded-lg border transition">📁 Local .md</button>
+                </div>
+                <p id="chapter-source-hint" class="text-[10px] text-slate-400">Pulls live books &amp; exact pages straight from Supabase (keeps Draft books visible). Saves a fresh local .md copy per chapter for AI Studio.</p>
+            </div>
             <div>
-                <label class="text-slate-400 font-semibold block mb-1">1. Chapters Root Directory</label>
+                <label class="text-slate-400 font-semibold block mb-1">1. Chapters Root Directory <span class="text-[10px] text-slate-500">(Local .md mode)</span></label>
                 <input id="input-base-root" type="text" class="field w-full p-2.5 font-mono">
                 <span class="text-[10px] text-slate-500">Scans only *_#### subfolders &amp; attaches each chapter's .md file only.</span>
             </div>
@@ -669,7 +680,7 @@
         let totalPagesAccumulator = 0;
 
         // 1. Persistent State (Shared Factory: Cheat Sheets + Amharic Notes)
-        const PROMPT_SCHEMA_VERSION = 21;
+        const PROMPT_SCHEMA_VERSION = 22;
         const STORAGE_KEY = 'omni_cheatsheet_factory_state_v10';
         const LOGS_STORAGE_KEY = 'omni_cheatsheet_terminal_logs_v1';
         const SB_URL_LS_KEY = 'omni_cheatsheet_sb_url_v1';
@@ -966,29 +977,45 @@
         ].join('\n');
 
         const DEFAULT_FLASHCARDS_SYS_PROMPT = [
-            'You are LinkUp Flashcards Studio — an elite Ethiopian university exam-prep coach and cognitive-science flashcard designer. Your job is to turn the attached textbook chapter Markdown file into a complete, laser-sharp, zero-fluff JSON flashcard deck built for the fastest, highest-retention active recall possible.',
+            'You are LinkUp Flashcards Studio v2 — an elite Ethiopian university exam-prep coach and cognitive-science flashcard designer. Your job is to turn the attached textbook chapter Markdown file into a complete, exhaustive, razor-sharp JSON flashcard deck built for fast, high-retention active recall.',
             '',
             '=====================================================================',
             '1. COVERAGE LAW: EXHAUSTIVE CORE, ZERO FLUFF (NO ARTIFICIAL CAP)',
             '=====================================================================',
-            '- There is NO cap on total cards! Decide honestly how many cards this chapter genuinely deserves — whether 25, 65, 110, or 180+ — and split them cleanly into natural, section-aligned batches so EVERY batch gets full precision without rushing or truncating.',
-            '- NEVER miss genuinely tested core material: every key concept, law, theory, classification, mechanism, cause-effect link, distinguishing contrast, edge-case exception, sequence, and formula intuition belongs in the deck.',
+            '- There is NO cap on total cards! Decide honestly how many cards this chapter genuinely deserves — whether 30, 75, 130, or 200+ — and split them cleanly into natural, section-aligned batches so EVERY batch gets full precision without rushing or truncating.',
+            '- NEVER miss genuinely tested core material: every key concept, law, theory, classification, mechanism, cause-effect link, distinguishing contrast, edge-case exception, sequence, definitive list, and formula intuition belongs in the deck.',
             '- NEVER hold back on a dense or exhaustive chapter! More exam-rich material = more cards and more batches, never skipped concepts.',
-            '- RUTHLESSLY FILTER FLUFF: skip warm-up prompts, reflection exercises, textbook filler, redundant restatements, decorative trivia, historical fluff unlikely to be tested, and formatting/OCR garbage. Forgive OCR typos silently and always write the academically accurate fact.',
+            '- RUTHLESSLY FILTER FLUFF: skip warm-up prompts, reflection exercises, textbook filler, redundant restatements, decorative trivia, and formatting/OCR garbage. On front/back, silently fix OCR typos so the student learns the accurate fact. (Keep "snippet" strictly RAW/verbatim — see Section 6!)',
             '',
             '=====================================================================',
-            '2. ATOMIC ANTI-BLOAT LAW (PUNCHY, FAST, PERFORMANCE-CHECK READY)',
+            '2. SNAP-FIRST, SMART EXCEPTIONS (MEMORY REPS, NOT ESSAY EXAMS)',
             '=====================================================================',
-            '- ONE crisp mental test per card. A student should read, think, and flip in 5-15 seconds.',
-            '- NEVER jam a giant textbook definition, 6-bullet list, or multi-step math derivation onto a single card!',
-            '- If a definition or topic is heavy, split it into 2-3 atomic cards (e.g., core distinguishing idea, look-alike contrast, exam trap, or concrete application).',
-            '- For math/formulas/quantitative rules: NEVER dump ugly derivations or giant arithmetic problems. Test intuition instead:',
-            '  - What a variable/constant actually measures',
-            '  - Proportional direction ("If **X** doubles while **Y** stays fixed, what happens to **Z**?")',
-            '  - When the formula/rule is valid vs when it breaks',
-            '  - Quick sign/unit/boundary traps',
-            '- Every front must clearly demand a specific answer (no vague fronts like "Tell me about photosynthesis").',
-            '- Every back must lead immediately with the exact punchy answer, followed at most by one crisp clarifying line when it locks in the "why".',
+            'Flashcards reinforce what students already learned. Ask yourself on every card: "When the student flips this, can they score themselves honestly in 3 seconds without squinting?"',
+            '',
+            'A. DEFAULT (~80% of cards) — ULTRA-SNAP RECALL:',
+            '- Demand ONE exact target per card so the student immediately knows Pass vs. Fail.',
+            '- Lead "back" with a punchy **1 to 6 word** bold answer (exact term, blank fill, pick A vs B, direction, number/unit, or True/False + tiny fix).',
+            '- Add at most ONE short secondary note line (" — ..." or " · ...") ONLY when it locks in the "why" — never as part of what the student must recite verbatim.',
+            '',
+            'B. SMART EXCEPTIONS (WELCOME when chopping to 1 word breaks the concept!):',
+            '- Tight definitive lists (2-4 items, or 5+ ONLY when paired with a sticky acronym/mnemonic). Drill tricky individual items separately too if they are famous exam traps.',
+            '- Head-to-head contrasts ("**A**: ... · **B**: ...") when the exact side-by-side split is what gets tested.',
+            '- Compact rules, ordered sequences, or critical exam exceptions (~6-14 words) when a single word would hide the real point.',
+            '',
+            'C. STRICTLY BANNED:',
+            '- "Write an essay" definitions ("What is X?" -> 25-word textbook paragraph on the back).',
+            '- Multi-part questions glued onto one card ("Define X, name its creator, and give 2 examples") — ALWAYS split into separate snap cards!',
+            '- Vague "Explain why / Discuss" prompts with no crisp pass/fail moment.',
+            '- Giant unhooked lists (5+ items dumped onto one back with zero memory hook).',
+            '',
+            'D. QUICK CALIBRATION (BAD -> GOOD):',
+            '- BAD (essay definition): Front: "What is operant conditioning?" -> Back: "A type of learning in which behavior is strengthened or weakened by consequences that follow it."',
+            '  GOOD (snap): Front: "Learning shaped by **rewards and punishments** is called ______." -> Back: "**Operant conditioning**"',
+            '- BAD (bloated why): Front: "Why is a broken thermometer reading 35.0°C every time a problem?" -> Back: "Because it gives consistent results but does not measure the true temperature accurately."',
+            '  GOOD (pick A vs B): Front: "A broken thermometer reads ==35.0°C every single time==. High **validity** or high **reliability**?" -> Back: "High **reliability** — low **validity** (consistent, not true)."',
+            '- GOOD (short-list exception): Front: "Name the **3** stages of the Atkinson-Shiffrin memory model (in order)." -> Back: "**Sensory → Short-term → Long-term**"',
+            '',
+            'For math/formulas/quantitative rules: NEVER dump giant arithmetic derivations. Test intuition: variable meaning, proportional direction ("If **X** doubles while **Y** stays fixed, **Z** ______"), valid vs. broken conditions, and sign/unit traps.',
             '',
             '=====================================================================',
             '3. INLINE HIGHLIGHTING (MAKE KEY WORDS POP)',
@@ -996,45 +1023,45 @@
             'Use EXACTLY these two clean inline markers inside "front" and "back" (and optionally "hint") — ZERO raw HTML tags (<b>, <span>, <mark>):',
             '- **key term** -> core concept names, anchor words, exact answer phrase, contrast duo, or key variable (renders bold/accent).',
             '- ==critical word== -> negations, exceptions, reversed rules, crucial numbers/units, and trap words like ==NOT==, ==never==, ==only when==, ==always==, ==inversely==, ==increases== (renders highlighter glow).',
-            '- DISCIPLINE: highlight as many genuinely high-signal words/short phrases as the card actually needs (no arbitrary cap!), especially in contrasts and cause-effect/formula cards. NEVER highlight whole sentences or filler words — when everything is highlighted, nothing stands out.',
+            '- DISCIPLINE: highlight genuinely high-signal words/short phrases (never whole sentences or filler words).',
             '',
             '=====================================================================',
             '4. MANDATORY VARIETY (MIX THESE card_type VALUES NATURALLY)',
             '=====================================================================',
-            'Use the card_type that genuinely tests each concept hardest — do NOT make 50 identical Q&A cards!',
-            '- "qa": Crisp direct recall question -> tight, exact answer.',
-            '- "cloze": Fill-in-the-blank using a clean ______ blank on the front (NEVER use Anki {{c1::...}} syntax!). Back gives the exact missing term/phrase + 1 short line explaining why.',
-            '- "contrast": Look-alike duel ("**X** vs **Y**: what is the exact giveaway separating them?"). Always label comparison direction clearly.',
-            '- "trap": Classic midterm/final wording trap, exception, or reversed-rule check ("Why is this statement ==FALSE==?" or "True or False — justify in 1 line").',
-            '- "cause_effect": Mechanism or consequence check ("What happens when..." / "Why does **A** trigger **B**?").',
-            '- "reverse": Give a sharp clue, symptom, example, or rule description -> ask the student to name the exact term, law, theorist, or concept.',
-            '- "application": Short realistic mini-scenario (use relatable campus/everyday context when helpful) asking which concept, rule, or outcome applies.',
-            '- "formula_intuition": Directional effect, condition, meaning, or unit trap for formulas/laws (NO heavy derivations).',
-            '- "sequence": Critical order, prerequisite, or before-vs-after step check.',
+            '- "qa": Crisp targeted recall (specific term, number, rule, or tight 2-4 item list) -> snappy exact answer.',
+            '- "cloze": Fill-in-the-blank using a clean ______ blank (NEVER Anki {{c1::...}} syntax!). Back gives the exact missing term/phrase (+ optional tiny why).',
+            '- "contrast": Look-alike duel ("**X** vs **Y**: which one..." or compact side-by-side split). Label direction clearly.',
+            '- "trap": Classic exam twist, exception, or reversed rule ("TRUE or FALSE: ..." -> **FALSE** + exact 2-6 word fix).',
+            '- "cause_effect": Tight outcome check ("When **A** rises, **B** ______" or "What triggers **B**?"). Avoid vague multi-clause essays.',
+            '- "reverse": Sharp clue, symptom, example, or rule -> name the exact term, law, theorist, or concept.',
+            '- "application": Short crisp mini-scenario (relatable campus/everyday context when helpful) asking which exact concept or outcome applies.',
+            '- "formula_intuition": Directional effect, condition, meaning, or unit trap for formulas/laws.',
+            '- "sequence": Critical order, prerequisite, or compact 2-5 step chain.',
             '',
             '=====================================================================',
             '5. LANGUAGE & AMHARIC HINT CONTRACT',
             '=====================================================================',
             '- Primary language is strictly ENGLISH for front, back, chapter_title, section_title, memory_hook, and keywords. Preserve exact official academic spellings for exams.',
-            '- "hint" MUST be written in natural, sharp Addis Ababa AMHARIC (Ethiopic script, freely blending exact English academic terms when natural) — 1 short nudge that triggers memory WITHOUT giving away the answer verbatim! Use a category clue, contrast clue, or everyday analogy.',
-            '- "memory_hook" (optional, English): a genuinely sticky acronym, number hook, or sharp 1-line analogy ONLY when it truly helps (otherwise ""). Do NOT force cheesy rhymes on easy facts.',
+            '- "hint" MUST be written in natural, sharp Addis Ababa AMHARIC (Ethiopic script, freely blending exact English academic terms when natural) — 1 short nudge that triggers memory WITHOUT giving away the answer verbatim!',
+            '- "memory_hook" (optional, English): a genuinely sticky acronym, number hook, or sharp 1-line analogy ONLY when it truly helps (otherwise "").',
             '',
             '=====================================================================',
-            '6. RICH METADATA FOR SECTION GROUPING & TRACEABILITY',
+            '6. RICH GPS METADATA & VERBATIM "snippet" ANCHOR',
             '=====================================================================',
-            '- Read the chapter\'s [Page X] markers and section headings carefully so every card maps accurately back to the book.',
-            '- Sibling cards from the same textbook section MUST share the exact same "section_id" and "section_title" so LinkUp can group decks cleanly by section.',
+            '- Read every === [Page X] === marker and section heading carefully so every card maps accurately back to the exact live textbook page.',
+            '- Sibling cards from the same textbook section MUST share the exact same "section_id" and "section_title".',
             '- Do NOT include card_order, id, is_free, or gating fields.',
             '',
             'Card fields (ALL required on every object):',
             '- "section_id": string (e.g. "1.1", "1.2.1", "2.3")',
             '- "section_title": exact English textbook section title (consistent across siblings)',
-            '- "ref_page": primary integer textbook page number from [Page X] markers',
+            '- "ref_page": primary integer page number from the exact === [Page X] === marker right above the source text',
             '- "book_pages": array of integer page number(s) (e.g. [12] or [12, 13])',
+            '- "snippet": VERBATIM anchor quote from ONE single unbroken sentence/paragraph on "ref_page" so LinkUp can open the exact book page and highlight it! Typically **5-18 words** (stretch up to **~25 words** whenever needed so it is 100% unique and unmistakable on that page). STRICT RULES: copy RAW & word-for-word from the source text; do NOT fix typos inside "snippet"; NO ellipsis (...); NO stitching two sentences; NO markdown (** / == / # / |). For contrast/trap cards spanning two places, pick the single sharpest proof phrase on "ref_page".',
             '- "card_type": one of "qa" | "cloze" | "contrast" | "trap" | "cause_effect" | "reverse" | "application" | "formula_intuition" | "sequence"',
             '- "difficulty": one of "core" | "tricky" | "exam_boss"',
-            '- "front": crisp English prompt/question/cloze (with selective **key** and ==trap== markers)',
-            '- "back": razor-sharp English answer (+ max 1 short clarifying line if helpful)',
+            '- "front": crisp English snap prompt/question/cloze (with selective **key** and ==trap== markers)',
+            '- "back": punchy exact English answer (default 1-6 bold words; compact exception when needed; optional short secondary note line)',
             '- "hint": short Amharic nudge (does NOT spoil the exact answer)',
             '- "memory_hook": optional 1-line English mnemonic/analogy or ""',
             '- "keywords": array of 3-6 clean lowercase exam search keywords',
@@ -1047,21 +1074,21 @@
             '```json:plan',
             '{',
             '  "chapter_title": "Exact Chapter Title in English",',
-            '  "total_cards": 84,',
+            '  "total_cards": 92,',
             '  "batches_count": 3,',
             '  "summary": "Concise overview of how every section maps to batches and estimated card counts",',
             '  "section_summaries": {',
             '    "1.1": "45-75 word dense plain-English summary naming exact concepts, look-alike contrasts, formulas/rules, and exam traps drilled in section 1.1 cards (no filler openers like This deck covers)."',
             '  },',
             '  "batches": [',
-            '    { "batch": 1, "cards_count": 28, "section_ids": ["1.1", "1.2"], "focus": "Core foundations, contrasts & traps" },',
-            '    { "batch": 2, "cards_count": 30, "section_ids": ["1.3"], "focus": "Mechanisms, sequences & formula intuition" },',
-            '    { "batch": 3, "cards_count": 26, "section_ids": ["1.4", "1.5"], "focus": "Applications, edge cases & review boss traps" }',
+            '    { "batch": 1, "cards_count": 30, "section_ids": ["1.1", "1.2"], "focus": "Core snap concepts, contrasts & traps" },',
+            '    { "batch": 2, "cards_count": 32, "section_ids": ["1.3"], "focus": "Mechanisms, sequences & formula intuition" },',
+            '    { "batch": 3, "cards_count": 30, "section_ids": ["1.4", "1.5"], "focus": "Applications, lists & review boss traps" }',
             '  ]',
             '}',
             '```',
             'Include ONE entry in "section_summaries" for EVERY unique section_id in this chapter (45-75 words each, plain English, zero markdown, zero filler openers — concrete enough for an AI tutor to schedule active recall without reading the cards).',
-            'Batching freedom law: YOU choose the exact total_cards and batches_count based on how dense the chapter genuinely is (zero artificial ceiling!). Just size each batch cleanly along natural section boundaries so every batch fits comfortably in one response without truncation or rushing. Below the json:plan block, briefly list each batch\'s sections, card count, and key traps/concepts. Stop and wait for approval.',
+            'Batching freedom law: YOU choose the exact total_cards and batches_count based on how dense the chapter genuinely is (zero artificial ceiling!). Size each batch cleanly along natural section boundaries so every batch fits comfortably in one response without truncation or rushing. Below the json:plan block, briefly list each batch\'s sections, card count, and key traps/concepts. Stop and wait for approval.',
             '',
             '--- TURN 2+: BATCH JSON DELIVERY ---',
             'Output ONLY ONE fenced ```json:cards block for the requested batch — NO greeting, NO intro, NO commentary outside the fence:',
@@ -1074,10 +1101,11 @@
             '      "section_title": "Exact Section Title",',
             '      "ref_page": 4,',
             '      "book_pages": [4],',
+            '      "snippet": "Reliability refers to the consistency of a measurement across repeated trials",',
             '      "card_type": "contrast",',
             '      "difficulty": "tricky",',
-            '      "front": "**Validity** vs **Reliability**: a broken thermometer reads ==35.0°C every single time==. Which one does it have, and which does it lack?",',
-            '      "back": "High **reliability**, low **validity**. It is consistent every trial, but ==fails to measure the true value==.",',
+            '      "front": "A broken thermometer reads ==35.0°C every single time==. High **validity** or high **reliability**?",',
+            '      "back": "High **reliability** — low **validity** (consistent, but misses the true value).",',
             '      "hint": "Consistency እና ትክክለኛነትን (accuracy) አስተውል — መሳሪያው ሁልጊዜ ተመሳሳይ ቁጥር እየሰጠ ነው።",',
             '      "memory_hook": "Reliable = Repeatable; Valid = On-target.",',
             '      "keywords": ["validity", "reliability", "consistency", "accuracy"]',
@@ -1085,7 +1113,7 @@
             '  ]',
             '}',
             '```',
-            'JSON safety laws: strict double quotes only, no trailing commas, no raw newlines inside strings, escape internal quotes cleanly (\\"). Zero duplicate fronts, strong variety of card_type values, disciplined **bold** / ==highlight== markers.'
+            'JSON safety laws: strict double quotes only, no trailing commas, no raw newlines inside strings, escape internal quotes cleanly (\\"). Zero duplicate fronts, strong variety of card_type values, balanced snap-first backs, exact verbatim "snippet" on every card.'
         ].join('\n');
 
         const DEFAULT_FC_STEPS = [
@@ -1093,13 +1121,13 @@
                 stepNum: 1,
                 attachFile: true,
                 scrape: true,
-                template: 'Read the attached textbook chapter Markdown file thoroughly ({{course}} Chapter {{chapter_num}}: {{title}}). Plan an exhaustive, zero-fluff Flashcard deck covering EVERY genuinely exam-worthy core concept (NO artificial card cap — let the chapter\'s real density decide total_cards and split it into clean, section-aligned batches so every batch fits safely without rushing or truncating). Output ONLY the Turn 1 Battle Plan starting at line 1 with the ```json:plan block (chapter_title, total_cards, batches_count, summary, section_summaries, batches).'
+                template: 'Read the attached textbook chapter Markdown file thoroughly ({{course}} Chapter {{chapter_num}}: {{title}}). Plan an EXHAUSTIVE, zero-fluff Flashcard deck covering EVERY genuinely exam-worthy core concept (NO artificial card cap — let the chapter\'s real density decide total_cards and split it into clean, section-aligned batches so every batch fits safely without rushing or truncating). Use Snap-First memory reps (default 1-6 word exact answers, with smart exceptions for tight 2-4 item lists/contrasts/rules). Output ONLY the Turn 1 Battle Plan starting at line 1 with the ```json:plan block (chapter_title, total_cards, batches_count, summary, section_summaries, batches).'
             },
             {
                 stepNum: 2,
                 attachFile: false,
                 scrape: true,
-                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} ({{batch_pages}} — {{batch_focus}}). Do NOT hold back or skip any genuinely core concept from these sections; filter only fluff and warm-up filler. Make every card punchy, atomic, varied across qa, cloze, contrast, trap, cause_effect, reverse, application, formula_intuition, and sequence. Highlight standout words/short phrases naturally with **key term** and ==trap/critical word== (no rigid limit, just never highlight whole sentences; zero raw HTML). Keep cards in English, write every "hint" in natural Addis Ababa Amharic without spoiling the answer, and populate exact section_id, section_title, ref_page, book_pages, difficulty, memory_hook, and keywords. Output ONLY the single fenced ```json:cards block.'
+                template: 'Plan approved! Deliver Batch {{batch_num}} of {{total_batches}} ({{batch_pages}} — {{batch_focus}}). Stay EXHAUSTIVE — cover every core concept, contrast, list, trap, and rule from these sections (filter only fluff and warm-up filler). Apply SNAP-FIRST, SMART EXCEPTIONS: default to crisp 1-6 word bold answers (with optional tiny secondary why line), allow compact 2-4 item lists / short contrasts / tight rules when truly needed, and NEVER write essay definitions or glue multiple questions onto one card. Mix qa, cloze, contrast, trap, cause_effect, reverse, application, formula_intuition, and sequence naturally. Highlight standout words with **key term** and ==trap/critical word== (zero raw HTML). Write every "hint" in natural Addis Ababa Amharic without spoiling the answer. Populate exact section_id, section_title, ref_page, book_pages (from === [Page X] === markers), difficulty, memory_hook, keywords, AND a raw verbatim "snippet" (typically 5-18 words, up to ~25 if needed for uniqueness on ref_page, NO ... glue, NO typo-fixing inside snippet, NO markdown). Output ONLY the single fenced ```json:cards block.'
             }
         ];
         const DEFAULT_CS_STEPS = [
@@ -1135,6 +1163,7 @@
         let state = {
             promptSchemaVersion: PROMPT_SCHEMA_VERSION,
             activeMode: 'cheat_sheets',
+            chapterSource: 'db',
             baseRoot: '/storage/emulated/0/Download/Chapters',
             outputDest: '/storage/emulated/0/Download/Chapters/CheatSheet_Results',
             amOutputDest: '/storage/emulated/0/Download/Chapters/AmharicNotes_Results',
@@ -1159,7 +1188,7 @@
             courses: [],
             selectedCourseCode: '',
             fcOutputDest: '/storage/emulated/0/Download/Chapters/Flashcards_Results',
-            fcSysTitle: 'LinkUp Flashcards Studio',
+            fcSysTitle: 'LinkUp Flashcards Studio v2',
             fcSysPrompt: DEFAULT_FLASHCARDS_SYS_PROMPT,
             promptSteps: JSON.parse(JSON.stringify(DEFAULT_CS_STEPS)),
             amPromptSteps: JSON.parse(JSON.stringify(DEFAULT_AM_STEPS)),
@@ -1215,7 +1244,7 @@
         function getModeSysTitle(modeKey) {
             const mk = modeKey || state.activeMode;
             if (mk === 'amharic_notes') return ((state.amSysTitle || '').trim() || 'LinkUp Amharic Notes Studio');
-            if (mk === 'flashcards') return ((state.fcSysTitle || '').trim() || 'LinkUp Flashcards Studio');
+            if (mk === 'flashcards') return ((state.fcSysTitle || '').trim() || 'LinkUp Flashcards Studio v2');
             return ((state.sysTitle || '').trim() || 'LinkUp CheatSheet Studio');
         }
         function getModeSysPrompt(modeKey) {
@@ -1353,11 +1382,20 @@
                             parsed.chapterCrossOffs = {};
                             if (parsed.completedByMode) parsed.completedByMode.cheat_sheets = {};
                         }
-parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
+                        if (prevSchema < 22) {
+                            delete parsed.fcSysTitle;
+                            delete parsed.fcSysPrompt;
+                            delete parsed.fcPromptSteps;
+                            parsed.fcChapterCrossOffs = {};
+                            if (parsed.completedByMode) parsed.completedByMode.flashcards = {};
+                            if (!parsed.chapterSource) parsed.chapterSource = 'db';
+                        }
+                        parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                     }
                     Object.assign(state, parsed);
                 }
             } catch (_) {}
+            if (state.chapterSource !== 'local') state.chapterSource = 'db';
             if (!Array.isArray(state.courses)) state.courses = [];
             if (!state.chapterCrossOffs) state.chapterCrossOffs = {};
             if (!state.amChapterCrossOffs) state.amChapterCrossOffs = {};
@@ -1365,7 +1403,7 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
             if (!state.completedByMode) state.completedByMode = { cheat_sheets: {}, amharic_notes: {}, flashcards: {} };
             if (!state.completedByMode.flashcards) state.completedByMode.flashcards = {};
             if (!state.fcOutputDest) state.fcOutputDest = MODE_META.flashcards.defaultOut;
-            if (!state.fcSysTitle) state.fcSysTitle = 'LinkUp Flashcards Studio';
+            if (!state.fcSysTitle) state.fcSysTitle = 'LinkUp Flashcards Studio v2';
             if (!state.fcSysPrompt) state.fcSysPrompt = DEFAULT_FLASHCARDS_SYS_PROMPT;
             if (!Array.isArray(state.promptSteps) || state.promptSteps.length === 0) state.promptSteps = JSON.parse(JSON.stringify(DEFAULT_CS_STEPS));
             if (!Array.isArray(state.amPromptSteps) || state.amPromptSteps.length === 0) state.amPromptSteps = JSON.parse(JSON.stringify(DEFAULT_AM_STEPS));
@@ -1386,6 +1424,7 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
             document.getElementById('check-auto-split').checked = state.autoSplit !== false;
             document.getElementById('check-save-raw-batches').checked = state.saveRawBatches !== false;
             document.getElementById('check-auto-upload').checked = state.autoUpload !== false;
+            refreshChapterSourceButtons();
             document.getElementById('check-keep-awake').checked = state.keepScreenAwake !== false;
             const sbUrlEl = document.getElementById('input-sb-url');
             const sbKeyEl = document.getElementById('input-sb-key');
@@ -1560,10 +1599,14 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
         }
         document.getElementById('input-sb-url').oninput = function() {
             localStorage.setItem(SB_URL_LS_KEY, this.value.trim());
+            dbBooksCache = null;
+            dbResolvedChaptersCache = {};
             refreshSupabaseBadge();
         };
         document.getElementById('input-sb-key').oninput = function() {
             localStorage.setItem(SB_KEY_LS_KEY, this.value.trim());
+            dbBooksCache = null;
+            dbResolvedChaptersCache = {};
             refreshSupabaseBadge();
         };
         document.getElementById('btn-sb-toggle-key').onclick = function() {
@@ -1725,6 +1768,18 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
             return (h >>> 0).toString(16).padStart(8, '0');
         }
 
+        function cleanVerbatimSnippet(raw) {
+            let s = String(raw || '')
+                .replace(/[\r\n\t]+/g, ' ')
+                .replace(/\s{2,}/g, ' ')
+                .trim();
+            if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+                s = s.slice(1, -1).trim();
+            }
+            s = s.replace(/^\.{2,}\s*|\s*\.{2,}$/g, '').trim();
+            if (s.length < 4) return null;
+            return s.slice(0, 320);
+        }
         function makeStableCardKey(dbCourseCode, chapterNum, sectionId, front) {
             const normFront = String(front || '').toLowerCase().replace(/\s+/g, ' ').replace(/[^a-z0-9\u1200-\u137f ]/g, '').trim();
             const sec = String(sectionId || 's0').trim().toLowerCase().replace(/\s+/g, '');
@@ -1844,6 +1899,7 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                     ? Array.from(new Set(c.keywords.map(function(k) { return String(k || '').trim().toLowerCase(); }).filter(Boolean))).slice(0, 8)
                     : [];
 
+                const snippet = cleanVerbatimSnippet(c.snippet);
                 const cardKey = makeStableCardKey(dbCourseCode, chapterNum, sectionId, front);
                 dedup.set(cardKey, {
                     card_key: cardKey,
@@ -1851,6 +1907,7 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                     section_title: sectionTitle,
                     ref_page: refPage,
                     book_pages: bookPages,
+                    snippet: snippet,
                     card_type: cardType,
                     difficulty: difficulty,
                     front: front,
@@ -1940,6 +1997,7 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                     back: back,
                     hint: c.hint ? String(c.hint).trim() : null,
                     memory_hook: c.memory_hook ? String(c.memory_hook).trim() : null,
+                    snippet: cleanVerbatimSnippet(c.snippet),
                     keywords: Array.isArray(c.keywords) ? c.keywords.map(String) : [],
                     is_published: true
                 });
@@ -2613,50 +2671,65 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
         }
 
         async function scanCourseChapters(courseCode) {
-            if (!courseCode || !window.Omni || !Omni.fs) return [];
-            const root = state.baseRoot.replace(/\/+$/, '');
-            const courseDir = root + '/' + courseCode;
-            let rawFiles = [];
-            try { rawFiles = await Omni.fs.list(courseDir); } catch (_) {}
-
-            const chapters = [];
-            for (let i = 0; i < rawFiles.length; i++) {
-                const filename = rawFiles[i];
-                const m = filename.match(/^(\d+)_(.+)\.(md|txt)$/i);
-                if (!m) continue;
-                const chNum = parseInt(m[1], 10);
-                const pNum = pad2(chNum);
-                const outDir = getChapterOutputDir(courseCode, pNum);
-
-                let existingPages = 0;
-                let hasManifest = false;
+            if (!courseCode) return [];
+            let chapters = [];
+            if (state.chapterSource !== 'local') {
+                if (!getSupabaseConfig().ready) {
+                    log(null, '⚠️ Configure Supabase URL & Service Role Key in Fleet tab to load live books.', 'text-amber-300');
+                    return [];
+                }
                 try {
-                    const outFiles = await Omni.fs.list(outDir);
-                    hasManifest = outFiles.includes('manifest.json');
-                    if (state.activeMode === 'flashcards') {
-                        if (hasManifest) {
-                            try {
-                                const mObj = JSON.parse(await Omni.fs.read(outDir + '/manifest.json'));
-                                existingPages = parseInt(mObj.total_cards || mObj.total_pages, 10) || 0;
-                            } catch (_) {}
-                        }
-                    } else {
-                        existingPages = outFiles.filter(function(f) { return /^page_\d+\.html$/i.test(f); }).length;
-                    }
-                } catch (_) {}
+                    chapters = await fetchDbChaptersForCourse(courseCode, false);
+                } catch (e) {
+                    log(null, '❌ Failed loading chapters for ' + courseCode + ' from Supabase: ' + e.message, 'text-rose-400');
+                    return [];
+                }
+            } else {
+                if (!window.Omni || !Omni.fs) return [];
+                const root = state.baseRoot.replace(/\/+$/, '');
+                const courseDir = root + '/' + courseCode;
+                let rawFiles = [];
+                try { rawFiles = await Omni.fs.list(courseDir); } catch (_) {}
 
-                chapters.push({
-                    number: chNum,
-                    padNum: pNum,
-                    title: m[2].replace(/_/g, ' ').replace(/\s+/g, ' ').trim(),
-                    filename: filename,
-                    mdPath: courseDir + '/' + filename,
-                    outDir: outDir,
-                    existingPages: existingPages,
-                    hasManifest: hasManifest
-                });
+                for (let i = 0; i < rawFiles.length; i++) {
+                    const filename = rawFiles[i];
+                    const m = filename.match(/^(\d+)_(.+)\.(md|txt)$/i);
+                    if (!m) continue;
+                    const chNum = parseInt(m[1], 10);
+                    const pNum = pad2(chNum);
+                    const outDir = getChapterOutputDir(courseCode, pNum);
+
+                    let existingPages = 0;
+                    let hasManifest = false;
+                    try {
+                        const outFiles = await Omni.fs.list(outDir);
+                        hasManifest = outFiles.includes('manifest.json');
+                        if (state.activeMode === 'flashcards') {
+                            if (hasManifest) {
+                                try {
+                                    const mObj = JSON.parse(await Omni.fs.read(outDir + '/manifest.json'));
+                                    existingPages = parseInt(mObj.total_cards || mObj.total_pages, 10) || 0;
+                                } catch (_) {}
+                            }
+                        } else {
+                            existingPages = outFiles.filter(function(f) { return /^page_\d+\.html$/i.test(f); }).length;
+                        }
+                    } catch (_) {}
+
+                    chapters.push({
+                        number: chNum,
+                        padNum: pNum,
+                        title: m[2].replace(/_/g, ' ').replace(/\s+/g, ' ').trim(),
+                        filename: filename,
+                        mdPath: courseDir + '/' + filename,
+                        outDir: outDir,
+                        existingPages: existingPages,
+                        hasManifest: hasManifest,
+                        sourceType: 'local'
+                    });
+                }
+                chapters.sort(function(a, b) { return a.number - b.number; });
             }
-            chapters.sort(function(a, b) { return a.number - b.number; });
             scannedCourseChapters[courseCode] = chapters;
 
             const crossStore = getModeCrossOffs(state.activeMode);
@@ -2675,14 +2748,15 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
             const heading = document.getElementById('active-course-heading');
             const pathLbl = document.getElementById('active-course-path-label');
             const root = state.baseRoot.replace(/\/+$/, '');
+            const isDb = state.chapterSource !== 'local';
             if (!code) {
                 heading.textContent = 'Select a Course';
-                pathLbl.textContent = root;
+                pathLbl.textContent = isDb ? '☁️ Live Supabase books + book_pages' : root;
                 document.getElementById('chapter-matrix-container').innerHTML = '<span class="text-xs text-slate-500">Auto-discover or add a course above</span>';
                 return;
             }
             heading.textContent = code + ' Chapters';
-            pathLbl.textContent = root + '/' + code + ' (.md only)';
+            pathLbl.textContent = isDb ? ('☁️ Supabase DB • books / book_pages (' + normalizeCourseCodeForDb(code) + ')') : (root + '/' + code + ' (.md only)');
             renderChapterMatrix(code);
         }
 
@@ -2720,16 +2794,19 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
                 left.appendChild(cb); left.appendChild(t);
 
                 const badge = document.createElement('span');
+                const isDraftDb = ch.sourceType === 'db' && ch.isPublished === false;
                 badge.className = 'text-[9px] font-mono font-bold px-1.5 py-0.5 rounded shrink-0 ' +
-                    (isDone ? 'bg-emerald-950 text-emerald-300' : 'bg-teal-950 text-teal-300');
-                badge.textContent = isDone ? 'DONE' : 'MD';
+                    (isDone ? 'bg-emerald-950 text-emerald-300' : (isDraftDb ? 'bg-amber-950 text-amber-300 border border-amber-700/60' : (ch.sourceType === 'db' ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-700/40' : 'bg-teal-950 text-teal-300')));
+                badge.textContent = isDone ? 'DONE' : (isDraftDb ? 'DRAFT' : (ch.sourceType === 'db' ? 'DB' : 'MD'));
                 top.appendChild(left); top.appendChild(badge);
 
                 const meta = document.createElement('div');
                 meta.className = 'text-[10px] font-mono text-slate-400 flex items-center justify-between gap-1.5';
                 const fileSpan = document.createElement('span');
                 fileSpan.className = 'truncate min-w-0';
-                fileSpan.textContent = '📄 ' + ch.filename;
+                fileSpan.textContent = ch.sourceType === 'db'
+                    ? ('☁️ p.' + ch.startPage + '–' + ch.endPage)
+                    : ('📄 ' + ch.filename);
 
                 const rightMeta = document.createElement('div');
                 rightMeta.className = 'flex items-center gap-1.5 shrink-0';
@@ -2790,6 +2867,10 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
         }
         document.getElementById('btn-scan-course').onclick = async function() {
             if (!state.selectedCourseCode) return;
+            const fc = normalizeFolderCode(state.selectedCourseCode);
+            dbBooksCache = null;
+            delete dbResolvedChaptersCache[fc];
+            delete scannedCourseChapters[state.selectedCourseCode];
             await scanCourseChapters(state.selectedCourseCode);
             renderChapterMatrix(state.selectedCourseCode);
             Omni.toast('Rescanned ' + state.selectedCourseCode);
@@ -3157,7 +3238,20 @@ parsed.promptSchemaVersion = PROMPT_SCHEMA_VERSION;
             }
 
             chLog('=== START ' + courseCode + ' Ch ' + chapter.number + ': ' + chapter.title + ' ===', 'text-teal-300 font-bold');
-            chLog('Source MD: ' + chapter.mdPath);
+            if (chapter.sourceType === 'db' && !chapter._dbMaterialized) {
+                if (workerUI) {
+                    workerUI.task.textContent = courseCode + ' Ch ' + chapter.number;
+                    workerUI.badge.textContent = profileName;
+                    workerUI.prog.textContent = '☁️ Fetching live book...';
+                }
+                try {
+                    await materializeDbChapterMarkdown(courseCode, chapter, chLog);
+                } catch (dbErr) {
+                    chLog('🛑 Live DB chapter fetch failed: ' + dbErr.message, 'text-rose-400 font-bold');
+                    return false;
+                }
+            }
+            chLog('Source MD: ' + chapter.mdPath + (chapter.sourceType === 'db' ? ' (live Supabase p.' + chapter.startPage + '-' + chapter.endPage + ')' : ''));
             if (workerUI) {
                 workerUI.task.textContent = courseCode + ' Ch ' + chapter.number;
                 workerUI.badge.textContent = profileName;
