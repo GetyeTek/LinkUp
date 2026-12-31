@@ -10,6 +10,7 @@ import CheatSheetPavilion from './components/CheatSheetPavilion.jsx';
 import AmharicNotesPavilion from './components/AmharicNotesPavilion.jsx';
 import MathVisualizer from './components/MathVisualizer/MathVisualizer.jsx';
 import { usePlatform, getCachedBookCover, MironVoiceIcon, MIRON_AVATAR_URL, isCourseEnrolled, openCourseSettings, CourseSetupGrid } from '@linkup-platform/sdk-core';
+import HomeQuestCard from '../../src/core/components/quest/HomeQuestCard.jsx';
 import './Study.css';
 
 const Study = () => {
@@ -303,8 +304,11 @@ const Study = () => {
                             <i className="fas fa-chevron-right action-chevron"></i>
                         </div>
 
-                        {/* Course / Chapter Selection Grid below Miron Studio */}
-                        <CourseSetupGrid mode="both" surface="study" />
+                        {/* Gamified Chapter Mastery Quest directly below Miron Studio */}
+                        <HomeQuestCard />
+
+                        {/* Course Picker shown only if student hasn't picked semester courses yet */}
+                        <CourseSetupGrid mode="pick_only" surface="study" />
                     </div>
                 </div>
             </div>
