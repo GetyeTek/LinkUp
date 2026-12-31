@@ -9,6 +9,7 @@ const proxyCoverUrl = (url) => {
     return String(url).replace(/https:\/\/[^/]+\.supabase\.co/gi, 'https://linkup-gateway.getyeteklu2.workers.dev');
 };
 
+const MAX_COURSES = 10;
 const normKey = (code) => String(code || '').trim().toUpperCase().replace(/\s+/g, '_');
 const fmtCode = (code) => String(code || '').trim().replace(/_/g, ' ').toUpperCase();
 
@@ -171,9 +172,14 @@ const CourseSetupGrid = ({ mode = 'pick_only', surface = 'study' }) => {
     }).length;
 
     const toggleDraft = (key) => {
-        setDraftSelection((prev) =>
-            prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key].sort()
-        );
+        setDraftSelection((prev) => {
+            if (prev.includes(key)) return prev.filter((k) => k !== key);
+            if (prev.length >= MAX_COURSES) {
+                flashToast(t('courses_limit_reached', 'You can select up to {max} courses per semester.').replace('{max}', String(MAX_COURSES)));
+                return prev;
+            }
+            return [...prev, key].sort();
+        });
     };
 
     const handleSaveCourses = async () => {
