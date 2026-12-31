@@ -112,6 +112,15 @@ serve(async (req) => {
     });
   }
 
+  if (!SUPABASE_URL || !SUPABASE_KEY || !PINECONE_API_KEY || !PINECONE_HOST) {
+    return new Response(JSON.stringify({ error: "Server configuration error: Missing Supabase or Pinecone secrets." }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" }
+    });
+  }
+
+  const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
   console.log(`\n[START] Embedding Pipeline (gemini-embedding-2) triggered at ${new Date().toISOString()}`);
 
   const url = new URL(req.url);
@@ -190,12 +199,6 @@ serve(async (req) => {
   }
 
   try {
-    if (!SUPABASE_URL || !SUPABASE_KEY || !PINECONE_API_KEY || !PINECONE_HOST) {
-      throw new Error("Server configuration error: Missing Supabase or Pinecone secrets.");
-    }
-
-    const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
-
     // 1. Acquire Locked Jobs
     const { data: jobs, error: jobsError } = await supabase.rpc('acquire_embedding_jobs', {
       p_book_id: book_id,
