@@ -272,9 +272,10 @@ const HomeQuestCard = ({ deadlines = [] }) => {
                                                     sectionKey: sec.key
                                                 })}
                                             >
-                                                {isTouched && (
-                                                    <span className="hqc-seg-fill" style={{ width: `${Math.max(25, fcScore)}%` }} />
-                                                )}
+                                                <span
+                                                    className="hqc-seg-thumb"
+                                                    style={isTouched && fcScore > 0 ? { left: `calc(${Math.max(18, Math.min(72, fcScore))}% - 4px)` } : undefined}
+                                                />
                                             </button>
                                         );
                                     })}
