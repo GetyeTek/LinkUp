@@ -43,11 +43,8 @@
 }
 
 .cq-header-kicker {
-    font-family: 'Roboto Mono', monospace;
-    font-size: 0.64rem;
-    font-weight: 700;
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
+    font-size: 0.72rem;
+    font-weight: 600;
     color: var(--accent-teal);
 }
 
@@ -156,11 +153,8 @@
 }
 
 .cq-hero-eyebrow {
-    font-family: 'Roboto Mono', monospace;
-    font-size: 0.62rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
+    font-size: 0.7rem;
+    font-weight: 600;
     color: #7ff5dc;
 }
 
@@ -300,12 +294,9 @@
 }
 
 .cq-sec-tag-inline {
-    font-family: 'Roboto Mono', monospace;
-    font-size: 0.62rem;
-    font-weight: 800;
+    font-size: 0.68rem;
+    font-weight: 700;
     color: var(--accent-teal);
-    letter-spacing: 0.35px;
-    text-transform: uppercase;
 }
 
 .cq-sec-title {
@@ -458,35 +449,24 @@
 
 .cq-note-banner {
     position: relative;
-    height: 112px;
-    background-size: cover;
-    background-position: center;
-    background-color: #181a24;
-    display: flex;
-    align-items: flex-end;
-    padding: 12px;
-    cursor: pointer;
-}
-
-.cq-note-banner::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(10, 12, 18, 0.18) 0%, rgba(10, 12, 18, 0.9) 100%);
-    z-index: 0;
-}
-
-.cq-note-banner > * {
-    position: relative;
-    z-index: 1;
-}
-
-.cq-note-banner-meta {
+    width: 100%;
+    background: #0f131b;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
+    padding: 8px;
+    cursor: pointer;
+    box-sizing: border-box;
+    border-bottom: 1px solid rgba(251, 191, 36, 0.18);
+}
+
+.cq-note-banner-img {
     width: 100%;
-    gap: 8px;
+    max-height: 210px;
+    aspect-ratio: 4 / 3;
+    object-fit: contain;
+    display: block;
+    border-radius: 10px;
 }
 
 .cq-mb-inner {
@@ -601,17 +581,20 @@
     display: block;
 }
 
+.cq-media-thumb img.is-svg-fit {
+    object-fit: contain;
+    padding: 4px;
+    background: #0d1522;
+}
+
 .cq-media-kind-badge {
     position: absolute;
     left: 6px;
     top: 6px;
-    font-family: 'Roboto Mono', monospace;
-    font-size: 0.54rem;
-    font-weight: 800;
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
-    padding: 2px 6px;
-    border-radius: 5px;
+    font-size: 0.6rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
     background: rgba(6, 18, 16, 0.82);
     color: #5eead4;
     border: 1px solid rgba(66, 215, 184, 0.45);
