@@ -341,6 +341,8 @@ export const loadChapterQuestBundle = async ({ courseCode, book, chapterNum, use
 
     const codeSpaced = normKey.replace(/_/g, ' ');
 
+    const codeVariants = normKey === codeSpaced ? [normKey] : [normKey, codeSpaced];
+
     const [amOutlineRes, csOutlineRes, microRes, audioRes, fcRes, activityMap] = await Promise.all([
         supabase.rpc('get_amharic_note_chapter_outline', { p_course_code: normKey, p_chapter_num: chNum }).then(r => r).catch(() => ({ data: null })),
         supabase.rpc('get_cheat_sheet_chapter_outline', { p_course_code: normKey, p_chapter_num: chNum }).then(r => r).catch(() => ({ data: null })),
@@ -349,7 +351,7 @@ export const loadChapterQuestBundle = async ({ courseCode, book, chapterNum, use
             .select('id, course_code, chapter_number, script_number, chapter_title, section_id, section_ids, section_title, duration_seconds, bounds_manifest')
             .eq('status', 'ready')
             .eq('chapter_number', chNum)
-            .or(`course_code.eq."${normKey}",course_code.eq."${codeSpaced}"`)
+            .in('course_code', codeVariants)
             .order('script_number', { ascending: true })
             .then(r => r).catch(() => ({ data: [] })),
         (book?.id
@@ -363,14 +365,14 @@ export const loadChapterQuestBundle = async ({ courseCode, book, chapterNum, use
                 .from('book_audio_lessons')
                 .select('id, book_id, course_code, chapter_title, section_title, page_number, duration_seconds, sections_manifest')
                 .eq('status', 'ready')
-                .or(`course_code.eq."${normKey}",course_code.eq."${codeSpaced}"`)
+                .in('course_code', codeVariants)
                 .order('page_number', { ascending: true })
         ).then(r => r).catch(() => ({ data: [] })),
         supabase
             .from('course_flashcards')
             .select('id, course_code, chapter_num, chapter_title, section_id, section_title, front, back, ref_page')
             .eq('chapter_num', chNum)
-            .or(`course_code.eq."${normKey}",course_code.eq."${codeSpaced}"`)
+            .in('course_code', codeVariants)
             .or('is_published.eq.true,is_published.is.null')
             .order('ref_page', { ascending: true })
             .limit(400)
@@ -476,13 +478,16 @@ export const loadChapterQuestBundle = async ({ courseCode, book, chapterNum, use
         }
     });
 
-    // HIDE EMPTY SECTIONS COMPLETELY (no blank intros/summaries polluting the conquest path!)
-    const nonEmptySections = Object.values(secBuckets).filter(sec => (
-        sec.amharicPages.length > 0 ||
-        sec.microLessons.length > 0 ||
-        sec.deepDives.length > 0 ||
-        sec.flashcards.length > 0
-    ));
+    // Hide empty sections AND single-material stub sections (often stray summaries)
+    const countMaterialTypes = (sec) => (
+        (sec.amharicPages.length > 0 ? 1 : 0) +
+        (sec.microLessons.length > 0 ? 1 : 0) +
+        (sec.deepDives.length > 0 ? 1 : 0) +
+        (sec.flashcards.length > 0 ? 1 : 0)
+    );
+    const anyMaterialSections = Object.values(secBuckets).filter(sec => countMaterialTypes(sec) >= 1);
+    const richSections = anyMaterialSections.filter(sec => countMaterialTypes(sec) >= 2);
+    const nonEmptySections = richSections.length > 0 ? richSections : anyMaterialSections;</find>
 
     const cheatSheetPages = Array.isArray(csOutlineRes?.data?.pages) ? csOutlineRes.data.pages : [];
     const cheatSheetThumbUri = svgToDataUri(csOutlineRes?.data?.thumbnail_svg);
