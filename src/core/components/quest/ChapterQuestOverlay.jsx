@@ -241,10 +241,6 @@ const ChapterQuestOverlay = ({
     const activeSection = bundle?.sections?.find(s => s.key === activeSectionKey) || null;
     const activeSectionIdx = activeSection ? bundle.sections.findIndex(s => s.key === activeSection.key) : -1;
     const mastery = bundle ? computeChapterMastery(bundle.sections, chCheckpoint) : { masteryPct: 0, slicePct: 0, masteredCount: 0, testableCount: 0, touchedCount: 0, allTouched: false };
-    const isDenseDots = (bundle?.sections?.length || 0) > 10;
-    const dotLineFillPct = bundle?.sections?.length
-        ? Math.min(100, Math.round(((mastery.masteredCount || mastery.touchedCount * 0.35) / bundle.sections.length) * 100))
-        : 0;
 
     const getSectionMaterialPct = (sec) => {
         const st = secStates[sec.key] || {};
@@ -348,29 +344,32 @@ const ChapterQuestOverlay = ({
 
                             {bundle.sections.length > 0 && (
                                 <div className="hqc-dots-wrap" style={{ marginTop: 0 }}>
-                                    <div className="hqc-dots-track">
-                                        <div className="hqc-dots-line-bg">
-                                            <div className="hqc-dots-line-fill" style={{ width: `${dotLineFillPct}%` }}></div>
-                                        </div>
+                                    <div className="hqc-seg-bar">
                                         {bundle.sections.map((sec) => {
                                             const st = secStates[sec.key] || {};
-                                            const fcScore = Number(st.fc_mastery || 0);
+                                            const fcScore = Math.max(0, Math.min(100, Number(st.fc_mastery || 0)));
                                             const isMastered = sec.flashcards.length > 0 && fcScore >= 95;
-                                            const isPartial = !isMastered && (fcScore > 0 || Boolean(st.touched));
+                                            const isTouched = !isMastered && (fcScore > 0 || Boolean(st.touched));
                                             return (
                                                 <button
                                                     key={sec.key}
                                                     type="button"
-                                                    className={`hqc-cp-dot ${isDenseDots ? 'is-dense' : ''} ${isMastered ? 'is-mastered' : isPartial ? 'is-partial' : ''}`}
+                                                    className={`hqc-seg ${isMastered ? 'is-mastered' : isTouched ? 'is-touched' : ''}`}
                                                     onClick={() => {
                                                         markSectionTouched(sec.key);
                                                         setActiveSectionKey(sec.key);
                                                     }}
                                                     title={`${sec.tag} ${sec.title}`}
-                                                />
+                                                >
+                                                    {isTouched && (
+                                                        <span className="hqc-seg-fill" style={{ width: `${Math.max(25, fcScore)}%` }} />
+                                                    )}
+                                                </button>
                                             );
                                         })}
-                                        <span className={`hqc-cp-dot is-final ${mastery.allTouched ? 'is-mastered' : ''}`} />
+                                        <span className={`hqc-seg-final ${mastery.allTouched ? 'is-unlocked' : ''}`}>
+                                            <i className="fas fa-crown"></i>
+                                        </span>
                                     </div>
                                 </div>
                             )}
@@ -572,60 +571,67 @@ const ChapterQuestOverlay = ({
                                                     <div className="cq-step-content">
                                                         {stepType === 'am' && (
                                                             <div className="cq-mission-block is-am">
-                                                                {activeSection.amharicThumbUri && (
-                                                                    <div
-                                                                        className="cq-note-banner"
-                                                                        onClick={() => {
-                                                                            markSectionTouched(activeSection.key);
-                                                                            setActiveNoteViewer({
-                                                                                secKey: activeSection.key,
-                                                                                courseCode: bundle.courseKey,
-                                                                                chapterNum: activeChapterNum,
-                                                                                chapterTitle: activeSection.title,
-                                                                                pageNumbers: activeSection.amharicPages.map(p => Number(p.page_number)),
-                                                                                initialPage: Number(activeSection.amharicPages[0].page_number)
-                                                                            });
-                                                                        }}
-                                                                    >
+                                                                <div
+                                                                    className="cq-note-hero-card"
+                                                                    onClick={() => {
+                                                                        markSectionTouched(activeSection.key);
+                                                                        setActiveNoteViewer({
+                                                                            secKey: activeSection.key,
+                                                                            courseCode: bundle.courseKey,
+                                                                            chapterNum: activeChapterNum,
+                                                                            chapterTitle: activeSection.title,
+                                                                            pageNumbers: activeSection.amharicPages.map(p => Number(p.page_number)),
+                                                                            initialPage: Number(activeSection.amharicPages[0].page_number)
+                                                                        });
+                                                                    }}
+                                                                >
+                                                                    {activeSection.amharicThumbUri && (
                                                                         <img
                                                                             src={activeSection.amharicThumbUri}
                                                                             alt=""
-                                                                            className="cq-note-banner-img"
+                                                                            className="cq-note-hero-img"
                                                                         />
-                                                                    </div>
-                                                                )}
-                                                                <div className="cq-mb-inner">
-                                                                    <div className="cq-mb-head">
-                                                                        <div className="cq-mb-title-row">
-                                                                            <span className="cq-mb-ico am"><i className="fas fa-book-open"></i></span>
-                                                                            <div>
-                                                                                <h3 className="cq-mb-title">{t('quest_step_amharic', 'Read Amharic Note')}</h3>
-                                                                                <p className="cq-mb-sub">{amRead}/{amTotal} {t('quest_pages_read', 'pages read')}</p>
+                                                                    )}
+                                                                    <div className="cq-note-hero-content">
+                                                                        <div className="cq-note-hero-head">
+                                                                            <div className="cq-mb-title-row">
+                                                                                <span className="cq-mb-ico am"><i className="fas fa-book-open"></i></span>
+                                                                                <div>
+                                                                                    <h3 className="cq-note-hero-title">{t('quest_step_amharic', 'Read Amharic Note')}</h3>
+                                                                                    <p className="cq-note-hero-sub">{amRead}/{amTotal} {t('quest_pages_read', 'pages read')}</p>
+                                                                                </div>
                                                                             </div>
+                                                                            <span className="cq-note-hero-pct">{amPct}%</span>
                                                                         </div>
-                                                                        <span className="cq-sec-pct" style={{ color: '#fbbf24' }}>{amPct}%</span>
+                                                                        <div className="cq-bar-track" style={{ background: 'rgba(255,255,255,0.22)' }}>
+                                                                            <div className="cq-bar-fill" style={{ width: `${amPct}%`, background: 'linear-gradient(90deg, #f59e0b, #fde68a)' }}></div>
+                                                                        </div>
+                                                                        <button
+                                                                            type="button"
+                                                                            className="cq-mb-cta am"
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                markSectionTouched(activeSection.key);
+                                                                                setActiveNoteViewer({
+                                                                                    secKey: activeSection.key,
+                                                                                    courseCode: bundle.courseKey,
+                                                                                    chapterNum: activeChapterNum,
+                                                                                    chapterTitle: activeSection.title,
+                                                                                    pageNumbers: activeSection.amharicPages.map(p => Number(p.page_number)),
+                                                                                    initialPage: Number(activeSection.amharicPages[0].page_number)
+                                                                                });
+                                                                            }}
+                                                                        >
+                                                                            <i className="fas fa-book-open"></i>
+                                                                            <span>
+                                                                                {amDone
+                                                                                    ? t('quest_review_note', 'Review Amharic Note')
+                                                                                    : amRead > 0
+                                                                                        ? t('quest_continue_note', 'Continue Amharic Note')
+                                                                                        : t('quest_start_note', 'Open Amharic Note')}
+                                                                            </span>
+                                                                        </button>
                                                                     </div>
-                                                                    <div className="cq-bar-track">
-                                                                        <div className="cq-bar-fill" style={{ width: `${amPct}%`, background: 'linear-gradient(90deg, #f59e0b, #fde68a)' }}></div>
-                                                                    </div>
-                                                                    <button
-                                                                        type="button"
-                                                                        className="cq-mb-cta am"
-                                                                        onClick={() => {
-                                                                            markSectionTouched(activeSection.key);
-                                                                            setActiveNoteViewer({
-                                                                                secKey: activeSection.key,
-                                                                                courseCode: bundle.courseKey,
-                                                                                chapterNum: activeChapterNum,
-                                                                                chapterTitle: activeSection.title,
-                                                                                pageNumbers: activeSection.amharicPages.map(p => Number(p.page_number)),
-                                                                                initialPage: Number(activeSection.amharicPages[0].page_number)
-                                                                            });
-                                                                        }}
-                                                                    >
-                                                                        <i className="fas fa-book-open"></i>
-                                                                        <span>{amRead > 0 ? t('quest_continue_note', 'Continue Amharic Note') : t('quest_start_note', 'Open Amharic Note')}</span>
-                                                                    </button>
                                                                 </div>
                                                             </div>
                                                         )}
