@@ -46,6 +46,7 @@ const App = () => {
   const [isMironSheetOpen, setIsMironSheetOpen] = useState(true);
   const [mironLiveBook, setMironLiveBook] = useState(null);
   const [mironFromBook, setMironFromBook] = useState(false);
+  const [mironFromQuest, setMironFromQuest] = useState(false);
   const [mironRestoreNonce, setMironRestoreNonce] = useState(0);
   const [mironDeepLink, setMironDeepLink] = useState(null);
   const [liveStudySessions, setLiveStudySessions] = useState([]);
@@ -157,8 +158,10 @@ const App = () => {
     const handleOpenLive = (e) => {
       const incomingBook = e?.detail?.book || null;
       const incomingFromBook = Boolean(e?.detail?.fromBook);
+      const incomingFromQuest = Boolean(e?.detail?.fromQuest);
       const incomingItem = e?.detail?.item || null;
       setMironFromBook(incomingFromBook);
+      setMironFromQuest(incomingFromQuest);
       setMironLiveBook(prevBook => {
         if (incomingBook && prevBook?.id && incomingBook.id === prevBook.id) {
           return prevBook;
@@ -1171,17 +1174,23 @@ const App = () => {
                       <MironLiveSession 
                         initialBook={mironLiveBook}
                         fromBook={mironFromBook}
+                        fromQuest={mironFromQuest}
                         isSheetOpen={isMironSheetOpen}
                         restoreNonce={mironRestoreNonce}
                         deepLinkItem={mironDeepLink}
                         onConsumeDeepLink={() => setMironDeepLink(null)}
                         onMinimizeToBook={() => setIsMironSheetOpen(false)}
                         onClose={() => {
+                          const wasQuest = mironFromQuest;
                           setIsMironLive(false);
                           setIsMironSheetOpen(true);
                           setMironLiveBook(null);
                           setMironFromBook(false);
+                          setMironFromQuest(false);
                           setMironDeepLink(null);
+                          if (wasQuest) {
+                            window.dispatchEvent(new CustomEvent('miron:quest-lesson-closed'));
+                          }
                         }} 
                         mironAvatarUrl={mironAvatarUrl} 
                       />
