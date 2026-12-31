@@ -14,7 +14,7 @@ const NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
 const NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1";
 const PRIMARY_PROVIDER: "gemini" | "nvidia" = "gemini"; // Switch to "nvidia" to use NVIDIA first
 const ENABLE_NVIDIA_FALLBACK = true; // Auto-fallback to NVIDIA when Gemini fails
-const GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
+const GEMINI_EMBEDDING_MODEL = "gemini-embedding-2";
 const EMBEDDING_DIMENSIONS = 768;
 // ===== GEMINI MODE: ladder state, cached per isolate =====
 const LADDER_CACHE_TTL_MS = 30_000;
@@ -1173,8 +1173,7 @@ serve(async (req) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             model: `models/${GEMINI_EMBEDDING_MODEL}`,
-            content: { parts: [{ text }] },
-            taskType: "RETRIEVAL_QUERY",
+            content: { parts: [{ text: `task: search result | query: ${text}` }] },
             outputDimensionality: EMBEDDING_DIMENSIONS
           })
         });
@@ -2141,7 +2140,7 @@ Return ONLY valid JSON:
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          namespace: book.id,
+          namespace: `${book.id}_v2`,
           vector: queryVec,
           topK: 8,
           includeMetadata: true
