@@ -347,4 +347,246 @@ const ChapterQuestOverlay = ({
                             </div>
 
                             {bundle.sections.length > 0 && (
-                                <
+                                <div className={`cq-dots${isDenseDots ? ' is-dense' : ''}`}>
+                                    <div className="cq-dots-track">
+                                        <div
+                                            className="cq-dots-fill"
+                                            style={{ width: `${dotLineFillPct}%` }}
+                                        />
+                                    </div>
+                                    {bundle.sections.map((sec, idx) => {
+                                        const st = secStates[sec.key] || {};
+                                        const pct = getSectionMaterialPct(sec);
+                                        return (
+                                            <button
+                                                key={sec.key || idx}
+                                                type="button"
+                                                className={`cq-dot${pct >= 100 ? ' is-done' : st.touched ? ' is-touched' : ''}`}
+                                                title={sec.title}
+                                                onClick={() => {
+                                                    markSectionTouched(sec.key);
+                                                    setActiveSectionKey(sec.key);
+                                                }}
+                                            >
+                                                <span>{idx + 1}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="cq-sections">
+                            {bundle.sections.map((sec, idx) => {
+                                const pct = getSectionMaterialPct(sec);
+                                return (
+                                    <button
+                                        key={sec.key || idx}
+                                        type="button"
+                                        className="cq-section-card"
+                                        onClick={() => {
+                                            markSectionTouched(sec.key);
+                                            setActiveSectionKey(sec.key);
+                                        }}
+                                    >
+                                        <div className="cq-section-meta">
+                                            <span className="cq-section-tag">{sec.tag || `#${idx + 1}`}</span>
+                                            <h4 className="cq-section-title">{sec.title}</h4>
+                                        </div>
+                                        <div className="cq-section-pct">{pct}%</div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {Array.isArray(bundle.cheatPages) && bundle.cheatPages.length > 0 && (
+                            <button
+                                type="button"
+                                className="cq-cheat-btn"
+                                onClick={() => setActiveCheatViewer(bundle.cheatPages)}
+                            >
+                                <i className="fas fa-bolt"></i>
+                                <span>{t('quest_cheat_sheet', 'Quick Cheat Sheet')}</span>
+                            </button>
+                        )}
+                    </div>
+                ) : (
+                    /* === LEVEL 2: SECTION DETAIL === */
+                    <div className="cq-inner">
+                        <div className="cq-section-detail-head">
+                            <span className="cq-section-tag">{activeSection.tag}</span>
+                            <h3 className="cq-section-detail-title">{activeSection.title}</h3>
+                            <span className="cq-section-pct">{getSectionMaterialPct(activeSection)}%</span>
+                        </div>
+
+                        {activeSection.amharicPages?.length > 0 && (
+                            <div className="cq-material-group">
+                                <h4>{t('quest_amharic_notes', 'Amharic Notes')}</h4>
+                                <button
+                                    type="button"
+                                    className="cq-material-btn"
+                                    onClick={() =>
+                                        setActiveNoteViewer({
+                                            sectionKey: activeSection.key,
+                                            title: activeSection.title,
+                                            pages: activeSection.amharicPages,
+                                            rpcs: AM_NOTE_RPCS
+                                        })
+                                    }
+                                >
+                                    <i className="fas fa-book-open"></i>
+                                    <span>
+                                        {t('quest_open_notes', 'Read Notes')} ({activeSection.amharicPages.length})
+                                    </span>
+                                </button>
+                            </div>
+                        )}
+
+                        {activeSection.microLessons?.length > 0 && (
+                            <div className="cq-material-group">
+                                <h4>{t('quest_micro_lessons', 'Micro Lessons')}</h4>
+                                {activeSection.microLessons.map((ml) => (
+                                    <button
+                                        key={ml.id}
+                                        type="button"
+                                        className="cq-material-btn"
+                                        onClick={() => openMediaItem(activeSection.key, { ...ml, _kind: 'micro' })}
+                                    >
+                                        <i className="fas fa-play-circle"></i>
+                                        <span>{ml.title}</span>
+                                        <small>
+                                            {formatDur(ml.duration_seconds)} •{' '}
+                                            {getLessonProgressPct('micro_lessons', ml.id, activityMap)}%
+                                        </small>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+
+                        {activeSection.deepDives?.length > 0 && (
+                            <div className="cq-material-group">
+                                <h4>{t('quest_deep_dives', 'Audio Deep Dives')}</h4>
+                                {activeSection.deepDives.map((dd) => (
+                                    <button
+                                        key={dd.id}
+                                        type="button"
+                                        className="cq-material-btn"
+                                        onClick={() => openMediaItem(activeSection.key, { ...dd, _kind: 'deep' })}
+                                    >
+                                        <i className="fas fa-headphones"></i>
+                                        <span>{dd.title}</span>
+                                        <small>
+                                            {formatDur(dd.duration_seconds)} •{' '}
+                                            {getLessonProgressPct('book_audio_lessons', dd.id, activityMap)}%
+                                        </small>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+
+                        {activeSection.flashcards?.length > 0 && (
+                            <div className="cq-material-group">
+                                <h4>{t('quest_flashcards', 'Flashcards')}</h4>
+                                <button
+                                    type="button"
+                                    className="cq-material-btn"
+                                    onClick={() =>
+                                        setActiveFcSession({
+                                            sectionKey: activeSection.key,
+                                            title: activeSection.title,
+                                            cards: activeSection.flashcards
+                                        })
+                                    }
+                                >
+                                    <i className="fas fa-layer-group"></i>
+                                    <span>
+                                        {t('quest_practice_cards', 'Practice Flashcards')} ({activeSection.flashcards.length})
+                                    </span>
+                                </button>
+                            </div>
+                        )}
+
+                        <div className="cq-section-nav">
+                            {activeSectionIdx > 0 && (
+                                <button
+                                    type="button"
+                                    className="cq-nav-btn"
+                                    onClick={() => {
+                                        const prev = bundle.sections[activeSectionIdx - 1];
+                                        markSectionTouched(prev.key);
+                                        setActiveSectionKey(prev.key);
+                                    }}
+                                >
+                                    <i className="fas fa-chevron-left"></i>
+                                    <span>{t('quest_prev_section', 'Previous')}</span>
+                                </button>
+                            )}
+                            {activeSectionIdx >= 0 && activeSectionIdx < bundle.sections.length - 1 && (
+                                <button
+                                    type="button"
+                                    className="cq-nav-btn"
+                                    onClick={() => {
+                                        const next = bundle.sections[activeSectionIdx + 1];
+                                        markSectionTouched(next.key);
+                                        setActiveSectionKey(next.key);
+                                    }}
+                                >
+                                    <span>{t('quest_next_section', 'Next')}</span>
+                                    <i className="fas fa-chevron-right"></i>
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                )}
+            </main>
+
+            {activeCheatViewer && (
+                <React.Suspense fallback={null}>
+                    <CheatSheetViewer
+                        pages={activeCheatViewer}
+                        courseCode={courseKey}
+                        chapterNum={activeChapterNum}
+                        onPagesVisited={saveCheatPagesVisited}
+                        onClose={() => setActiveCheatViewer(null)}
+                    />
+                </React.Suspense>
+            )}
+
+            {activeFcSession && (
+                <React.Suspense fallback={null}>
+                    <FlashcardArena
+                        cards={activeFcSession.cards}
+                        title={activeFcSession.title}
+                        onComplete={(summary) => saveFlashcardMastery(activeFcSession.sectionKey, summary)}
+                        onClose={() => setActiveFcSession(null)}
+                    />
+                </React.Suspense>
+            )}
+
+            {activeNoteViewer && (
+                <div className="cq-note-modal">
+                    <div className="cq-note-modal-header">
+                        <span>{activeNoteViewer.title || bundle?.chapterTitle}</span>
+                        <button type="button" onClick={() => setActiveNoteViewer(null)}>
+                            <i className="fas fa-times"></i>
+                        </button>
+                    </div>
+                    <div className="cq-note-modal-body">
+                        {(activeNoteViewer.pages || []).map((p) => (
+                            <div
+                                key={p.page_number}
+                                className="cq-note-page"
+                                onClick={() => saveNotePagesVisited(activeNoteViewer.sectionKey, [p.page_number])}
+                            >
+                                <span>{p.title || `Page ${p.page_number}`}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+        </div>,
+        document.body
+    );
+};
+
+export default ChapterQuestOverlay;
