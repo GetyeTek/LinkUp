@@ -74,9 +74,10 @@
 
 /* Chapter Mastery Hero */
 .cq-hero {
+    flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     padding: 16px;
     border-radius: 22px;
     background: linear-gradient(145deg, rgba(16, 26, 28, 0.94), rgba(10, 12, 18, 0.98));
@@ -186,6 +187,7 @@
 
 /* Chapter Jump Strip */
 .cq-ch-rail {
+    flex-shrink: 0;
     display: flex;
     gap: 7px;
     overflow-x: auto;
@@ -215,12 +217,14 @@
 
 /* Level 1: Connected Conquest TOC Section Cards */
 .cq-sec-list {
+    flex-shrink: 0;
     display: flex;
     flex-direction: column;
     gap: 10px;
 }
 
 .cq-sec-card {
+    flex-shrink: 0;
     width: 100%;
     text-align: left;
     background: var(--surface-dark);
@@ -447,26 +451,72 @@
 .cq-mission-block.is-media { border-color: rgba(66, 215, 184, 0.3); }
 .cq-mission-block.is-fc { border-color: rgba(192, 132, 252, 0.38); }
 
-.cq-note-banner {
+.cq-note-hero-card {
     position: relative;
-    width: 100%;
-    background: #0f131b;
+    min-height: 168px;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 8px;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 14px;
+    background: #141720;
+    overflow: hidden;
     cursor: pointer;
-    box-sizing: border-box;
-    border-bottom: 1px solid rgba(251, 191, 36, 0.18);
 }
 
-.cq-note-banner-img {
+.cq-note-hero-img {
+    position: absolute;
+    inset: 0;
     width: 100%;
-    max-height: 210px;
-    aspect-ratio: 4 / 3;
-    object-fit: contain;
+    height: 100%;
+    object-fit: cover;
     display: block;
-    border-radius: 10px;
+    z-index: 0;
+}
+
+.cq-note-hero-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(10, 12, 18, 0.18) 0%, rgba(10, 12, 18, 0.72) 52%, rgba(10, 12, 18, 0.94) 100%);
+    z-index: 1;
+}
+
+.cq-note-hero-content {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.cq-note-hero-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+    color: #ffffff;
+}
+
+.cq-note-hero-title {
+    margin: 0;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: #ffffff;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+.cq-note-hero-sub {
+    margin: 1px 0 0;
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.cq-note-hero-pct {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #fde68a;
+    flex-shrink: 0;
 }
 
 .cq-mb-inner {
@@ -530,8 +580,8 @@
     justify-content: center;
     gap: 7px;
 }
-.cq-mb-cta.am { background: #fbbf24; color: #161004; }
-.cq-mb-cta.fc { background: linear-gradient(90deg, #42d7b8, #5eead4); color: #061412; box-shadow: 0 4px 16px rgba(66, 215, 184, 0.28); }
+.cq-mb-cta.am { background: #fbbf24; color: #141006 !important; box-shadow: 0 4px 14px rgba(251, 191, 36, 0.3); }
+.cq-mb-cta.fc { background: linear-gradient(90deg, #42d7b8, #5eead4); color: #061412 !important; box-shadow: 0 4px 16px rgba(66, 215, 184, 0.28); }
 
 /* Unified Horizontal Watch & Listen Rail (Micro Lessons + Deep Dives side-by-side!) */
 .cq-media-rail {
@@ -582,8 +632,7 @@
 }
 
 .cq-media-thumb img.is-svg-fit {
-    object-fit: contain;
-    padding: 4px;
+    object-fit: cover;
     background: #0d1522;
 }
 
@@ -671,6 +720,7 @@
 
 /* Final Chapter Boss Card */
 .cq-final-card {
+    flex-shrink: 0;
     border-radius: 18px;
     padding: 15px;
     background: linear-gradient(145deg, rgba(251, 191, 36, 0.14), var(--surface-dark) 62%);
