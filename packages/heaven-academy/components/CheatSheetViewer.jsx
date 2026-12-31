@@ -56,7 +56,9 @@ const CheatSheetViewer = ({
     rpcs = null,
     cacheNamespace = 'cs',
     modeLabel = 'Cheat Sheets',
-    personalize = false
+    personalize = false,
+    restrictPageNumbers = null,
+    onPagesVisited = null
 }) => {
     const { theme, user: userProfile, t } = usePlatform();
     const isLight = theme === 'light';
@@ -88,6 +90,7 @@ const CheatSheetViewer = ({
     const inFlightRef = useRef(new Set());
     const didInitialScrollRef = useRef(false);
     const pendingScrollTargetRef = useRef(null);
+    const visitedPagesRef = useRef(new Set());
 
     const updateScale = useCallback((nextVal) => {
         const clamped = Math.max(60, Math.min(130, Number(nextVal) || DEFAULT_SCALE));
@@ -177,15 +180,25 @@ const CheatSheetViewer = ({
             if (!data || !Array.isArray(data.pages) || data.pages.length === 0) {
                 throw new Error('No sheets are available for this chapter yet.');
             }
-            setOutline(data);
-            const hasInitial = data.pages.some(p => p.page_number === initialPageNumber);
-            setActivePageNum(hasInitial ? initialPageNumber : data.pages[0].page_number);
+            let scopedPages = data.pages;
+            if (Array.isArray(restrictPageNumbers) && restrictPageNumbers.length > 0) {
+                const allowSet = new Set(restrictPageNumbers.map(Number));
+                const filtered = data.pages.filter(p => allowSet.has(Number(p.page_number)));
+                if (filtered.length > 0) scopedPages = filtered;
+            }
+            const nextOutline = { ...data, pages: scopedPages, total_pages: scopedPages.length };
+            setOutline(nextOutline);
+            const hasInitial = scopedPages.some(p => p.page_number === initialPageNumber);
+            const firstPage = hasInitial ? initialPageNumber : scopedPages[0].page_number;
+            setActivePageNum(firstPage);
+            visitedPagesRef.current = new Set([firstPage]);
+            onPagesVisited?.(Array.from(visitedPagesRef.current));
         } catch (err) {
             setOutlineError('Unable to load this chapter right now. Please check your connection and try again.');
         } finally {
             setOutlineLoading(false);
         }
-    }, [courseCode, chapterNum, initialPageNumber, outlineRpc]);
+    }, [courseCode, chapterNum, initialPageNumber, outlineRpc, restrictPageNumbers]);
 
     useEffect(() => {
         loadOutline();
@@ -311,8 +324,12 @@ const CheatSheetViewer = ({
                 break;
             }
         }
+        if (current && !visitedPagesRef.current.has(current)) {
+            visitedPagesRef.current.add(current);
+            onPagesVisited?.(Array.from(visitedPagesRef.current));
+        }
         setActivePageNum((prev) => (prev === current ? prev : current));
-    }, [pagesList]);
+    }, [pagesList, onPagesVisited]);
 
     // Keyboard Escape closes drawers / viewer
     useEffect(() => {
