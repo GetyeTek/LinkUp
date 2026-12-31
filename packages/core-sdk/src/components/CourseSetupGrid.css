@@ -1,0 +1,461 @@
+/* --- Shared Cover-Backed Course & Chapter Setup Grid --- */
+.csg-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 14px;
+    border-radius: 20px;
+    background: var(--surface-dark);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
+}
+
+.csg-section.in-discover {
+    margin: 0 14px;
+}
+
+.csg-section.in-study {
+    margin-top: 1.1rem;
+}
+
+.theme-light .csg-section {
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+}
+
+.csg-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.csg-head-text {
+    min-width: 0;
+    flex: 1;
+}
+
+.csg-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.csg-icon-badge {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: rgba(66, 215, 184, 0.14);
+    color: var(--accent-teal);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    flex-shrink: 0;
+}
+
+.csg-title {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--text-primary-dark);
+    line-height: 1.25;
+}
+
+.csg-sub {
+    margin: 4px 0 0;
+    font-size: 0.74rem;
+    color: var(--text-secondary-dark);
+    line-height: 1.4;
+}
+
+.csg-progress-pill {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: var(--accent-teal);
+    background: rgba(66, 215, 184, 0.12);
+    border: 1px solid rgba(66, 215, 184, 0.3);
+    padding: 3px 9px;
+    border-radius: 99px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.csg-manage-btn {
+    background: none;
+    border: none;
+    color: var(--accent-teal);
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 2px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.csg-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (min-width: 640px) {
+    .csg-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+    }
+}
+
+.csg-card {
+    position: relative;
+    min-height: 112px;
+    border-radius: 16px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: left;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background-color: #13161d;
+    background-size: cover;
+    background-position: center;
+    color: #ffffff;
+    font-family: inherit;
+    cursor: pointer;
+    overflow: hidden;
+    transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    box-sizing: border-box;
+}
+
+.csg-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(160deg, rgba(10, 12, 18, 0.42) 0%, rgba(10, 12, 18, 0.88) 100%);
+    transition: background 0.2s ease;
+    z-index: 0;
+}
+
+.csg-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(66, 215, 184, 0.55);
+}
+
+.csg-card:active {
+    transform: scale(0.975);
+}
+
+.csg-card.is-selected,
+.csg-card.is-configured {
+    border-color: var(--accent-teal);
+    box-shadow: 0 0 0 1px rgba(66, 215, 184, 0.35), 0 8px 20px rgba(66, 215, 184, 0.18);
+}
+
+.csg-card.is-selected::before {
+    background: linear-gradient(160deg, rgba(12, 42, 38, 0.48) 0%, rgba(8, 22, 22, 0.88) 100%);
+}
+
+.csg-card-top {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+}
+
+.csg-code-pill {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.35px;
+    color: rgba(255, 255, 255, 0.92);
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    padding: 2px 7px;
+    border-radius: 99px;
+}
+
+.csg-check-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.45);
+    background: rgba(0, 0, 0, 0.38);
+    color: rgba(255, 255, 255, 0.78);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.62rem;
+    flex-shrink: 0;
+    transition: all 0.16s ease;
+}
+
+.csg-card.is-selected .csg-check-dot {
+    background: #42d7b8;
+    border-color: #42d7b8;
+    color: #071412;
+}
+
+.csg-card-bottom {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 16px;
+}
+
+.csg-course-name {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1.24;
+    color: #ffffff;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.csg-ch-badge {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(6px);
+}
+
+.csg-ch-badge.is-set {
+    background: rgba(66, 215, 184, 0.22);
+    border-color: rgba(66, 215, 184, 0.55);
+    color: #7ff5dc;
+}
+
+.csg-ch-badge.is-unknown {
+    background: rgba(251, 191, 36, 0.2);
+    border-color: rgba(251, 191, 36, 0.45);
+    color: #fde68a;
+}
+
+.csg-action-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 4px;
+}
+
+.csg-clear-btn {
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary-dark);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.csg-save-btn {
+    flex: 1;
+    border: none;
+    border-radius: 12px;
+    padding: 11px 16px;
+    background: var(--accent-teal);
+    color: #071412;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    box-shadow: 0 4px 16px rgba(66, 215, 184, 0.28);
+    transition: transform 0.14s ease, opacity 0.16s ease;
+}
+
+.csg-save-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+.csg-save-btn:not(:disabled):active {
+    transform: scale(0.98);
+}
+
+.csg-toast {
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--accent-teal);
+    background: rgba(66, 215, 184, 0.12);
+    border: 1px solid rgba(66, 215, 184, 0.3);
+    border-radius: 99px;
+    padding: 5px 12px;
+}
+
+/* Chapter Picker Modal */
+.csg-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.csg-modal-card {
+    width: 100%;
+    max-width: 460px;
+    max-height: 84dvh;
+    background: var(--surface-dark);
+    border: 1px solid var(--border-color);
+    border-radius: 22px;
+    padding: 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.csg-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.csg-modal-head h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-primary-dark);
+}
+
+.csg-modal-head p {
+    margin: 3px 0 0;
+    font-size: 0.76rem;
+    color: var(--text-secondary-dark);
+}
+
+.csg-modal-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-secondary-dark);
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.csg-chapter-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    max-height: 50dvh;
+    padding-right: 4px;
+}
+
+.csg-chapter-row {
+    width: 100%;
+    border: 1px solid var(--border-color);
+    background: var(--bg-dark);
+    color: var(--text-primary-dark);
+    border-radius: 13px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.csg-chapter-row:hover {
+    border-color: rgba(66, 215, 184, 0.45);
+}
+
+.csg-chapter-row.active {
+    background: rgba(66, 215, 184, 0.12);
+    border-color: var(--accent-teal);
+}
+
+.csg-ch-num {
+    min-width: 44px;
+    height: 28px;
+    border-radius: 8px;
+    background: rgba(66, 215, 184, 0.12);
+    color: var(--accent-teal);
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.csg-ch-label {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.csg-idk-btn {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: transparent;
+    border: 1px dashed var(--border-color);
+    color: var(--text-secondary-dark);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.csg-idk-btn:hover {
+    color: var(--text-primary-dark);
+    border-color: rgba(251, 191, 36, 0.5);
+}
+
+@media (min-width: 920px) {
+    .csg-section.in-discover {
+        margin: 0;
+    }
+}
