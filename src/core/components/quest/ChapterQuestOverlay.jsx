@@ -288,7 +288,7 @@ const ChapterQuestOverlay = ({
                 </button>
                 <div className="cq-header-meta">
                     <div className="cq-header-kicker">
-                        {courseKey.replace(/_/g, ' ')} • {t('csg_chapter_badge', 'Ch {num}').replace('{num}', String(activeChapterNum))}
+                        {bundle?.courseTitle || book?.friendly_name || String(book?.title || courseKey).replace(/^General\s+/i, '')} • {t('csg_chapter_badge', 'Ch {num}').replace('{num}', String(activeChapterNum))}
                         {activeSection ? ` • ${activeSection.tag}` : ''}
                     </div>
                     <h2 className="cq-header-title">
@@ -441,28 +441,6 @@ const ChapterQuestOverlay = ({
                                             ></div>
                                         </div>
 
-                                        <div className="cq-sec-chips">
-                                            {sec.amharicPages.length > 0 && (
-                                                <span className="cq-mini-chip am">
-                                                    <i className="fas fa-book-open"></i> {sec.amharicPages.length}p
-                                                </span>
-                                            )}
-                                            {sec.microLessons.length > 0 && (
-                                                <span className="cq-mini-chip micro">
-                                                    <i className="fas fa-film"></i> {sec.microLessons.length}
-                                                </span>
-                                            )}
-                                            {sec.deepDives.length > 0 && (
-                                                <span className="cq-mini-chip deep">
-                                                    <i className="fas fa-headphones"></i> {sec.deepDives.length}
-                                                </span>
-                                            )}
-                                            {sec.flashcards.length > 0 && (
-                                                <span className="cq-mini-chip fc">
-                                                    <i className="fas fa-layer-group"></i> {sec.flashcards.length}
-                                                </span>
-                                            )}
-                                        </div>
                                     </button>
                                 );
                             })}
@@ -597,7 +575,6 @@ const ChapterQuestOverlay = ({
                                                                 {activeSection.amharicThumbUri && (
                                                                     <div
                                                                         className="cq-note-banner"
-                                                                        style={{ backgroundImage: `url("${activeSection.amharicThumbUri}")` }}
                                                                         onClick={() => {
                                                                             markSectionTouched(activeSection.key);
                                                                             setActiveNoteViewer({
@@ -610,14 +587,11 @@ const ChapterQuestOverlay = ({
                                                                             });
                                                                         }}
                                                                     >
-                                                                        <div className="cq-note-banner-meta">
-                                                                            <span style={{ fontFamily: "'Roboto Mono', monospace", fontSize: '0.66rem', fontWeight: 800, color: '#fde68a', textTransform: 'uppercase' }}>
-                                                                                {t('quest_step_amharic', 'Read Amharic Note')}
-                                                                            </span>
-                                                                            <span style={{ fontFamily: "'Roboto Mono', monospace", fontSize: '0.7rem', fontWeight: 800, color: '#fff' }}>
-                                                                                {amRead}/{amTotal}p
-                                                                            </span>
-                                                                        </div>
+                                                                        <img
+                                                                            src={activeSection.amharicThumbUri}
+                                                                            alt=""
+                                                                            className="cq-note-banner-img"
+                                                                        />
                                                                     </div>
                                                                 )}
                                                                 <div className="cq-mb-inner">
@@ -682,10 +656,15 @@ const ChapterQuestOverlay = ({
                                                                                 >
                                                                                     <div className="cq-media-thumb">
                                                                                         {item.thumbnail_url ? (
-                                                                                            <img src={item.thumbnail_url} alt={item.title} loading="lazy" />
+                                                                                            <img
+                                                                                                src={item.thumbnail_url}
+                                                                                                alt={item.title}
+                                                                                                loading="lazy"
+                                                                                                className={isDeep ? 'is-svg-fit' : ''}
+                                                                                            />
                                                                                         ) : (
                                                                                             <i
-                                                                                                className={`fas ${isDeep ? 'fa-headphones' : 'fa-film'}`}
+                                                                                                className={`fas ${isDeep ? 'fa-video' : 'fa-film'}`}
                                                                                                 style={{ color: 'rgba(255,255,255,0.28)', fontSize: '1.4rem' }}
                                                                                             ></i>
                                                                                         )}
@@ -693,7 +672,7 @@ const ChapterQuestOverlay = ({
                                                                                             {isDeep ? t('quest_badge_deep', 'Deep Dive') : t('quest_badge_episode', 'Episode')}
                                                                                         </span>
                                                                                         <span className="cq-media-play">
-                                                                                            <i className={`fas ${isDeep ? 'fa-headphones' : 'fa-play'}`}></i>
+                                                                                            <i className="fas fa-play"></i>
                                                                                         </span>
                                                                                         {item.duration_seconds > 0 && (
                                                                                             <span className="cq-media-dur">{formatDur(item.duration_seconds)}</span>
@@ -742,7 +721,7 @@ const ChapterQuestOverlay = ({
                                                                                 secKey: activeSection.key,
                                                                                 isVault: false,
                                                                                 deck: {
-                                                                                    course_code: bundle.courseKey.replace(/_/g, ' '),
+                                                                                    course_code: bundle.courseTitle,
                                                                                     title: activeSection.title,
                                                                                     section_key: activeSection.key
                                                                                 },
