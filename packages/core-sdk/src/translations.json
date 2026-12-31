@@ -2495,4 +2495,9 @@
     "quest_fc_drives_ring": "{count} ካርዶች • ውጤትዎ የብቃት ቀለበቱን ይሞላል",
     "quest_start_flashcards": "የፍላሽ ካርድ ፈተና ጀምር",
     "quest_improve_score": "ውጤት አሻሽል ({pct}%)",
-    "quest_practice_again": "አጠናቀዋል!
+    "quest_practice_again": "አጠናቀዋል! እንደገና ይለማመዱ",
+    "quest_not_available_yet": "ለዚህ ክፍል ገና አልተጨመረም",
+    "quest_next_section": "ቀጣይ፦ {title}",
+    "quest_back_to_map": "ወደ ምዕራፍ ካርታ ተመለስ"
+  }
+}
