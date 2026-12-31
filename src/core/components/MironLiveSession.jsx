@@ -92,6 +92,7 @@ const MironLiveSession = ({
     mironAvatarUrl,
     initialBook = null,
     fromBook = false,
+    fromQuest = false,
     isSheetOpen = true,
     restoreNonce = 0,
     deepLinkItem = null,
@@ -1892,7 +1893,11 @@ const MironLiveSession = ({
 
     const isShellVisible = isSheetOpen && viewState !== 'minimized';
     const renderSessionShell = (enableMotion) => (
-        <div className={`ml-overlay ${isShellVisible ? 'is-open' : 'is-sheet-hidden'} ${isMicroLandscape && stage === 'studio' ? 'is-micro-landscape' : ''} ${isMicroLandscape && isCssRotated && stage === 'studio' ? 'is-css-rotated' : ''}`} ref={overlayRef}>
+        <div
+            className={`ml-overlay ${isShellVisible ? 'is-open' : 'is-sheet-hidden'} ${isMicroLandscape && stage === 'studio' ? 'is-micro-landscape' : ''} ${isMicroLandscape && isCssRotated && stage === 'studio' ? 'is-css-rotated' : ''}`}
+            style={fromQuest ? { zIndex: 13000 } : undefined}
+            ref={overlayRef}
+        >
             <div className="ml-ambient"></div>
 
             {/* Hidden Native Audio Element with Diagnostic Probe */}
@@ -1916,6 +1921,10 @@ const MironLiveSession = ({
                             className="ml-back-btn" 
                             onClick={() => {
                                 if (stage === 'studio') {
+                                    if (fromQuest) {
+                                        handleClose();
+                                        return;
+                                    }
                                     if (lectureEngine.audioRef.current) lectureEngine.audioRef.current.pause();
                                     lectureEngine.setIsPlaying(false);
                                     try {
@@ -1937,7 +1946,7 @@ const MironLiveSession = ({
                                     }
                                 }
                             }}
-                            title={fromBook && stage === 'toc_select' ? t('ml_back_to_book', 'Back to Book') : t('common_back', 'Back')}
+                            title={fromQuest && stage === 'studio' ? t('quest_back_to_quest', 'Back to Quest') : (fromBook && stage === 'toc_select' ? t('ml_back_to_book', 'Back to Book') : t('common_back', 'Back'))}
                         >
                             <i className="fas fa-chevron-left"></i>
                         </button>
