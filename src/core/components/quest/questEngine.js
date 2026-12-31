@@ -7,7 +7,7 @@ const WORD_NUMS = {
 const ROMAN_NUMS = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12 };
 
 const NON_CHAPTER_RE = /^(preface|foreword|acknowledg?ments?|table of contents|contents|glossary|references?|bibliography|appendix|index|cover|course introduction|course objectives)\b/i;
-const SKIP_CHILD_RE = /^(chapter overview|overview|chapter summary|summary|self[-\s]*check|review|exercises?|references?|bibliography|glossary|core fields of philosophy|informal fallacies|logic and definition)\b/i;
+const SKIP_CHILD_RE = /^(?:(?:chapter|unit)\s+)?(?:overview|summary|introduction|review|objectives?|learning objectives?|self[-\s]*check|exercises?|references?|bibliography|glossary)\b|^(?:core fields of philosophy|informal fallacies|logic and definition)\b/i;
 
 // Session-scoped in-memory cache so switching chapters back and forth is 0ms instant
 const chapterBundleCache = new Map();
