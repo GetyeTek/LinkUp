@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { supabase, usePlatform, normalizeCourseKey, formatCourseCodeLabel } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, normalizeCourseKey, formatCourseCodeLabel, MAX_ENROLLED_COURSES } from '@linkup-platform/sdk-core';
 import AvatarCropperModal from './AvatarCropperModal.jsx';
 import ProfileAvatarPicker from './ProfileAvatarPicker.jsx';
 import UsernameField from './UsernameField.jsx';
@@ -50,6 +50,7 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
     const [isCoursesModalOpen, setIsCoursesModalOpen] = useState(false);
     const [availableCourses, setAvailableCourses] = useState([]);
     const [loadingCourses, setLoadingCourses] = useState(false);
+    const [courseLimitNotice, setCourseLimitNotice] = useState(false);
 
     const [editForm, setEditForm] = useState({
         sureName: '', fatherName: '', username: '', bio: '', email: '', phone: '', sex: '', university_id: '', 
@@ -572,7 +573,9 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                                 <span style={{ fontSize: '0.76rem', color: 'var(--accent-teal)', fontWeight: 600 }}>
                                     {editForm.enrolled_courses.length === 0
                                         ? t('editor_courses_all_active', 'All Courses (Not Set)')
-                                        : t('onb_courses_selected', '{count} selected').replace('{count}', String(editForm.enrolled_courses.length))}
+                                        : t('courses_limit_counter', '{count} / {max} selected')
+                                            .replace('{count}', String(editForm.enrolled_courses.length))
+                                            .replace('{max}', String(MAX_ENROLLED_COURSES))}
                                 </span>
                             </div>
                             <button className="icon-button" onClick={() => setIsCoursesModalOpen(false)} style={{ width: '34px', height: '34px', color: 'var(--text-secondary-dark)' }}>
@@ -580,6 +583,15 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                             </button>
                         </div>
 
+                        {courseLimitNotice && (
+                            <div style={{
+                                marginBottom: '0.5rem', padding: '8px 10px', borderRadius: '10px',
+                                background: 'rgba(255, 95, 95, 0.12)', border: '1px solid rgba(255, 95, 95, 0.35)',
+                                color: '#ff6b6b', fontSize: '0.76rem', fontWeight: 600, textAlign: 'center', flexShrink: 0
+                            }}>
+                                {t('courses_limit_reached', 'You can select up to {max} courses per semester.').replace('{max}', String(MAX_ENROLLED_COURSES))}
+                            </div>
+                        )}
                         {loadingCourses ? (
                             <div className="wizard-courses-loading" style={{ flex: 1 }}>
                                 <i className="fas fa-circle-notch fa-spin"></i>
@@ -597,6 +609,12 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                                             onClick={() => {
                                                 setEditForm(prev => {
                                                     const exists = prev.enrolled_courses.includes(course.key);
+                                                    if (!exists && prev.enrolled_courses.length >= MAX_ENROLLED_COURSES) {
+                                                        setCourseLimitNotice(true);
+                                                        setTimeout(() => setCourseLimitNotice(false), 2600);
+                                                        return prev;
+                                                    }
+                                                    setCourseLimitNotice(false);
                                                     const next = exists
                                                         ? prev.enrolled_courses.filter(k => k !== course.key)
                                                         : [...prev.enrolled_courses, course.key].sort();
