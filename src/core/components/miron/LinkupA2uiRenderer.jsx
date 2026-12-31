@@ -152,10 +152,40 @@ const LinkupA2uiSurfaceCard = ({ surfaceSpec, onAction, onOpenStudyItem, onZoomM
     );
 };
 
+const getCourseSettingsActionLabel = (surfaceSpec) => {
+    if (surfaceSpec?.kind !== 'actions') return null;
+    const msgs = Array.isArray(surfaceSpec?.messages) ? surfaceSpec.messages : [];
+    const upd = msgs.find((m) => Array.isArray(m?.updateComponents?.components));
+    const comps = upd?.updateComponents?.components || [];
+    const btn = comps.find((c) => (c?.action?.event?.name || c?.action?.name) === 'open_course_settings');
+    if (!btn) return null;
+    const txt = comps.find((c) => c?.id === btn.child);
+    const rawLabel = typeof txt?.text === 'string' ? txt.text.trim() : '';
+    const isAmharic = /[\u1200-\u137F]/.test(rawLabel);
+    return isAmharic ? 'ኮርሶችን ያስተካክሉ' : 'Manage Courses';
+};
+
 const LinkupA2uiRenderer = ({ surfaceSpec, onAction, onOpenStudyItem }) => {
     const [zoomedMedia, setZoomedMedia] = useState(null);
 
     if (!surfaceSpec) return null;
+
+    const courseSettingsLabel = getCourseSettingsActionLabel(surfaceSpec);
+    if (courseSettingsLabel) {
+        return (
+            <div className="la2-action-cta-wrap">
+                <button
+                    type="button"
+                    className="la2-action-cta-btn"
+                    onClick={() => openCourseSettings()}
+                >
+                    <i className="fa-solid fa-sliders"></i>
+                    <span>{courseSettingsLabel}</span>
+                    <i className="fa-solid fa-arrow-right la2-action-cta-arrow"></i>
+                </button>
+            </div>
+        );
+    }
 
     return (
         <>
