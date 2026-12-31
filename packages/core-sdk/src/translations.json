@@ -1200,7 +1200,22 @@
     "course_tip_hidden_desc": "{course} isn't active in your semester courses yet.",
     "course_tip_hidden_cta": "Adjust in Settings",
     "course_tip_manage": "Manage Courses",
-    "course_tip_empty_enrolled": "No materials found in your active courses yet."
+    "course_tip_empty_enrolled": "No materials found in your active courses yet.",
+
+    "csg_pick_title": "Personalize Your Semester",
+    "csg_pick_sub": "Tap the courses you're taking so every tab stays focused on what matters.",
+    "csg_save_btn": "Save {count} Courses",
+    "csg_save_btn_single": "Save 1 Course",
+    "csg_chapter_title": "Where Are You Right Now?",
+    "csg_chapter_sub": "Tap any course to mark your current chapter so Miron sets the right quest.",
+    "csg_chapter_progress": "{done}/{total} set",
+    "csg_chapter_badge": "Ch {num}",
+    "csg_chapter_not_set": "Set chapter",
+    "csg_chapter_unknown_badge": "Start Ch 1",
+    "csg_modal_pick_ch": "Which chapter are you currently on?",
+    "csg_modal_idk": "I don't know yet (Start from Ch 1)",
+    "csg_saved_courses": "Semester courses saved!",
+    "csg_saved_chapter": "Chapter saved for {course}!"
   },
   "am": {
     "nav_home": "ዋና ገጽ",
@@ -2402,6 +2417,21 @@
     "course_tip_hidden_desc": "{course} በመረጧቸው የሴሚስተር ኮርሶች ውስጥ ገና አልተካተተም።",
     "course_tip_hidden_cta": "በቅንብሮች ያስተካክሉ",
     "course_tip_manage": "ኮርሶችን ያስተካክሉ",
-    "course_tip_empty_enrolled": "በመረጧቸው ኮርሶች ውስጥ እስካሁን ምንም ግብዓት አልተገኘም።"
+    "course_tip_empty_enrolled": "በመረጧቸው ኮርሶች ውስጥ እስካሁን ምንም ግብዓት አልተገኘም።",
+
+    "csg_pick_title": "የሴሚስተር ኮርሶችዎን ይምረጡ",
+    "csg_pick_sub": "እያንዳንዱ ገጽ ለእርስዎ አስፈላጊ የሆኑትን ብቻ እንዲያሳይ የሚማሩባቸውን ኮርሶች ይምረጡ።",
+    "csg_save_btn": "{count} ኮርሶችን አስቀምጥ",
+    "csg_save_btn_single": "1 ኮርስ አስቀምጥ",
+    "csg_chapter_title": "አሁን የትኛው ምዕራፍ ላይ ነዎት?",
+    "csg_chapter_sub": "ሚሮን ትክክለኛውን የጥናት ተልዕኮ እንዲሰጥዎ በየኮርሱ ያሉበትን ምዕራፍ ይምረጡ።",
+    "csg_chapter_progress": "{done}/{total} ተመርጠዋል",
+    "csg_chapter_badge": "ምዕራፍ {num}",
+    "csg_chapter_not_set": "ምዕራፍ ይምረጡ",
+    "csg_chapter_unknown_badge": "ከምዕራፍ 1",
+    "csg_modal_pick_ch": "በአሁኑ ጊዜ የትኛው ምዕራፍ ላይ ነዎት?",
+    "csg_modal_idk": "ገና አላውቅም (ከምዕራፍ 1 ጀምር)",
+    "csg_saved_courses": "የሴሚስተር ኮርሶችዎ ተቀምጠዋል!",
+    "csg_saved_chapter": "ለ{course} ምዕራፍ ተቀምጧል!"
   }
 }
