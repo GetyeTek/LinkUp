@@ -1173,7 +1173,8 @@ serve(async (req) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             model: `models/${GEMINI_EMBEDDING_MODEL}`,
-            content: { parts: [{ text: `task: search result | query: ${text}` }] },
+            content: { parts: [{ text }] },
+            taskType: "RETRIEVAL_QUERY",
             outputDimensionality: EMBEDDING_DIMENSIONS
           })
         });
@@ -2140,7 +2141,7 @@ Return ONLY valid JSON:
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          namespace: `${book.id}_v2`,
+          namespace: book.id,
           vector: queryVec,
           topK: 8,
           includeMetadata: true
