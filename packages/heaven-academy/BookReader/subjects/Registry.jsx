@@ -84,8 +84,8 @@ const DynamicImage = ({ src, alt, className, style, bookTitle, svgCode, fallback
 
         const safeSvg = DOMPurify.sanitize(normalizedSvg, {
             USE_PROFILES: { svg: true, svgFilters: true },
-            ADD_TAGS: ['pattern', 'mask', 'clipPath', 'defs'],
-            ADD_ATTR: ['viewBox', 'preserveAspectRatio', 'marker-end', 'text-anchor', 'dominant-baseline', 'transform', 'clip-path', 'mask', 'patternUnits', 'font-family', 'font-size', 'font-style', 'font-weight', 'width', 'height', 'fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'points', 'd']
+            ADD_TAGS: ['pattern', 'mask', 'clipPath', 'defs', 'marker', 'tspan', 'ellipse', 'polygon', 'polyline'],
+            ADD_ATTR: ['id', 'viewBox', 'preserveAspectRatio', 'marker-end', 'marker-start', 'marker-mid', 'markerWidth', 'markerHeight', 'refX', 'refY', 'orient', 'text-anchor', 'dominant-baseline', 'transform', 'clip-path', 'mask', 'patternUnits', 'font-family', 'font-size', 'font-style', 'font-weight', 'width', 'height', 'fill', 'fill-opacity', 'stroke', 'stroke-opacity', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'x', 'y', 'dx', 'dy', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'points', 'd']
         });
 
         const svgWrapStyle = { ...style };
@@ -1329,8 +1329,8 @@ export const renderBookBlock = (block, idx, actions) => {
         if (bType === 'summary') {
             const listData = block.items || block.points;
             return (
-                <div key={idx} className={`summary-block ${customClass}`} style={style}>
-                    <span className="summary-label">{formatText(block.title || 'Summary')}</span>
+                <div key={idx} className={`summary-block ${block.hideTitle ? 'no-title' : ''} ${customClass}`} style={style}>
+                    {!block.hideTitle && <span className="summary-label">{formatText(block.title || 'Summary')}</span>}
                     {block.body && <div className="univ-p-block">{formatText(block.body)}</div>}
                     {Array.isArray(listData) && (
                         <ul>
@@ -1369,17 +1369,45 @@ export const renderBookBlock = (block, idx, actions) => {
             const isRef = bType === 'reflection';
             const labelText = block.title || block.label || (isRef ? 'Reflection' : 'Brainstorming Questions');
             const listData = block.questions || block.items || block.points;
+            const boxVariantClass = block.variant === 'white' ? 'box-white' : '';
             return (
                 <div key={idx} className={`academic-container ${customClass}`} style={style}>
-                    <span className="academic-label">{formatText(labelText)}</span>
-                    <div className="academic-box">
+                    {!block.hideLabel && <span className="academic-label">{formatText(labelText)}</span>}
+                    <div className={`academic-box ${boxVariantClass}`}>
                         {block.body && <div>{formatText(block.body)}</div>}
-                        {Array.isArray(listData) && (
-                            <ul style={{ marginTop: '6px' }}>
+                        {Array.isArray(listData) && listData.length > 0 && (
+                            <ul style={{ marginTop: block.body ? '6px' : '0' }}>
                                 {listData.map((q, qIdx) => (
                                     <li key={qIdx}>{formatText(typeof q === 'object' && q !== null ? (q.text || q.question) : q)}</li>
                                 ))}
                             </ul>
+                        )}
+                        {block.table && Array.isArray(block.table.rows) && (
+                            <table className="univ-table">
+                                <tbody>
+                                    {block.table.rows.map((row, rIdx) => (
+                                        <tr key={rIdx}>
+                                            {Array.isArray(row) && row.map((cell, cIdx) => {
+                                                const isHeader = rIdx === 0 && block.table.headerStyle !== false;
+                                                const Tag = isHeader ? 'th' : 'td';
+                                                return (
+                                                    <Tag key={cIdx}>
+                                                        {Array.isArray(cell) ? (
+                                                            <ul>
+                                                                {cell.map((it, itIdx) => (
+                                                                    <li key={itIdx}>{formatText(it)}</li>
+                                                                ))}
+                                                            </ul>
+                                                        ) : (
+                                                            formatText(cell)
+                                                        )}
+                                                    </Tag>
+                                                );
+                                            })}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
                         )}
                     </div>
                     {renderAIExtension(block, actions)}
@@ -1419,9 +1447,12 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'list' || bType === 'bullet-list') {
+            const ulStyle = (style?.listStyle || style?.listStyleType)
+                ? { listStyle: style.listStyle, listStyleType: style.listStyleType }
+                : undefined;
             return (
                 <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
-                    <ul>
+                    <ul style={ulStyle}>
                         {(block.items || block.points || []).map((li, lIdx) => (
                             <li key={lIdx}>{formatText(typeof li === 'object' && li !== null ? li.text : li)}</li>
                         ))}
@@ -1432,9 +1463,12 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'numbered-list' || bType === 'ordered-list') {
+            const olStyle = (style?.listStyle || style?.listStyleType)
+                ? { listStyle: style.listStyle, listStyleType: style.listStyleType }
+                : undefined;
             return (
                 <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
-                    <ol>
+                    <ol start={block.start || 1} type={block.listType || undefined} style={olStyle}>
                         {(block.items || block.points || []).map((li, lIdx) => (
                             <li key={lIdx}>{formatText(typeof li === 'object' && li !== null ? li.text : li)}</li>
                         ))}
@@ -1532,10 +1566,19 @@ export const renderBookBlock = (block, idx, actions) => {
         if (block.textColor) anthroBoxStyle.color = block.textColor;
 
         if (bType === 'unit-header' || bType === 'anthro-unit-header') {
+            const unitNumWordMap = { 'one': '1', 'two': '2', 'three': '3', 'four': '4', 'five': '5', 'six': '6', 'seven': '7' };
+            const rawUnitTitle = String(block.title || block.body || '');
+            const mappedUnitNum = unitNumWordMap[String(block.number || '').trim().toLowerCase()] || '';
+            const fullUnitTitle = (mappedUnitNum && !/^\d+\./.test(rawUnitTitle.trim()))
+                ? `${mappedUnitNum}. ${rawUnitTitle}`
+                : rawUnitTitle;
+            const unitLabelText = String(block.number || '').toLowerCase() === 'three'
+                ? 'Unit-Three'
+                : `Unit ${block.number || ''}`;
             return (
                 <div key={idx} className={`anthro-unit-header ${customClass}`} style={style}>
-                    <span className="anthro-unit-label">Unit {block.number || ''}</span>
-                    <span className="anthro-unit-title">{formatText(block.title || block.body || '')}</span>
+                    <span className="anthro-unit-label">{unitLabelText}</span>
+                    <span className="anthro-unit-title">{formatText(fullUnitTitle)}</span>
                     <span className="anthro-unit-hours">Study Hours: {block.hours || ''}</span>
                     {renderAIExtension(block, actions)}
                 </div>
@@ -1577,20 +1620,33 @@ export const renderBookBlock = (block, idx, actions) => {
                 <div key={idx} className={`anthro-reflection-box ${customClass}`} style={anthroBoxStyle}>
                     {!block.hideIcon && getAnthroIconNode('question', block.iconUrl)}
                     <div className="anthro-callout-content">
-                        <span className="anthro-reflection-title">
-                            {formatText(block.label || block.title || 'Reflect your views on the following questions.')}
-                        </span>
-                        {block.body && formatText(block.body)}
+                        {(block.label || block.title || !customClass.includes('continuation')) && (
+                            <span className="anthro-reflection-title">
+                                {formatText(block.label || block.title || 'Reflect your views on the following questions.')}
+                            </span>
+                        )}
+                        {block.body && <div className="anthro-callout-body">{formatText(block.body)}</div>}
                         {Array.isArray(list) && (
                             <div className="anthro-list">
                                 {list.map((it, iIdx) => (
                                     <div key={iIdx} className="anthro-list-item">
-                                        <div className="anthro-bullet-char">➢</div>
+                                        {block.bullet === 'dash' ? (
+                                            <div className="anthro-bullet-char">-</div>
+                                        ) : (
+                                            <DynamicImage
+                                                src="bullet-swirl.png"
+                                                alt="➢"
+                                                className="anthro-bullet-img"
+                                                bookTitle={effectiveBookTitle}
+                                                fallbackNode={<div className="anthro-bullet-char">➢</div>}
+                                            />
+                                        )}
                                         <div>{formatText(typeof it === 'object' && it !== null ? (it.text || it.question) : it)}</div>
                                     </div>
                                 ))}
                             </div>
                         )}
+                        {block.footer && <div className="anthro-callout-footer">{formatText(block.footer)}</div>}
                     </div>
                     {renderAIExtension(block, actions)}
                 </div>
@@ -1603,20 +1659,33 @@ export const renderBookBlock = (block, idx, actions) => {
                 <div key={idx} className={`anthro-reading-box ${customClass}`} style={anthroBoxStyle}>
                     {!block.hideIcon && getAnthroIconNode('reading', block.iconUrl)}
                     <div className="anthro-callout-content">
-                        <span className="anthro-reading-title">
-                            {formatText(block.label || block.title || 'Reading & Discussion')}
-                        </span>
-                        {block.body && formatText(block.body)}
+                        {(block.label || block.title || !customClass.includes('continuation')) && (
+                            <span className="anthro-reading-title">
+                                {formatText(block.label || block.title || 'Reading & Discussion')}
+                            </span>
+                        )}
+                        {block.body && <div className="anthro-callout-body">{formatText(block.body)}</div>}
                         {Array.isArray(list) && (
                             <div className="anthro-list">
                                 {list.map((it, iIdx) => (
                                     <div key={iIdx} className="anthro-list-item">
-                                        <div className="anthro-bullet-char">➢</div>
+                                        {block.bullet === 'dash' ? (
+                                            <div className="anthro-bullet-char">-</div>
+                                        ) : (
+                                            <DynamicImage
+                                                src="bullet-swirl.png"
+                                                alt="➢"
+                                                className="anthro-bullet-img"
+                                                bookTitle={effectiveBookTitle}
+                                                fallbackNode={<div className="anthro-bullet-char">➢</div>}
+                                            />
+                                        )}
                                         <div>{formatText(typeof it === 'object' && it !== null ? (it.text || it.question) : it)}</div>
                                     </div>
                                 ))}
                             </div>
                         )}
+                        {block.footer && <div className="anthro-callout-footer">{formatText(block.footer)}</div>}
                     </div>
                     {renderAIExtension(block, actions)}
                 </div>
@@ -1624,6 +1693,7 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'unit-outcomes' || bType === 'outcomes') {
+            const useCheck = block.bullet === 'check' || block.bullet === 'checkmark';
             return (
                 <div key={idx} className={`anthro-outcomes-box ${block.borderless ? 'borderless' : ''} ${customClass}`} style={anthroBoxStyle}>
                     <span className="anthro-outcomes-title">
@@ -1635,7 +1705,17 @@ export const renderBookBlock = (block, idx, actions) => {
                         <div className="anthro-list">
                             {block.items.map((it, iIdx) => (
                                 <div key={iIdx} className="anthro-list-item">
-                                    <div className="anthro-bullet-char">✓</div>
+                                    {useCheck ? (
+                                        <div className="anthro-bullet-char">✓</div>
+                                    ) : (
+                                        <DynamicImage
+                                            src="bullet-swirl.png"
+                                            alt="➢"
+                                            className="anthro-bullet-img"
+                                            bookTitle={effectiveBookTitle}
+                                            fallbackNode={<div className="anthro-bullet-char">➢</div>}
+                                        />
+                                    )}
                                     <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
                                 </div>
                             ))}
@@ -1648,10 +1728,10 @@ export const renderBookBlock = (block, idx, actions) => {
 
         if (bType === 'bullet-list' || bType === 'anthro-bullet-list') {
             const charMap = { 'arrow': '➢', 'check': '✓', 'dot': '•', 'square': '▪', 'star': '❖', 'diamond': '❖', 'default': '•' };
-            const isCharMode = block.bullet === 'char' || block.bullet === 'arrow' || block.bullet === 'dot' || block.bullet === 'square' || block.bullet === 'star' || Boolean(block.char);
+            const isCharMode = block.bullet === 'char' || block.bullet === 'dot' || block.bullet === 'square' || Boolean(block.char);
             let bImg = 'bullet-swirl.png';
             let fallbackChar = '➢';
-            if (block.bullet === 'spark' || block.bullet === 'diamond') { bImg = 'bullet-spark.png'; fallbackChar = '❖'; }
+            if (block.bullet === 'spark' || block.bullet === 'diamond' || block.bullet === 'star') { bImg = 'bullet-spark.png'; fallbackChar = '❖'; }
             if (block.bullet === 'checkmark' || block.bullet === 'check') { bImg = 'bullet-check.png'; fallbackChar = '✓'; }
             const bulletChar = block.char || charMap[block.bullet] || charMap['default'];
 
@@ -1739,10 +1819,17 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'anthro-table' || bType === 'table' || (block.rows && Array.isArray(block.rows))) {
+            const inferredBlue = block.headerBg === '#5b9bd5' ? 'blue-theme' : '';
+            const mergedTableClass = [
+                'anthro-table',
+                block.greyTheme ? 'grey-theme' : '',
+                inferredBlue,
+                block.tableClass || ''
+            ].filter(Boolean).join(' ');
             return (
                 <div key={idx} className={customClass} style={style}>
                     {block.title && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(block.title)}</div>}
-                    <table className={`anthro-table ${block.greyTheme ? 'grey-theme' : ''} ${block.tableClass || ''}`}>
+                    <table className={mergedTableClass} data-header-bg={block.headerBg || undefined}>
                         <tbody>
                             {(block.rows || []).map((row, rIdx) => (
                                 <tr key={rIdx}>
@@ -1872,17 +1959,33 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'entre-activity' || bType === 'activity-box' || bType === 'activity') {
-            const numText = block.number ? ` ${block.number}` : '';
+            const rawNum = block.number ? String(block.number).trim() : '';
+            const numHasWord = /^(activity|practical)/i.test(rawNum);
+            const tagLabel = rawNum ? (numHasWord ? rawNum : `Activity ${rawNum}`) : 'Activity';
+            const rawTitle = block.title ? String(block.title).trim() : '';
+            const titleIsDup = rawTitle && rawTitle.replace(/[:.\s]+$/g, '').toLowerCase() === tagLabel.replace(/[:.\s]+$/g, '').toLowerCase();
+            const showTag = !block.hideTag;
+            const showInstructionsBottom = block.instructionsPosition === 'bottom';
+            const instrNode = block.instructions ? (
+                <div style={{ marginTop: showInstructionsBottom ? '8px' : '4px' }}>
+                    {block.hideInstructionsLabel ? null : <b>Instructions: </b>}
+                    {formatText(block.instructions)}
+                </div>
+            ) : null;
             return (
                 <div key={idx} className={`entre-activity-box ${customClass}`} style={style}>
-                    <div className="entre-activity-tag">Activity{numText}</div>
-                    {block.title && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(block.title)}</div>}
+                    {showTag && <div className="entre-activity-tag">{tagLabel}</div>}
+                    {rawTitle && !titleIsDup && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(rawTitle)}</div>}
                     {block.objective && <div><b>Objective of activity:</b> {formatText(block.objective)}</div>}
-                    {block.instructions && <div style={{ marginTop: '4px' }}><b>Instructions:</b> {formatText(block.instructions)}</div>}
+                    {!showInstructionsBottom && instrNode}
                     {block.body && <div style={{ marginTop: '8px' }}>{formatText(block.body)}</div>}
                     {Array.isArray(block.items) && block.items.map((it, iIdx) => (
-                        <div key={iIdx} style={{ marginTop: '6px' }}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        <div key={iIdx} style={{ marginTop: '6px', display: block.listBullet ? 'flex' : 'block', gap: block.listBullet ? '8px' : undefined }}>
+                            {block.listBullet && <span className="entre-bullet-char">{block.listBullet === 'dot' ? '•' : block.listBullet}</span>}
+                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        </div>
                     ))}
+                    {showInstructionsBottom && instrNode}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -1904,25 +2007,33 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'entre-bullet-list' || bType === 'bullet-list') {
-            const charMap = { 'hand': '☞', 'pen': '✍', 'arrow': '➢', 'check': '✓', 'square': '■', 'chevron': '➤', 'circle': '○', 'diamond': '❖', 'dot': '●', 'default': '•' };
+            const charMap = { 'hand': '☞', 'pen': '☞', 'arrow': '➢', 'check': '✓', 'square': '▪', 'chevron': '➤', 'circle': '○', 'diamond': '❖', 'dot': '•', 'default': '•' };
+            const explicitPrefixRe = /^(?:Step\s+\d+\b|\d+(?:\.\d+)*[.)]|\d+\.\d+\b|[ivxIVX]{1,4}\)|[ivxIVX]{1,4}\.(?=\s|$)|[a-zA-Z][.)](?=\s|$))/;
             return (
                 <div key={idx} className={customClass} style={style}>
-                    {(block.items || []).map((text, bIdx) => (
-                        <div key={bIdx} className="entre-bullet-item">
-                            {block.bullet === 'spark' ? (
-                                <DynamicImage
-                                    src="bullet-spark.png"
-                                    alt="✦"
-                                    className="entre-bullet-img"
-                                    bookTitle={effectiveBookTitle}
-                                    fallbackNode={<div className="entre-bullet-char">✦</div>}
-                                />
-                            ) : (
-                                <div className="entre-bullet-char">{charMap[block.bullet] || charMap['default']}</div>
-                            )}
-                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
-                        </div>
-                    ))}
+                    {(block.items || []).map((text, bIdx) => {
+                        const rawVal = typeof text === 'object' && text !== null ? (text.text || '') : String(text || '');
+                        const plainVal = rawVal.replace(/<[^>]+>/g, '').trim();
+                        const suppressBullet = block.bullet === 'none' || ((block.bullet === 'dot' || block.bullet === 'default' || !block.bullet) && explicitPrefixRe.test(plainVal));
+                        return (
+                            <div key={bIdx} className={`entre-bullet-item ${suppressBullet ? 'entre-numbered-item' : ''}`}>
+                                {!suppressBullet && (
+                                    block.bullet === 'spark' ? (
+                                        <DynamicImage
+                                            src="bullet-spark.png"
+                                            alt="✦"
+                                            className="entre-bullet-img"
+                                            bookTitle={effectiveBookTitle}
+                                            fallbackNode={<div className="entre-bullet-char">✦</div>}
+                                        />
+                                    ) : (
+                                        <div className="entre-bullet-char">{charMap[block.bullet] || charMap['default']}</div>
+                                    )
+                                )}
+                                <div>{formatText(rawVal)}</div>
+                            </div>
+                        );
+                    })}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -1957,17 +2068,26 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'entre-form' || bType === 'form-fields' || bType === 'form-row') {
+            const hasList = Array.isArray(block.lines) || Array.isArray(block.items);
             const lines = block.lines || block.items || (block.label ? [block] : []);
             return (
                 <div key={idx} className={customClass} style={style}>
+                    {hasList && block.label && <div className="entre-form-heading">{formatText(block.label)}</div>}
                     {lines.map((line, lIdx) => {
                         const labelText = typeof line === 'string' ? line : line.label;
                         const lineWidth = typeof line === 'object' && line.width ? line.width : 'auto';
+                        const noLine = typeof line === 'object' && line.noLine;
+                        const extraLines = typeof line === 'object' && line.extraLines ? Number(line.extraLines) : 0;
                         return (
-                            <div key={lIdx} className="entre-form-row">
-                                <span className="entre-form-label">{formatText(labelText)}</span>
-                                <span className="entre-form-line" style={{ width: lineWidth }}></span>
-                            </div>
+                            <React.Fragment key={lIdx}>
+                                <div className="entre-form-row">
+                                    <span className="entre-form-label">{formatText(labelText)}</span>
+                                    {!noLine && <span className="entre-form-line" style={{ width: lineWidth }}></span>}
+                                </div>
+                                {extraLines > 0 && Array.from({ length: extraLines }).map((_, eIdx) => (
+                                    <div key={`ex-${eIdx}`} className="entre-answer-line"></div>
+                                ))}
+                            </React.Fragment>
                         );
                     })}
                     {renderAIExtension(block, actions)}
@@ -2038,16 +2158,41 @@ export const renderBookBlock = (block, idx, actions) => {
 
         if (bType === 'entre-review' || bType === 'review-questions') {
             const qs = block.questions || block.items || [];
+            const hasExplicitNum = qs.some((q) => {
+                const s = String(typeof q === 'object' && q !== null ? (q.text || q.question || '') : q).replace(/<[^>]+>/g, '').trim();
+                return /^\d+[.)]\s+/.test(s);
+            });
+            const linesPerQ = block.linesPerQuestion ? Number(block.linesPerQuestion) : 0;
+            const leadingLines = block.leadingLines ? Number(block.leadingLines) : 0;
             return (
                 <div key={idx} className={`entre-review-box ${customClass}`} style={style}>
-                    <div className="entre-review-header">{formatText(block.title || 'Review Questions')}</div>
-                    <ol style={{ paddingLeft: '22px', margin: 0 }}>
-                        {qs.map((q, qIdx) => (
-                            <li key={qIdx} style={{ marginBottom: '10px', textAlign: 'justify', fontSize: '14.5px' }}>
-                                {formatText(typeof q === 'object' && q !== null ? (q.text || q.question) : q)}
-                            </li>
-                        ))}
-                    </ol>
+                    {block.title && !block.hideTitle && <div className="entre-review-header">{formatText(block.title)}</div>}
+                    {leadingLines > 0 && Array.from({ length: leadingLines }).map((_, lIdx) => (
+                        <div key={`lead-${lIdx}`} className="entre-answer-line"></div>
+                    ))}
+                    {hasExplicitNum ? (
+                        <div className="entre-review-list">
+                            {qs.map((q, qIdx) => (
+                                <div key={qIdx} className="entre-review-q">
+                                    <div>{formatText(typeof q === 'object' && q !== null ? (q.text || q.question) : q)}</div>
+                                    {linesPerQ > 0 && Array.from({ length: linesPerQ }).map((_, lIdx) => (
+                                        <div key={`ans-${lIdx}`} className="entre-answer-line"></div>
+                                    ))}
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <ol style={{ paddingLeft: '22px', margin: 0 }}>
+                            {qs.map((q, qIdx) => (
+                                <li key={qIdx} style={{ marginBottom: '10px', textAlign: 'justify', fontSize: '14.5px' }}>
+                                    <div>{formatText(typeof q === 'object' && q !== null ? (q.text || q.question) : q)}</div>
+                                    {linesPerQ > 0 && Array.from({ length: linesPerQ }).map((_, lIdx) => (
+                                        <div key={`ans-${lIdx}`} className="entre-answer-line"></div>
+                                    ))}
+                                </li>
+                            ))}
+                        </ol>
+                    )}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -2067,6 +2212,59 @@ export const renderBookBlock = (block, idx, actions) => {
     if (prefix === 'history') {
         const histStyle = { position: 'relative', zIndex: 2, ...style };
 
+        if (bType === 'history-cover') {
+            return (
+                <div key={idx} className={`history-cover-frame ${customClass}`} style={{ minHeight: '1010px', ...histStyle }}>
+                    <div className="history-bolt" style={{ top: -10, left: -10 }}></div>
+                    <div className="history-bolt" style={{ top: -10, right: -10 }}></div>
+                    <div className="history-bolt" style={{ bottom: -10, left: -10 }}></div>
+                    <div className="history-bolt" style={{ bottom: -10, right: -10 }}></div>
+                    <div style={{ width: '100%' }}>
+                        <div className="history-header-text">
+                            {formatText(block.topHeader || 'History of Ethiopia and the Horn Module (Hist.1102)')}
+                        </div>
+                        {block.title && (
+                            <div className="history-cover-title">
+                                {formatText(block.title)}
+                            </div>
+                        )}
+                        {(block.sections || []).map((sec, sIdx) => (
+                            <div key={sIdx} style={{ width: '100%' }}>
+                                {sec.heading && (
+                                    <div className="history-cover-section-bar">
+                                        {formatText(sec.heading)}
+                                    </div>
+                                )}
+                                <table className="history-cover-table">
+                                    <tbody>
+                                        {(sec.rows || []).map((r, rIdx) => (
+                                            <tr key={rIdx}>
+                                                <td>{formatText(r[0] || '')}</td>
+                                                <td>{formatText(r[1] || '')}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ))}
+                    </div>
+                    <div style={{ width: '100%', marginTop: 'auto' }}>
+                        {block.dateLocation && (
+                            <div className="history-cover-date">
+                                {formatText(block.dateLocation)}
+                            </div>
+                        )}
+                        {block.footer && (
+                            <div className="history-cover-footer">
+                                {formatText(block.footer)}
+                            </div>
+                        )}
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
         if (bType === 'history-header') {
             return (
                 <div key={idx} className={`history-header-text ${customClass}`} style={histStyle}>
@@ -2076,11 +2274,12 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'history-unit-header' || bType === 'unit-header' || bType === 'chapter-header') {
+            const hrsText = block.hours ? ` (${/hour|hr/i.test(String(block.hours)) ? block.hours : `${block.hours} hours`})` : '';
             return (
                 <div key={idx} className={`history-unit-title ${customClass}`} style={histStyle}>
                     UNIT {block.number || ''}
                     <br />
-                    {formatText(block.title || block.body || '')} {block.hours ? `(${block.hours} hours)` : ''}
+                    {formatText(block.title || block.body || '')}{hrsText}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -2097,10 +2296,141 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
+        if (bType === 'history-sub-list' || bType === 'bulleted-list') {
+            return (
+                <ul key={idx} className={`history-sub-list ${customClass}`} style={histStyle}>
+                    {(block.items || []).map((it, iIdx) => (
+                        <li key={iIdx}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</li>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </ul>
+            );
+        }
+
+        if (bType === 'history-check-list') {
+            return (
+                <ul key={idx} className={`history-check-list ${customClass}`} style={histStyle}>
+                    {(block.items || []).map((it, iIdx) => (
+                        <li key={iIdx}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</li>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </ul>
+            );
+        }
+
+        if (bType === 'numbered-list' || bType === 'history-numbered-list') {
+            return (
+                <ol key={idx} className={`history-numbered-list ${customClass}`} start={block.start || 1} style={histStyle}>
+                    {(block.items || []).map((it, iIdx) => (
+                        <li key={iIdx}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</li>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </ol>
+            );
+        }
+
         if (bType === 'history-source-line' || bType === 'source-line') {
             return (
                 <div key={idx} className={`history-source-line ${customClass}`} style={histStyle}>
                     {formatText(block.body || block.text || '')}
+                </div>
+            );
+        }
+
+        if (bType === 'history-toc-table' || block.variant === 'toc' || customClass.includes('history-toc-table')) {
+            return (
+                <table key={idx} className={`history-toc-table ${customClass}`} style={histStyle}>
+                    <tbody>
+                        {(block.rows || []).map((row, rIdx) => {
+                            const isObj = row && !Array.isArray(row) && typeof row === 'object';
+                            const cells = isObj ? (row.cells || []) : (Array.isArray(row) ? row : []);
+                            const rowClass = isObj && row.rowType === 'unit' ? 'toc-unit-row' : 'toc-section-row';
+                            return (
+                                <tr key={rIdx} className={rowClass}>
+                                    <td>{formatText(cells[0] || '')}</td>
+                                    <td className="toc-page">{formatText(cells[1] || '')}</td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            );
+        }
+
+        if (bType === 'table' && Array.isArray(block.rows)) {
+            const isGreen = block.variant === 'green' || customClass.includes('history-table-green');
+            const isCover = block.variant === 'cover' || customClass.includes('history-cover-table');
+            const tblClass = isGreen
+                ? `history-table-green ${customClass}`
+                : isCover
+                ? `history-cover-table ${customClass}`
+                : `history-table-white ${customClass}`;
+            return (
+                <div key={idx} className="book-table-wrapper" style={histStyle}>
+                    {block.title && (
+                        <div className="book-table-title history-table-caption">
+                            {formatText(block.title)}
+                        </div>
+                    )}
+                    <table className={tblClass}>
+                        <tbody>
+                            {block.rows.map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                    {Array.isArray(row) && row.map((cell, cIdx) => {
+                                        const isHeader = (rIdx === 0 && block.headerStyle !== false);
+                                        const Tag = isHeader ? 'th' : 'td';
+                                        const isCellObj = typeof cell === 'object' && cell !== null;
+                                        const cellContent = isCellObj ? cell.text : cell;
+                                        const cellStyle = isCellObj ? {
+                                            backgroundColor: cell.bg || undefined,
+                                            color: cell.color || undefined,
+                                            textAlign: cell.align || undefined,
+                                            fontWeight: cell.bold ? 'bold' : undefined,
+                                            fontStyle: cell.italic ? 'italic' : undefined,
+                                            verticalAlign: cell.vAlign || undefined
+                                        } : {};
+                                        return (
+                                            <Tag key={cIdx} colSpan={isCellObj ? cell.colSpan : undefined} rowSpan={isCellObj ? cell.rowSpan : undefined} style={cellStyle}>
+                                                {formatText(cellContent)}
+                                            </Tag>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (block.url || block.src || block.imageUrl || block.img || block.svgCode || bType === 'graphic' || bType === 'figure' || bType.includes('image')) {
+            const imgUrl = block.url || block.src || block.imageUrl || block.img;
+            const titleText = block.title || '';
+            const sourceText = block.source || block.caption || '';
+            const isPicture = /^picture\b/i.test(String(titleText).trim());
+            const figStyle = { ...histStyle };
+            delete figStyle.height;
+            return (
+                <div key={idx} className={`history-figure-block ${customClass}`} style={figStyle}>
+                    {titleText && (
+                        <div className={`history-figure-title ${isPicture ? 'is-picture' : ''}`}>
+                            {formatText(titleText)}
+                        </div>
+                    )}
+                    <DynamicImage
+                        src={imgUrl}
+                        svgCode={block.svgCode}
+                        alt={titleText || sourceText || ''}
+                        className="book-graphic-img"
+                        bookTitle={bookTitle}
+                    />
+                    {sourceText && (
+                        <div className="history-source-line">
+                            {formatText(sourceText)}
+                        </div>
+                    )}
+                    {renderAIExtension(block, actions)}
                 </div>
             );
         }
@@ -2154,15 +2484,27 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'emte-activity' || bType === 'activity-box' || bType === 'activity') {
+            const leadText = block.prompt || block.body || '';
+            const isGrid = Boolean(block.grid || block.twoColumns);
+            const itemChar = block.itemBullet === 'dot' ? '•' : (block.itemBullet === 'arrow' ? '➢' : (leadText ? '•' : '➢'));
+            const itemsClass = [
+                isGrid ? 'emte-activity-grid' : '',
+                leadText ? 'emte-activity-subitems' : ''
+            ].filter(Boolean).join(' ');
             return (
                 <div key={idx} className={`emte-activity-box ${customClass}`} style={style}>
                     <span className="emte-activity-tag">{formatText(block.label || block.title || 'Activity')}</span>
-                    {block.body && <div>{formatText(block.body)}</div>}
-                    {Array.isArray(block.items) && (
-                        <div className={block.grid ? 'emte-activity-grid' : ''}>
+                    {leadText && (
+                        <div className="emte-bullet-item">
+                            <div className="emte-bullet-char">➢</div>
+                            <div>{formatText(leadText)}</div>
+                        </div>
+                    )}
+                    {Array.isArray(block.items) && block.items.length > 0 && (
+                        <div className={itemsClass}>
                             {block.items.map((it, iIdx) => (
                                 <div key={iIdx} className="emte-bullet-item">
-                                    <div className="emte-bullet-char">➢</div>
+                                    <div className="emte-bullet-char">{itemChar}</div>
                                     <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
                                 </div>
                             ))}
@@ -2191,7 +2533,7 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'emte-bullet-list' || bType === 'bullet-list') {
-            const charMap = { 'arrow': '➢', 'dot': '•', 'check': '✓', 'dash': '-', 'default': '•' };
+            const charMap = { 'arrow': '➢', 'dot': '•', 'circle': '○', 'check': '✓', 'dash': '-', 'default': '•' };
             const bChar = charMap[block.bullet] || charMap['default'];
             return (
                 <div key={idx} className={customClass} style={style}>
@@ -2202,6 +2544,32 @@ export const renderBookBlock = (block, idx, actions) => {
                         </div>
                     ))}
                     {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
+        if (bType === 'numbered-list' || bType === 'ordered-list') {
+            return (
+                <ol key={idx} start={block.start || 1} className={`emte-numbered-list ${customClass}`} style={style}>
+                    {(block.items || []).map((it, nIdx) => (
+                        <li key={nIdx}>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</li>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </ol>
+            );
+        }
+
+        if (bType === 'emte-logo-row') {
+            return (
+                <div key={idx} className={`emte-cover-logos-row ${customClass}`} style={style}>
+                    {(block.images || []).map((img, lIdx) => (
+                        <DynamicImage
+                            key={lIdx}
+                            src={typeof img === 'string' ? img : (img.url || img.src)}
+                            alt={typeof img === 'object' && img !== null ? (img.alt || 'Logo') : 'Logo'}
+                            bookTitle={effectiveBookTitle}
+                        />
+                    ))}
                 </div>
             );
         }
@@ -2358,9 +2726,10 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'mced-activity' || bType === 'activity-box' || bType === 'activity') {
+            const activityLabel = block.label !== undefined ? block.label : (block.title || 'Class Activity:');
             return (
                 <div key={idx} className={`mced-activity-box ${customClass}`} style={style}>
-                    <span className="mced-activity-tag">{formatText(block.label || block.title || 'Class Activity:')}</span>
+                    {activityLabel && <span className="mced-activity-tag">{formatText(activityLabel)}</span>}
                     {block.body && <div>{formatText(block.body)}</div>}
                     {Array.isArray(block.items) && block.items.map((it, iIdx) => (
                         <div key={iIdx} className="mced-bullet-item">
@@ -2374,7 +2743,7 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'mced-bullet-list' || bType === 'bullet-list') {
-            const charMap = { 'circle': '•', 'opencircle': 'o', 'check': '✓', 'arrow': '➢', 'diamond': '❖', 'squarecheck': '☑', 'default': '•' };
+            const charMap = { 'circle': '•', 'opencircle': 'o', 'check': '✓', 'arrow': '➢', 'diamond': '❖', 'squarecheck': '☑', 'solidsquare': '▪', 'default': '•' };
             const bChar = charMap[block.bullet] || charMap['default'];
             return (
                 <div key={idx} className={customClass} style={style}>
@@ -2392,7 +2761,7 @@ export const renderBookBlock = (block, idx, actions) => {
         if (bType === 'numbered-list' || bType === 'ordered-list') {
             return (
                 <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
-                    <ol style={{ paddingLeft: '25px', margin: '10px 0' }}>
+                    <ol start={block.start || undefined} type={block.listType || undefined} style={{ paddingLeft: '25px', margin: '10px 0' }}>
                         {(block.items || block.points || []).map((li, lIdx) => (
                             <li key={lIdx}>{formatText(typeof li === 'object' && li !== null ? li.text : li)}</li>
                         ))}
@@ -2571,8 +2940,9 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'geog-activity' || bType === 'activity-box' || bType === 'activity') {
+            const boxClass = block.bordered === false ? 'geog-activity-box unboxed' : 'geog-activity-box';
             return (
-                <div key={idx} className={`geog-activity-box ${customClass}`} style={style}>
+                <div key={idx} className={`${boxClass} ${customClass}`} style={style}>
                     <span className="geog-activity-tag">{formatText(block.label || block.title || 'Activity')}</span>
                     {block.body && <div>{formatText(block.body)}</div>}
                     {Array.isArray(block.items) && block.items.map((it, iIdx) => (
@@ -2620,7 +2990,7 @@ export const renderBookBlock = (block, idx, actions) => {
         if (bType === 'numbered-list' || bType === 'ordered-list') {
             return (
                 <div key={idx} className={`univ-list-block ${customClass}`} style={style}>
-                    <ol style={{ paddingLeft: '25px', margin: '10px 0' }}>
+                    <ol type={block.listType || '1'} start={block.start || 1} style={{ paddingLeft: '25px', margin: '10px 0' }}>
                         {(block.items || block.points || []).map((li, lIdx) => (
                             <li key={lIdx}>{formatText(typeof li === 'object' && li !== null ? li.text : li)}</li>
                         ))}
@@ -2646,6 +3016,7 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'geog-table' || bType === 'table' || (block.rows && Array.isArray(block.rows))) {
+            const headerRowCount = block.headerStyle === false ? 0 : (block.headerRows || 1);
             return (
                 <div key={idx} className={customClass} style={style}>
                     {block.title && <div className="geog-table-caption">{formatText(block.title)}</div>}
@@ -2654,10 +3025,11 @@ export const renderBookBlock = (block, idx, actions) => {
                             {(block.rows || []).map((row, rIdx) => (
                                 <tr key={rIdx}>
                                     {Array.isArray(row) && row.map((c, cIdx) => {
-                                        const isHeader = (rIdx === 0 && block.headerStyle !== false);
+                                        const isObj = typeof c === 'object' && c !== null;
+                                        const isHeader = (isObj && c.isHeader === true) || rIdx < headerRowCount;
                                         const Tag = isHeader ? 'th' : 'td';
-                                        const content = typeof c === 'object' && c !== null ? c.text : c;
-                                        const cellStyle = typeof c === 'object' && c !== null ? {
+                                        const content = isObj ? c.text : c;
+                                        const cellStyle = isObj ? {
                                             backgroundColor: c.bg || undefined,
                                             color: c.color || undefined,
                                             textAlign: c.align || undefined,
@@ -2665,7 +3037,7 @@ export const renderBookBlock = (block, idx, actions) => {
                                             fontStyle: c.italic ? 'italic' : undefined
                                         } : {};
                                         return (
-                                            <Tag key={cIdx} colSpan={c?.colSpan} rowSpan={c?.rowSpan} style={cellStyle}>
+                                            <Tag key={cIdx} colSpan={isObj ? c.colSpan : undefined} rowSpan={isObj ? c.rowSpan : undefined} style={cellStyle}>
                                                 {formatText(content)}
                                             </Tag>
                                         );
@@ -2745,7 +3117,9 @@ export const renderBookBlock = (block, idx, actions) => {
                     {(block.svgCode || imgUrl) && (
                         <DynamicImage src={imgUrl} svgCode={block.svgCode} alt="Ethiopia Map" bookTitle={effectiveBookTitle} />
                     )}
-                    <div className="geog-cover-title">{formatText(block.title || 'Geography of Ethiopia and The Horn')}</div>
+                    {!block.hideTitle && (
+                        <div className="geog-cover-title">{formatText(block.title || 'Geography of Ethiopia and The Horn')}</div>
+                    )}
                     {Array.isArray(block.authors) && (
                         <div className="geog-cover-authors">
                             <b>Compiled By:</b>
@@ -2797,48 +3171,67 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
+        const hasSnieListMarker = (val) => /^\s*(?:<[^>]+>\s*)*(?:\d+[.)]|[IVXivx]+[.)]|[a-zA-Z][.)]|•|▪|–|-|✓)\s+/.test(String(val || ''));
+
         if (bType === 'snie-brainstorm' || bType === 'brainstorming-box') {
+            const brainTitle = (block.title === '' || block.title === false || block.noTitle) ? '' : (block.title || 'Brainstorming Questions');
             return (
                 <div key={idx} className={`snie-brainstorm-box ${customClass}`} style={style}>
-                    <span className="snie-brainstorm-title">{formatText(block.title || 'Brainstorming Questions')}</span>
+                    {brainTitle && <span className="snie-brainstorm-title">{formatText(brainTitle)}</span>}
                     {block.body && <div>{formatText(block.body)}</div>}
-                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
-                        <div key={iIdx} style={{ marginTop: '4px' }}>
-                            {block.numbered ? <b>{iIdx + 1}. </b> : '▪ '}
-                            {formatText(typeof it === 'object' && it !== null ? it.text : it)}
-                        </div>
-                    ))}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => {
+                        const rawItem = typeof it === 'object' && it !== null ? it.text : it;
+                        const skipPrefix = block.noBullet || hasSnieListMarker(rawItem);
+                        return (
+                            <div key={iIdx} style={{ marginTop: '4px' }}>
+                                {!skipPrefix && (block.numbered ? <b>{iIdx + 1}. </b> : '▪ ')}
+                                {formatText(rawItem)}
+                            </div>
+                        );
+                    })}
                     {renderAIExtension(block, actions)}
                 </div>
             );
         }
 
         if (bType === 'snie-activity' || bType === 'activity-box' || bType === 'activity') {
+            const actTitle = (block.label === '' || block.label === false || block.title === '' || block.title === false || block.noTitle) ? '' : (block.label || block.title || 'Activities');
             return (
                 <div key={idx} className={`snie-activity-box ${customClass}`} style={style}>
-                    <span className="snie-activity-tag">{formatText(block.label || block.title || 'Activities')}</span>
+                    {actTitle && <span className="snie-activity-tag">{formatText(actTitle)}</span>}
                     {block.body && <div style={{ marginBottom: '6px' }}>{formatText(block.body)}</div>}
-                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
-                        <div key={iIdx} style={{ marginTop: '4px' }}>
-                            <b>{iIdx + 1}.</b> {formatText(typeof it === 'object' && it !== null ? it.text : it)}
-                        </div>
-                    ))}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => {
+                        const rawItem = typeof it === 'object' && it !== null ? it.text : it;
+                        const hasMarker = hasSnieListMarker(rawItem);
+                        return (
+                            <div key={iIdx} style={{ marginTop: '4px' }}>
+                                {!hasMarker && block.numbered && <b>{iIdx + 1}. </b>}
+                                {!hasMarker && !block.numbered && block.bullet && <>{formatText(block.bullet)} </>}
+                                {formatText(rawItem)}
+                            </div>
+                        );
+                    })}
                     {renderAIExtension(block, actions)}
                 </div>
             );
         }
 
         if (bType === 'snie-reflection' || bType === 'reflection-box' || bType === 'reflection') {
+            const refTitle = (block.title === '' || block.title === false || block.noTitle) ? '' : (block.title || 'Reflection activities:');
             return (
                 <div key={idx} className={`snie-reflection-box ${customClass}`} style={style}>
-                    <span className="snie-reflection-title">{formatText(block.title || 'Reflection activities:')}</span>
+                    {refTitle && <span className="snie-reflection-title">{formatText(refTitle)}</span>}
                     {block.body && <div>{formatText(block.body)}</div>}
-                    {Array.isArray(block.items) && block.items.map((it, iIdx) => (
-                        <div key={iIdx} style={{ marginTop: '4px' }}>
-                            {block.bullet ? <>{formatText(block.bullet)} </> : '• '}
-                            {formatText(typeof it === 'object' && it !== null ? it.text : it)}
-                        </div>
-                    ))}
+                    {Array.isArray(block.items) && block.items.map((it, iIdx) => {
+                        const rawItem = typeof it === 'object' && it !== null ? it.text : it;
+                        const skipPrefix = block.noBullet || hasSnieListMarker(rawItem);
+                        return (
+                            <div key={iIdx} style={{ marginTop: '4px' }}>
+                                {!skipPrefix && (block.bullet ? <>{formatText(block.bullet)} </> : '• ')}
+                                {formatText(rawItem)}
+                            </div>
+                        );
+                    })}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -3027,17 +3420,28 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
+        if (bType === 'econ-chain' || bType === 'econ-chain-box') {
+            return (
+                <div key={idx} className={`econ-chain-box ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
         if (bType === 'econ-prompt' || bType === 'econ-prompt-box' || bType === 'activity-box' || bType === 'prompt-box' || bType === 'activity') {
             return (
                 <div key={idx} className={`econ-prompt-box ${customClass}`} style={style}>
                     {block.title && <span className="econ-prompt-title">{formatText(block.title)}</span>}
                     {block.body && <div className="econ-prompt-item">{formatText(block.body)}</div>}
                     {Array.isArray(block.items) && block.items.map((it, iIdx) => {
-                        const showNum = block.numbered !== false && block.items.length > 1;
+                        const rawItem = typeof it === 'object' && it !== null ? it.text : it;
+                        const alreadyNumbered = /^\s*\d+[\.\)]\s/.test(String(rawItem || ''));
+                        const showNum = block.numbered !== false && block.items.length > 1 && !alreadyNumbered;
                         return (
                             <div key={iIdx} className="econ-prompt-item">
                                 {showNum && <b>{iIdx + 1}. </b>}
-                                {formatText(typeof it === 'object' && it !== null ? it.text : it)}
+                                {formatText(rawItem)}
                             </div>
                         );
                     })}
@@ -3071,31 +3475,32 @@ export const renderBookBlock = (block, idx, actions) => {
             const col2Header = block.col2Header || 'Macroeconomics';
             const col1Items = block.col1Items || [];
             const col2Items = block.col2Items || [];
+            const noBullets = Boolean(block.noBullets);
+            const gridTheme = block.theme === 'green' ? 'green-theme' : '';
+            const renderCompareItem = (it, itemIdx) => {
+                const text = typeof it === 'object' && it !== null ? it.text : it;
+                const isPlain = noBullets || (typeof it === 'object' && it !== null && it.plain) || /^\s*Examples?:/i.test(String(text || ''));
+                if (isPlain) {
+                    return <div key={itemIdx} className="econ-compare-plain-item">{formatText(text)}</div>;
+                }
+                return (
+                    <div key={itemIdx} className="econ-bullet-item">
+                        <div className="econ-bullet-char">❖</div>
+                        <div>{formatText(text)}</div>
+                    </div>
+                );
+            };
             return (
                 <div key={idx} className={customClass} style={style}>
-                    <table className="econ-compare-grid">
+                    <table className={`econ-compare-grid ${gridTheme}`}>
                         <tbody>
                             <tr>
                                 <th>{formatText(col1Header)}</th>
                                 <th>{formatText(col2Header)}</th>
                             </tr>
                             <tr>
-                                <td>
-                                    {col1Items.map((it, c1Idx) => (
-                                        <div key={c1Idx} className="econ-bullet-item">
-                                            <div className="econ-bullet-char">❖</div>
-                                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
-                                        </div>
-                                    ))}
-                                </td>
-                                <td>
-                                    {col2Items.map((it, c2Idx) => (
-                                        <div key={c2Idx} className="econ-bullet-item">
-                                            <div className="econ-bullet-char">❖</div>
-                                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
-                                        </div>
-                                    ))}
-                                </td>
+                                <td>{col1Items.map(renderCompareItem)}</td>
+                                <td>{col2Items.map(renderCompareItem)}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -3121,7 +3526,7 @@ export const renderBookBlock = (block, idx, actions) => {
         if (bType === 'econ-proof' || bType === 'proof-block') {
             return (
                 <div key={idx} className={`econ-proof-block ${customClass}`} style={style}>
-                    <span className="econ-proof-header">{formatText(block.title || 'Proof')}</span>
+                    {block.title && <span className="econ-proof-header">{formatText(block.title)}</span>}
                     {block.body && <div>{formatText(block.body)}</div>}
                     {Array.isArray(block.steps) && block.steps.map((st, sIdx) => (
                         <div key={sIdx} style={{ marginTop: '4px' }}>{formatText(st)}</div>
@@ -3142,8 +3547,8 @@ export const renderBookBlock = (block, idx, actions) => {
 
         if (bType === 'econ-bullet-list' || bType === 'bullet-list') {
             const charMap = {
-                'hand': '✍',
-                'write': '✍',
+                'hand': '☞',
+                'write': '☞',
                 'diamond': '❖',
                 'diamond-alt': '❖',
                 'arrow': '➢',
@@ -3154,14 +3559,24 @@ export const renderBookBlock = (block, idx, actions) => {
                 'dot-alt': '•',
                 'pointer': '➔',
                 'circle': '○',
+                'dash': '–',
+                'none': '',
                 'default': '•'
             };
-            const bChar = charMap[block.bullet] || charMap['default'];
+            const isNumbered = block.bullet === 'number' || block.bullet === 'ordered';
+            const isNoMarker = block.bullet === 'none';
+            const startNum = Number(block.start || 1);
+            const bChar = charMap[block.bullet] !== undefined ? charMap[block.bullet] : charMap['default'];
+            const bulletClass = block.bullet === 'circle' ? 'bullet-circle' : (isNoMarker ? 'no-marker' : '');
             return (
-                <div key={idx} className={customClass} style={style}>
+                <div key={idx} className={`${isNoMarker ? 'econ-bullet-list no-marker' : ''} ${customClass}`} style={style}>
                     {(block.items || []).map((text, bIdx) => (
-                        <div key={bIdx} className="econ-bullet-item">
-                            <div className="econ-bullet-char">{bChar}</div>
+                        <div key={bIdx} className={`econ-bullet-item ${bulletClass}`}>
+                            {isNumbered ? (
+                                <div className="econ-bullet-char econ-num-char"><b>{startNum + bIdx}.</b></div>
+                            ) : isNoMarker ? null : (
+                                <div className="econ-bullet-char">{bChar}</div>
+                            )}
                             <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
                         </div>
                     ))}
@@ -3201,12 +3616,13 @@ export const renderBookBlock = (block, idx, actions) => {
             return (
                 <div key={idx} className={customClass} style={style}>
                     {block.title && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(block.title)}</div>}
-                    <table className={`econ-table ${block.shaded ? 'shaded-header' : ''} ${block.tableClass || ''}`}>
+                    <table className={`econ-table ${block.shaded ? 'shaded-header' : ''} ${block.theme === 'green' ? 'green-theme' : ''} ${block.tableClass || ''}`}>
                         <tbody>
                             {(block.rows || []).map((row, rIdx) => (
                                 <tr key={rIdx}>
                                     {Array.isArray(row) && row.map((c, cIdx) => {
-                                        const isHeader = (rIdx === 0 && block.headerStyle !== false);
+                                        const headerRowsCount = Number(block.headerRows || (block.headerStyle === false ? 0 : 1));
+                                        const isHeader = rIdx < headerRowsCount;
                                         const Tag = isHeader ? 'th' : 'td';
                                         const content = typeof c === 'object' && c !== null ? c.text : c;
                                         const cellStyle = typeof c === 'object' && c !== null ? {
@@ -3243,13 +3659,18 @@ export const renderBookBlock = (block, idx, actions) => {
             const entries = block.entries || block.items || [];
             return (
                 <div key={idx} className={`econ-toc-container ${customClass}`} style={style}>
+                    {block.title && <div className="econ-toc-heading">{formatText(block.title)}</div>}
                     {entries.map((entry, eIdx) => {
                         const text = typeof entry === 'string' ? entry : (entry.text || entry.label || entry.title || '');
+                        const num = typeof entry === 'object' && entry !== null ? (entry.num || '') : '';
                         const lvl = typeof entry === 'object' && entry !== null ? (entry.level || 0) : 0;
                         const pg = typeof entry === 'object' && entry !== null ? (entry.page || '') : '';
                         return (
                             <div key={eIdx} className={`econ-toc-item econ-toc-level-${lvl}`}>
-                                <span className="econ-toc-text">{formatText(text)}</span>
+                                <span className="econ-toc-text">
+                                    {num && <span className="econ-toc-num">{num}</span>}
+                                    {formatText(text)}
+                                </span>
                                 <span className="econ-toc-dots"></span>
                                 <span className="econ-toc-page">{pg}</span>
                             </div>
@@ -3264,11 +3685,10 @@ export const renderBookBlock = (block, idx, actions) => {
             return (
                 <div key={idx} className={`econ-summary-box ${customClass}`} style={style}>
                     <div className="econ-summary-header">{formatText(block.title || 'Chapter summary')}</div>
-                    {block.body && <div>{formatText(block.body)}</div>}
+                    {block.body && <div className="econ-summary-para">{formatText(block.body)}</div>}
                     {Array.isArray(block.items) && block.items.map((it, iIdx) => (
-                        <div key={iIdx} className="econ-bullet-item">
-                            <div className="econ-bullet-char">•</div>
-                            <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
+                        <div key={iIdx} className="econ-summary-para">
+                            {formatText(typeof it === 'object' && it !== null ? it.text : it)}
                         </div>
                     ))}
                     {renderAIExtension(block, actions)}
@@ -3277,15 +3697,49 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'econ-review' || bType === 'review-questions') {
-            const renderQuestionsOl = (qs) => (
-                <ol>
+            const renderEmbeddedTable = (tbl) => (
+                <div className="econ-review-table-wrap">
+                    {tbl.title && <div style={{ fontWeight: 'bold', marginBottom: '6px' }}>{formatText(tbl.title)}</div>}
+                    <table className={`econ-table ${tbl.shaded ? 'shaded-header' : ''} ${tbl.theme === 'green' ? 'green-theme' : ''} ${tbl.tableClass || ''}`}>
+                        <tbody>
+                            {(tbl.rows || []).map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                    {Array.isArray(row) && row.map((c, cIdx) => {
+                                        const isHeader = (rIdx === 0 && tbl.headerStyle !== false);
+                                        const Tag = isHeader ? 'th' : 'td';
+                                        const content = typeof c === 'object' && c !== null ? c.text : c;
+                                        const cellStyle = typeof c === 'object' && c !== null ? {
+                                            backgroundColor: c.bg || undefined,
+                                            color: c.color || undefined,
+                                            textAlign: c.align || undefined,
+                                            fontWeight: c.bold ? 'bold' : undefined,
+                                            fontStyle: c.italic ? 'italic' : undefined
+                                        } : {};
+                                        return (
+                                            <Tag key={cIdx} colSpan={c?.colSpan} rowSpan={c?.rowSpan} style={cellStyle}>
+                                                {formatText(content)}
+                                            </Tag>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            );
+
+            const renderQuestionsOl = (qs, startNum) => (
+                <ol start={startNum || undefined}>
                     {qs.map((q, qIdx) => {
                         if (typeof q === 'object' && q !== null) {
+                            const subCls = q.subListStyle === 'upper-alpha' ? 'econ-review-subquestions upper-alpha' : 'econ-review-subquestions';
                             return (
                                 <li key={qIdx}>
                                     {formatText(q.text || q.question || '')}
-                                    {Array.isArray(q.subItems) && (
-                                        <ol className="econ-review-subquestions">
+                                    {q.table && renderEmbeddedTable(q.table)}
+                                    {q.prompt && <div className="econ-review-prompt">{formatText(q.prompt)}</div>}
+                                    {Array.isArray(q.subItems) && q.subItems.length > 0 && (
+                                        <ol className={subCls}>
                                             {q.subItems.map((s, sIdx) => <li key={sIdx}>{formatText(s)}</li>)}
                                         </ol>
                                     )}
@@ -3299,17 +3753,17 @@ export const renderBookBlock = (block, idx, actions) => {
 
             return (
                 <div key={idx} className={`econ-review-box ${customClass}`} style={style}>
-                    <div className="econ-review-header">{formatText(block.title || 'Review questions')}</div>
+                    {block.title !== '' && <div className="econ-review-header">{formatText(block.title || 'Review questions')}</div>}
                     <div className="econ-review-questions">
                         {Array.isArray(block.sections) ? (
                             block.sections.map((sec, sIdx) => (
                                 <React.Fragment key={sIdx}>
                                     {sec.title && <div className="econ-review-section-title">{formatText(sec.title)}</div>}
-                                    {Array.isArray(sec.questions) && renderQuestionsOl(sec.questions)}
+                                    {Array.isArray(sec.questions) && renderQuestionsOl(sec.questions, sec.start)}
                                 </React.Fragment>
                             ))
                         ) : (block.questions || block.items) ? (
-                            renderQuestionsOl(block.questions || block.items || [])
+                            renderQuestionsOl(block.questions || block.items || [], block.start)
                         ) : null}
                     </div>
                     {renderAIExtension(block, actions)}
@@ -3350,6 +3804,10 @@ export const renderBookBlock = (block, idx, actions) => {
     
     // 00l. General Biology Dedicated Primitives (BIOL 1012)
     if (prefix === 'biol') {
+        const hasItemPrefix = (val) => {
+            const s = String(val || '').replace(/&lt;[^&gt;]+&gt;/g, '').trim();
+            return /^(?:\d+[.)]|[a-zA-Z][.)]|•|➢|✓|–|-|Table\s+\d+)/i.test(s);
+        };
         if (bType === 'biol-chapter-header' || bType === 'chapter-header') {
             return (
                 <div key={idx} className={`biol-chapter-title ${customClass}`} style={style}>
@@ -3724,19 +4182,27 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'chem-check-learning' || bType === 'check-learning') {
+            const rawPrompt = String(block.prompt || block.body || '');
+            const cleanPrompt = rawPrompt.replace(/^\s*(?:✍\s*)?Check\s+Your\s+Learning\s*(?:<br\s*\/?>|\n)*/i, '').trim();
+            const itemsArr = Array.isArray(block.items) ? block.items : [];
+            const hasExplicitLabels = itemsArr.some((it) => {
+                const tv = String(typeof it === 'object' && it !== null ? it.text : it || '');
+                return /^\s*(?:\([a-z0-9]{1,2}\)|\d+[.)]|[a-z]\.)\s+/i.test(tv);
+            });
             return (
                 <div key={idx} className={`chem-check-learning-box ${customClass}`} style={style}>
                     <span className="chem-check-learning-title">✍ Check Your Learning</span>
-                    {(block.prompt || block.body) && (
+                    {cleanPrompt && (
                         <div style={{ marginBottom: '6px', textAlign: 'justify' }}>
-                            {formatText(block.prompt || block.body)}
+                            {formatText(cleanPrompt)}
                         </div>
                     )}
-                    {Array.isArray(block.items) && block.items.map((it, iIdx) => {
+                    {itemsArr.map((it, iIdx) => {
                         const textVal = typeof it === 'object' && it !== null ? it.text : it;
+                        const skipPrefix = Boolean(block.itemLabels) || hasExplicitLabels || (!block.letters && itemsArr.length === 1);
                         return (
                             <div key={iIdx} style={{ marginTop: '6px', textAlign: 'justify', lineHeight: 1.45 }}>
-                                {!block.itemLabels && (block.letters ? `(${String.fromCharCode(97 + iIdx)}) ` : <b>{iIdx + 1}. </b>)}
+                                {!skipPrefix && (block.letters ? `(${String.fromCharCode(97 + iIdx)}) ` : <b>{iIdx + 1}. </b>)}
                                 {formatText(textVal)}
                             </div>
                         );
@@ -3746,8 +4212,11 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'chem-example' || bType === 'example') {
-            if (block.continuation) {
+        if (bType === 'chem-example' || bType === 'chem-example-cont' || bType === 'example') {
+            if (block.continuation || bType === 'chem-example-cont') {
+                const rawSol = typeof block.solution === 'string' ? block.solution.trim() : '';
+                const hasSolLabel = /^\s*(?:<b>)?\s*Solution\b/i.test(rawSol);
+                const showSolTitle = Boolean(block.body) && !hasSolLabel && rawSol !== '';
                 return (
                     <div key={idx} className={`chem-example-box continuation ${customClass}`} style={style}>
                         <div className="chem-example-content">
@@ -3757,7 +4226,7 @@ export const renderBookBlock = (block, idx, actions) => {
                             ))}
                             {block.solution && (
                                 <div className="chem-example-solution">
-                                    <span className="chem-example-solution-title">Solution</span>
+                                    {showSolTitle && <span className="chem-example-solution-title">Solution</span>}
                                     {formatText(block.solution)}
                                 </div>
                             )}
@@ -3805,12 +4274,17 @@ export const renderBookBlock = (block, idx, actions) => {
                             ))}
                         </div>
                     )}
-                    {block.solution && (
-                        <div className="chem-example-solution" style={{ padding: '10px 18px 14px 18px' }}>
-                            <span className="chem-example-solution-title">Solution</span>
-                            {formatText(block.solution)}
-                        </div>
-                    )}
+                    {block.solution && (() => {
+                        const rawSol = String(block.solution).trim();
+                        const onlyLabel = /^<b>\s*Solution\s*<\/b>$|^Solution$/i.test(rawSol);
+                        const hasSolLabel = /^\s*(?:<b>)?\s*Solution\b/i.test(rawSol);
+                        return (
+                            <div className="chem-example-solution" style={{ padding: '10px 18px 14px 18px' }}>
+                                {!hasSolLabel && <span className="chem-example-solution-title">Solution</span>}
+                                {onlyLabel ? <span className="chem-example-solution-title">Solution</span> : formatText(block.solution)}
+                            </div>
+                        );
+                    })()}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -3927,18 +4401,24 @@ export const renderBookBlock = (block, idx, actions) => {
             return (
                 <div key={idx} className={`chem-orbital-diagram ${customClass}`} style={style}>
                     {block.symbol && <div className="chem-orbital-symbol">{formatText(block.symbol)}</div>}
-                    {groups.map((sub, sIdx) => (
-                        <div key={sIdx} className="chem-orbital-group">
-                            <div className="chem-orbital-boxes">
-                                {(sub.electrons || sub.boxes || ['empty']).map((e, eIdx) => (
-                                    <div key={eIdx} className="chem-orbital-box">
-                                        {electronSymbolMap[e] !== undefined ? electronSymbolMap[e] : formatText(e)}
-                                    </div>
-                                ))}
+                    {groups.map((sub, sIdx) => {
+                        const boxes = sub.electrons || sub.boxes;
+                        if (Array.isArray(boxes) && boxes.length === 0) {
+                            return <div key={sIdx} className="chem-orbital-symbol">{formatText(sub.label || '')}</div>;
+                        }
+                        return (
+                            <div key={sIdx} className="chem-orbital-group">
+                                <div className="chem-orbital-boxes">
+                                    {(boxes || ['empty']).map((e, eIdx) => (
+                                        <div key={eIdx} className="chem-orbital-box">
+                                            {electronSymbolMap[e] !== undefined ? electronSymbolMap[e] : formatText(e)}
+                                        </div>
+                                    ))}
+                                </div>
+                                {sub.label && <span className="chem-orbital-label">{formatText(sub.label)}</span>}
                             </div>
-                            {sub.label && <span className="chem-orbital-label">{formatText(sub.label)}</span>}
-                        </div>
-                    ))}
+                        );
+                    })}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -3949,12 +4429,16 @@ export const renderBookBlock = (block, idx, actions) => {
             const bChar = charMap[block.bullet] || charMap['default'];
             return (
                 <div key={idx} className={customClass} style={style}>
-                    {(block.items || []).map((text, bIdx) => (
-                        <div key={bIdx} className="chem-bullet-item">
-                            <div className="chem-bullet-char">{bChar}</div>
-                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
-                        </div>
-                    ))}
+                    {(block.items || []).map((text, bIdx) => {
+                        const rawItem = typeof text === 'object' && text !== null ? text.text : text;
+                        const hasOwnLabel = /^\s*(?:\d+[.)]|\([a-z0-9]{1,2}\))\s+/i.test(String(rawItem || ''));
+                        return (
+                            <div key={bIdx} className="chem-bullet-item">
+                                {!hasOwnLabel && <div className="chem-bullet-char">{bChar}</div>}
+                                <div style={hasOwnLabel ? { paddingLeft: '14px' } : undefined}>{formatText(rawItem)}</div>
+                            </div>
+                        );
+                    })}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -3973,14 +4457,15 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType !== 'chem-cover' && bType !== 'cover' && (bType === 'chem-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode)) {
+        if (bType !== 'chem-cover' && bType !== 'cover' && (bType === 'chem-figure' || bType === 'figure' || bType === 'graphic' || block.url || block.src || block.imageUrl || block.img || block.svgCode || block.svg)) {
             const imgUrl = block.url || block.src || block.imageUrl || block.img;
+            const svgMarkup = block.svgCode || block.svg;
             const captionText = block.caption || block.title || '';
             const figStyle = { ...style };
             delete figStyle.height;
             return (
                 <div key={idx} className={`chem-figure ${customClass}`} style={figStyle}>
-                    <DynamicImage src={imgUrl} svgCode={block.svgCode} alt={captionText} bookTitle={effectiveBookTitle} />
+                    <DynamicImage src={imgUrl} svgCode={svgMarkup} alt={captionText} bookTitle={effectiveBookTitle} />
                     {captionText && <div className="chem-figure-caption">{formatText(captionText)}</div>}
                     {renderAIExtension(block, actions)}
                 </div>
@@ -4053,12 +4538,16 @@ export const renderBookBlock = (block, idx, actions) => {
 
         if (bType === 'chem-review' || bType === 'review-questions') {
             const qs = block.questions || block.items || [];
+            const hasOwnNumbers = qs.some((q) => {
+                const tv = String(typeof q === 'object' && q !== null ? (q.text || q.question) : q || '');
+                return /^\s*\d+[.)]\s+/.test(tv);
+            });
             return (
                 <div key={idx} className={`chem-review-box ${customClass}`} style={style}>
                     <div className="chem-review-header">{formatText(block.title || 'Review Exercise')}</div>
                     {qs.length > 0 && (
                         <div className="chem-review-questions">
-                            <ol>
+                            <ol style={hasOwnNumbers ? { listStyle: 'none', paddingLeft: 0 } : undefined}>
                                 {qs.map((q, qIdx) => (
                                     <li key={qIdx}>{formatText(typeof q === 'object' && q !== null ? (q.text || q.question) : q)}</li>
                                 ))}
@@ -4370,10 +4859,28 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (bType === 'phys-row-container' || bType === 'row-container') {
+        if (bType === 'phys-row-container' || bType === 'row-container' || bType === 'phys-row') {
+            const rowStyle = {
+                ...(block.alignItems ? { alignItems: block.alignItems } : {}),
+                ...style
+            };
             return (
-                <div key={idx} className={`phys-row-container ${customClass}`} style={style}>
-                    {Array.isArray(block.items) && block.items.map((child, cIdx) => renderBookBlock(child, `${idx}-${cIdx}`, actions))}
+                <div key={idx} className={`phys-row-container ${customClass}`} style={rowStyle}>
+                    {Array.isArray(block.items) && block.items.map((child, cIdx) => {
+                        const childWrapStyle = { minWidth: 0 };
+                        if (child && typeof child === 'object') {
+                            if (child.flex !== undefined) childWrapStyle.flex = child.flex;
+                            if (child.width !== undefined) {
+                                childWrapStyle.width = child.width;
+                                childWrapStyle.flexShrink = 0;
+                            }
+                        }
+                        return (
+                            <div key={cIdx} className="phys-row-item" style={childWrapStyle}>
+                                {renderBookBlock(child, `${idx}-${cIdx}`, actions)}
+                            </div>
+                        );
+                    })}
                 </div>
             );
         }
@@ -4422,10 +4929,19 @@ export const renderBookBlock = (block, idx, actions) => {
     if (prefix === 'math') {
         const t = bType.replace(/^(math1011|math1012|maths|math)-/, '');
 
+        if (t === 'running-header' || t === 'header-bar') {
+            return (
+                <div key={idx} className={`math-running-header ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                </div>
+            );
+        }
+
+
         if (t === 'chapter-header' || t === 'unit-header') {
             return (
                 <div key={idx} className={`math-chapter-title ${customClass}`} style={style}>
-                    {block.number ? <>CHAPTER {block.number}<br /></> : null}
+                    {block.number ? <>Chapter {block.number}<br /></> : null}
                     {formatText(block.title || block.body || '')}
                     {renderAIExtension(block, actions)}
                 </div>
@@ -4459,6 +4975,28 @@ export const renderBookBlock = (block, idx, actions) => {
                             <div>{formatText(typeof it === 'object' && it !== null ? it.text : it)}</div>
                         </div>
                     ))}
+                    {block.table && Array.isArray(block.table.rows) && (
+                        <table className="math-table def-inner-table">
+                            {Array.isArray(block.table.header) && (
+                                <thead>
+                                    <tr>
+                                        {block.table.header.map((h, hIdx) => (
+                                            <th key={hIdx}>{formatText(h)}</th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                            )}
+                            <tbody>
+                                {block.table.rows.map((row, rIdx) => (
+                                    <tr key={rIdx}>
+                                        {Array.isArray(row) && row.map((cell, cIdx) => (
+                                            <td key={cIdx}>{formatText(typeof cell === 'object' && cell !== null ? cell.text : cell)}</td>
+                                        ))}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -4605,7 +5143,11 @@ export const renderBookBlock = (block, idx, actions) => {
         if (t === 'exercise-box' || t === 'exercise-header' || t === 'exercise') {
             return (
                 <div key={idx} className={`math-exercise-box ${customClass}`} style={style}>
-                    {formatText(block.title || block.body || 'Exercise')}
+                    {block.title && <div className="math-exercise-title">{formatText(block.title)}</div>}
+                    {block.body && <div>{formatText(block.body)}</div>}
+                    {Array.isArray(block.questions) && block.questions.map((q, qIdx) => (
+                        <div key={qIdx} style={{ marginTop: '6px' }}>{formatText(typeof q === 'object' && q !== null ? (q.text || q.question || '') : q)}</div>
+                    ))}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -4645,6 +5187,11 @@ export const renderBookBlock = (block, idx, actions) => {
                             ))}
                         </div>
                     )}
+                    {block.extra && (
+                        <div style={{ marginTop: '8px' }}>
+                            {formatText(block.extra)}
+                        </div>
+                    )}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -4660,13 +5207,14 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (t === 'bullet-list') {
-            const charMap = { 'star': '❖', 'check': '✓', 'arrow': '➢', 'arrow-alt': '➢', 'dot': '•', 'square': '▪', 'default': '•' };
-            const bChar = charMap[block.bullet] || charMap['default'];
+            const charMap = { 'star': '❖', 'check': '✓', 'arrow': '➢', 'arrow-alt': '➢', 'dot': '•', 'square': '▪', 'diamond': '❖', 'none': '', 'default': '•' };
+            const isNone = block.bullet === 'none';
+            const bChar = Object.prototype.hasOwnProperty.call(charMap, block.bullet) ? charMap[block.bullet] : charMap['default'];
             return (
                 <div key={idx} className={customClass} style={style}>
                     {(block.items || []).map((text, bIdx) => (
-                        <div key={bIdx} className="math-bullet-item">
-                            <div className="math-bullet-char">{bChar}</div>
+                        <div key={bIdx} className="math-bullet-item" style={isNone ? { gap: 0 } : undefined}>
+                            {!isNone && <div className="math-bullet-char">{bChar}</div>}
                             <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
                         </div>
                     ))}
@@ -4707,9 +5255,10 @@ export const renderBookBlock = (block, idx, actions) => {
                                             fontWeight: c.bold ? 'bold' : undefined,
                                             fontStyle: c.italic ? 'italic' : undefined
                                         } : {};
+                                        const isRawSvg = typeof content === 'string' && content.trim().startsWith('<svg');
                                         return (
                                             <Tag key={cIdx} colSpan={c?.colSpan} rowSpan={c?.rowSpan} style={cellStyle}>
-                                                {formatText(content)}
+                                                {isRawSvg ? <DynamicImage svgCode={content} alt="" /> : formatText(content)}
                                             </Tag>
                                         );
                                     })}
@@ -4757,13 +5306,17 @@ export const renderBookBlock = (block, idx, actions) => {
             );
         }
 
-        if (t === 'review' || t === 'review-questions' || t === 'self-check') {
+if (t === 'review' || t === 'review-questions' || t === 'self-check') {
             const qs = block.questions || block.items || [];
+            const hasExplicitMarkers = qs.some((q) => {
+                const txt = typeof q === 'object' && q !== null ? (q.text || q.question || '') : String(q || '');
+                return /^\s*(?:<[^>]+>\s*)*(?:\d+[.)]|[a-z][.)]|\([a-z0-9]+\)|[ivxlcdm]+[.)])\s+/i.test(txt);
+            });
             return (
                 <div key={idx} className={`math-review-box ${customClass}`} style={style}>
                     <div className="math-review-header">{formatText(block.title || 'Review Exercises')}</div>
                     <div className="math-review-questions">
-                        <ol>
+                        <ol className={hasExplicitMarkers ? 'no-auto-marker' : undefined}>
                             {qs.map((q, qIdx) => {
                                 if (typeof q === 'object' && q !== null) {
                                     return (
@@ -4950,6 +5503,36 @@ export const renderBookBlock = (block, idx, actions) => {
                             </div>
                         );
                     }) : null}
+                    {block.table && Array.isArray(block.table.rows) && (
+                        <>
+                            {block.table.title && <div className="flen2-table-caption">{formatText(block.table.title)}</div>}
+                            <table className={`flen2-table ${block.table.shaded ? 'shaded' : ''} ${block.table.tableClass || ''}`}>
+                                <tbody>
+                                    {block.table.rows.map((row, rIdx) => (
+                                        <tr key={rIdx}>
+                                            {Array.isArray(row) && row.map((c, cIdx) => {
+                                                const isHeader = (rIdx === 0 && block.table.headerStyle !== false);
+                                                const Tag = isHeader ? 'th' : 'td';
+                                                const content = typeof c === 'object' && c !== null ? c.text : c;
+                                                const cellStyle = typeof c === 'object' && c !== null ? {
+                                                    backgroundColor: c.bg || undefined,
+                                                    color: c.color || undefined,
+                                                    textAlign: c.align || undefined,
+                                                    fontWeight: c.bold ? 'bold' : undefined,
+                                                    fontStyle: c.italic ? 'italic' : undefined
+                                                } : {};
+                                                return (
+                                                    <Tag key={cIdx} colSpan={c?.colSpan} rowSpan={c?.rowSpan} style={cellStyle}>
+                                                        {formatText(content)}
+                                                    </Tag>
+                                                );
+                                            })}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </>
+                    )}
                     {typeof block.lines === 'number' && block.lines > 0 && Array.from({ length: block.lines }).map((_, lIdx) => (
                         <span key={`bl-${lIdx}`} className={lineCls} />
                     ))}
@@ -5369,14 +5952,17 @@ export const renderBookBlock = (block, idx, actions) => {
         if (bType === 'flen-dialogue' || bType === 'dialogue-block') {
             return (
                 <div key={idx} className={`flen-dialogue-block ${customClass}`} style={style}>
-                    {Array.isArray(block.exchanges) ? block.exchanges.map((ex, eIdx) => (
-                        <div key={eIdx}>
-                            <span className="flen-dialogue-speaker">{formatText(ex.speaker)}:</span>
-                            {formatText(ex.text)}
-                        </div>
-                    )) : (
+                    {Array.isArray(block.exchanges) ? block.exchanges.map((ex, eIdx) => {
+                        const hasText = ex.text !== undefined && ex.text !== null && String(ex.text).trim() !== '';
+                        return (
+                            <div key={eIdx} className={!hasText ? 'flen-dialogue-heading' : undefined}>
+                                <span className="flen-dialogue-speaker">{formatText(ex.speaker)}{hasText ? ':' : ''}</span>
+                                {hasText ? formatText(ex.text) : null}
+                            </div>
+                        );
+                    }) : (
                         <div>
-                            <span className="flen-dialogue-speaker">{formatText(block.speaker)}:</span>
+                            <span className="flen-dialogue-speaker">{formatText(block.speaker)}{(block.text || block.body) ? ':' : ''}</span>
                             {formatText(block.text || block.body || '')}
                         </div>
                     )}
@@ -5386,16 +5972,22 @@ export const renderBookBlock = (block, idx, actions) => {
         }
 
         if (bType === 'flen-bullet-list' || bType === 'bullet-list') {
-            const charMap = { 'arrow': '➢', 'arrow-alt': '➢', 'check': '✓', 'dot': '•', 'dash': '-', 'default': '•' };
+            const charMap = { 'arrow': '➢', 'arrow-alt': '➢', 'check': '✓', 'dot': '•', 'red-dot': '●', 'dash': '-', 'default': '•' };
             const bChar = charMap[block.bullet] || charMap['default'];
+            const bulletStyle = block.bulletColor ? { color: block.bulletColor } : (block.bullet === 'red-dot' ? { color: '#d93025' } : undefined);
             return (
                 <div key={idx} className={customClass} style={style}>
-                    {(block.items || []).map((text, bIdx) => (
-                        <div key={bIdx} className="flen-bullet-item">
-                            <div className="flen-bullet-char">{bChar}</div>
-                            <div>{formatText(typeof text === 'object' && text !== null ? text.text : text)}</div>
-                        </div>
-                    ))}
+                    {(block.items || []).map((item, bIdx) => {
+                        const isObj = typeof item === 'object' && item !== null;
+                        const text = isObj ? item.text : item;
+                        const itemStyle = isObj && item.gapBefore ? { marginTop: '14px' } : undefined;
+                        return (
+                            <div key={bIdx} className="flen-bullet-item" style={itemStyle}>
+                                <div className="flen-bullet-char" style={bulletStyle}>{bChar}</div>
+                                <div>{formatText(text)}</div>
+                            </div>
+                        );
+                    })}
                     {renderAIExtension(block, actions)}
                 </div>
             );
@@ -5917,6 +6509,102 @@ export const renderBookBlock = (block, idx, actions) => {
         const boxClass = isBox ? (prefix ? `${prefix}-${bType} ${prefix}-${baseBType}-box ${prefix}-${coreBType}-box book-box-container` : 'book-box-container') : '';
         const titleClass = isBox ? (prefix ? `${prefix}-${bType}-title ${prefix}-${baseBType}-title ${prefix}-${coreBType}-title ${prefix}-${baseBType}-tag ${prefix}-${baseBType}-header ${prefix}-sub-header book-box-title` : 'book-box-title') : 'book-list-title';
 
+        if (prefix === 'spsc' || bType.startsWith('spsc-')) {
+            if (bType === 'spsc-objectives') {
+                return (
+                    <div key={idx} className={`spsc-objectives-box ${customClass}`} style={style}>
+                        {block.title && <div className="spsc-objectives-title">{formatText(block.title)}</div>}
+                        {block.body && <div className="spsc-objectives-intro">{formatText(block.body)}</div>}
+                        <ul className="spsc-objectives-list">
+                            {block.items.map((item, bIdx) => (
+                                <li key={bIdx}>{formatText(typeof item === 'object' && item !== null ? item.text : item)}</li>
+                            ))}
+                        </ul>
+                        {renderAIExtension(block, actions)}
+                    </div>
+                );
+            }
+            if (bType === 'spsc-activity') {
+                const heading = block.label || block.title;
+                const isSelfTest = /self-test/i.test(heading || '');
+                const variantClass = block.variant ? `spsc-activity-${block.variant}` : '';
+                const activityItems = Array.isArray(block.items) ? block.items : [];
+                return (
+                    <div key={idx} className={`${isSelfTest ? 'spsc-selftest-box' : 'spsc-activity-box'} ${variantClass} ${customClass}`} style={style}>
+                        {heading && (
+                            <div className={isSelfTest ? 'spsc-selftest-title' : 'spsc-activity-header'}>
+                                {formatText(heading)}
+                            </div>
+                        )}
+                        <div className={isSelfTest ? 'spsc-selftest-body' : 'spsc-activity-body'}>
+                            {block.prompt && <div className="spsc-activity-prompt">{formatText(block.prompt)}</div>}
+                            {block.body && <div className="spsc-activity-text">{formatText(block.body)}</div>}
+                            {block.table && Array.isArray(block.table.rows) && (
+                                <table className="spsc-activity-table">
+                                    <tbody>
+                                        {block.table.rows.map((row, rIdx) => (
+                                            <tr key={rIdx}>
+                                                {row.map((cell, cIdx) => {
+                                                    const Tag = rIdx === 0 && block.table.header !== false ? 'th' : 'td';
+                                                    return <Tag key={cIdx}>{formatText(cell)}</Tag>;
+                                                })}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                            {activityItems.length > 0 && (
+                                <div className="spsc-activity-items">
+                                    {activityItems.map((item, bIdx) => {
+                                        const itemObj = typeof item === 'object' && item !== null ? item : null;
+                                        const itemContent = itemObj ? itemObj.text : item;
+                                        return (
+                                            <div key={bIdx} className="spsc-activity-item">
+                                                {formatText(itemContent)}
+                                                {itemObj?.subquestions && Array.isArray(itemObj.subquestions) && (
+                                                    <ol className="spsc-sub-questions" type="a">
+                                                        {itemObj.subquestions.map((sq, sqIdx) => (
+                                                            <li key={sqIdx}>{formatText(typeof sq === 'object' && sq !== null ? sq.text : sq)}</li>
+                                                        ))}
+                                                    </ol>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                        {renderAIExtension(block, actions)}
+                    </div>
+                );
+            }
+            if (bType === 'spsc-ordered-list' || block.ordered) {
+                return (
+                    <div key={idx} className={`spsc-ordered-wrap ${customClass}`} style={style}>
+                        <ol className="spsc-ordered-list" start={block.start || 1}>
+                            {block.items.map((item, bIdx) => (
+                                <li key={bIdx}>{formatText(typeof item === 'object' && item !== null ? item.text : item)}</li>
+                            ))}
+                        </ol>
+                        {renderAIExtension(block, actions)}
+                    </div>
+                );
+            }
+            const spscBullet = bulletCharMap[block.bullet] || (block.bullet && block.bullet.length <= 2 ? block.bullet : bulletCharMap.dot);
+            return (
+                <div key={idx} className={`spsc-bullet-list ${customClass}`} style={style}>
+                    {block.title && <div className="spsc-sub-header">{formatText(block.title)}</div>}
+                    {block.items.map((item, bIdx) => (
+                        <div key={bIdx} className="spsc-bullet-item">
+                            <span className="spsc-bullet-char">{spscBullet}</span>
+                            <div className="spsc-bullet-text">{formatText(typeof item === 'object' && item !== null ? item.text : item)}</div>
+                        </div>
+                    ))}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+
         return (
             <div key={idx} className={`book-list-container univ-list-block type-${bType} ${boxClass} ${customClass}`} style={style}>
                 {explicitIcon && (
@@ -6004,6 +6692,165 @@ export const renderBookBlock = (block, idx, actions) => {
             </div>
         );
     }
+
+    // 6b. Dedicated SPSC 1011 (Physical Fitness) Renderer
+    if (prefix === 'spsc' || bType.startsWith('spsc-')) {
+        if (bType === 'spsc-chapter-header') {
+            return (
+                <div key={idx} className={`spsc-chapter-title ${customClass}`} style={style}>
+                    {formatText(block.title || block.body || '')}
+                </div>
+            );
+        }
+        if (bType === 'spsc-sub-header') {
+            const lvl = block.level || 2;
+            return (
+                <div key={idx} className={`spsc-sub-header level-${lvl} ${customClass}`} style={style}>
+                    {formatText(block.body || block.title || '')}
+                </div>
+            );
+        }
+        if (bType === 'spsc-prescription') {
+            const details = block.details && typeof block.details === 'object' ? Object.entries(block.details) : [];
+            return (
+                <div key={idx} className={`spsc-prescription-box ${customClass}`} style={style}>
+                    {block.title && <div className="spsc-prescription-title">{formatText(block.title)}</div>}
+                    {details.map(([k, v], dIdx) => (
+                        <div key={dIdx} className="spsc-prescription-row">
+                            <strong>{formatText(k)}:</strong> {formatText(v)}
+                        </div>
+                    ))}
+                    {block.body && <div className="spsc-prescription-note">{formatText(block.body)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+        if (bType === 'spsc-activity') {
+            const heading = block.label || block.title;
+            const isSelfTest = /self-test/i.test(heading || '');
+            const variantClass = block.variant ? `spsc-activity-${block.variant}` : '';
+            return (
+                <div key={idx} className={`${isSelfTest ? 'spsc-selftest-box' : 'spsc-activity-box'} ${variantClass} ${customClass}`} style={style}>
+                    {heading && (
+                        <div className={isSelfTest ? 'spsc-selftest-title' : 'spsc-activity-header'}>
+                            {formatText(heading)}
+                        </div>
+                    )}
+                    <div className={isSelfTest ? 'spsc-selftest-body' : 'spsc-activity-body'}>
+                        {block.prompt && <div className="spsc-activity-prompt">{formatText(block.prompt)}</div>}
+                        {block.body && <div className="spsc-activity-text">{formatText(block.body)}</div>}
+                        {block.table && Array.isArray(block.table.rows) && (
+                            <table className="spsc-activity-table">
+                                <tbody>
+                                    {block.table.rows.map((row, rIdx) => (
+                                        <tr key={rIdx}>
+                                            {row.map((cell, cIdx) => {
+                                                const Tag = rIdx === 0 && block.table.header !== false ? 'th' : 'td';
+                                                return <Tag key={cIdx}>{formatText(cell)}</Tag>;
+                                            })}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}
+                    </div>
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+        if (bType === 'spsc-formula-box' || bType === 'spsc-callout-box') {
+            const baseClass = bType === 'spsc-formula-box' ? 'spsc-formula-box' : 'spsc-callout-box';
+            const vClass = block.variant ? `variant-${block.variant}` : '';
+            return (
+                <div key={idx} className={`${baseClass} ${vClass} ${customClass}`} style={style}>
+                    {formatText(block.body || block.text || '')}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+        if (bType === 'spsc-mcq') {
+            const opts = Array.isArray(block.options) ? block.options : [];
+            const colsClass = block.cols === 1 ? 'cols-1' : '';
+            return (
+                <div key={idx} className={`spsc-mcq-block ${customClass}`} style={style}>
+                    {block.question && <div className="spsc-mcq-question">{formatText(block.question)}</div>}
+                    {opts.length > 0 && (
+                        <div className={`spsc-mcq-grid ${colsClass}`}>
+                            {opts.map((opt, oIdx) => (
+                                <div key={oIdx} className="spsc-mcq-opt">{formatText(opt)}</div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            );
+        }
+        if (bType === 'spsc-complex-table') {
+            const themeClass = block.theme ? `theme-${block.theme}` : '';
+            const renderCell = (cell, cIdx, defaultTag) => {
+                const isObj = typeof cell === 'object' && cell !== null;
+                const Tag = (isObj && cell.isHeader) ? 'th' : defaultTag;
+                const cellClass = isObj && cell.isBanner ? 'spsc-banner-cell' : '';
+                const cellStyle = isObj ? { textAlign: cell.align || undefined, fontWeight: cell.bold ? 'bold' : undefined } : undefined;
+                return (
+                    <Tag key={cIdx} colSpan={isObj ? cell.colSpan : undefined} rowSpan={isObj ? cell.rowSpan : undefined} className={cellClass} style={cellStyle}>
+                        {formatText(isObj ? (cell.text ?? '') : cell)}
+                    </Tag>
+                );
+            };
+            return (
+                <div key={idx} className={`spsc-complex-table-wrap ${customClass}`} style={style}>
+                    {block.title && <div className="spsc-table-caption">{formatText(block.title)}</div>}
+                    <table className={`spsc-complex-table ${themeClass}`}>
+                        {Array.isArray(block.headerRows) && block.headerRows.length > 0 && (
+                            <thead>
+                                {block.headerRows.map((hRow, rIdx) => (
+                                    <tr key={rIdx}>{hRow.map((c, cIdx) => renderCell(c, cIdx, 'th'))}</tr>
+                                ))}
+                            </thead>
+                        )}
+                        <tbody>
+                            {(block.bodyRows || []).map((bRow, rIdx) => (
+                                <tr key={rIdx}>{bRow.map((c, cIdx) => renderCell(c, cIdx, 'td'))}</tr>
+                            ))}
+                        </tbody>
+                    </table>
+                    {block.note && <div className="spsc-prescription-note">{formatText(block.note)}</div>}
+                    {renderAIExtension(block, actions)}
+                </div>
+            );
+        }
+        if (bType === 'spsc-cover') {
+            return (
+                <div key={idx} className={`spsc-cover-page ${customClass}`} style={style}>
+                    <div className="spsc-cover-top">
+                        {block.agency && <div className="spsc-cover-header">{formatText(block.agency)}</div>}
+                        {block.title && <div className="spsc-cover-module-title">{formatText(block.title)}</div>}
+                        {block.code && <div className="spsc-cover-code">{formatText(block.code)}</div>}
+                    </div>
+                    {block.imageUrl && (
+                        <div className="spsc-cover-graphic">
+                            <DynamicImage src={block.imageUrl} alt={block.title || 'Course Cover'} bookTitle={effectiveBookTitle} style={{ maxWidth: '460px', margin: '10px auto' }} />
+                        </div>
+                    )}
+                    <div className="spsc-cover-meta">
+                        <div className="spsc-cover-authors">{formatText(block.authors || '')}</div>
+                        <div className="spsc-cover-date">{formatText(block.date || '')}</div>
+                    </div>
+                </div>
+            );
+        }
+        if (bType === 'spsc-footer') {
+            const pageNum = block.val || block.page || '';
+            const pageText = pageNum ? `Page ${pageNum}` : '';
+            return (
+                <div key={idx} className={`spsc-footer ${customClass}`} style={style}>
+                    <span className="spsc-footer-label">{formatText(block.label || '')}</span>
+                    <span className="spsc-footer-page">{formatText(pageText)}</span>
+                </div>
+            );
+        }
+    }
+
 
     // 7. Footers
     if (bType.includes('footer')) {
