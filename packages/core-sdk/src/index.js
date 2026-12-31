@@ -36,6 +36,8 @@ export const getAvatarFallback = (name) => {
     return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=1e1e1e&color=42d7b8`;
 };
 
+export const MAX_ENROLLED_COURSES = 10;
+
 export const normalizeCourseKey = (code) => {
     return String(code || '').trim().toUpperCase().replace(/\s+/g, '_');
 };
