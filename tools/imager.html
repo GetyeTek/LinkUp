@@ -2971,7 +2971,11 @@
                     '                        zip_bases[cc] = [os.path.splitext(os.path.basename(n))[0] for n in z.namelist() if n != "manifest.json"]',
                     '                except Exception:',
                     '                    pass',
-                    '    print("SCAN_OK:" + json.dumps({"jobs": jobs, "zipBases": zip_bases, "warnings": warnings}, ensure_ascii=False))'
+                    '    os.makedirs(out_dir, exist_ok=True)',
+                    '    scan_file = os.path.join(out_dir, ".tmp_scan_" + str(os.getpid()) + ".json")',
+                    '    with open(scan_file, "w", encoding="utf-8") as sf:',
+                    '        json.dump({"jobs": jobs, "zipBases": zip_bases, "warnings": warnings}, sf, ensure_ascii=False)',
+                    '    print("SCAN_FILE:" + scan_file)'
                 ].join('\n');
 
                 const pyOut = await runPythonCapture(pyScan);
@@ -2983,12 +2987,19 @@
                     renderPipelineUI();
                     return;
                 }
+                const fileLine = lines.find(l => l.startsWith('SCAN_FILE:'));
                 const okLine = lines.find(l => l.startsWith('SCAN_OK:'));
-                if (!okLine) {
+                let payload = null;
+                if (fileLine) {
+                    const scanFilePath = fileLine.slice(10).trim();
+                    const rawPayload = await Omni.fs.read(scanFilePath);
+                    payload = JSON.parse(rawPayload);
+                    runPythonCapture('import os\np = ' + JSON.stringify(scanFilePath) + '\nif os.path.exists(p): os.remove(p)').catch(function(){});
+                } else if (okLine) {
+                    payload = JSON.parse(okLine.slice(8));
+                } else {
                     throw new Error('Unexpected scan output: ' + String(pyOut || '').slice(0, 180));
                 }
-
-                const payload = JSON.parse(okLine.slice(8));
                 lastScanZipBases = payload.zipBases || {};
                 discoveredJobs = (payload.jobs || []).map(function(j) {
                     return {
@@ -4323,15 +4334,29 @@
                     '        try:',
                     '            with zipfile.ZipFile(zp, "r") as z:',
                     '                zip_bases[cc] = [os.path.splitext(os.path.basename(n))[0] for n in z.namelist() if n != "manifest.json"]',
-                    '        except Exception:',
+                                        '        except Exception:',
                     '            pass',
-                    'print("SYNC_ALL:" + json.dumps(zip_bases))'
+                    'os.makedirs(out_dir, exist_ok=True)',
+                    'sync_file = os.path.join(out_dir, ".tmp_sync_" + str(os.getpid()) + ".json")',
+                    'with open(sync_file, "w", encoding="utf-8") as sf:',
+                    '    json.dump(zip_bases, sf, ensure_ascii=False)',
+                    'print("SYNC_FILE:" + sync_file)'
                 ].join('\n');
 
                 const out = await runPythonCapture(pyCode);
-                const line = String(out || '').split(/\r?\n/).find(l => l.startsWith('SYNC_ALL:'));
-                if (!line) throw new Error('No ZIP sync response');
-                const zipBasesMap = JSON.parse(line.slice(9));
+                const lines = String(out || '').split(/\r?\n/);
+                const fileLine = lines.find(l => l.startsWith('SYNC_FILE:'));
+                const line = lines.find(l => l.startsWith('SYNC_ALL:'));
+                let zipBasesMap = null;
+                if (fileLine) {
+                    const syncFilePath = fileLine.slice(10).trim();
+                    zipBasesMap = JSON.parse(await Omni.fs.read(syncFilePath));
+                    runPythonCapture('import os\np = ' + JSON.stringify(syncFilePath) + '\nif os.path.exists(p): os.remove(p)').catch(function(){});
+                } else if (line) {
+                    zipBasesMap = JSON.parse(line.slice(9));
+                } else {
+                    throw new Error('No ZIP sync response');
+                }
                 lastScanZipBases = Object.assign({}, lastScanZipBases, zipBasesMap);
                 const newlyMatched = applyZipBasesToJobs(zipBasesMap, false, targetCourseCode || null);
                 saveState();
@@ -6572,11 +6597,25 @@
                     '        "hasDirected": os.path.isfile(dir_p),',
                     '        "directedPath": dir_p if os.path.isfile(dir_p) else ""',
                     '    }',
-                    'print("DIR_SCAN:" + json.dumps(out))'
+                    'out_dir = ' + JSON.stringify((state.outputDest || '/storage/emulated/0/Download/Chapters/Image_Zips').replace(/\/+$/, '')),
+                    'os.makedirs(out_dir, exist_ok=True)',
+                    'dir_file = os.path.join(out_dir, ".tmp_dirscan_" + str(os.getpid()) + ".json")',
+                    'with open(dir_file, "w", encoding="utf-8") as df:',
+                    '    json.dump(out, df, ensure_ascii=False)',
+                    'print("DIR_SCAN_FILE:" + dir_file)'
                 ].join('\n'));
-                const line = String(pyOut || '').split(/\r?\n/).find(l => l.startsWith('DIR_SCAN:'));
-                if (!line) return;
-                directorReadinessMap = JSON.parse(line.slice(9));
+                const lines = String(pyOut || '').split(/\r?\n/);
+                const fileLine = lines.find(l => l.startsWith('DIR_SCAN_FILE:'));
+                const line = lines.find(l => l.startsWith('DIR_SCAN:'));
+                if (fileLine) {
+                    const dirFilePath = fileLine.slice(14).trim();
+                    directorReadinessMap = JSON.parse(await Omni.fs.read(dirFilePath));
+                    runPythonCapture('import os\np = ' + JSON.stringify(dirFilePath) + '\nif os.path.exists(p): os.remove(p)').catch(function(){});
+                } else if (line) {
+                    directorReadinessMap = JSON.parse(line.slice(9));
+                } else {
+                    return;
+                }
                 let matchedDone = 0;
                 if (!state.directorCrossOffs) state.directorCrossOffs = {};
                 Object.keys(directorReadinessMap).forEach(function(sk) {
