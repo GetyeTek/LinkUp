@@ -47,26 +47,44 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 1rem 1.5rem;
+    gap: 8px;
+    padding: 0.85rem 0.9rem;
     background: transparent;
     border-bottom: none;
     z-index: 20;
     pointer-events: none; /* Let scroll pass through empty areas */
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow: hidden;
 }
 
 .athena-header > * {
     pointer-events: auto; /* Re-enable clicks on header buttons */
 }
 
+.athena-header > div:last-child {
+    flex-shrink: 0;
+}
+
 .athena-brand {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 9px;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+}
+
+.athena-brand img,
+.athena-brand .athena-orb,
+.athena-brand button {
+    flex-shrink: 0;
 }
 
 .athena-orb {
     width: 32px;
     height: 32px;
+    flex-shrink: 0;
     border-radius: 50%;
     background: radial-gradient(circle at 30% 30%, #42d7b8, #1a9c8b);
     box-shadow: 0 0 15px rgba(66, 215, 184, 0.4), inset 0 0 8px rgba(255,255,255,0.4);
@@ -79,11 +97,16 @@
 
 .athena-title {
     font-family: 'Newsreader', serif;
-    font-size: 1.25rem;
+    font-size: 1.08rem;
     font-weight: 500;
     letter-spacing: -0.2px;
     color: var(--text-primary-dark);
     text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+    min-width: 0;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .athena-close {
@@ -954,21 +977,21 @@
 }
 
 .chat-node.user .athena-bubble {
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: var(--text-primary-dark, #f1f5f9);
+    background: #1a2a2e;
+    border: 1px solid rgba(66, 215, 184, 0.26);
+    color: #eef4f6;
     font-weight: 400;
     border-radius: 20px 20px 6px 20px;
     align-self: flex-end;
     max-width: 85%;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.26);
 }
 
 .theme-light .chat-node.user .athena-bubble {
-    background: rgba(15, 23, 42, 0.065);
-    border: 1px solid rgba(15, 23, 42, 0.09);
+    background: #e6f4f1;
+    border: 1px solid rgba(13, 148, 136, 0.22);
     color: #0f172a;
-    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
 }
 
 /* Typing Indicator */
