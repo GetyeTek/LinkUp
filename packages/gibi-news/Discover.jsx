@@ -749,7 +749,7 @@ const Discover = () => {
         const dur = formatDuration(item.duration_seconds);
         const courseLabel = String(item.course_code || '').replace(/_/g, ' ');
         const sub = cleanSubtitle(item);
-        const icon = isMicro ? 'fa-film' : isAudio ? 'fa-headphones' : 'fa-layer-group';
+        const icon = isMicro ? 'fa-film' : isAudio ? 'fa-video' : 'fa-layer-group';
         const tone = isMicro ? 'teal' : isAudio ? 'sky' : 'coral';
         const typeLabel = isMicro ? 'Episode' : isAudio ? 'Deep Dive' : 'Flashcards';
 
@@ -767,7 +767,7 @@ const Discover = () => {
                         ) : (
                             <i className={`fas ${icon} dv-lesson-fallback-ico`}></i>
                         )}
-                        <span className="dv-play-orb"><i className={`fas ${isAudio ? 'fa-headphones' : 'fa-play'}`}></i></span>
+                        <span className="dv-play-orb"><i className="fas fa-play"></i></span>
                         {dur && <span className="dv-dur-pill">{dur}</span>}
                         {pct > 0 && (
                             <div className="dv-prog-line"><span style={{ width: `${pct}%` }}></span></div>
