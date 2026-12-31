@@ -27,7 +27,7 @@ const sanitizeCard = (c) => ({
     backHtml: c.backHtml || DOMPurify.sanitize(c.back || '')
 });
 
-const FlashcardArena = ({ deck, initialCards = [], onClose }) => {
+const FlashcardArena = ({ deck, initialCards = [], onClose, sectionMode = false, onSessionComplete = null }) => {
     const { user: userProfile, t } = usePlatform();
     const isProUser = Boolean(userProfile?.is_pro);
     const isVault = deck?.course_code === 'VAULT';
@@ -35,16 +35,17 @@ const FlashcardArena = ({ deck, initialCards = [], onClose }) => {
     const [selectedChapter, setSelectedChapter] = useState(null);
     const [cards, setCards] = useState(() => (initialCards || []).map(sanitizeCard));
     const [loadingCards, setLoadingCards] = useState(false);
-    const [loadingChapters, setLoadingChapters] = useState(!isVault);
+    const [loadingChapters, setLoadingChapters] = useState(!isVault && !sectionMode);
 
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isFlipped, setIsFlipped] = useState(false);
     const [stats, setStats] = useState({ hard: 0, good: 0, easy: 0 });
     const [isCompleted, setIsCompleted] = useState(false);
 
-    // In-memory session cache & atomic review batch buffer
+    // In-memory session cache, first-try mastery tracker & atomic review batch buffer
     const cardCacheRef = useRef({});
     const batchQueueRef = useRef([]);
+    const firstTryRatingsRef = useRef({});
 
     // Atomically flush queued reviews to Supabase
     const flushBatchQueue = useCallback(async () => {
@@ -129,8 +130,26 @@ const FlashcardArena = ({ deck, initialCards = [], onClose }) => {
         }
     }, [deck?.course_code, deck?.title, isVault, flushBatchQueue]);
 
+    // Sync section cards when launched from Chapter Quest
+    useEffect(() => {
+        if (!sectionMode) return;
+        const prepared = (initialCards || []).map(sanitizeCard);
+        setCards(prepared);
+        setCurrentIndex(0);
+        setIsFlipped(false);
+        setIsCompleted(false);
+        setStats({ hard: 0, good: 0, easy: 0 });
+        firstTryRatingsRef.current = {};
+        setLoadingChapters(false);
+        setLoadingCards(false);
+    }, [sectionMode, deck?.section_key]);
+
     // Initial Chapter Discovery & Persistence Retrieval
     useEffect(() => {
+        if (sectionMode) {
+            setLoadingChapters(false);
+            return;
+        }
         if (isVault) {
             setLoadingChapters(false);
             loadChapterCards(null);
@@ -191,7 +210,7 @@ const FlashcardArena = ({ deck, initialCards = [], onClose }) => {
         };
 
         resolveChapters();
-    }, [deck?.course_code, isVault, loadChapterCards]);
+    }, [deck?.course_code, isVault, sectionMode, loadChapterCards]);
 
     const handleSelectChapter = (chapter) => {
         const chapterTitle = typeof chapter === 'string' ? chapter : chapter.title;
@@ -222,6 +241,11 @@ const FlashcardArena = ({ deck, initialCards = [], onClose }) => {
         if (!currentCard || loadingCards) return;
         setStats(prev => ({ ...prev, [difficulty]: prev[difficulty] + 1 }));
         try { navigator.vibrate?.(12); } catch (e) {}
+
+        // Track first-try rating per unique card for true mastery scoring (retrying a Hard card won't inflate score)
+        if (currentCard?.id && !firstTryRatingsRef.current[currentCard.id]) {
+            firstTryRatingsRef.current[currentCard.id] = difficulty;
+        }
 
         // 1. Buffer review in batch queue (0ms main-thread cost)
         if (currentCard?.id) {
@@ -254,6 +278,23 @@ const FlashcardArena = ({ deck, initialCards = [], onClose }) => {
         } else {
             setIsCompleted(true);
             flushBatchQueue();
+            if (onSessionComplete) {
+                const entries = Object.values(firstTryRatingsRef.current);
+                const totalUnique = entries.length || (sectionMode ? initialCards.length : cards.length);
+                const easyCount = entries.filter(r => r === 'easy').length;
+                const goodCount = entries.filter(r => r === 'good').length;
+                const hardCount = entries.filter(r => r === 'hard').length;
+                const weightedPoints = easyCount + goodCount + (hardCount * 0.5);
+                const scorePct = totalUnique > 0 ? Math.round((weightedPoints / totalUnique) * 100) : 0;
+                onSessionComplete({
+                    totalUnique,
+                    easyCount,
+                    goodCount,
+                    hardCount,
+                    scorePct,
+                    ratings: { ...firstTryRatingsRef.current }
+                });
+            }
         }
     };
 
@@ -279,7 +320,7 @@ const FlashcardArena = ({ deck, initialCards = [], onClose }) => {
 
                     {/* Horizontal Chapter Selector Pill Strip */}
                     {/* Horizontal Chapter Selector Pill Strip */}
-                    {!isVault && chapters.length > 0 && (
+                    {!isVault && !sectionMode && chapters.length > 0 && (
                         <nav className="fca-chapter-strip">
                             {chapters.map((ch) => {
                                 const isLocked = ch.is_pro_gated && !isProUser;
@@ -405,6 +446,10 @@ const FlashcardArena = ({ deck, initialCards = [], onClose }) => {
                     </div>
 
                     <button className="fca-btn-finish" onClick={() => {
+                        firstTryRatingsRef.current = {};
+                        if (sectionMode) {
+                            setCards((initialCards || []).map(sanitizeCard));
+                        }
                         setIsCompleted(false);
                         setCurrentIndex(0);
                         setStats({ hard: 0, good: 0, easy: 0 });
