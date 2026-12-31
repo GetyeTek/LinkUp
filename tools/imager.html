@@ -1411,31 +1411,57 @@
             if (window.Omni) return;
             const callbacks = new Map();
 
+            const RPC_TIMEOUTS = {
+                studioCreateSession: 180000,
+                studioCreateSessionWithOpts: 180000,
+                studioConfigureSession: 120000,
+                studioNewChatSession: 120000,
+                studioSendSessionTurn: 480000
+            };
+
+            function clearRpcTimer(cb) {
+                if (cb && cb.timer) { clearTimeout(cb.timer); cb.timer = null; }
+            }
+
+            function armRpcTimer(id, cb) {
+                if (!cb || !cb.timeoutMs) return;
+                clearRpcTimer(cb);
+                cb.timer = setTimeout(function() {
+                    const active = callbacks.get(id);
+                    if (!active) return;
+                    callbacks.delete(id);
+                    active.reject(new Error('Watchdog timeout: ' + active.method + ' stalled for ' + Math.round(active.timeoutMs / 1000) + 's'));
+                }, cb.timeoutMs);
+            }
+
             window.__omniRpcResolve = function(id, data) {
                 const cb = callbacks.get(id);
-                if (cb) { callbacks.delete(id); cb.resolve(data); }
+                if (cb) { clearRpcTimer(cb); callbacks.delete(id); cb.resolve(data); }
             };
 
             window.__omniRpcReject = function(id, errorMsg) {
                 const cb = callbacks.get(id);
-                if (cb) { callbacks.delete(id); cb.reject(new Error(errorMsg)); }
+                if (cb) { clearRpcTimer(cb); callbacks.delete(id); cb.reject(new Error(errorMsg)); }
             };
 
             window.__omniRpcProgress = function(id, data) {
                 const cb = callbacks.get(id);
-                if (cb && typeof cb.onProgress === 'function') {
-                    if (data && data.__isDelta) {
-                        if (data.dt) cb.thoughtsAcc += data.dt;
-                        if (data.do) cb.outputAcc += data.do;
-                        cb.onProgress({
-                            thoughts: cb.thoughtsAcc,
-                            output: cb.outputAcc,
-                            deltaThoughts: data.dt || '',
-                            deltaOutput: data.do || '',
-                            isFirst: !!data.isFirst
-                        });
-                    } else {
-                        cb.onProgress(data);
+                if (cb) {
+                    armRpcTimer(id, cb);
+                    if (typeof cb.onProgress === 'function') {
+                        if (data && data.__isDelta) {
+                            if (data.dt) cb.thoughtsAcc += data.dt;
+                            if (data.do) cb.outputAcc += data.do;
+                            cb.onProgress({
+                                thoughts: cb.thoughtsAcc,
+                                output: cb.outputAcc,
+                                deltaThoughts: data.dt || '',
+                                deltaOutput: data.do || '',
+                                isFirst: !!data.isFirst
+                            });
+                        } else {
+                            cb.onProgress(data);
+                        }
                     }
                 }
             };
@@ -1457,10 +1483,13 @@
                         return reject(new Error("OmniStudioLabBridge is not attached to this tab"));
                     }
                     const id = 'call_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
-                    callbacks.set(id, { resolve, reject, onProgress, onInput, thoughtsAcc: '', outputAcc: '' });
+                    const entry = { resolve, reject, onProgress, onInput, thoughtsAcc: '', outputAcc: '', method: method, timeoutMs: RPC_TIMEOUTS[method] || 0, timer: null };
+                    callbacks.set(id, entry);
+                    armRpcTimer(id, entry);
                     try {
                         window.__OmniStudioLabBridge[method](id, ...(args || []));
                     } catch(e) {
+                        clearRpcTimer(entry);
                         callbacks.delete(id);
                         reject(e);
                     }
@@ -1476,7 +1505,7 @@
                         opts = opts || {};
                         var profile = opts.profile || opts.profileId || 'default';
                         var model = opts.model || '';
-                        var bootPromise = (opts.temporaryChat !== undefined && window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.studioCreateSessionWithOpts)
+                        var bootPromise = (window.__OmniStudioLabBridge && window.__OmniStudioLabBridge.studioCreateSessionWithOpts)
                             ? rpcCall('studioCreateSessionWithOpts', [JSON.stringify(opts)])
                             : rpcCall('studioCreateSession', [profile, model]);
                         return bootPromise.then(function(res) {
@@ -1566,7 +1595,35 @@
         let profileRotationIdx = 0;
         let totalImagesSavedCount = 0;
         let totalBytesSaved = 0;
-        const sessionThumbnails = {}; // itemKey -> dataUrl (for live preview in Matrix)
+        const sessionThumbnails = {}; // itemKey -> downscaled preview dataUrl (LRU-capped)
+        const sessionThumbnailKeys = [];
+        const MAX_SESSION_THUMBNAILS = 20;
+
+        async function storeSessionThumbnail(key, fullDataUrl) {
+            if (!key || !fullDataUrl) return;
+            let thumbUrl = '';
+            try {
+                if (typeof compressImageDataUrl === 'function') {
+                    const mini = await compressImageDataUrl(fullDataUrl, 'jpeg', 68, 480);
+                    thumbUrl = mini.dataUrl || '';
+                }
+            } catch(_) {}
+            if (!thumbUrl) return;
+            const prevIdx = sessionThumbnailKeys.indexOf(key);
+            if (prevIdx !== -1) sessionThumbnailKeys.splice(prevIdx, 1);
+            sessionThumbnails[key] = thumbUrl;
+            sessionThumbnailKeys.push(key);
+            while (sessionThumbnailKeys.length > MAX_SESSION_THUMBNAILS) {
+                const oldest = sessionThumbnailKeys.shift();
+                delete sessionThumbnails[oldest];
+            }
+        }
+
+        function clearWorkerPreviewMemory() {
+            Object.keys(workerStreams).forEach(function(k) {
+                if (workerStreams[k]) workerStreams[k].dataUrl = '';
+            });
+        }
 
         // 1. Dual-Layer State Persistence Engine
         const DEFAULT_BOUNDS_SYS_PROMPT = [
@@ -2110,6 +2167,7 @@
         let pendingDiskLogs = [];
 
         function flushDiskLogs() {
+            try { localStorage.setItem(LOGS_STORAGE_KEY, JSON.stringify(persistentLogLines.slice(-260))); } catch(_) {}
             if (pendingDiskLogs.length === 0 || !window.Omni || !Omni.fs) return;
             const toWrite = pendingDiskLogs.join('\n') + '\n';
             pendingDiskLogs = [];
@@ -2144,17 +2202,21 @@
             color = color || 'text-green-400';
             const now = new Date();
             const timeStr = now.toLocaleTimeString();
-            const dateStr = now.toISOString().slice(0, 10);
+            const dateStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
             const prefix = worker ? '[' + worker + '] ' : '';
-            const safeMsg = escapeHtml(msg);
-            const htmlLine = '<div class="' + color + '">[' + timeStr + '] ' + escapeHtml(prefix) + safeMsg + '</div>';
-            terminalEl.innerHTML += htmlLine;
+            const lineText = '[' + timeStr + '] ' + prefix + msg;
+            const div = document.createElement('div');
+            div.className = color;
+            div.textContent = lineText;
+            terminalEl.appendChild(div);
+            while (terminalEl.childNodes.length > 300) {
+                terminalEl.removeChild(terminalEl.firstChild);
+            }
 
+            const htmlLine = '<div class="' + color + '">' + escapeHtml(lineText) + '</div>';
             const plainLine = '[' + dateStr + ' ' + timeStr + '] ' + prefix + msg;
             persistentLogLines.push({ html: htmlLine, plain: plainLine });
             if (persistentLogLines.length > 450) persistentLogLines.shift();
-
-            try { localStorage.setItem(LOGS_STORAGE_KEY, JSON.stringify(persistentLogLines.slice(-260))); } catch(_) {}
 
             pendingDiskLogs.push(plainLine);
             if (diskLogFlushTimeout) clearTimeout(diskLogFlushTimeout);
@@ -2479,8 +2541,13 @@
                 const h = profileHealthMap[p.id] || {};
                 const isVerifyLocked = !!h.needsVerification || sessionVerifyLockedProfiles.has(p.id);
                 const imgQ = quotaBucket[p.id];
-                const isImgQuotaDead = !!(imgQ && imgQ.primaryDead && (!sec || imgQ.secondaryDead)) || (textLikeMode && !!h.isQuotaExhausted);
-                const isImgPrimaryDead = !!(imgQ && imgQ.primaryDead && sec && !imgQ.secondaryDead) && !isImgQuotaDead;
+                const remoteTextDead = textLikeMode && !!h.isQuotaExhausted;
+                const localPrimaryDead = !!(imgQ && imgQ.primaryDead);
+                const localSecondaryDead = !!(imgQ && imgQ.secondaryDead);
+                const isImgQuotaDead = sec
+                    ? (localSecondaryDead && (localPrimaryDead || remoteTextDead))
+                    : (localPrimaryDead || remoteTextDead);
+                const isImgPrimaryDead = !!(sec && (localPrimaryDead || remoteTextDead) && !localSecondaryDead) && !isImgQuotaDead;
                 const hasTextQuotaOnly = !textLikeMode && !!h.isQuotaExhausted && !isImgQuotaDead;
                 const todayCount = h.promptsSentToday || 0;
                 const nowMs = Date.now();
@@ -4243,7 +4310,7 @@
                 await Omni.fs.write(tmpMetaPath, JSON.stringify(metaPayload));
 
                 const pyCode = [
-                    'import os, json, base64, zipfile',
+                    'import os, json, base64, shutil, zipfile',
                     'from datetime import datetime, timezone',
                     'meta_path = ' + JSON.stringify(tmpMetaPath),
                     'with open(meta_path, "r", encoding="utf-8") as f:',
@@ -4258,38 +4325,43 @@
                     'if "," in raw_b64:',
                     '    raw_b64 = raw_b64.split(",", 1)[1]',
                     'img_bytes = base64.b64decode(raw_b64)',
+                    'del raw_b64',
                     'if loose_dir:',
                     '    os.makedirs(loose_dir, exist_ok=True)',
                     '    with open(os.path.join(loose_dir, archive_file), "wb") as lf:',
                     '        lf.write(img_bytes)',
                     'manifest = {"course_code": meta["section_record"]["course_code"], "updated_at": "", "total_images": 0, "sections": [], "images": []}',
                     'tmp_zip = zip_path + ".tmp"',
-                    'existing_entries = []',
-                    'if os.path.exists(zip_path):',
-                    '    with zipfile.ZipFile(zip_path, "r") as zin:',
-                    '        for info in zin.infolist():',
-                    '            if info.filename == "manifest.json":',
-                    '                try:',
-                    '                    manifest = json.loads(zin.read(info.filename).decode("utf-8"))',
-                    '                except Exception:',
-                    '                    pass',
-                    '            elif info.filename != archive_file:',
-                    '                existing_entries.append((info.filename, zin.read(info.filename)))',
-                    'sections = [s for s in manifest.get("sections", []) if s.get("job_key") != meta["section_record"]["job_key"]]',
-                    'sections.append(meta["section_record"])',
-                    'img_rec = meta["image_record"]',
-                    'img_rec["size_bytes"] = len(img_bytes)',
-                    'images = [im for im in manifest.get("images", []) if im.get("archive_file") != archive_file]',
-                    'images.append(img_rec)',
-                    'manifest["course_code"] = meta["section_record"]["course_code"]',
-                    'manifest["updated_at"] = datetime.now(timezone.utc).isoformat()',
-                    'manifest["total_images"] = len(images)',
-                    'manifest["sections"] = sections',
-                    'manifest["images"] = images',
+                    'img_exts = (".jpg", ".jpeg", ".png", ".webp", ".gif")',
+                    'img_size = len(img_bytes)',
                     'with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zout:',
-                    '    for fname, data in existing_entries:',
-                    '        zout.writestr(fname, data)',
+                    '    if os.path.exists(zip_path):',
+                    '        with zipfile.ZipFile(zip_path, "r") as zin:',
+                    '            for info in zin.infolist():',
+                    '                if info.filename == "manifest.json":',
+                    '                    try:',
+                    '                        manifest = json.loads(zin.read(info.filename).decode("utf-8"))',
+                    '                    except Exception:',
+                    '                        pass',
+                    '                elif info.filename != archive_file:',
+                    '                    out_info = zipfile.ZipInfo(info.filename, date_time=info.date_time)',
+                    '                    out_info.compress_type = zipfile.ZIP_STORED if info.filename.lower().endswith(img_exts) else info.compress_type',
+                    '                    out_info.external_attr = info.external_attr',
+                    '                    with zin.open(info, "r") as src_f, zout.open(out_info, "w") as dst_f:',
+                    '                        shutil.copyfileobj(src_f, dst_f, 262144)',
                     '    zout.writestr(archive_file, img_bytes, compress_type=zipfile.ZIP_STORED)',
+                    '    del img_bytes',
+                    '    sections = [s for s in manifest.get("sections", []) if s.get("job_key") != meta["section_record"]["job_key"]]',
+                    '    sections.append(meta["section_record"])',
+                    '    img_rec = meta["image_record"]',
+                    '    img_rec["size_bytes"] = img_size',
+                    '    images = [im for im in manifest.get("images", []) if im.get("archive_file") != archive_file]',
+                    '    images.append(img_rec)',
+                    '    manifest["course_code"] = meta["section_record"]["course_code"]',
+                    '    manifest["updated_at"] = datetime.now(timezone.utc).isoformat()',
+                    '    manifest["total_images"] = len(images)',
+                    '    manifest["sections"] = sections',
+                    '    manifest["images"] = images',
                     '    zout.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False).encode("utf-8"))',
                     'os.replace(tmp_zip, zip_path)',
                     'for p in (b64_path, meta_path):',
@@ -4297,7 +4369,7 @@
                     '        os.remove(p)',
                     '    except Exception:',
                     '        pass',
-                    'print("ZIP_OK:" + json.dumps({"archiveFile": archive_file, "sizeBytes": len(img_bytes), "totalImages": len(images), "zipPath": zip_path}))'
+                    'print("ZIP_OK:" + json.dumps({"archiveFile": archive_file, "sizeBytes": img_size, "totalImages": len(images), "zipPath": zip_path}))'
                 ].join('\n');
 
                 const pyOut = await runPythonCapture(pyCode);
@@ -4492,11 +4564,18 @@
                     session = null;
                     warmMap[profileId] = null;
                 }
+                const secImgModel = (state.secondaryModel || '').trim();
+                const isImgFallback = !!secImgModel && modelToUse === secImgModel;
                 if (!session) {
                     log(profileName, (reasonLabel ? (reasonLabel + ': ') : '') + 'Booting session (' + modelToUse + ')...', 'text-cyan-300');
                     session = await Omni.studio.createSession({
                         profile: profileId,
                         model: modelToUse,
+                        quotaType: 'IMAGE',
+                        outputFormat: state.outputFormat || 'Images only',
+                        aspectRatio: state.aspectRatio || '4:3',
+                        resolution: state.resolution || '1K',
+                        allowQuotaFallback: isImgFallback,
                         temporaryChat: state.tempChat === true
                     });
                     if (state.preserveSession) {
@@ -4512,6 +4591,11 @@
                         session = await Omni.studio.createSession({
                             profile: profileId,
                             model: modelToUse,
+                            quotaType: 'IMAGE',
+                            outputFormat: state.outputFormat || 'Images only',
+                            aspectRatio: state.aspectRatio || '4:3',
+                            resolution: state.resolution || '1K',
+                            allowQuotaFallback: isImgFallback,
                             temporaryChat: state.tempChat === true
                         });
                         if (state.preserveSession) warmMap[profileId] = session;
@@ -4579,7 +4663,9 @@
                         profileName: profileName
                     });
 
-                    sessionThumbnails[getJobStateKey(job) + '::' + item.key] = primaryImg.dataUrl;
+                    const thumbKey = getJobStateKey(job) + '::' + item.key;
+                    await storeSessionThumbnail(thumbKey, primaryImg.dataUrl);
+                    workerStreams[slotIdx].dataUrl = sessionThumbnails[thumbKey] || '';
                     totalImagesSavedCount++;
                     totalBytesSaved += (zipInfo.sizeBytes || 0);
                     document.getElementById('stat-imgs-saved').innerText =
@@ -4862,6 +4948,44 @@
             await Promise.all(runners);
         }
 
+        let autoPipelineHoldLock = false;
+        let powerGuardsHeld = false;
+
+        async function acquireFactoryPowerGuards(tag, dimMsg) {
+            if (!powerGuardsHeld) {
+                try {
+                    if (window.Omni && window.Omni.wakeLock) {
+                        await Omni.wakeLock.acquire(tag || 'Omni_Factory');
+                        log(null, '🛡️ Hardware WakeLock engaged.', 'text-emerald-400');
+                    }
+                } catch(_) {}
+                if (state.keepScreenAwake !== false) {
+                    try {
+                        if (window.Omni && Omni.screen) {
+                            await Omni.screen.keepAwake(true);
+                            log(null, '☀️ Keep-Screen-Awake engaged.', 'text-sky-300');
+                        }
+                    } catch(_) {}
+                }
+                powerGuardsHeld = true;
+            }
+            if (state.nightDimmer) {
+                await activateNightDimmer(dimMsg || 'Night Shift running...');
+            }
+        }
+
+        async function releaseFactoryPowerGuards(force) {
+            if (!force && autoPipelineHoldLock && !isAborted) return;
+            await deactivateNightDimmer();
+            try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(false); } catch(_) {}
+            try {
+                if (window.Omni && window.Omni.wakeLock) {
+                    await Omni.wakeLock.release();
+                    log(null, '🛡️ WakeLock released.', 'text-gray-400');
+                }
+            } catch(_) {}
+            powerGuardsHeld = false;
+        }
         async function launchImageFactory(customTargetJobs, customRunLabel) {
             if (isFactoryRunning) return;
 
@@ -4928,24 +5052,10 @@
             setFactoryStatus('Image Factory Running', 'bg-emerald-900 text-emerald-300 border-emerald-700');
             log(null, '🚀 IMAGE FACTORY LAUNCHED' + (customRunLabel ? (' [' + customRunLabel + ']') : '') + '! Processing ' + targetJobs.length + ' script(s) @ concurrency ' + (state.concurrencyLimit || 1) + '...', 'text-sky-300 font-bold');
 
-            try {
-                if (window.Omni && window.Omni.wakeLock) {
-                    await Omni.wakeLock.acquire('Omni_ImageFactory');
-                    log(null, '🛡️ Hardware WakeLock engaged.', 'text-emerald-400');
-                }
-            } catch(_) {}
-
-            if (state.keepScreenAwake !== false) {
-                try {
-                    if (window.Omni && Omni.screen) {
-                        await Omni.screen.keepAwake(true);
-                        log(null, '☀️ Keep-Screen-Awake engaged.', 'text-sky-300');
-                    }
-                } catch(_) {}
+            if (state.autoPipeline && !customTargetJobs) {
+                autoPipelineHoldLock = true;
             }
-            if (state.nightDimmer) {
-                await activateNightDimmer('Starting Image Factory Night Shift...');
-            }
+            await acquireFactoryPowerGuards('Omni_ImageFactory', 'Starting Image Factory Night Shift...');
 
             const warmWorkerSessions = {};
 
@@ -4967,14 +5077,8 @@
                 for (const s of Object.values(warmWorkerSessions)) {
                     if (s) { try { await s.close(); } catch(_) {} }
                 }
-                await deactivateNightDimmer();
-                try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(false); } catch(_) {}
-                try {
-                    if (window.Omni && window.Omni.wakeLock) {
-                        await Omni.wakeLock.release();
-                        log(null, '🛡️ WakeLock released.', 'text-gray-400');
-                    }
-                } catch(_) {}
+                clearWorkerPreviewMemory();
+                await releaseFactoryPowerGuards(false);
 
                 isFactoryRunning = false;
                 btnMasterLaunch.classList.remove('hidden');
@@ -4982,33 +5086,46 @@
                 document.getElementById('stat-active-workers').innerText = '0 Active';
             }
 
-            await runAutoPipeline(targetJobs);
+            if (state.autoPipeline && !customTargetJobs) {
+                await runAutoPipeline(targetJobs);
+            }
         }
 
-        // 9B. Auto-Pipeline: Bounds → Director → Publish
+        // 9B. Auto-Pipeline: Bounds → Director → Publish (single continuous power lock)
         async function runAutoPipeline(jobs) {
-            if (!state.autoPipeline || isAborted || jobs.length === 0) return;
-            const stages = [
-                { name: 'Bounds', run: launchBoundsFactory,
-                  sync: () => syncBoundsResultsFromDisk(true),
-                  ready: j => !isJobBoundsDone(j) && getJobZipReadiness(j).isFull },
-                { name: 'Director', run: launchDirectorFactory,
-                  sync: () => scanDirectorAssets(true),
-                  ready: j => !isJobDirectorDone(j) && getDirectorReadiness(j).isReady },
-                { name: 'Publish', run: launchPublishFactory,
-                  sync: async () => { await scanDirectorAssets(true); await syncPublishStatusFromSupabase(true); },
-                  ready: j => !isJobPublishDone(j) && getPublishReadiness(j).isReady }
-            ];
-            for (const stage of stages) {
-                if (isAborted) break;
-                await stage.sync();
-                const next = jobs.filter(stage.ready);
-                if (next.length === 0) {
-                    log(null, '🔁 Auto-Pipeline: nothing ready for ' + stage.name + ', moving on.', 'text-gray-400');
-                    continue;
+            if (!state.autoPipeline || isAborted || jobs.length === 0) {
+                autoPipelineHoldLock = false;
+                await releaseFactoryPowerGuards(true);
+                return;
+            }
+            autoPipelineHoldLock = true;
+            await acquireFactoryPowerGuards('Omni_AutoPipeline', 'Auto-Pipeline Night Shift active...');
+            try {
+                const stages = [
+                    { name: 'Bounds', run: launchBoundsFactory,
+                      sync: () => syncBoundsResultsFromDisk(true),
+                      ready: j => !isJobBoundsDone(j) && getJobZipReadiness(j).isFull },
+                    { name: 'Director', run: launchDirectorFactory,
+                      sync: () => scanDirectorAssets(true),
+                      ready: j => !isJobDirectorDone(j) && getDirectorReadiness(j).isReady },
+                    { name: 'Publish', run: launchPublishFactory,
+                      sync: async () => { await scanDirectorAssets(true); await syncPublishStatusFromSupabase(true); },
+                      ready: j => !isJobPublishDone(j) && getPublishReadiness(j).isReady }
+                ];
+                for (const stage of stages) {
+                    if (isAborted) break;
+                    await stage.sync();
+                    const next = jobs.filter(stage.ready);
+                    if (next.length === 0) {
+                        log(null, '🔁 Auto-Pipeline: nothing ready for ' + stage.name + ', moving on.', 'text-gray-400');
+                        continue;
+                    }
+                    log(null, '🔁 Auto-Pipeline → ' + stage.name + ' (' + next.length + ' script(s))', 'text-emerald-300 font-bold');
+                    await stage.run(next, 'Auto-Pipeline');
                 }
-                log(null, '🔁 Auto-Pipeline → ' + stage.name + ' (' + next.length + ' script(s))', 'text-emerald-300 font-bold');
-                await stage.run(next, 'Auto-Pipeline');
+            } finally {
+                autoPipelineHoldLock = false;
+                await releaseFactoryPowerGuards(true);
             }
         }
 
@@ -5372,8 +5489,10 @@
         function getActiveBoundsModelForProfile(profileId) {
             ensureDailyTextQuotaFresh();
             const m = state.textQuotaState.exhaustedProfiles[profileId];
+            const h = profileHealthMap[profileId];
             const sec = (state.boundsSecondaryModel || '').trim();
-            if (m && m.primaryDead && sec && !m.secondaryDead) return sec;
+            const primaryDead = !!(m && m.primaryDead) || !!(h && h.isQuotaExhausted);
+            if (primaryDead && sec && !(m && m.secondaryDead)) return sec;
             return (state.boundsModel || 'Gemini 2.5 Flash').trim();
         }
 
@@ -5404,10 +5523,11 @@
             ensureDailyTextQuotaFresh();
             if (sessionVerifyLockedProfiles.has(profileId)) return false;
             const h = profileHealthMap[profileId];
-            if (h && (h.needsVerification || h.isQuotaExhausted)) return false;
+            if (h && h.needsVerification) return false;
             const m = state.textQuotaState.exhaustedProfiles[profileId];
             const sec = (state.boundsSecondaryModel || '').trim();
-            if (m && m.primaryDead && (!sec || m.secondaryDead)) return false;
+            const primaryDead = !!(m && m.primaryDead) || !!(h && h.isQuotaExhausted);
+            if (primaryDead && (!sec || !!(m && m.secondaryDead))) return false;
             return true;
         }
 
@@ -5964,9 +6084,12 @@
                             warmMap[profileId] = null;
                         }
                         if (!session) {
+                            const secBnd = (state.boundsSecondaryModel || '').trim();
                             session = await Omni.studio.createSession({
                                 profile: profileId,
                                 model: activeModel,
+                                quotaType: 'TEXT',
+                                allowQuotaFallback: !!secBnd && activeModel === secBnd,
                                 temporaryChat: state.boundsTempChat === true
                             });
                             if (state.preserveSession) warmMap[profileId] = session;
@@ -6141,9 +6264,7 @@
             setFactoryStatus('Bounds Factory Running', 'bg-indigo-900 text-indigo-200 border-indigo-600');
             log(null, '📐 BOUNDS FACTORY LAUNCHED' + (customRunLabel ? (' [' + customRunLabel + ']') : '') + ': ' + readyJobs.length + ' complete script(s)...', 'text-indigo-300 font-bold');
 
-            try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.acquire('Omni_BoundsFactory'); } catch(_) {}
-            if (state.keepScreenAwake !== false) { try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(true); } catch(_) {} }
-            if (state.nightDimmer) await activateNightDimmer('Starting Bounds Factory Night Shift...');
+            await acquireFactoryPowerGuards('Omni_BoundsFactory', 'Starting Bounds Factory Night Shift...');
 
             const warmWorkerSessions = {};
             const queue = readyJobs.slice();
@@ -6262,9 +6383,8 @@
                 for (const s of Object.values(warmWorkerSessions)) {
                     if (s) { try { await s.close(); } catch(_) {} }
                 }
-                await deactivateNightDimmer();
-                try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(false); } catch(_) {}
-                try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.release(); } catch(_) {}
+                clearWorkerPreviewMemory();
+                await releaseFactoryPowerGuards(false);
 
                 isFactoryRunning = false;
                 btnMasterLaunch.classList.remove('hidden');
@@ -6658,8 +6778,10 @@
         function getActiveDirectorModelForProfile(profileId) {
             ensureDailyDirectorQuotaFresh();
             const m = state.directorQuotaState.exhaustedProfiles[profileId];
+            const h = profileHealthMap[profileId];
             const sec = (state.directorSecondaryModel || '').trim();
-            if (m && m.primaryDead && sec && !m.secondaryDead) return sec;
+            const primaryDead = !!(m && m.primaryDead) || !!(h && h.isQuotaExhausted);
+            if (primaryDead && sec && !(m && m.secondaryDead)) return sec;
             return (state.directorModel || 'Gemini 2.5 Pro').trim();
         }
 
@@ -6685,10 +6807,11 @@
             ensureDailyDirectorQuotaFresh();
             if (sessionVerifyLockedProfiles.has(profileId)) return false;
             const h = profileHealthMap[profileId];
-            if (h && (h.needsVerification || h.isQuotaExhausted)) return false;
+            if (h && h.needsVerification) return false;
             const m = state.directorQuotaState.exhaustedProfiles[profileId];
             const sec = (state.directorSecondaryModel || '').trim();
-            if (m && m.primaryDead && (!sec || m.secondaryDead)) return false;
+            const primaryDead = !!(m && m.primaryDead) || !!(h && h.isQuotaExhausted);
+            if (primaryDead && (!sec || !!(m && m.secondaryDead))) return false;
             return true;
         }
 
@@ -6967,7 +7090,14 @@
                 try {
                     if (attempts > 1 && session) { try { await session.close(); } catch(_) {} session = null; warmMap[profileId] = null; }
                     if (!session) {
-                        session = await Omni.studio.createSession({ profile: profileId, model: activeModel, temporaryChat: state.directorTempChat === true });
+                        const secDir = (state.directorSecondaryModel || '').trim();
+                        session = await Omni.studio.createSession({
+                            profile: profileId,
+                            model: activeModel,
+                            quotaType: 'TEXT',
+                            allowQuotaFallback: !!secDir && activeModel === secDir,
+                            temporaryChat: state.directorTempChat === true
+                        });
                         if (state.preserveSession) warmMap[profileId] = session;
                     } else {
                         await session.newChat();
@@ -7106,9 +7236,7 @@
             setFactoryStatus('Director Running', 'bg-emerald-900 text-emerald-200 border-emerald-600');
             log(null, '🎬 DIRECTOR FACTORY LAUNCHED' + (customRunLabel ? (' [' + customRunLabel + ']') : '') + ': ' + readyJobs.length + ' script(s)...', 'text-emerald-300 font-bold');
 
-            try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.acquire('Omni_DirectorFactory'); } catch(_) {}
-            if (state.keepScreenAwake !== false) { try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(true); } catch(_) {} }
-            if (state.nightDimmer) await activateNightDimmer('Starting Director Night Shift...');
+            await acquireFactoryPowerGuards('Omni_DirectorFactory', 'Starting Director Night Shift...');
 
             const warmWorkerSessions = {};
             const queue = readyJobs.slice();
@@ -7190,9 +7318,8 @@
                 }
             } finally {
                 for (const s of Object.values(warmWorkerSessions)) { if (s) { try { await s.close(); } catch(_) {} } }
-                await deactivateNightDimmer();
-                try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(false); } catch(_) {}
-                try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.release(); } catch(_) {}
+                clearWorkerPreviewMemory();
+                await releaseFactoryPowerGuards(false);
                 isFactoryRunning = false;
                 btnMasterLaunch.classList.remove('hidden');
                 btnEmergencyAbort.classList.add('hidden');
@@ -7577,7 +7704,14 @@ try {
 
                             let session = warmWorkerSessions[profile.id] || null;
                             if (!session) {
-                                session = await Omni.studio.createSession({ profile: profile.id, model: activeModel, temporaryChat: true });
+                                const secMeta = (state.directorSecondaryModel || '').trim();
+                                session = await Omni.studio.createSession({
+                                    profile: profile.id,
+                                    model: activeModel,
+                                    quotaType: 'TEXT',
+                                    allowQuotaFallback: !!secMeta && activeModel === secMeta,
+                                    temporaryChat: true
+                                });
                                 warmWorkerSessions[profile.id] = session;
                             } else if (session.newChat) {
                                 await session.newChat();
@@ -8779,9 +8913,7 @@ try {
             setFactoryStatus('Publishing Assets...', 'bg-cyan-900 text-cyan-200 border-cyan-600');
             log(null, '☁️ PUBLISH PIPELINE LAUNCHED' + (customRunLabel ? (' [' + customRunLabel + ']') : '') + ': ' + readyJobs.length + ' to publish' + (backfillTasks.length > 0 ? (', ' + backfillTasks.length + ' to auto-backfill into micro_lesson_images') : '') + '...', 'text-cyan-300 font-bold');
 
-            try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.acquire('Omni_PublishFactory'); } catch(_) {}
-            if (state.keepScreenAwake !== false) { try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(true); } catch(_) {} }
-            if (state.nightDimmer) await activateNightDimmer('Publishing Micro-Lessons...');
+            await acquireFactoryPowerGuards('Omni_PublishFactory', 'Publishing Micro-Lessons...');
 
             const cardsGrid = document.getElementById('worker-cards-grid');
             cardsGrid.innerHTML = '<div class="bg-[#161B22] border border-cyan-800/70 rounded-xl p-3 space-y-1.5 col-span-full">' +
@@ -8885,9 +9017,7 @@ try {
                     Omni.vibrate(250);
                 }
             } finally {
-                await deactivateNightDimmer();
-                try { if (window.Omni && Omni.screen) await Omni.screen.keepAwake(false); } catch(_) {}
-                try { if (window.Omni && Omni.wakeLock) await Omni.wakeLock.release(); } catch(_) {}
+                await releaseFactoryPowerGuards(false);
                 isFactoryRunning = false;
                 btnMasterLaunch.classList.remove('hidden');
                 btnEmergencyAbort.classList.add('hidden');
