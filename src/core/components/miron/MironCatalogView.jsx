@@ -551,7 +551,7 @@ const MironCatalogView = ({
                             <section className="ml-chhub-section">
                                 <div className="ml-chhub-sec-head">
                                     <div className="ml-chhub-sec-title-row">
-                                        <span className="ml-chhub-sec-icon is-book"><i className="fas fa-headphones"></i></span>
+                                        <span className="ml-chhub-sec-icon is-book"><i className="fas fa-video"></i></span>
                                         <h3>{t('ml_deep_dives', 'Deep Dives')}</h3>
                                     </div>
                                     <button
