@@ -487,7 +487,7 @@ export const loadChapterQuestBundle = async ({ courseCode, book, chapterNum, use
     );
     const anyMaterialSections = Object.values(secBuckets).filter(sec => countMaterialTypes(sec) >= 1);
     const richSections = anyMaterialSections.filter(sec => countMaterialTypes(sec) >= 2);
-    const nonEmptySections = richSections.length > 0 ? richSections : anyMaterialSections;</find>
+    const nonEmptySections = richSections.length > 0 ? richSections : anyMaterialSections;
 
     const cheatSheetPages = Array.isArray(csOutlineRes?.data?.pages) ? csOutlineRes.data.pages : [];
     const cheatSheetThumbUri = svgToDataUri(csOutlineRes?.data?.thumbnail_svg);
