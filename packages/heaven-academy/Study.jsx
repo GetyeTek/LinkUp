@@ -9,7 +9,7 @@ import FlashcardPavilion from './components/FlashcardPavilion.jsx';
 import CheatSheetPavilion from './components/CheatSheetPavilion.jsx';
 import AmharicNotesPavilion from './components/AmharicNotesPavilion.jsx';
 import MathVisualizer from './components/MathVisualizer/MathVisualizer.jsx';
-import { supabase, usePlatform, getCachedBookCover, MironVoiceIcon, MIRON_AVATAR_URL, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, getCachedBookCover, MironVoiceIcon, MIRON_AVATAR_URL, isCourseEnrolled, openCourseSettings, CourseSetupGrid } from '@linkup-platform/sdk-core';
 import './Study.css';
 
 const Study = () => {
@@ -414,6 +414,7 @@ const Study = () => {
                                 </div>
                             );
                         })()}
+                        <CourseSetupGrid mode="pick_only" surface="study" />
                     </div>
                 </div>
             </div>
