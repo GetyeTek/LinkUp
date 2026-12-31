@@ -977,12 +977,39 @@ serve(async (req) => {
 
     const { data: userProfile } = await supabase
       .from('profiles')
-      .select('is_pro, pro_expires_at, sex, full_name')
+      .select('is_pro, pro_expires_at, sex, full_name, enrolled_courses')
       .eq('id', userId)
       .maybeSingle();
 
     mark('profile_done');
     const isPro = Boolean(userProfile?.is_pro && (!userProfile?.pro_expires_at || new Date(userProfile.pro_expires_at) > new Date()));
+    const normCourseKey = (c: string) => String(c || '').trim().toUpperCase().replace(/\s+/g, '_');
+    const enrolledCourseKeys: string[] = Array.isArray(userProfile?.enrolled_courses)
+      ? Array.from(new Set(userProfile.enrolled_courses.map(normCourseKey).filter(Boolean)))
+      : [];
+    const hasEnrolledCourses = enrolledCourseKeys.length > 0;
+    const FRIENDLY_COURSE_NAMES: Record<string, string> = {
+      ANTH_1012: 'Anthropology',
+      BIOL_1012: 'Biology',
+      CHEM_1012: 'Chemistry',
+      ECON_1011: 'Economics',
+      EMTE_1012: 'Emerging Technology',
+      FLEN_1011: 'English Skill I',
+      GEES_1011: 'Geography',
+      GLTR_1012: 'Global Affairs',
+      HIST_1012: 'History',
+      INCL_1012: 'Inclusiveness',
+      LOCT_1011: 'Logic and Critical Thinking',
+      MATH_1011: 'Math for Social Science',
+      MATH_1012: 'Math for Natural Science',
+      MCIE_1012: 'Civics',
+      MGMT_1012: 'Entrepreneurship',
+      PHYS_1011: 'Physics',
+      PSYC_1011: 'Psychology',
+      SPSC_1011: 'Physical Fitness'
+    };
+    const getFriendlyCourseName = (code: string | null) =>
+      code ? (FRIENDLY_COURSE_NAMES[normCourseKey(code)] || String(code).replace(/_/g, ' ')) : '';
 
     const hasPriorHistory = Array.isArray(history) && history.length > 0;
     const rawName = userProfile?.full_name || name || user?.user_metadata?.full_name || '';
@@ -1487,6 +1514,39 @@ serve(async (req) => {
       return {
         images: Array.isArray(data.images) ? data.images : [],
         materials: Array.isArray(data.materials) ? data.materials : []
+      };
+    }
+    function buildCourseSettingsA2uiSurface(idx: number, amharicUi: boolean, isUnenrolled: boolean, courseName: string | null) {
+      const id = `courses_${idx}`;
+      const surfaceId = `miron_courses_${idx}_${Date.now()}`;
+      const label = amharicUi
+        ? (isUnenrolled && courseName ? `${courseName}ን በኮርሶቼ ጨምር` : 'ኮርሶቼን ያስተካክሉ')
+        : (isUnenrolled && courseName ? `Add ${courseName} in Settings` : 'Manage My Courses');
+
+      return {
+        id,
+        tag: `[A2UI_${id}]`,
+        kind: "actions",
+        messages: [
+          { version: "1.0", createSurface: { surfaceId, catalogId: LINKUP_A2UI_CATALOG_ID } },
+          {
+            version: "1.0",
+            updateComponents: {
+              surfaceId,
+              components: [
+                { id: "root", component: "Column", children: ["manage_courses_btn"] },
+                { id: "manage_courses_txt", component: "Text", text: label },
+                {
+                  id: "manage_courses_btn",
+                  component: "Button",
+                  child: "manage_courses_txt",
+                  variant: "primary",
+                  action: { event: { name: "open_course_settings", context: {} } }
+                }
+              ]
+            }
+          }
+        ]
       };
     }
     function buildChoicesA2uiSurface(choices: Array<{ label: string; prompt: string }>, idx: number) {
@@ -2187,6 +2247,9 @@ Return ONLY valid JSON:
         wantsFlashcards: false,
         wantsDiagrams: false,
         wantsMaterials: false,
+        isUnenrolledCourse: false,
+        needsEnrollmentNudge: false,
+        unenrolledCourseName: null as string | null,
         requestedCount: detectRequestedCount(prompt, 5),
         matchedSection: null as string | null,
         loadedSectionText: null as string | null,
@@ -2309,6 +2372,23 @@ Return ONLY valid JSON:
       pre.wantsMaterials = !isQuizSubmission && !pre.isMathSolve && (explicitMaterialsAsk || (!pre.isBroadOverview && !hadRecentExplore && (p1.wants_materials?.score ?? 0) >= 0.66));
       pre.wantsFlashcards = !isQuizSubmission && !pre.isMathSolve && (explicitCardsAsk || (!pre.isBroadOverview && !hadRecentCards && (p1.wants_flashcards?.score ?? 0) >= 0.62));
       pre.wantsQuiz = !isQuizSubmission && !pre.isMathSolve && (p1.wants_quiz?.score ?? 0) >= 0.62;
+
+      // Enrollment Gate: skip heavy textbook lookups when student picked courses and asks about an unenrolled one
+      const pickedCourseKey = pre.courseCode ? normCourseKey(pre.courseCode) : '';
+      if (pre.courseCode && hasEnrolledCourses && !enrolledCourseKeys.includes(pickedCourseKey)) {
+        pre.isUnenrolledCourse = true;
+        pre.needsEnrollmentNudge = true;
+        pre.unenrolledCourseName = getFriendlyCourseName(pre.courseCode);
+        pre.needsTextbook = false;
+        pre.wantsDiagrams = false;
+        pre.wantsMaterials = false;
+        pre.wantsQuiz = false;
+        pre.wantsFlashcards = explicitCardsAsk;
+        console.log(`🚧 [ENROLLMENT GATE] course=${pre.courseCode} not in enrolled=${JSON.stringify(enrolledCourseKeys)} -> general reply + nudge`);
+      } else if (pre.courseCode && !hasEnrolledCourses && !isQuizSubmission) {
+        // Student hasn't picked semester courses yet ("I don't know yet") -> keep full help + gentle nudge
+        pre.needsEnrollmentNudge = true;
+      }
 
       // Pass 2: Parallel Book Fetch + Groq Query Rewriter (openai/gpt-oss-20b)
       const tocKeyToNode = new Map<string, { title: string; label: string }>();
@@ -4716,9 +4796,11 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             let sys = activeSystemPrompt;
             // Offload 18-course clutter when preflight already handled course routing
             if (preflight.usedDecision) {
-              const activeSubjectLine = preflight.bookTitle
-                ? `ACTIVE COURSE ON THE DESK: ${preflight.bookTitle} (internal code ${preflight.courseCode}).`
-                : `GENERAL STUDY MODE: Respond warmly; if the student switches to a specific freshman subject, adapt seamlessly.`;
+              const activeSubjectLine = preflight.isUnenrolledCourse && preflight.unenrolledCourseName
+                ? `UNENROLLED COURSE: The student asked about ${preflight.unenrolledCourseName}, which is NOT activated in their semester courses. Answer warmly and accurately from general knowledge—do NOT claim to have their textbook open.`
+                : preflight.bookTitle
+                  ? `ACTIVE COURSE ON THE DESK: ${preflight.bookTitle} (internal code ${preflight.courseCode}).`
+                  : `GENERAL STUDY MODE: Respond warmly; if the student switches to a specific freshman subject, adapt seamlessly.`;
               sys = sys.replace(
                 /AVAILABLE COURSE TEXTBOOKS \(Internal course_code key to textbook title\):[\s\S]*?(?=NATURAL COURSE & INTENT UNDERSTANDING:)/,
                 `${activeSubjectLine}\n\n`
@@ -4738,6 +4820,15 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             }
             if (preflight.wantsQuiz) {
               sys += `\n\nINLINE QUIZ STUB:\n- A ${preflight.requestedCount}-question quiz is being prepared automatically in the background. Write a brief 1-2 sentence intro and place [QUIZ_0] ONCE on its own line where the quiz should appear. Do NOT write the quiz questions yourself in text.`;
+            }
+            if (preflight.isUnenrolledCourse && preflight.unenrolledCourseName) {
+              sys += isAmharicChat
+                ? `\n\nCOURSE ENROLLMENT REMINDER (NATURAL, NO JARGON):\n- "${preflight.unenrolledCourseName}" በተማሪው የሴሚስተር ኮርሶች ዝርዝር ውስጥ ገና አልተካተተም።\n- መጀመሪያ ጥያቄውን በአጠቃላይ እውቀትህ በደንብ እና በወዳጅነት መልስ።\n- መጨረሻ ላይ ግን አንድ አጭር እና ተግባቢ ዓረፍተ ነገር ጨምር፦ ${preflight.unenrolledCourseName} በኮርሶችህ ውስጥ ገና ስላልተመረጠ ሙሉ መጽሐፍ-ተኮር ማስታወሻና ድጋፍ ለማግኘት ከታች ያለውን ቁልፍ ተጭነህ ማከል እንደምትችል አስታውሰው። (ስለ ቴክኒካል ነገሮች/RAG/ዳታቤዝ ምንም አታውራ።)`
+                : `\n\nCOURSE ENROLLMENT REMINDER (NATURAL, NO JARGON):\n- ${preflight.unenrolledCourseName} is not active in this student's semester courses yet.\n- First answer their question helpfully using your general knowledge (do NOT pretend you have their textbook open).\n- End with ONE short, warm sentence reminding them that ${preflight.unenrolledCourseName} isn't turned on in their semester courses yet, and they can tap the button below to add it anytime for full textbook-matched lessons and notes. (Never mention RAG, databases, tools, or backend.)`;
+            } else if (preflight.needsEnrollmentNudge && !hasEnrolledCourses) {
+              sys += isAmharicChat
+                ? `\n\nGENTLE COURSE SELECTION NUDGE:\n- ተማሪው የዚህ ሴሚስተር ኮርሶቹን ገና አልመረጠም። መልስህን ከጨረስክ በኋላ በአንድ አጭር ተግባቢ ዓረፍተ ነገር ከታች ያለውን ቁልፍ ተጭኖ የሚማራቸውን ኮርሶች ቢመርጥ መተግበሪያው የበለጠ ግልጽ እና ለእሱ የተመቻቸ እንደሚሆንለት አስታውሰው።`
+                : `\n\nGENTLE COURSE SELECTION NUDGE:\n- This student hasn't picked their active semester courses yet. At the very end of your reply, add ONE brief, friendly sentence inviting them to tap the button below to select their current courses (up to 10) so their app stays uncluttered and focused.`;
             }
             return sys;
           };
@@ -5234,6 +5325,16 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
 
           if (dynamicChoices.length > 0) {
             inlineA2uiSurfaces.push(buildChoicesA2uiSurface(dynamicChoices, inlineA2uiSurfaces.length));
+          }
+          if (preflight.needsEnrollmentNudge) {
+            inlineA2uiSurfaces.push(
+              buildCourseSettingsA2uiSurface(
+                inlineA2uiSurfaces.length,
+                isAmharicChat,
+                preflight.isUnenrolledCourse,
+                preflight.unenrolledCourseName
+              )
+            );
           }
           const kindOrder: Record<string, number> = { media: 0, custom: 1, choices: 2, explore: 3, actions: 4 };
           inlineA2uiSurfaces.sort((a: any, b: any) => (kindOrder[a?.kind] ?? 5) - (kindOrder[b?.kind] ?? 5));
