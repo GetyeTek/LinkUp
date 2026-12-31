@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
-import { supabase, usePlatform, FullscreenMediaGallery } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, FullscreenMediaGallery, CourseSetupGrid } from '@linkup-platform/sdk-core';
 import './Discover.css';
 
 const CheatSheetViewer = React.lazy(() => import('../heaven-academy/components/CheatSheetViewer.jsx'));
@@ -1089,6 +1089,9 @@ const Discover = () => {
                                         </div>
                                         <i className="fas fa-chevron-right dv-row-chev"></i>
                                     </button>
+
+                                    {/* BLOCK 6: COURSE COVER PICKER OR CHAPTER ANCHOR TRACKER */}
+                                    <CourseSetupGrid mode="both" surface="discover" />
                                 </>
                             ) : (
                                 renderEmptyState('all')
