@@ -1516,12 +1516,10 @@ serve(async (req) => {
         materials: Array.isArray(data.materials) ? data.materials : []
       };
     }
-    function buildCourseSettingsA2uiSurface(idx: number, amharicUi: boolean, isUnenrolled: boolean, courseName: string | null) {
+    function buildCourseSettingsA2uiSurface(idx: number, amharicUi: boolean) {
       const id = `courses_${idx}`;
       const surfaceId = `miron_courses_${idx}_${Date.now()}`;
-      const label = amharicUi
-        ? (isUnenrolled && courseName ? `${courseName}ን በኮርሶቼ ጨምር` : 'ኮርሶቼን ያስተካክሉ')
-        : (isUnenrolled && courseName ? `Add ${courseName} in Settings` : 'Manage My Courses');
+      const label = amharicUi ? 'ኮርሶችን ያስተካክሉ' : 'Manage Courses';
 
       return {
         id,
@@ -4822,12 +4820,24 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
               sys += `\n\nINLINE QUIZ STUB:\n- A ${preflight.requestedCount}-question quiz is being prepared automatically in the background. Write a brief 1-2 sentence intro and place [QUIZ_0] ONCE on its own line where the quiz should appear. Do NOT write the quiz questions yourself in text.`;
             }
             if (preflight.isUnenrolledCourse && preflight.unenrolledCourseName) {
+              const amUnenrolledSample =
+                (resolvedSex === 'female' || resolvedSex === 'f')
+                  ? `ለነገሩ ${preflight.unenrolledCourseName} በኮርሶችሽ ውስጥ ገና አልተካተተም — ሙሉ መጽሐፍ-ተኮር ማስታወሻና ድጋፍ ከፈለግሽ ከታች ያለውን ቁልፍ ተጭነሽ ማከል ትችያለሽ።`
+                  : (resolvedSex === 'male' || resolvedSex === 'm')
+                    ? `ለነገሩ ${preflight.unenrolledCourseName} በኮርሶችህ ውስጥ ገና አልተካተተም — ሙሉ መጽሐፍ-ተኮር ማስታወሻና ድጋፍ ከፈለግህ ከታች ያለውን ቁልፍ ተጭነህ ማከል ትችላለህ።`
+                    : `ለነገሩ ${preflight.unenrolledCourseName} በኮርሶችዎ ውስጥ ገና አልተካተተም — ሙሉ መጽሐፍ-ተኮር ማስታወሻና ድጋፍ ከፈለጉ ከታች ያለውን ቁልፍ ተጭነው ማከል ይችላሉ።`;
               sys += isAmharicChat
-                ? `\n\nCOURSE ENROLLMENT REMINDER (NATURAL, NO JARGON):\n- "${preflight.unenrolledCourseName}" በተማሪው የሴሚስተር ኮርሶች ዝርዝር ውስጥ ገና አልተካተተም።\n- መጀመሪያ ጥያቄውን በአጠቃላይ እውቀትህ በደንብ እና በወዳጅነት መልስ።\n- መጨረሻ ላይ ግን አንድ አጭር እና ተግባቢ ዓረፍተ ነገር ጨምር፦ ${preflight.unenrolledCourseName} በኮርሶችህ ውስጥ ገና ስላልተመረጠ ሙሉ መጽሐፍ-ተኮር ማስታወሻና ድጋፍ ለማግኘት ከታች ያለውን ቁልፍ ተጭነህ ማከል እንደምትችል አስታውሰው። (ስለ ቴክኒካል ነገሮች/RAG/ዳታቤዝ ምንም አታውራ።)`
-                : `\n\nCOURSE ENROLLMENT REMINDER (NATURAL, NO JARGON):\n- ${preflight.unenrolledCourseName} is not active in this student's semester courses yet.\n- First answer their question helpfully using your general knowledge (do NOT pretend you have their textbook open).\n- End with ONE short, warm sentence reminding them that ${preflight.unenrolledCourseName} isn't turned on in their semester courses yet, and they can tap the button below to add it anytime for full textbook-matched lessons and notes. (Never mention RAG, databases, tools, or backend.)`;
+                ? `\n\nCOURSE ENROLLMENT REMINDER (NATURAL, NO JARGON):\n- መጀመሪያ ጥያቄውን በአጠቃላይ እውቀት በደንብ እና በወዳጅነት መልስ። (መጽሐፉ እንደተከፈተ አትናገር።)\n- መጨረሻ ላይ አንድ አጭር እና ተግባቢ ዓረፍተ ነገር ብቻ ጨምር። የሚከተለውን ሃሳብ በቀጥታ ለተማሪው በተገቢው ጾታ ንገር (እንደ "አስታውሰው" ያሉ የሶስተኛ ወገን ትዕዛዞችን አትጠቀም):\n  "${amUnenrolledSample}"\n- ስለ RAG፣ ዳታቤዝ ወይም ቴክኒካል ነገሮች ምንም አታውራ።`
+                : `\n\nCOURSE ENROLLMENT REMINDER (NATURAL, NO JARGON):\n- ${preflight.unenrolledCourseName} is not active in this student's semester courses yet.\n- First answer their question helpfully using your general knowledge (do NOT pretend you have their textbook open).\n- End with ONE short, warm sentence telling the student directly that ${preflight.unenrolledCourseName} isn't turned on in their semester courses yet, and they can tap the button below anytime to manage their courses and unlock full textbook-matched notes and lessons. (Never mention RAG, databases, tools, or backend.)`;
             } else if (preflight.needsEnrollmentNudge && !hasEnrolledCourses) {
+              const amUnsetSample =
+                (resolvedSex === 'female' || resolvedSex === 'f')
+                  ? 'የዚህ ሴሚስተር ኮርሶችሽን ከታች ያለውን ቁልፍ ተጭነሽ ከመረጥሽ መተግበሪያው የበለጠ ግልጽ እና ለአንቺ የተመቻቸ ይሆንልሻል።'
+                  : (resolvedSex === 'male' || resolvedSex === 'm')
+                    ? 'የዚህ ሴሚስተር ኮርሶችህን ከታች ያለውን ቁልፍ ተጭነህ ከመረጥህ መተግበሪያው የበለጠ ግልጽ እና ለአንተ የተመቻቸ ይሆንልሃል።'
+                    : 'የዚህ ሴሚስተር ኮርሶችዎን ከታች ያለውን ቁልፍ ተጭነው ከመረጡ መተግበሪያው የበለጠ ግልጽ እና ለእርስዎ የተመቻቸ ይሆንልዎታል።';
               sys += isAmharicChat
-                ? `\n\nGENTLE COURSE SELECTION NUDGE:\n- ተማሪው የዚህ ሴሚስተር ኮርሶቹን ገና አልመረጠም። መልስህን ከጨረስክ በኋላ በአንድ አጭር ተግባቢ ዓረፍተ ነገር ከታች ያለውን ቁልፍ ተጭኖ የሚማራቸውን ኮርሶች ቢመርጥ መተግበሪያው የበለጠ ግልጽ እና ለእሱ የተመቻቸ እንደሚሆንለት አስታውሰው።`
+                ? `\n\nGENTLE COURSE SELECTION NUDGE:\n- መልስህን ከጨረስክ በኋላ በመጨረሻ ላይ አንድ አጭር ተግባቢ ዓረፍተ ነገር ብቻ ጨምር። የሚከተለውን ሃሳብ በቀጥታ ለተማሪው ንገር:\n  "${amUnsetSample}"`
                 : `\n\nGENTLE COURSE SELECTION NUDGE:\n- This student hasn't picked their active semester courses yet. At the very end of your reply, add ONE brief, friendly sentence inviting them to tap the button below to select their current courses (up to 10) so their app stays uncluttered and focused.`;
             }
             return sys;
@@ -5330,9 +5340,7 @@ BRIDGE NOTE (TOOLS & INTERACTIVE CARDS):
             inlineA2uiSurfaces.push(
               buildCourseSettingsA2uiSurface(
                 inlineA2uiSurfaces.length,
-                isAmharicChat,
-                preflight.isUnenrolledCourse,
-                preflight.unenrolledCourseName
+                isAmharicChat
               )
             );
           }
