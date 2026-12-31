@@ -2539,19 +2539,522 @@
             return null;
         }
 
-        // 5. Course Auto-Discovery (*_#### ONLY) & Queue Manager
-        async function autoDiscoverCourses(silent) {
-            if (!window.Omni || !Omni.fs) return 0;
-            const root = state.baseRoot.replace(/\/+$/, '');
-            let entries = [];
-            try { entries = await Omni.fs.list(root); } catch (e) {
-                if (!silent) log(null, 'Failed listing ' + root + ': ' + e.message, 'text-rose-400');
-                return 0;
+        // 4b. Live Supabase Book Engine (shared across Cheat Sheets, Amharic Notes, Flashcards)
+        let dbBooksCache = null;
+        let dbResolvedChaptersCache = {};
+
+        function normalizeFolderCode(code) {
+            return String(code || '').trim().toUpperCase().replace(/\s+/g, '_').replace(/_+/g, '_');
+        }
+
+        function refreshChapterSourceButtons() {
+            const isDb = state.chapterSource !== 'local';
+            const bDb = document.getElementById('src-btn-db');
+            const bLoc = document.getElementById('src-btn-local');
+            const badge = document.getElementById('chapter-source-badge');
+            const hint = document.getElementById('chapter-source-hint');
+            if (bDb) {
+                bDb.style.background = isDb ? 'rgba(16,185,129,0.16)' : 'transparent';
+                bDb.style.color = isDb ? '#6ee7b7' : '#94a3b8';
+                bDb.style.borderColor = isDb ? 'rgba(16,185,129,0.45)' : 'rgba(255,255,255,0.08)';
             }
-            const found = entries
-                .map(function(e) { return String(e).replace(/\/+$/, '').trim(); })
-                .filter(isCourseFolder)
-                .sort();
+            if (bLoc) {
+                bLoc.style.background = !isDb ? 'rgba(66,230,197,0.14)' : 'transparent';
+                bLoc.style.color = !isDb ? '#42e6c5' : '#94a3b8';
+                bLoc.style.borderColor = !isDb ? 'rgba(66,230,197,0.4)' : 'rgba(255,255,255,0.08)';
+            }
+            if (badge) {
+                badge.textContent = isDb ? 'Live DB' : 'Local .md';
+                badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full border ' +
+                    (isDb ? 'bg-emerald-950 text-emerald-300 border-emerald-700/60' : 'bg-teal-950 text-teal-300 border-teal-700/60');
+            }
+            if (hint) {
+                hint.textContent = isDb
+                    ? 'Pulls live books & exact pages straight from Supabase (keeps Draft books visible). Saves a fresh local .md copy per chapter for AI Studio.'
+                    : 'Scans *_#### folders under Chapters Root Directory and attaches local .md files directly.';
+            }
+        }
+
+        function setChapterSource(nextSrc) {
+            if (isFactoryRunning) { Omni.toast('Stop current run before switching book source'); return; }
+            const clean = nextSrc === 'local' ? 'local' : 'db';
+            if (state.chapterSource === clean) return;
+            state.chapterSource = clean;
+            scannedCourseChapters = {};
+            saveState();
+            refreshChapterSourceButtons();
+            updateSelectedCourseView();
+            Omni.toast(clean === 'db' ? 'Book Source: Live Supabase DB' : 'Book Source: Local .md files');
+        }
+        document.getElementById('src-btn-db').onclick = function() { setChapterSource('db'); };
+        document.getElementById('src-btn-local').onclick = function() { setChapterSource('local'); };
+
+        const NON_CHAPTER_TOC_RE = /^(?:cover\s*page|acknowledg(?:e)?ments?|table\s+of\s+(?:contents|figures|tables)|course\s+(?:contents|information|description|introduction|objectives?|policy|progress\s+evaluation)|module\s+(?:preface|overview|introduction|objectives?)|introduction\s+to\s+the\s+module|preface|foreword|abstract|glossary|references?|bibliography|reading\s+list|supplementary\s+readings?|appendix|appendices|approach\/methods\/strategies|assessment\s+and\s+evaluation|[ivx]+\.\s*course\b)/i;
+        const REAL_CHAPTER_TOC_RE = /^(?:chapter|unit|module|part)\s*(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b/i;
+        const TOC_NUM_WORDS = {
+            one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+            eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
+            i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10,
+            xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15, xvi: 16, xvii: 17, xviii: 18, xix: 19, xx: 20
+        };
+
+        function isRealTocChapter(entry) {
+            if (!entry || typeof entry !== 'object') return false;
+            const title = String(entry.title || '').replace(/\s+/g, ' ').trim();
+            if (!title) return false;
+            if (NON_CHAPTER_TOC_RE.test(title)) return false;
+            const kids = Array.isArray(entry.children) ? entry.children.length : 0;
+            if (/^introduction$/i.test(title) && kids === 0) return false;
+            if (REAL_CHAPTER_TOC_RE.test(title)) return true;
+            // Catches Physics-style uppercase chapters ("PRELIMINARIES", "FLUID MECHANICS", etc.)
+            return kids >= 2;
+        }
+
+        function parseTocChapterNumber(rawTitle, fallbackNum) {
+            const s = String(rawTitle || '').replace(/\s+/g, ' ').trim();
+            const mNum = s.match(/^(?:chapter|unit)\s*[-:.#]?\s*0*(\d+)\b/i);
+            if (mNum) return parseInt(mNum[1], 10) || fallbackNum;
+            const mWord = s.match(/^(?:chapter|unit)\s*[-:.#]?\s*(twenty|nineteen|eighteen|seventeen|sixteen|fifteen|fourteen|thirteen|twelve|eleven|ten|nine|eight|seven|six|five|four|three|two|one|xix|xviii|xvii|xvi|xv|xiv|xiii|xii|xi|viii|vii|vi|iv|ix|iii|ii|xx|x|v|i)\b/i);
+            if (mWord && TOC_NUM_WORDS[mWord[1].toLowerCase()]) return TOC_NUM_WORDS[mWord[1].toLowerCase()];
+            return fallbackNum;
+        }
+
+        function cleanTocChapterTitle(rawTitle) {
+            const s = String(rawTitle || '').replace(/\s+/g, ' ').trim();
+            const stripped = s.replace(/^(?:chapter|unit)\s*(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\s*(?:\([^)]*\))?\s*[:\-–—.]*\s*/i, '').trim();
+            return (stripped || s).replace(/\s*\(\d+\s*(?:hours?|hrs?)\)\s*$/i, '').trim();
+        }
+
+        async function fetchDbBooks(forceRefresh) {
+            if (!forceRefresh && dbBooksCache) return dbBooksCache;
+            const res = await sbFetch('/rest/v1/books?select=id,course_code,title,is_published,page_offset,toc&order=course_code.asc,title.asc', { method: 'GET' });
+            const rows = await res.json();
+            const byCode = new Map();
+            (Array.isArray(rows) ? rows : []).forEach(function(b) {
+                const fc = normalizeFolderCode(b.course_code);
+                if (!fc) return;
+                // Prefer published row if duplicates ever exist
+                if (!byCode.has(fc) || (b.is_published && !byCode.get(fc).is_published)) {
+                    byCode.set(fc, Object.assign({}, b, { folderCode: fc }));
+                }
+            });
+            dbBooksCache = byCode;
+            return byCode;
+        }
+
+        async function resolveTocPageViaRpc(book, rawPage, title) {
+            const offset = Number(book.page_offset) || 0;
+            const rawStr = rawPage === null || rawPage === undefined ? '' : String(rawPage).trim();
+            try {
+                const res = await sbFetch('/rest/v1/rpc/resolve_toc_book_page', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        p_book_id: book.id,
+                        p_raw_page: rawStr,
+                        p_page_offset: offset,
+                        p_title: String(title || '')
+                    })
+                });
+                const val = await res.json();
+                const n = parseInt(val, 10);
+                if (!isNaN(n) && n > 0) return n;
+            } catch (_) {}
+            const pInt = parseInt(rawStr, 10);
+            if (!isNaN(pInt)) return Math.max(1, pInt + offset);
+            return 1;
+        }
+
+        async function fetchDbChaptersForCourse(courseCode, forceRefresh) {
+            const fc = normalizeFolderCode(courseCode);
+            if (!forceRefresh && dbResolvedChaptersCache[fc]) return dbResolvedChaptersCache[fc];
+            const booksMap = await fetchDbBooks(!!forceRefresh);
+            const book = booksMap.get(fc);
+            if (!book) {
+                log(null, '⚠️ No book in Supabase matching "' + fc + '".', 'text-amber-300');
+                return [];
+            }
+            const toc = Array.isArray(book.toc) ? book.toc : [];
+            if (toc.length === 0) {
+                log(null, '⚠️ Book "' + book.title + '" has an empty TOC in Supabase.', 'text-amber-300');
+                return [];
+            }
+
+            // Get true max page_number for the book
+            let maxPage = 1;
+            try {
+                const mr = await sbFetch('/rest/v1/book_pages?select=page_number&book_id=eq.' + encodeURIComponent(book.id) + '&order=page_number.desc&limit=1', { method: 'GET' });
+                const ma = await mr.json();
+                if (Array.isArray(ma) && ma[0] && ma[0].page_number) maxPage = parseInt(ma[0].page_number, 10) || 1;
+            } catch (_) {}
+
+            // Resolve every top-level TOC entry (including stop boundaries like References / Course Policy)
+            const resolvedPages = new Array(toc.length);
+            const CHUNK = 5;
+            for (let i = 0; i < toc.length; i += CHUNK) {
+                const slice = toc.slice(i, i + CHUNK);
+                const nums = await Promise.all(slice.map(function(entry) {
+                    return resolveTocPageViaRpc(book, entry.page, entry.title);
+                }));
+                nums.forEach(function(n, offsetIdx) { resolvedPages[i + offsetIdx] = n; });
+            }
+
+            const chapters = [];
+            let seq = 0;
+            const usedNums = new Set();
+            for (let i = 0; i < toc.length; i++) {
+                const entry = toc[i];
+                if (!isRealTocChapter(entry)) continue;
+                seq++;
+                let chNum = parseTocChapterNumber(entry.title, seq);
+                if (usedNums.has(chNum)) chNum = seq;
+                usedNums.add(chNum);
+                const startPage = Math.max(1, resolvedPages[i] || 1);
+                let endPage = maxPage;
+                for (let j = i + 1; j < toc.length; j++) {
+                    if (resolvedPages[j] && resolvedPages[j] > startPage) {
+                        endPage = resolvedPages[j] - 1;
+                        break;
+                    }
+                }
+                if (endPage < startPage) endPage = startPage;
+                const pNum = pad2(chNum);
+                const outDir = getChapterOutputDir(fc, pNum);
+                let existingPages = 0;
+                let hasManifest = false;
+                try {
+                    const outFiles = await Omni.fs.list(outDir);
+                    hasManifest = outFiles.includes('manifest.json');
+                    if (state.activeMode === 'flashcards') {
+                        if (hasManifest) {
+                            try {
+                                const mObj = JSON.parse(await Omni.fs.read(outDir + '/manifest.json'));
+                                existingPages = parseInt(mObj.total_cards || mObj.total_pages, 10) || 0;
+                            } catch (_) {}
+                        }
+                    } else {
+                        existingPages = outFiles.filter(function(f) { return /^page_\d+\.html$/i.test(f); }).length;
+                    }
+                } catch (_) {}
+
+                chapters.push({
+                    number: chNum,
+                    padNum: pNum,
+                    title: cleanTocChapterTitle(entry.title),
+                    tocTitle: String(entry.title || ''),
+                    filename: 'db_ch_' + pNum + '.md',
+                    mdPath: outDir + '/_source.md',
+                    outDir: outDir,
+                    existingPages: existingPages,
+                    hasManifest: hasManifest,
+                    sourceType: 'db',
+                    bookId: book.id,
+                    bookTitle: book.title || fc,
+                    isPublished: book.is_published !== false,
+                    startPage: startPage,
+                    endPage: endPage
+                });
+            }
+            chapters.sort(function(a, b) { return a.number - b.number; });
+            dbResolvedChaptersCache[fc] = chapters;
+            return chapters;
+        }
+
+        const HTML_ENTITY_MAP = {
+            nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
+            rarr: '→', larr: '←', harr: '↔', times: '×', divide: '÷',
+            minus: '−', plusmn: '±', deg: '°', le: '≤', ge: '≥', ne: '≠',
+            asymp: '≈', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘',
+            rdquo: '”', ldquo: '“', hellip: '…', bull: '•', middot: '·'
+        };
+
+        function decodeHtmlEntities(str) {
+            return String(str || '')
+                .replace(/&([a-zA-Z]+);/g, function(m, name) {
+                    const low = name.toLowerCase();
+                    return HTML_ENTITY_MAP[low] !== undefined ? HTML_ENTITY_MAP[low] : m;
+                })
+                .replace(/&#(\d+);/g, function(_, n) {
+                    const code = parseInt(n, 10);
+                    return (!isNaN(code) && code > 0 && code < 1114111) ? String.fromCodePoint(code) : '';
+                })
+                .replace(/&#x([0-9a-fA-F]+);/g, function(_, h) {
+                    const code = parseInt(h, 16);
+                    return (!isNaN(code) && code > 0 && code < 1114111) ? String.fromCodePoint(code) : '';
+                });
+        }
+
+        function stripBookHtml(val) {
+            if (val === null || val === undefined) return '';
+            let s = String(val);
+            if (!s) return '';
+            // Drop embedded SVG markup inside any text field
+            s = s.replace(/<svg\b[\s\S]*?<\/svg>/gi, ' ');
+            s = s.replace(/<br\s*\/?>/gi, '\n')
+                .replace(/<\/(?:p|div|li|tr|h[1-6])>/gi, '\n')
+                .replace(/<sup\b[^>]*>([\s\S]*?)<\/sup>/gi, '^$1')
+                .replace(/<sub\b[^>]*>([\s\S]*?)<\/sub>/gi, '_$1')
+                .replace(/<[^>]+>/g, '');
+            s = decodeHtmlEntities(s);
+            return s.replace(/[ \t\r\f\v]+/g, ' ').replace(/\n\s+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        }
+
+        function extractAnyItemText(item) {
+            if (item === null || item === undefined) return '';
+            if (typeof item === 'string' || typeof item === 'number') return stripBookHtml(item);
+            if (typeof item !== 'object') return '';
+            if (item.speaker !== undefined && item.text !== undefined) {
+                const sp = stripBookHtml(item.speaker);
+                const tx = stripBookHtml(item.text);
+                return tx ? (sp + ': ' + tx) : sp;
+            }
+            if (item.top !== undefined && item.bot !== undefined) {
+                return '(' + stripBookHtml(item.top) + ' / ' + stripBookHtml(item.bot) + ')';
+            }
+            if (item.label !== undefined && Array.isArray(item.electrons)) {
+                return stripBookHtml(item.label) + ': [' + item.electrons.join(', ') + ']';
+            }
+            if (item.label !== undefined && Array.isArray(item.lines)) {
+                return stripBookHtml(item.label) + ' ' + item.lines.map(stripBookHtml).filter(Boolean).join(' | ');
+            }
+            if (item.no !== undefined && item.text !== undefined) {
+                return item.no + '. ' + stripBookHtml(item.text);
+            }
+            if (item.op !== undefined && Array.isArray(item.rows)) {
+                const mat = item.rows.map(function(r) { return '[' + (Array.isArray(r) ? r.map(extractAnyItemText).join(', ') : extractAnyItemText(r)) + ']'; }).join('; ');
+                return stripBookHtml(item.op) + ' -> ' + mat;
+            }
+            const parts = [];
+            ['question', 'title', 'label', 'text', 'body', 'content', 'prompt'].forEach(function(k) {
+                if (item[k] !== undefined && item[k] !== null && item[k] !== '') {
+                    const clean = stripBookHtml(item[k]);
+                    if (clean) parts.push(clean);
+                }
+            });
+            if (item.table && Array.isArray(item.table.rows)) {
+                item.table.rows.forEach(function(r) {
+                    const rowArr = Array.isArray(r) ? r : (Array.isArray(r.cells) ? r.cells : []);
+                    const rowTxt = rowArr.map(extractAnyItemText).filter(Boolean).join(' | ');
+                    if (rowTxt) parts.push(rowTxt);
+                });
+            }
+            return parts.join(' — ');
+        }
+
+        const SKIP_BLOCK_TYPES = new Set([
+            'spacer', 'logic-header', 'history-header', 'math-running-header',
+            'flen-blank-lines', 'emte-logo-row', 'reference', 'reference-item',
+            'geog-toc', 'logic-toc', 'econ-toc', 'history-toc-table'
+        ]);
+
+        function renderBlockToMarkdown(blk) {
+            if (!blk || typeof blk !== 'object') return '';
+            const t = String(blk.type || '').trim().toLowerCase();
+            if (!t || SKIP_BLOCK_TYPES.has(t) || /(?:^|-)(?:footer|cover|bib-item|reference)$/.test(t)) return '';
+
+            // Figures: keep concise caption only, never dump raw SVG paths or asset URLs
+            if (/(?:^|-)(?:figure)$/.test(t) || t === 'graphic') {
+                const cap = stripBookHtml(blk.caption);
+                return cap ? ('[Figure: ' + cap + ']') : '';
+            }
+
+            // Chapter / unit / section headings
+            if (/(?:^|-)(?:chapter-header|unit-header|unit-title|chapter-title)$/.test(t)) {
+                const num = stripBookHtml(blk.number);
+                const ttl = stripBookHtml(blk.title || blk.body);
+                const line = [num ? ('Chapter ' + num) : '', ttl].filter(Boolean).join(': ');
+                return line ? ('# ' + line) : '';
+            }
+            if (/(?:^|-)(?:sub-header|section-header|term-header|part-header|reading-header)$/.test(t) || t === 'header') {
+                const ttl = stripBookHtml(blk.body || blk.title);
+                if (!ttl) return '';
+                const lvl = parseInt(blk.level, 10) || 1;
+                const hashes = lvl >= 2 ? '### ' : '## ';
+                return hashes + ttl;
+            }
+
+            const out = [];
+            const titleStr = stripBookHtml(blk.title);
+            const labelStr = stripBookHtml(blk.label);
+            const subStr = stripBookHtml(blk.subtitle);
+            const headLine = [labelStr, titleStr, subStr].filter(Boolean).join(' — ');
+            if (headLine) out.push('**' + headLine + '**');
+
+            if (blk.prompt) { const s = stripBookHtml(blk.prompt); if (s) out.push(s); }
+            if (blk.instruction) { const s = stripBookHtml(blk.instruction); if (s) out.push(s); }
+            if (blk.instructions) { const s = stripBookHtml(blk.instructions); if (s) out.push(s); }
+            if (blk.intro) { const s = stripBookHtml(blk.intro); if (s) out.push(s); }
+            if (blk.quote) {
+                const q = stripBookHtml(blk.quote);
+                const a = stripBookHtml(blk.author);
+                if (q) out.push('> "' + q + '"' + (a ? (' — ' + a) : ''));
+            }
+            if (blk.body) { const s = stripBookHtml(blk.body); if (s) out.push(s); }
+            if (blk.text) { const s = stripBookHtml(blk.text); if (s) out.push(s); }
+
+            if (blk.details && typeof blk.details === 'object' && !Array.isArray(blk.details)) {
+                Object.keys(blk.details).forEach(function(k) {
+                    const v = stripBookHtml(blk.details[k]);
+                    if (v) out.push('- ' + k + ': ' + v);
+                });
+            }
+
+            if (Array.isArray(blk.premises) && blk.premises.length > 0) {
+                blk.premises.forEach(function(p) { const s = extractAnyItemText(p); if (s) out.push('- Premise: ' + s); });
+            }
+            if (blk.conclusion) { const s = stripBookHtml(blk.conclusion); if (s) out.push('∴ Conclusion: ' + s); }
+
+            if (blk.col1Header || Array.isArray(blk.col1Items)) {
+                if (blk.col1Header) out.push('[' + stripBookHtml(blk.col1Header) + ']');
+                (Array.isArray(blk.col1Items) ? blk.col1Items : []).forEach(function(it) {
+                    const s = extractAnyItemText(it); if (s) out.push('- ' + s);
+                });
+            }
+            if (blk.col2Header || Array.isArray(blk.col2Items)) {
+                if (blk.col2Header) out.push('[' + stripBookHtml(blk.col2Header) + ']');
+                (Array.isArray(blk.col2Items) ? blk.col2Items : []).forEach(function(it) {
+                    const s = extractAnyItemText(it); if (s) out.push('- ' + s);
+                });
+            }
+
+            if (blk.initial) { const s = stripBookHtml(blk.initial); if (s) out.push(s); }
+            if (Array.isArray(blk.factors) && blk.factors.length > 0) {
+                out.push(blk.factors.map(extractAnyItemText).filter(Boolean).join(' × '));
+            }
+            if (blk.result) { const s = stripBookHtml(blk.result); if (s) out.push(s); }
+
+            if (blk.symbol) { const s = stripBookHtml(blk.symbol); if (s) out.push(s); }
+            if (Array.isArray(blk.subshells) && blk.subshells.length > 0) {
+                out.push(blk.subshells.map(extractAnyItemText).filter(Boolean).join('  '));
+            }
+
+            if (Array.isArray(blk.rows) && blk.rows.length > 0) {
+                blk.rows.forEach(function(row) {
+                    if (Array.isArray(row)) {
+                        const rowTxt = row.map(extractAnyItemText).filter(function(c) { return c !== ''; }).join(' | ');
+                        if (rowTxt) out.push(rowTxt);
+                    } else if (row && Array.isArray(row.values)) {
+                        out.push((stripBookHtml(row.label) ? (stripBookHtml(row.label) + ': ') : '') + row.values.join(' '));
+                    } else {
+                        const s = extractAnyItemText(row);
+                        if (s) out.push(s);
+                    }
+                });
+            }
+
+            ['items', 'points', 'questions', 'equations', 'steps', 'exchanges', 'columns'].forEach(function(arrKey) {
+                if (Array.isArray(blk[arrKey]) && blk[arrKey].length > 0) {
+                    blk[arrKey].forEach(function(it) {
+                        const s = extractAnyItemText(it);
+                        if (s) out.push('- ' + s);
+                    });
+                }
+            });
+
+            if (Array.isArray(blk.words) && blk.words.length > 0) {
+                const ws = blk.words.map(stripBookHtml).filter(Boolean).join(', ');
+                if (ws) out.push('Words: ' + ws);
+            }
+
+            if (Array.isArray(blk.sections) && blk.sections.length > 0) {
+                blk.sections.forEach(function(sec) {
+                    if (!sec || typeof sec !== 'object') return;
+                    const st = stripBookHtml(sec.title);
+                    if (st) out.push('### ' + st);
+                    if (Array.isArray(sec.questions)) {
+                        sec.questions.forEach(function(q) {
+                            const s = extractAnyItemText(q);
+                            if (s) out.push('- ' + s);
+                        });
+                    }
+                });
+            }
+
+            if (blk.solution) { const s = stripBookHtml(blk.solution); if (s) out.push('Solution: ' + s); }
+            if (blk.extra) { const s = stripBookHtml(blk.extra); if (s) out.push(s); }
+            if (blk.note) { const s = stripBookHtml(blk.note); if (s) out.push('Note: ' + s); }
+
+            return out.filter(Boolean).join('\n');
+        }
+
+        function renderBookPageToMarkdown(pageNum, contentJson) {
+            let blocks = [];
+            if (Array.isArray(contentJson)) blocks = contentJson;
+            else if (contentJson && Array.isArray(contentJson.content)) blocks = contentJson.content;
+            else if (contentJson && typeof contentJson === 'object') blocks = [contentJson];
+
+            const lines = [];
+            blocks.forEach(function(blk) {
+                const txt = renderBlockToMarkdown(blk);
+                if (txt) lines.push(txt);
+            });
+            if (lines.length === 0) return '';
+            return '=== [Page ' + pageNum + '] ===\n' + lines.join('\n\n');
+        }
+
+        async function materializeDbChapterMarkdown(courseCode, chapter, logger) {
+            const print = logger || function(m, c) { log('DB', m, c); };
+            const pages = [];
+            const PAGE_CHUNK = 20;
+            for (let pFrom = chapter.startPage; pFrom <= chapter.endPage; pFrom += PAGE_CHUNK) {
+                const pTo = Math.min(chapter.endPage, pFrom + PAGE_CHUNK - 1);
+                const url = '/rest/v1/book_pages?select=page_number,content_json' +
+                    '&book_id=eq.' + encodeURIComponent(chapter.bookId) +
+                    '&page_number=gte.' + pFrom +
+                    '&page_number=lte.' + pTo +
+                    '&order=page_number.asc';
+                const res = await sbFetch(url, { method: 'GET' });
+                const rows = await res.json();
+                if (Array.isArray(rows)) pages.push.apply(pages, rows);
+            }
+            if (pages.length === 0) {
+                throw new Error('0 pages returned from book_pages for ' + courseCode + ' Ch ' + chapter.number + ' (p.' + chapter.startPage + '-' + chapter.endPage + ')');
+            }
+            const mdParts = [
+                '# ' + (chapter.bookTitle || courseCode) + ' (' + normalizeCourseCodeForDb(courseCode) + ')',
+                '## Chapter ' + chapter.number + ': ' + chapter.title + ' (Pages ' + chapter.startPage + '-' + chapter.endPage + ')'
+            ];
+            pages.forEach(function(p) {
+                const sectionMd = renderBookPageToMarkdown(p.page_number, p.content_json);
+                if (sectionMd) mdParts.push(sectionMd);
+            });
+            const fullMd = mdParts.join('\n\n') + '\n';
+            await Omni.fs.write(chapter.mdPath, fullMd);
+            chapter._dbMaterialized = true;
+            print('☁️ Fetched ' + pages.length + ' live page(s) (p.' + chapter.startPage + '-' + chapter.endPage + ' • ' + (fullMd.length / 1024).toFixed(1) + ' KB) from Supabase.', 'text-cyan-300');
+            return fullMd.length;
+        }
+
+        // 5. Course Auto-Discovery (Live Supabase DB or Local *_####) & Queue Manager
+        async function autoDiscoverCourses(silent) {
+            let found = [];
+            if (state.chapterSource !== 'local') {
+                if (!getSupabaseConfig().ready) {
+                    if (!silent) {
+                        log(null, '⚠️ Configure Supabase URL & Service Role Key in Fleet tab first (or switch to Local .md).', 'text-amber-300');
+                        Omni.toast('Add Supabase URL & Key in Fleet tab');
+                    }
+                    return 0;
+                }
+                try {
+                    const booksMap = await fetchDbBooks(true);
+                    found = Array.from(booksMap.keys()).sort();
+                } catch (e) {
+                    if (!silent) log(null, 'Failed fetching books from Supabase: ' + e.message, 'text-rose-400');
+                    return 0;
+                }
+            } else {
+                if (!window.Omni || !Omni.fs) return 0;
+                const root = state.baseRoot.replace(/\/+$/, '');
+                let entries = [];
+                try { entries = await Omni.fs.list(root); } catch (e) {
+                    if (!silent) log(null, 'Failed listing ' + root + ': ' + e.message, 'text-rose-400');
+                    return 0;
+                }
+                found = entries
+                    .map(function(e) { return String(e).replace(/\/+$/, '').trim(); })
+                    .filter(isCourseFolder)
+                    .sort();
+            }
 
             let added = 0;
             found.forEach(function(code) {
@@ -2566,7 +3069,8 @@
             saveState();
             renderCourseQueue();
             updateSelectedCourseView();
-            log(null, '🔍 Auto-discovered ' + found.length + ' *_#### course folder(s) (' + added + ' newly added).', 'text-teal-300');
+            const srcLabel = state.chapterSource !== 'local' ? 'Supabase DB book(s)' : '*_#### course folder(s)';
+            log(null, '🔍 Auto-discovered ' + found.length + ' ' + srcLabel + ' (' + added + ' newly added).', 'text-teal-300');
             if (!silent) Omni.toast('Found ' + found.length + ' courses (' + added + ' new)');
             return found.length;
         }
