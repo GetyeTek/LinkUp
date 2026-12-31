@@ -132,10 +132,6 @@ const HomeQuestCard = ({ deadlines = [] }) => {
         };
 
     const masteryPct = masteryStats.masteryPct;
-    const isDenseDots = sections.length > 10;
-    const lineFillPct = sections.length > 0
-        ? Math.min(100, Math.round(((masteryStats.masteredCount || masteryStats.touchedCount * 0.35) / sections.length) * 100))
-        : masteryPct;
 
     // Curated "More Quests" (max 3 picks: next chapter in this course + up to 2 other enrolled courses)
     const moreQuests = [];
@@ -245,7 +241,7 @@ const HomeQuestCard = ({ deadlines = [] }) => {
                             </div>
                         </div>
 
-                        {/* Dotted Checkpoint Conquest Progress Bar */}
+                        {/* Sleek Segmented Conquest Progress Bar */}
                         {sections.length > 0 && (
                             <div className="hqc-dots-wrap">
                                 <div className="hqc-dots-meta">
@@ -258,33 +254,36 @@ const HomeQuestCard = ({ deadlines = [] }) => {
                                         {masteryStats.touchedCount}/{sections.length} {t('quest_explored', 'explored')}
                                     </span>
                                 </div>
-                                <div className="hqc-dots-track">
-                                    <div className="hqc-dots-line-bg">
-                                        <div className="hqc-dots-line-fill" style={{ width: `${lineFillPct}%` }}></div>
-                                    </div>
+                                <div className="hqc-seg-bar">
                                     {sections.map((sec) => {
                                         const st = secStates[sec.key] || {};
-                                        const fcScore = Number(st.fc_mastery || 0);
+                                        const fcScore = Math.max(0, Math.min(100, Number(st.fc_mastery || 0)));
                                         const isMastered = sec.flashcards.length > 0 && fcScore >= 95;
-                                        const isPartial = !isMastered && (fcScore > 0 || Boolean(st.touched));
+                                        const isTouched = !isMastered && (fcScore > 0 || Boolean(st.touched));
                                         return (
                                             <button
                                                 key={sec.key}
                                                 type="button"
                                                 title={`${sec.tag} ${sec.title}`}
-                                                className={`hqc-cp-dot ${isDenseDots ? 'is-dense' : ''} ${isMastered ? 'is-mastered' : isPartial ? 'is-partial' : ''}`}
+                                                className={`hqc-seg ${isMastered ? 'is-mastered' : isTouched ? 'is-touched' : ''}`}
                                                 onClick={() => setOverlayConfig({
                                                     courseKey: currentKey,
                                                     chapterNum: currentChapter.num,
                                                     sectionKey: sec.key
                                                 })}
-                                            />
+                                            >
+                                                {isTouched && (
+                                                    <span className="hqc-seg-fill" style={{ width: `${Math.max(25, fcScore)}%` }} />
+                                                )}
+                                            </button>
                                         );
                                     })}
                                     <span
-                                        className={`hqc-cp-dot is-final ${masteryStats.allTouched ? 'is-mastered' : ''}`}
+                                        className={`hqc-seg-final ${masteryStats.allTouched ? 'is-unlocked' : ''}`}
                                         title={t('quest_final_wrapup', 'Final Chapter Wrap-Up')}
-                                    />
+                                    >
+                                        <i className="fas fa-crown"></i>
+                                    </span>
                                 </div>
                             </div>
                         )}
