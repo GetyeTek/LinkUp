@@ -9,11 +9,11 @@ import FlashcardPavilion from './components/FlashcardPavilion.jsx';
 import CheatSheetPavilion from './components/CheatSheetPavilion.jsx';
 import AmharicNotesPavilion from './components/AmharicNotesPavilion.jsx';
 import MathVisualizer from './components/MathVisualizer/MathVisualizer.jsx';
-import { supabase, usePlatform, getCachedBookCover, MironVoiceIcon, MIRON_AVATAR_URL, isCourseEnrolled, openCourseSettings, CourseSetupGrid } from '@linkup-platform/sdk-core';
+import { usePlatform, getCachedBookCover, MironVoiceIcon, MIRON_AVATAR_URL, isCourseEnrolled, openCourseSettings, CourseSetupGrid } from '@linkup-platform/sdk-core';
 import './Study.css';
 
 const Study = () => {
-    const { shell, sessionUser, user: userProfile, unreadCount, routePayload, clearRoutePayload, theme, t } = usePlatform();
+    const { shell, user: userProfile, unreadCount, routePayload, clearRoutePayload, t } = usePlatform();
     const onOpenActivity = shell.openActivity;
     const [isLibraryOpen, setIsLibraryOpen] = useState(false);
     const [activeExamFromBook, setActiveExamFromBook] = useState(null);
@@ -33,7 +33,6 @@ const Study = () => {
     const [isAmharicNotesOpen, setIsAmharicNotesOpen] = useState(false);
     const [isMathVisualizerOpen, setIsMathVisualizerOpen] = useState(false);
     const [lastRead, setLastRead] = useState(null);
-    const [obsStats, setObsStats] = useState(null);
     const searchInputRef = useRef(null);
     const wavePathRef = useRef(null);
 
@@ -146,28 +145,7 @@ const Study = () => {
         }
     }, [isSearchActive]);
 
-    // 3. Live Study Momentum & Resume Routing
-    useEffect(() => {
-        if (!sessionUser?.id) return;
-        const cacheKey = `linkup_obs_stats_${sessionUser.id}`;
-        try {
-            const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-            if (cached?.data) {
-                setObsStats(cached.data);
-                if (Date.now() - (cached.ts || 0) < 2 * 60 * 1000) return;
-            }
-        } catch (e) {}
-
-        supabase.rpc('get_personal_observatory_data', { p_user_id: sessionUser.id })
-            .then(({ data, error }) => {
-                if (!error && data) {
-                    setObsStats(data);
-                    try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data })); } catch (e) {}
-                }
-            })
-            .catch(() => {});
-    }, [sessionUser?.id]);
-
+    // 3. Resume & Deep-Link Routing
     useEffect(() => {
         if (!routePayload?.action) return;
         if (routePayload.action === 'resume_book' && routePayload.book_id) {
@@ -238,10 +216,54 @@ const Study = () => {
                 </header>
                 
                 <div className="study-hub-content scrollable-content">
-                    {/* Library Preview / Trigger */}
+                    {/* Library Preview / Trigger with Built-In Resume Dock */}
                     <div id="library-preview-wrapper" className="library-preview-wrapper" onClick={() => setIsLibraryOpen(true)}>
                         <div className="library-fade-overlay"></div>
-                        <div className="expand-prompt"><span className="material-symbols-outlined">open_in_full</span> {t('tap_to_expand', 'Tap to expand')}</div>
+                        {lastRead ? (
+                            <div className="shelf-bottom-dock" onClick={(e) => e.stopPropagation()}>
+                                <button
+                                    type="button"
+                                    className="shelf-resume-pill"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleResumeReading();
+                                    }}
+                                >
+                                    {(() => {
+                                        const resumeCover = lastRead.cover_url || getCachedBookCover(lastRead.id) || getCachedBookCover(lastRead.course_code);
+                                        return resumeCover ? (
+                                            <img src={resumeCover} alt="" className="shelf-resume-thumb" />
+                                        ) : (
+                                            <span className="shelf-resume-ico"><i className="fas fa-bookmark"></i></span>
+                                        );
+                                    })()}
+                                    <span className="shelf-resume-meta">
+                                        <span className="shelf-resume-title">{lastRead.title}</span>
+                                        <span className="shelf-resume-sub">
+                                            {lastRead.course_code ? `${lastRead.course_code} • ` : ''}
+                                            {t('ml_badge_page', 'Page {p}').replace('{p}', String(lastRead.page || 1))}
+                                        </span>
+                                    </span>
+                                    <span className="shelf-resume-cta">
+                                        <span>{t('resume', 'Resume')}</span>
+                                        <i className="fas fa-arrow-right"></i>
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="shelf-expand-chip"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setIsLibraryOpen(true);
+                                    }}
+                                    title={t('tap_to_expand', 'Tap to expand')}
+                                >
+                                    <span className="material-symbols-outlined">open_in_full</span>
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="expand-prompt"><span className="material-symbols-outlined">open_in_full</span> {t('tap_to_expand', 'Tap to expand')}</div>
+                        )}
                         <div className="vignette-bg pt-4">
                             <div className="preview-shelf-inner">
                                 <BookShelf 
@@ -258,7 +280,10 @@ const Study = () => {
                     </div>
 
                     <div className="study-section">
-                        {/* 1-on-1 Miron Voice Tutor Trigger (Distinct Plan My Day Layout) */}
+                        {/* Course / Chapter Selection directly below the shelf */}
+                        <CourseSetupGrid mode="both" surface="study" />
+
+                        {/* 1-on-1 Miron Voice Tutor Trigger */}
                         <div 
                             className="compact-trigger" 
                             onClick={() => window.dispatchEvent(new CustomEvent('miron:open-live-session'))}
@@ -280,141 +305,6 @@ const Study = () => {
                             </div>
                             <i className="fas fa-chevron-right action-chevron"></i>
                         </div>
-
-                        {/* Current Study Desk Anchor */}
-                        {lastRead && (
-                            <div 
-                                className="resume-study-card" 
-                                onClick={handleResumeReading}
-                                style={(() => {
-                                    const resumeCover = lastRead.cover_url || getCachedBookCover(lastRead.id) || getCachedBookCover(lastRead.course_code);
-                                    const isLight = theme === 'light';
-                                    const overlayGrad = isLight 
-                                        ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(240, 242, 245, 0.95) 100%)'
-                                        : 'linear-gradient(135deg, rgba(14, 14, 18, 0.78) 0%, rgba(10, 10, 14, 0.90) 100%)';
-                                    return resumeCover ? {
-                                        backgroundImage: `${overlayGrad}, url("${resumeCover}")`,
-                                        backgroundSize: 'cover',
-                                        backgroundPosition: 'center'
-                                    } : {};
-                                })()}
-                            >
-                                <div className="resume-book-icon">
-                                    <i className="fas fa-bookmark"></i>
-                                </div>
-                                <div className="resume-info">
-                                    <div className="resume-tag">
-                                        <span>{lastRead.course_code ? `${lastRead.course_code} • ${t('ml_badge_page', 'Page {p}').replace('{p}', String(lastRead.page || 1))}` : t('ml_badge_page', 'Page {p}').replace('{p}', String(lastRead.page || 1))}</span>
-                                    </div>
-                                    <h3 className="resume-title">{lastRead.title}</h3>
-                                </div>
-                                <div className="resume-arrow-box">
-                                    <span>{t('resume', 'Resume')}</span>
-                                    <i className="fas fa-arrow-right"></i>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Study Pulse Bento HUD */}
-                        {(() => {
-                            const todayIdx = (new Date().getDay() + 6) % 7;
-                            const fallbackDays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => ({
-                                day: d,
-                                hours: 0,
-                                active_seconds: 0,
-                                is_today: i === todayIdx
-                            }));
-                            const weeklyBars = obsStats?.weekly_velocity?.length ? obsStats.weekly_velocity : fallbackDays;
-                            const totalWeekHours = weeklyBars.reduce((acc, b) => acc + Math.min(Number(b.hours) || 0, 16), 0);
-                            const activeDays = weeklyBars.filter(b => (b.active_seconds || 0) > 0 || (Number(b.hours) || 0) > 0).length;
-                            const maxBarHours = Math.max(...weeklyBars.map(b => Math.min(Number(b.hours) || 0, 16)), 1.5);
-                            const streak = obsStats?.current_streak || 0;
-                            const score = obsStats?.mastery_rating || 0;
-                            const rank = obsStats?.my_standing && !obsStats.my_standing.is_hidden ? obsStats.my_standing.rank : null;
-                            const quickCourses = books
-                                .filter(b => !b.isExamTrigger && !b.isFlashcardTrigger && !b.isCheatSheetTrigger && !b.isAmharicNotesTrigger && isCourseEnrolled(userProfile, b.course_code))
-                                .slice(0, 8);
-
-                            return (
-                                <div className="study-pulse-shell">
-                                    <div className="study-bento-hud">
-                                        <div className="bento-rhythm-card">
-                                            <div className="bento-rhythm-head">
-                                                <div>
-                                                    <span className="bento-kicker">{t('observatory_weekly_consistency', 'Weekly Rhythm')}</span>
-                                                    <div className="bento-rhythm-metric">
-                                                        <strong>{totalWeekHours.toFixed(1)}h</strong>
-                                                        <span>{activeDays}/7d</span>
-                                                    </div>
-                                                </div>
-                                                <span className="bento-pulse-dot" aria-hidden="true"></span>
-                                            </div>
-                                            <div className="bento-bars-row">
-                                                {weeklyBars.map((b, idx) => {
-                                                    const h = Math.min(Number(b.hours) || 0, 16);
-                                                    const pct = h > 0 ? Math.max(20, Math.round((h / maxBarHours) * 100)) : 12;
-                                                    return (
-                                                        <div key={idx} className={`bento-bar-col ${b.is_today ? 'is-today' : ''} ${h > 0 ? 'has-activity' : ''}`}>
-                                                            <div className="bento-bar-track">
-                                                                <div className="bento-bar-fill" style={{ height: `${pct}%` }}></div>
-                                                            </div>
-                                                            <span className="bento-bar-day">{(b.day || '').slice(0, 1)}</span>
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
-
-                                        <div className="bento-metrics-stack">
-                                            <div className="bento-mini-tile is-streak">
-                                                <div className="bento-mini-icon">
-                                                    <i className="fas fa-fire"></i>
-                                                </div>
-                                                <div className="bento-mini-meta">
-                                                    <span className="bento-mini-val">{streak}d</span>
-                                                    <span className="bento-mini-lbl">{t('observatory_streak', 'Day Streak')}</span>
-                                                </div>
-                                            </div>
-
-                                            <div className="bento-mini-tile is-score">
-                                                <div className="bento-mini-icon">
-                                                    <i className="fas fa-trophy"></i>
-                                                </div>
-                                                <div className="bento-mini-meta">
-                                                    <span className="bento-mini-val">{score}</span>
-                                                    <span className="bento-mini-lbl">
-                                                        {rank ? `#${rank} ${t('obs_pts', 'pts')}` : t('observatory_score', 'Study Score')}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {quickCourses.length > 0 && (
-                                        <div className="study-quick-jump">
-                                            <div className="quick-jump-label">{t('quick_jump', 'Quick Jump')}</div>
-                                            <div className="quick-jump-rail">
-                                                {quickCourses.map((course) => (
-                                                    <button
-                                                        key={course.id}
-                                                        type="button"
-                                                        className={`quick-jump-pill ${lastRead?.id === course.id ? 'is-active' : ''}`}
-                                                        onClick={() => {
-                                                            setTargetPage(undefined);
-                                                            setActiveBook(course);
-                                                        }}
-                                                    >
-                                                        <span className="quick-pill-dot"></span>
-                                                        <span className="quick-pill-text">{course.course_code || course.title}</span>
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })()}
-                        <CourseSetupGrid mode="pick_only" surface="study" />
                     </div>
                 </div>
             </div>
