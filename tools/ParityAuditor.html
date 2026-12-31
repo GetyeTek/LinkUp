@@ -1380,12 +1380,13 @@
         };
         document.getElementById('btn-reg-pull-ide').onclick = async function() {
             try {
+                const prevReg = getRegistryText();
                 const files = await Omni.ide.pullFiles('LinkUp', ['packages/heaven-academy/BookReader/subjects/Registry.jsx']);
                 if (!files || !files[0] || !files[0].content) throw new Error('No content returned');
-                registryBackupText = files[0].content;
+                registryBackupText = prevReg || files[0].content;
                 setRegistryText(files[0].content);
                 Omni.toast('Pulled Registry.jsx from LinkUp!');
-                log('REG', 'Pulled live Registry.jsx from Conduit IDE', 'log-emerald');
+                log('REG', 'Pulled live Registry.jsx from Conduit IDE (previous copy saved to Undo)', 'log-emerald');
             } catch (e) {
                 log('REG', 'IDE pull failed: ' + e.message, 'log-rose');
                 Omni.toast('IDE pull failed — paste manually');
@@ -1450,8 +1451,12 @@
                 }
             }
             const courseSlice = body.slice(startIdx, endIdx);
-            return '// [EXACT SLICE FROM Registry.jsx: Shared Header + prefix="' + normPref + '" Block]\n' +
-                headerPart + '\n// --- ACTIVE COURSE BLOCK ---\n' + courseSlice;
+            const univIdx = body.indexOf('// 0. Universal');
+            const univTail = (univIdx !== -1 && univIdx > endIdx)
+                ? ('\n\n// --- UNIVERSAL FALLBACK BLOCKS ---\n' + body.slice(univIdx))
+                : '';
+            return '// [EXACT SLICE FROM Registry.jsx: Shared Header + prefix="' + normPref + '" Block + Universal Fallback]\n' +
+                headerPart + '\n// --- ACTIVE COURSE BLOCK ---\n' + courseSlice + univTail;
         }
         function findPrefixBlockRange(fullReg, prefix) {
             if (!fullReg || !prefix) return null;
@@ -2310,7 +2315,8 @@
                                 applied.reg += okCount;
                                 refreshRegistryBadge();
                                 if (state.registryPath) {
-                                    try { await Omni.fs.write(state.registryPath, regTxt); } catch (_) {}
+                                    try { await Omni.fs.write(state.registryPath, regTxt); }
+                                    catch (wErr) { logger('⚠️ Failed writing Registry.jsx to ' + state.registryPath + ': ' + wErr.message, 'log-amber'); }
                                 }
                                 try {
                                     const histPath = state.backupRoot.replace(/\/+$/, '') + '/_registry_history/Registry_after_' + cleanCourseDir(book.course_code) + '_' + stampNow() + '.jsx';
@@ -2512,8 +2518,9 @@
                         session = null; warmSessions[pId] = null;
                     }
                 }
+                const isFallbackModel = m !== (state.model || 'Gemini Helium').trim();
                 cLog('Booting warm session (model=' + m + ')...', 'log-cyan');
-                session = await Omni.studio.createSession({ profile: pId, model: m, temporaryChat: state.tempChat });
+                session = await Omni.studio.createSession({ profile: pId, model: m, temporaryChat: state.tempChat, bypassHealthGuard: isFallbackModel });
                 if (state.preserveSession) warmSessions[pId] = session;
                 await session.configure(cfg);
                 return session;
@@ -2762,6 +2769,21 @@
         async function launchAuditor(singleCourse) {
             if (isRunning) return Omni.toast('Already running!');
             if (!getSbConfig().ready) { switchDeck('fleet'); return Omni.toast('Set Supabase URL & Service Role Key first!'); }
+            if (!getRegistryText().trim() && state.registryPath) {
+                try {
+                    const diskReg = await Omni.fs.read(state.registryPath);
+                    if (diskReg && diskReg.trim()) {
+                        registryBackupText = diskReg;
+                        setRegistryText(diskReg);
+                        log('REG', 'Auto-loaded Registry.jsx from ' + state.registryPath, 'log-emerald');
+                    }
+                } catch (_) {}
+            }
+            if (!getRegistryText().trim()) {
+                switchDeck('registry');
+                log(null, '🛑 Registry.jsx is empty! Load Parity_Audit_Work/Registry.jsx before launching.', 'log-rose');
+                return Omni.toast('Load Registry.jsx first!');
+            }
             if (!state.courses.length && !singleCourse) await discoverAndMatchPdfs(true);
 
             const queue = singleCourse
@@ -2906,6 +2928,21 @@
             }
             await loadState();
             restoreLogs();
+            if (state.registryPath && window.Omni && Omni.fs) {
+                try {
+                    const diskReg = await Omni.fs.read(state.registryPath);
+                    if (diskReg && diskReg.trim()) {
+                        const curReg = getRegistryText();
+                        if (!curReg.trim()) {
+                            registryBackupText = diskReg;
+                            setRegistryText(diskReg);
+                            log('REG', 'Auto-loaded Registry.jsx from disk (' + state.registryPath + ')', 'log-emerald');
+                        } else if (curReg !== diskReg) {
+                            log('REG', 'ℹ️ Registry.jsx in browser differs from ' + state.registryPath + ' on disk. Tap "Load from Path" in Registry tab to use the disk copy.', 'log-amber');
+                        }
+                    }
+                } catch (_) {}
+            }
             await refreshProfiles();
             refreshOverlayBanner();
             if (!state.courses.length && getSbConfig().ready && window.__OmniStudioLabBridge) {
