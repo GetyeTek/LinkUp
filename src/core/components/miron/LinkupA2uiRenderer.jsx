@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { A2uiSurface, MarkdownComponentContext } from '@a2ui/react';
 import { MessageProcessor } from '@a2ui/web_core';
 import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1';
+import { openCourseSettings } from '@linkup-platform/sdk-core';
 import { linkupA2uiCatalog, LinkupA2uiHostContext } from './LinkupA2uiCatalog.jsx';
 import { renderMironMarkdown } from './mironMarkdown.js';
 import './LinkupA2ui.css';
@@ -71,6 +72,11 @@ const LinkupA2uiSurfaceCard = ({ surfaceSpec, onAction, onOpenStudyItem, onZoomM
         return new MessageProcessor(
             [basicCatalog, linkupA2uiCatalog],
             (action) => {
+                const evName = action?.event?.name || action?.name;
+                if (evName === 'open_course_settings') {
+                    openCourseSettings();
+                    return;
+                }
                 actionRef.current?.(action);
             }
         );
