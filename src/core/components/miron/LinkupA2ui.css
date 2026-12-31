@@ -42,26 +42,24 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 9px 16px;
+    padding: 8px 15px;
     border-radius: 99px;
-    border: 1px solid rgba(66, 215, 184, 0.48);
-    background: linear-gradient(135deg, rgba(66, 215, 184, 0.18), rgba(20, 184, 166, 0.1));
-    color: #a7f9e7;
-    font-size: 0.82rem;
-    font-weight: 700;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    font-size: 0.8rem;
+    font-weight: 600;
     cursor: pointer;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
-    transition: transform 0.14s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    transition: transform 0.14s ease, background 0.18s ease, border-color 0.18s ease;
 }
 
 .linkup-a2ui-surface-wrap.kind-actions a2ui-button:hover {
-    background: linear-gradient(135deg, rgba(66, 215, 184, 0.28), rgba(20, 184, 166, 0.18));
-    border-color: #42d7b8;
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(66, 215, 184, 0.45);
     transform: translateY(-1px);
-    box-shadow: 0 6px 18px rgba(66, 215, 184, 0.22);
 }
 
-/* Native Standout Action Button (e.g. Manage Courses) */
+/* Native Refined Action Button (e.g. Manage Courses) */
 .la2-action-cta-wrap {
     margin: 12px 0 4px;
     display: flex;
@@ -72,24 +70,23 @@
     display: inline-flex;
     align-items: center;
     gap: 9px;
-    padding: 10px 18px;
+    padding: 9px 16px;
     border-radius: 999px;
-    border: 1px solid rgba(94, 234, 212, 0.6);
-    background: linear-gradient(135deg, #2dd4bf 0%, #14b8a6 100%);
-    color: #061412;
+    border: 1px solid rgba(66, 215, 184, 0.36);
+    background: rgba(66, 215, 184, 0.11);
+    color: #b7f5e8;
     font-family: 'Poppins', 'Noto Sans Ethiopic', sans-serif;
-    font-size: 0.84rem;
-    font-weight: 700;
-    letter-spacing: 0.15px;
+    font-size: 0.82rem;
+    font-weight: 600;
     cursor: pointer;
-    box-shadow: 0 8px 22px rgba(20, 184, 166, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-    transition: transform 0.15s ease, box-shadow 0.18s ease, filter 0.18s ease;
+    box-shadow: none;
+    transition: transform 0.15s ease, background 0.18s ease, border-color 0.18s ease;
 }
 
 .la2-action-cta-btn:hover {
+    background: rgba(66, 215, 184, 0.19);
+    border-color: rgba(66, 215, 184, 0.6);
     transform: translateY(-1px);
-    filter: brightness(1.05);
-    box-shadow: 0 10px 26px rgba(20, 184, 166, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 .la2-action-cta-btn:active {
@@ -97,15 +94,20 @@
 }
 
 .la2-action-cta-arrow {
-    font-size: 0.74rem;
-    opacity: 0.85;
+    font-size: 0.72rem;
+    opacity: 0.8;
 }
 
 .theme-light .la2-action-cta-btn {
-    background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
-    border-color: rgba(13, 148, 136, 0.5);
-    color: #ffffff;
-    box-shadow: 0 6px 18px rgba(13, 148, 136, 0.28);
+    background: rgba(13, 148, 136, 0.08);
+    border-color: rgba(13, 148, 136, 0.34);
+    color: #0f766e;
+    box-shadow: none;
+}
+
+.theme-light .la2-action-cta-btn:hover {
+    background: rgba(13, 148, 136, 0.14);
+    border-color: rgba(13, 148, 136, 0.55);
 }
 .la2-explore-toggle {
     width: 100%;
