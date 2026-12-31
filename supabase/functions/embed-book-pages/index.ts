@@ -114,18 +114,77 @@ serve(async (req) => {
 
   console.log(`\n[START] Embedding Pipeline (gemini-embedding-2) triggered at ${new Date().toISOString()}`);
 
-  let book_id = "";
+  const url = new URL(req.url);
+  let book_id = url.searchParams.get("book_id") || "";
   let batch_size = DEFAULT_BATCH_SIZE;
 
+  const qBatch = url.searchParams.get("batch_size");
+  if (qBatch) batch_size = Math.max(1, Math.min(100, Number(qBatch) || DEFAULT_BATCH_SIZE));
+
   try {
-    const body = req.method === "POST" ? await req.json() : {};
-    if (body.book_id) book_id = String(body.book_id).trim();
-    if (body.batch_size !== undefined) batch_size = Math.max(1, Math.min(100, Number(body.batch_size) || DEFAULT_BATCH_SIZE));
-  } catch (e) {}
+    if (req.method === "POST") {
+      const body = await req.json().catch(() => ({}));
+      if (body.book_id) book_id = String(body.book_id).trim();
+      if (body.batch_size !== undefined) {
+        batch_size = Math.max(1, Math.min(100, Number(body.batch_size) || DEFAULT_BATCH_SIZE));
+      }
+    }
+  } catch (_) {}
+
+  // If no book_id supplied, auto-pick the active book orderly
+  if (!book_id) {
+    // 1. If a book is already underway (has completed jobs AND pending jobs), stick with it until 100%
+    const { data: recentCompleted } = await supabase
+      .from('embedding_progress')
+      .select('book_id')
+      .eq('status', 'completed')
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (recentCompleted?.book_id) {
+      const { count } = await supabase
+        .from('embedding_progress')
+        .select('id', { count: 'exact', head: true })
+        .eq('book_id', recentCompleted.book_id)
+        .in('status', ['pending', 'failed']);
+
+      if (count && count > 0) {
+        book_id = recentCompleted.book_id;
+      }
+    }
+
+    // 2. If no book is underway (or previous one finished), pick the first published book with pending jobs
+    if (!book_id) {
+      const { data: allBooks } = await supabase
+        .from('books')
+        .select('id, title')
+        .eq('is_published', true)
+        .order('title', { ascending: true });
+
+      if (Array.isArray(allBooks)) {
+        for (const b of allBooks) {
+          const { count } = await supabase
+            .from('embedding_progress')
+            .select('id', { count: 'exact', head: true })
+            .eq('book_id', b.id)
+            .in('status', ['pending', 'failed']);
+
+          if (count && count > 0) {
+            book_id = b.id;
+            break;
+          }
+        }
+      }
+    }
+  }
 
   if (!book_id) {
-    return new Response(JSON.stringify({ error: "Missing required parameter: book_id" }), {
-      status: 400,
+    return new Response(JSON.stringify({ 
+      status: "all_complete", 
+      message: "All books are 100% embedded! No pending jobs found in queue." 
+    }), {
+      status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" }
     });
   }
