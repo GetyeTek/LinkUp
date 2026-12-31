@@ -16,7 +16,7 @@ export const LinkupA2uiHostContext = createContext({
 
 const STUDY_TYPE_META = {
     micro_episode: { label: 'Episode', icon: 'fa-film', tone: 'is-micro' },
-    book_audio_section: { label: 'Deep Dive', icon: 'fa-headphones', tone: 'is-audio' },
+    book_audio_section: { label: 'Deep Dive', icon: 'fa-video', tone: 'is-audio' },
     amharic_note: { label: 'Amharic Note', icon: 'fa-book-open', tone: 'is-am' },
     cheat_sheet: { label: 'Cheat Sheet', icon: 'fa-bolt', tone: 'is-sheet' },
     flashcard_group: { label: 'Flashcards', icon: 'fa-layer-group', tone: 'is-cards' }
