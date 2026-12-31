@@ -1,0 +1,797 @@
+/* --- Gamified Chapter Mastery Quest Overlay (Conquest Edition) --- */
+.cq-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9500;
+    background: var(--bg-dark);
+    display: flex;
+    flex-direction: column;
+    font-family: 'Poppins', 'Noto Sans Ethiopic', system-ui, sans-serif;
+    color: var(--text-primary-dark);
+    overflow: hidden;
+}
+
+.cq-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0.7rem 0.9rem;
+    background: var(--glass-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+}
+
+.cq-back-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    background: var(--surface-dark);
+    color: var(--text-primary-dark);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.cq-header-meta {
+    flex: 1;
+    min-width: 0;
+}
+
+.cq-header-kicker {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--accent-teal);
+}
+
+.cq-header-title {
+    margin: 1px 0 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cq-body {
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 1rem 1rem calc(38px + env(safe-area-inset-bottom, 0px));
+}
+
+.cq-inner {
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* Chapter Mastery Hero */
+.cq-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px;
+    border-radius: 22px;
+    background: linear-gradient(145deg, rgba(16, 26, 28, 0.94), rgba(10, 12, 18, 0.98));
+    border: 1px solid rgba(66, 215, 184, 0.34);
+    background-size: cover;
+    background-position: center;
+    position: relative;
+    overflow: hidden;
+    color: #ffffff;
+}
+
+.cq-hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(8, 12, 18, 0.72), rgba(8, 14, 18, 0.92));
+    z-index: 0;
+}
+
+.cq-hero > * {
+    position: relative;
+    z-index: 1;
+}
+
+.cq-hero-top {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.cq-ring-wrap {
+    width: 76px;
+    height: 76px;
+    position: relative;
+    flex-shrink: 0;
+}
+
+.cq-ring-svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+
+.cq-ring-bg {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 7;
+}
+
+.cq-ring-fill {
+    fill: none;
+    stroke: #42d7b8;
+    stroke-width: 7;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+    filter: drop-shadow(0 0 6px rgba(66, 215, 184, 0.55));
+}
+
+.cq-ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #ffffff;
+}
+
+.cq-hero-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.cq-hero-eyebrow {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #7ff5dc;
+}
+
+.cq-hero-title {
+    margin: 2px 0 6px;
+    font-size: 1.05rem;
+    font-weight: 700;
+    line-height: 1.26;
+}
+
+.cq-hero-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.cq-hero-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    font-weight: 600;
+}
+
+/* Chapter Jump Strip */
+.cq-ch-rail {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+}
+.cq-ch-rail::-webkit-scrollbar { display: none; }
+
+.cq-ch-pill {
+    flex-shrink: 0;
+    border: 1px solid var(--border-color);
+    background: var(--surface-dark);
+    color: var(--text-secondary-dark);
+    border-radius: 99px;
+    padding: 6px 12px;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.cq-ch-pill.active {
+    background: rgba(66, 215, 184, 0.14);
+    border-color: var(--accent-teal);
+    color: var(--accent-teal);
+}
+
+/* Level 1: Connected Conquest TOC Section Cards */
+.cq-sec-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.cq-sec-card {
+    width: 100%;
+    text-align: left;
+    background: var(--surface-dark);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    color: var(--text-primary-dark);
+    font-family: inherit;
+    cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.2s ease;
+}
+
+.cq-sec-card:hover { border-color: var(--accent-teal); }
+.cq-sec-card:active { transform: scale(0.99); }
+
+.cq-sec-card.is-mastered {
+    border-color: rgba(66, 215, 184, 0.52);
+    background: linear-gradient(135deg, rgba(66, 215, 184, 0.1), var(--surface-dark) 62%);
+}
+
+.cq-sec-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.cq-sec-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.cq-sec-thumb {
+    width: 48px;
+    height: 38px;
+    border-radius: 10px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: rgba(66, 215, 184, 0.12);
+    border: 1px solid var(--border-color);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent-teal);
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.68rem;
+    font-weight: 800;
+}
+
+.cq-sec-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cq-sec-card.is-mastered .cq-sec-thumb {
+    border-color: var(--accent-teal);
+    box-shadow: 0 0 10px rgba(66, 215, 184, 0.35);
+}
+
+.cq-sec-title-col {
+    flex: 1;
+    min-width: 0;
+}
+
+.cq-sec-tag-inline {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.62rem;
+    font-weight: 800;
+    color: var(--accent-teal);
+    letter-spacing: 0.35px;
+    text-transform: uppercase;
+}
+
+.cq-sec-title {
+    margin: 1px 0 0;
+    font-size: 0.87rem;
+    font-weight: 600;
+    line-height: 1.26;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.cq-sec-pct {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: var(--accent-teal);
+    flex-shrink: 0;
+}
+
+.cq-bar-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 99px;
+    background: rgba(128, 128, 128, 0.18);
+    overflow: hidden;
+}
+
+.cq-bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #14b8a6, #5eead4);
+    transition: width 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cq-sec-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.cq-mini-chip {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.6rem;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(128, 128, 128, 0.12);
+    color: var(--text-secondary-dark);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.cq-mini-chip.am { color: #fbbf24; background: rgba(251, 191, 36, 0.12); }
+.cq-mini-chip.micro { color: #42d7b8; background: rgba(66, 215, 184, 0.12); }
+.cq-mini-chip.deep { color: #38bdf8; background: rgba(56, 189, 248, 0.12); }
+.cq-mini-chip.fc { color: #c084fc; background: rgba(192, 132, 252, 0.12); }
+
+.theme-light .cq-mini-chip.am { color: #b45309; }
+.theme-light .cq-mini-chip.deep { color: #0284c7; }
+.theme-light .cq-mini-chip.fc { color: #7e22ce; }
+
+/* Level 2: Progressive Conquest Vertical Step Path */
+.cq-path {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+.cq-path-step {
+    display: flex;
+    gap: 12px;
+    position: relative;
+    padding-bottom: 16px;
+}
+
+.cq-path-step:last-child {
+    padding-bottom: 6px;
+}
+
+.cq-path-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 28px;
+    flex-shrink: 0;
+}
+
+.cq-step-node {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid var(--border-color);
+    background: var(--surface-dark);
+    color: var(--text-secondary-dark);
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    z-index: 1;
+}
+
+.cq-step-node.is-active {
+    border-color: var(--accent-teal);
+    color: var(--accent-teal);
+    box-shadow: 0 0 12px rgba(66, 215, 184, 0.4);
+}
+
+.cq-step-node.is-done {
+    background: var(--accent-teal);
+    border-color: var(--accent-teal);
+    color: #061412;
+    box-shadow: 0 0 12px rgba(66, 215, 184, 0.55);
+}
+
+.cq-step-line {
+    width: 2px;
+    flex: 1;
+    margin-top: 4px;
+    background: rgba(128, 128, 128, 0.24);
+    border-radius: 99px;
+}
+
+.cq-step-line.is-done {
+    background: linear-gradient(180deg, #42d7b8, rgba(66, 215, 184, 0.35));
+}
+
+.cq-step-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.cq-mission-block {
+    background: var(--surface-dark);
+    border: 1px solid var(--border-color);
+    border-radius: 18px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.cq-mission-block.is-am { border-color: rgba(251, 191, 36, 0.34); }
+.cq-mission-block.is-media { border-color: rgba(66, 215, 184, 0.3); }
+.cq-mission-block.is-fc { border-color: rgba(192, 132, 252, 0.38); }
+
+.cq-note-banner {
+    position: relative;
+    height: 112px;
+    background-size: cover;
+    background-position: center;
+    background-color: #181a24;
+    display: flex;
+    align-items: flex-end;
+    padding: 12px;
+    cursor: pointer;
+}
+
+.cq-note-banner::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(10, 12, 18, 0.18) 0%, rgba(10, 12, 18, 0.9) 100%);
+    z-index: 0;
+}
+
+.cq-note-banner > * {
+    position: relative;
+    z-index: 1;
+}
+
+.cq-note-banner-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+}
+
+.cq-mb-inner {
+    padding: 12px 13px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.cq-mb-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.cq-mb-title-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.cq-mb-ico {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+.cq-mb-ico.am { background: rgba(251, 191, 36, 0.18); color: #fbbf24; }
+.cq-mb-ico.micro { background: rgba(66, 215, 184, 0.16); color: var(--accent-teal); }
+.cq-mb-ico.fc { background: rgba(192, 132, 252, 0.18); color: #c084fc; }
+
+.cq-mb-title {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.cq-mb-sub {
+    margin: 1px 0 0;
+    font-size: 0.72rem;
+    color: var(--text-secondary-dark);
+}
+
+.cq-mb-cta {
+    width: 100%;
+    border: none;
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+}
+.cq-mb-cta.am { background: #fbbf24; color: #161004; }
+.cq-mb-cta.fc { background: linear-gradient(90deg, #42d7b8, #5eead4); color: #061412; box-shadow: 0 4px 16px rgba(66, 215, 184, 0.28); }
+
+/* Unified Horizontal Watch & Listen Rail (Micro Lessons + Deep Dives side-by-side!) */
+.cq-media-rail {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+}
+.cq-media-rail::-webkit-scrollbar { display: none; }
+
+.cq-media-card {
+    flex: 0 0 182px;
+    border-radius: 14px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-dark);
+    color: var(--text-primary-dark);
+    padding: 0;
+    overflow: hidden;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color 0.16s ease, transform 0.14s ease;
+}
+
+.cq-media-card:hover { border-color: var(--accent-teal); }
+.cq-media-card.is-deep:hover { border-color: #38bdf8; }
+
+.cq-media-thumb {
+    aspect-ratio: 16 / 10;
+    position: relative;
+    background: linear-gradient(135deg, #0d2226, #0a0e15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.cq-media-card.is-deep .cq-media-thumb {
+    background: linear-gradient(135deg, #0d1f36, #0a0e15);
+}
+
+.cq-media-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cq-media-kind-badge {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.54rem;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(6, 18, 16, 0.82);
+    color: #5eead4;
+    border: 1px solid rgba(66, 215, 184, 0.45);
+    backdrop-filter: blur(6px);
+}
+
+.cq-media-card.is-deep .cq-media-kind-badge {
+    background: rgba(8, 20, 36, 0.84);
+    color: #7dd3fc;
+    border-color: rgba(56, 189, 248, 0.5);
+}
+
+.cq-media-play {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(8, 12, 18, 0.72);
+    border: 1.5px solid rgba(255, 255, 255, 0.55);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    padding-left: 2px;
+}
+
+.cq-media-dur {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    background: rgba(0, 0, 0, 0.76);
+    color: #fff;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.56rem;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 4px;
+}
+
+.cq-media-prog {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.16);
+}
+.cq-media-prog span { display: block; height: 100%; background: var(--accent-teal); }
+.cq-media-card.is-deep .cq-media-prog span { background: #38bdf8; }
+
+.cq-media-meta { padding: 8px 9px; }
+
+.cq-media-name {
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.24;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.cq-slice-badge {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.6rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: rgba(192, 132, 252, 0.16);
+    color: #d8b4fe;
+    border: 1px solid rgba(192, 132, 252, 0.38);
+    white-space: nowrap;
+}
+.theme-light .cq-slice-badge { color: #7e22ce; }
+
+/* Final Chapter Boss Card */
+.cq-final-card {
+    border-radius: 18px;
+    padding: 15px;
+    background: linear-gradient(145deg, rgba(251, 191, 36, 0.14), var(--surface-dark) 62%);
+    border: 1px solid rgba(251, 191, 36, 0.42);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.cq-final-card.is-locked {
+    background: var(--surface-dark);
+    border-style: dashed;
+    border-color: var(--border-color);
+    opacity: 0.8;
+}
+
+.cq-final-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.cq-final-ico {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background: rgba(251, 191, 36, 0.18);
+    color: #fbbf24;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+.cq-final-ico img { width: 100%; height: 100%; object-fit: cover; }
+
+.cq-final-card.is-locked .cq-final-ico {
+    background: rgba(128, 128, 128, 0.14);
+    color: var(--text-secondary-dark);
+}
+
+.cq-final-btn {
+    width: 100%;
+    border: none;
+    border-radius: 12px;
+    padding: 11px 14px;
+    background: #fbbf24;
+    color: #141006;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+}
+
+.cq-final-btn.secondary {
+    background: rgba(129, 140, 248, 0.16);
+    border: 1px solid rgba(129, 140, 248, 0.35);
+    color: #c7d2fe;
+}
+.theme-light .cq-final-btn.secondary { color: #4338ca; }
+
+/* Bottom Advance Button */
+.cq-next-btn {
+    width: 100%;
+    border: 1px solid rgba(66, 215, 184, 0.42);
+    background: rgba(66, 215, 184, 0.12);
+    color: var(--accent-teal);
+    border-radius: 14px;
+    padding: 13px 16px;
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.cq-next-btn.is-wrapup {
+    background: #fbbf24;
+    border-color: #fbbf24;
+    color: #141006;
+}
+
+.cq-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 3.5rem 1rem;
+    color: var(--accent-teal);
+    font-size: 0.84rem;
+}
+
+.cq-viewer-portal {
+    position: fixed;
+    inset: 0;
+    z-index: 12000;
+}
