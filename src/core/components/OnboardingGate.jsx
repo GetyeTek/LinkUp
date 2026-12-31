@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { supabase, translateText, normalizeCourseKey, formatCourseCodeLabel } from '@linkup-platform/sdk-core';
+import { supabase, translateText, normalizeCourseKey, formatCourseCodeLabel, MAX_ENROLLED_COURSES } from '@linkup-platform/sdk-core';
 import AvatarCropperModal from './AvatarCropperModal.jsx';
 import ProfileAvatarPicker from './ProfileAvatarPicker.jsx';
 import UsernameField from './UsernameField.jsx';
@@ -95,6 +95,7 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
     const [universities, setUniversities] = useState([]);
     const [availableCourses, setAvailableCourses] = useState([]);
     const [loadingCourses, setLoadingCourses] = useState(true);
+    const [courseLimitNotice, setCourseLimitNotice] = useState(false);
     const [academicData, setAcademicData] = useState({
         university_id: '',
         program: '',
@@ -641,7 +642,16 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                         {academicData.enrolled_courses.length > 0 && (
                             <div className="wizard-courses-count-pill">
                                 <i className="fas fa-check-circle"></i>
-                                <span>{t('onb_courses_selected', '{count} selected').replace('{count}', String(academicData.enrolled_courses.length))}</span>
+                                <span>
+                                    {t('courses_limit_counter', '{count} / {max} selected')
+                                        .replace('{count}', String(academicData.enrolled_courses.length))
+                                        .replace('{max}', String(MAX_ENROLLED_COURSES))}
+                                </span>
+                            </div>
+                        )}
+                        {courseLimitNotice && (
+                            <div className="onboarding-error-alert" style={{ marginTop: '0.5rem', padding: '8px 10px', fontSize: '0.76rem' }}>
+                                {t('courses_limit_reached', 'You can select up to {max} courses per semester.').replace('{max}', String(MAX_ENROLLED_COURSES))}
                             </div>
                         )}
                         {loadingCourses ? (
@@ -665,6 +675,12 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                                             onClick={() => {
                                                 setAcademicData(prev => {
                                                     const exists = prev.enrolled_courses.includes(course.key);
+                                                    if (!exists && prev.enrolled_courses.length >= MAX_ENROLLED_COURSES) {
+                                                        setCourseLimitNotice(true);
+                                                        setTimeout(() => setCourseLimitNotice(false), 2600);
+                                                        return prev;
+                                                    }
+                                                    setCourseLimitNotice(false);
                                                     const next = exists
                                                         ? prev.enrolled_courses.filter(k => k !== course.key)
                                                         : [...prev.enrolled_courses, course.key].sort();
