@@ -2477,6 +2477,10 @@
                 if (low.includes('quota exhausted') || low.includes('resource_exhausted') || low.includes('resource exhausted') || low.includes('rate limit') || low.includes('429')) return 'QUOTA';
                 return null;
             };
+            const isDeadSessionErr = function(msg) {
+                const low = String(msg || '').toLowerCase();
+                return low.includes('not active') || low.includes('crashed') || low.includes('oom') || low.includes('renderer') || low.includes('closed') || low.includes('disconnected');
+            };
 
             let session = warmSessions[pId] || null;
             async function ensureSession(forceNew, targetModel) {
@@ -2484,14 +2488,6 @@
                 if (forceNew && session) {
                     try { await session.close(); } catch (_) {}
                     session = null; warmSessions[pId] = null;
-                }
-                if (!session) {
-                    cLog('Booting warm session (model=' + m + ')...', 'log-cyan');
-                    session = await Omni.studio.createSession({ profile: pId, model: m, temporaryChat: state.tempChat });
-                    if (state.preserveSession) warmSessions[pId] = session;
-                } else {
-                    cLog('Reusing warm session via newChat() (1 book per chat)...', 'log-cyan');
-                    if (session.newChat) await session.newChat();
                 }
                 const cfg = {
                     thinkingLevel: state.thinkingLevel || 'High',
@@ -2503,6 +2499,22 @@
                 };
                 const tempNum = parseFloat(state.temperature);
                 if (!isNaN(tempNum) && state.temperature !== '') cfg.temperature = tempNum;
+
+                if (session) {
+                    try {
+                        cLog('Reusing warm session via newChat() (1 book per chat)...', 'log-cyan');
+                        if (session.newChat) await session.newChat();
+                        await session.configure(cfg);
+                        return session;
+                    } catch (reuseErr) {
+                        cLog('♻️ Warm session died (' + reuseErr.message + ') — booting fresh tab...', 'log-amber');
+                        try { await session.close(); } catch (_) {}
+                        session = null; warmSessions[pId] = null;
+                    }
+                }
+                cLog('Booting warm session (model=' + m + ')...', 'log-cyan');
+                session = await Omni.studio.createSession({ profile: pId, model: m, temporaryChat: state.tempChat });
+                if (state.preserveSession) warmSessions[pId] = session;
                 await session.configure(cfg);
                 return session;
             }
@@ -2559,8 +2571,12 @@
             await Omni.fs.write(bundlePath, bundleText);
             cLog('Prepared live bundle (' + (bundleText.length / 1024).toFixed(1) + ' KB) + PDF attachment.');
 
-            // Boot/reuse session
-            try { session = await ensureSession(false, activeModel); }
+            // Flush previous warm tab before giant books (>450 KB) to prevent Android WebView OOM
+            const needFreshRam = bundleText.length > 450000 && !!session;
+            if (needFreshRam) {
+                cLog('🧹 Large bundle (' + (bundleText.length / 1024).toFixed(1) + ' KB) — flushing warm tab RAM first...', 'log-cyan');
+            }
+            try { session = await ensureSession(needFreshRam, activeModel); }
             catch (e) {
                 const lock = detectLock(e.message);
                 if (lock === 'QUOTA' && markModelQuotaHit(pId, activeModel)) {
@@ -2633,7 +2649,7 @@
                             if (activeModalSlot === slotIdx) updateModal(slotIdx);
                         }
 
-                        let res = await session.send({ prompt: prompt, attachments: attachments, label: label }, function(p) {
+                        let res = await session.send({ prompt: prompt, attachments: attachments, label: label, releaseImageMemory: true, instantMode: true }, function(p) {
                             if (p) pub(p.thoughts, p.output, '');
                         });
                         if (!res || !res.output || !res.output.trim()) throw new Error('Empty AI Studio reply');
@@ -2709,6 +2725,18 @@
                             quarantineProfile(pId, 'VERIFY', err.message);
                             retries = 99; break;
                         }
+                        if (isDeadSessionErr(err.message)) {
+                            if (session) { try { await session.close(); } catch (_) {} session = null; warmSessions[pId] = null; }
+                            if (isPlan && retries < 2 && !isAborted) {
+                                retries++;
+                                cLog('💥 WebView crashed/closed (' + err.message + ') — reviving fresh tab & retrying (' + retries + '/2)...', 'log-amber');
+                                await new Promise(function(r) { setTimeout(r, 2500); });
+                                try { await ensureSession(true, activeModel); continue; }
+                                catch (revErr) { cLog('Revive failed: ' + revErr.message, 'log-rose'); retries = 99; break; }
+                            }
+                            cLog('💥 Session died mid-book (' + err.message + ') — aborting book cleanly for re-queue.', 'log-rose');
+                            retries = 99; break;
+                        }
                         retries++;
                         cLog('⚠️ Retry ' + retries + ': ' + err.message, 'log-amber');
                         await new Promise(function(r) { setTimeout(r, 2000); });
@@ -2719,8 +2747,10 @@
                 turnIdx++;
             }
 
-            if ((!state.preserveSession || !isProfileHealthy(pId)) && session) {
+            if ((!okAll || !state.preserveSession || !isProfileHealthy(pId)) && session) {
                 try { await session.close(); } catch (_) {}
+                warmSessions[pId] = null;
+            } else if (!okAll) {
                 warmSessions[pId] = null;
             }
             return okAll;
@@ -2819,6 +2849,16 @@
                         try { if (Omni.screen) Omni.screen.updateNightDimmer(done + '/' + total + ' books (' + pct + '%)'); } catch (_) {}
                     } else if (!isAborted && !isProfileHealthy(prof.id)) {
                         queue.unshift(course);
+                    } else if (!isAborted) {
+                        course._retries = (course._retries || 0) + 1;
+                        if (course._retries <= 2) {
+                            log(prof.name, '🔁 Re-queuing ' + course.course_code + ' (retry ' + course._retries + '/2)...', 'log-amber');
+                            queue.push(course);
+                            await new Promise(function(r) { setTimeout(r, 2000); });
+                        } else {
+                            done++;
+                            log(prof.name, '🛑 Dropped ' + course.course_code + ' after 2 failed attempts.', 'log-rose');
+                        }
                     }
                 }
                 if (slotUIs[slotIdx]) { slotUIs[slotIdx].badge.textContent = 'Done'; slotUIs[slotIdx].task.textContent = 'Finished'; slotUIs[slotIdx].prog.textContent = 'Idle'; }
