@@ -7,7 +7,7 @@ const corsHeaders = {
 };
 
 // Config Constants
-const GEMINI_MODEL = "gemini-embedding-001";
+const GEMINI_MODEL = "gemini-embedding-2";
 const CHUNK_MAX_SIZE = 1000;
 const CHUNK_OVERLAP = 200;
 const DIMENSIONS = 768;
@@ -90,29 +90,33 @@ serve(async (req) => {
 
     // 4. Build TOC Flattener (Hierarchical Path Mapping)
     console.log(`[SYSTEM] Flattening TOC Hierarchy...`);
-    const flatTOC: { page: number, path: string }[] = [];
-    const flatten = (nodes: any[], parentPath = '') => {
+    const flatTOC: { page: number, path: string[] }[] = [];
+    const flatten = (nodes: any[], parents: string[] = []) => {
       if (!nodes) return;
       for (const node of nodes) {
-        const currentPath = parentPath ? `${parentPath} / ${node.title}` : node.title;
-        if (node.page) flatTOC.push({ page: node.page, path: currentPath });
-        flatten(node.children, currentPath);
+        const path = [...parents, String(node.title)];
+        if (node.page) flatTOC.push({ page: Number(node.page), path });
+        flatten(node.children, path);
       }
     };
     flatten(bookData.toc);
     flatTOC.sort((a, b) => a.page - b.page);
     console.log(`[SYSTEM] Built ${flatTOC.length} TOC hierarchical reference points.`);
 
-    const getChapterPath = (page: number) => {
-      let activePath = "General Content";
+    const pageOffset = Number(bookData.page_offset) || 0;
+
+    // TOC uses printed page numbers
+    const getTocPath = (printedPage: number): string[] => {
+      let active: string[] = [];
       for (const node of flatTOC) {
-        if (node.page <= page) activePath = node.path;
+        if (node.page <= printedPage) active = node.path;
         else break;
       }
-      return activePath;
+      return active;
     };
 
-    // 5. Pre-fetch the physical pages needed for these jobs
+    
+// 5. Pre-fetch the physical pages needed for these jobs
     const pageNumbersToFetch = [...new Set(jobs.map((j: any) => j.page_number))];
     console.log(`[DB] Fetching ${pageNumbersToFetch.length} physical pages from book_pages table...`);
     
@@ -146,17 +150,27 @@ serve(async (req) => {
     };
 
     const chunkText = (text: string): string[] => {
-      if (text.length <= CHUNK_MAX_SIZE) return [text];
-      const chunks = [];
-      let i = 0;
-      while (i < text.length) {
-        chunks.push(text.slice(i, i + CHUNK_MAX_SIZE));
-        i += (CHUNK_MAX_SIZE - CHUNK_OVERLAP);
+      const chunks: string[] = [];
+      let start = 0;
+      while (start < text.length) {
+        let end = Math.min(start + CHUNK_MAX_SIZE, text.length);
+        if (end < text.length) {
+          const win = text.slice(start, end);
+          let cut = Math.max(...['. ', '? ', '! ', '።', '\n'].map(s => win.lastIndexOf(s)));
+          if (cut < CHUNK_MAX_SIZE / 2) cut = win.lastIndexOf(' ');
+          if (cut >= CHUNK_MAX_SIZE / 2) end = start + cut + 1;
+        }
+        chunks.push(text.slice(start, end).trim());
+        if (end >= text.length) break;
+        start = end - CHUNK_OVERLAP;
+        const space = text.indexOf(' ', start);
+        if (space !== -1 && space < end) start = space + 1;
       }
       return chunks;
     };
 
-    // 6. PROCESS JOBS SEQUENTIALLY
+    
+// 6. PROCESS JOBS SEQUENTIALLY
     console.log(`\n--- BEGINNING INGESTION LOOP (${jobs.length} Jobs) ---`);
     let successCount = 0;
     let failCount = 0;
@@ -184,7 +198,9 @@ serve(async (req) => {
           continue;
         }
 
-        const chapterPath = getChapterPath(job.page_number);
+        const printedPage = job.page_number - pageOffset;
+        const tocPath = getTocPath(printedPage);
+        const chapterPath = tocPath.join(' / ') || "General Content";
         const textChunks = chunkText(rawText);
         console.log(`${jobIdLog} Extracted ${rawText.length} chars. Split into ${textChunks.length} chunks. Chapter: "${chapterPath}"`);
 
@@ -192,23 +208,22 @@ serve(async (req) => {
 
         // Generate embeddings for each chunk
         for (let cIdx = 0; cIdx < textChunks.length; cIdx++) {
-          const chunkText = textChunks[cIdx];
-          
+          const chunk = textChunks[cIdx];
+
           console.log(`${jobIdLog} [GEMINI] Requesting embedding for Chunk ${cIdx} via Key ID: ${job.api_key_id}...`);
-          
+
           const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:embedContent?key=${job.api_key}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               model: `models/${GEMINI_MODEL}`,
-              content: { parts: [{ text: chunkText }] },
-              taskType: "RETRIEVAL_DOCUMENT",
-              title: chapterPath,
+              content: { parts: [{ text: `title: ${chapterPath} | text: ${chunk}` }] },
               outputDimensionality: DIMENSIONS
             })
           });
 
-          if (geminiRes.status === 429) {
+          
+if (geminiRes.status === 429) {
             console.error(`${jobIdLog} [GEMINI ERROR 429] Rate limit hit on Key ID ${job.api_key_id}. Cooling down key...`);
             await supabase.rpc('cooldown_api_key', { p_key_id: job.api_key_id });
             throw new Error(`Gemini 429 Rate Limit. Key cooled down.`);
@@ -234,19 +249,28 @@ serve(async (req) => {
             id: vectorId,
             values: vector,
             metadata: {
-              book_id: book_id,
+              book_id,
               book_title: bookData.title,
               chapter_title: chapterPath,
+              toc_path: tocPath,
+              ...(tocPath[0] && { toc_l1: tocPath[0] }),
+              ...(tocPath[1] && { toc_l2: tocPath[1] }),
+              ...(tocPath[2] && { toc_l3: tocPath[2] }),
               page_number: job.page_number,
+              ...(printedPage > 0 && { printed_page: printedPage }),
+              block_index: job.block_index,
               block_type: block.type || 'unknown',
               chunk_index: cIdx,
-              text_snippet: chunkText
+              total_chunks: textChunks.length,
+              embedding_model: GEMINI_MODEL,
+              text: chunk
             }
           });
         }
 
-        // Upsert to Pinecone
-        console.log(`${jobIdLog} [PINECONE] Upserting ${pineconeVectors.length} vectors to namespace: ${book_id}...`);
+        
+// Upsert to Pinecone
+        console.log(`${jobIdLog} [PINECONE] Upserting ${pineconeVectors.length} vectors to namespace: ${book_id}_v2...`);
         
         // Ensure Host format is perfectly clean
         const cleanHost = PINECONE_HOST.replace(/\/$/, '').replace(/^https?:\/\//, '');
@@ -258,7 +282,7 @@ serve(async (req) => {
           },
           body: JSON.stringify({
             vectors: pineconeVectors,
-            namespace: book_id
+            namespace: `${book_id}_v2`
           })
         });
 
