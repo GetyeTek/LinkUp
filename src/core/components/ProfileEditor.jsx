@@ -48,6 +48,7 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
     
     const [activeSelectionModal, setActiveSelectionModal] = useState(null); // { fieldKey, title, options }
     const [isCoursesModalOpen, setIsCoursesModalOpen] = useState(false);
+    const [coursesSnapshot, setCoursesSnapshot] = useState([]);
     const [availableCourses, setAvailableCourses] = useState([]);
     const [loadingCourses, setLoadingCourses] = useState(false);
     const [courseLimitNotice, setCourseLimitNotice] = useState(false);
@@ -487,7 +488,10 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                             <label>{t('editor_my_courses', 'My Semester Courses')}</label>
                             <div
                                 className="pe-dropdown-summary"
-                                onClick={() => setIsCoursesModalOpen(true)}
+                                onClick={() => {
+                                    setCoursesSnapshot([...(editForm.enrolled_courses || [])]);
+                                    setIsCoursesModalOpen(true);
+                                }}
                             >
                                 <span className={editForm.enrolled_courses.length > 0 ? 'has-value' : 'is-empty'}>
                                     {editForm.enrolled_courses.length === 0
@@ -552,7 +556,7 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
 
             {/* Multi-Select Semester Courses Modal */}
             {isCoursesModalOpen && (
-                <div className="custom-modal-overlay" onClick={() => setIsCoursesModalOpen(false)} style={{ zIndex: 7000, padding: '0.85rem' }}>
+                <div className="custom-modal-overlay" onClick={() => { setEditForm(prev => ({ ...prev, enrolled_courses: coursesSnapshot })); setIsCoursesModalOpen(false); }} style={{ zIndex: 7000, padding: '0.85rem' }}>
                     <div
                         className="custom-modal-card selection-modal-card"
                         onClick={e => e.stopPropagation()}
@@ -578,7 +582,7 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                                             .replace('{max}', String(MAX_ENROLLED_COURSES))}
                                 </span>
                             </div>
-                            <button className="icon-button" onClick={() => setIsCoursesModalOpen(false)} style={{ width: '34px', height: '34px', color: 'var(--text-secondary-dark)' }}>
+                            <button className="icon-button" onClick={() => { setEditForm(prev => ({ ...prev, enrolled_courses: coursesSnapshot })); setIsCoursesModalOpen(false); }} style={{ width: '34px', height: '34px', color: 'var(--text-secondary-dark)' }}>
                                 <i className="fas fa-times"></i>
                             </button>
                         </div>
@@ -643,9 +647,12 @@ const ProfileEditor = ({ isOpen, onClose, userProfile, sessionUser, onProfileUpd
                                 type="button"
                                 className="pe-btn cancel"
                                 style={{ flex: 1 }}
-                                onClick={() => setEditForm(prev => ({ ...prev, enrolled_courses: [] }))}
+                                onClick={() => {
+                                    setEditForm(prev => ({ ...prev, enrolled_courses: coursesSnapshot }));
+                                    setIsCoursesModalOpen(false);
+                                }}
                             >
-                                {t('editor_courses_clear_all', 'Reset to All')}
+                                {t('common_cancel', 'Cancel')}
                             </button>
                             <button
                                 type="button"
