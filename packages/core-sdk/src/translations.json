@@ -1217,6 +1217,8 @@
     "csg_modal_idk": "I don't know yet (Start from Ch 1)",
     "csg_saved_courses": "Semester courses saved!",
     "csg_saved_chapter": "Chapter saved for {course}!",
+    "courses_limit_reached": "You can select up to {max} courses per semester.",
+    "courses_limit_counter": "{count} / {max} selected",
 
     "quest_my_courses_pill": "My Courses",
     "quest_mastery_ring": "Chapter Mastery",
@@ -2469,6 +2471,8 @@
     "csg_modal_idk": "ገና አላውቅም (ከምዕራፍ 1 ጀምር)",
     "csg_saved_courses": "የሴሚስተር ኮርሶችዎ ተቀምጠዋል!",
     "csg_saved_chapter": "ለ{course} ምዕራፍ ተቀምጧል!",
+    "courses_limit_reached": "በአንድ ሴሚስተር እስከ {max} ኮርሶች ብቻ መምረጥ ይችላሉ።",
+    "courses_limit_counter": "{count} / {max} ተመርጠዋል",
 
     "quest_my_courses_pill": "ኮርሶቼ",
     "quest_mastery_ring": "የምዕራፍ ብቃት",
