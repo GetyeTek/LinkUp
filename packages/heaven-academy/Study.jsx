@@ -280,10 +280,7 @@ const Study = () => {
                     </div>
 
                     <div className="study-section">
-                        {/* Course / Chapter Selection directly below the shelf */}
-                        <CourseSetupGrid mode="both" surface="study" />
-
-                        {/* 1-on-1 Miron Voice Tutor Trigger */}
+                        {/* 1-on-1 Miron Voice Tutor Trigger directly below the shelf */}
                         <div 
                             className="compact-trigger" 
                             onClick={() => window.dispatchEvent(new CustomEvent('miron:open-live-session'))}
@@ -305,6 +302,9 @@ const Study = () => {
                             </div>
                             <i className="fas fa-chevron-right action-chevron"></i>
                         </div>
+
+                        {/* Course / Chapter Selection Grid below Miron Studio */}
+                        <CourseSetupGrid mode="both" surface="study" />
                     </div>
                 </div>
             </div>
