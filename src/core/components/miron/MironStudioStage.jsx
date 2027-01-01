@@ -331,20 +331,7 @@ const MironStudioStage = ({
         }
     }, [dockedBullets?.length, isMobileNotesExpanded]);
 
-    // Auto-scroll Full Textbook Page smoothly to keep the active highlighted sentence centered
-    React.useEffect(() => {
-        if (!activeBlockData || activeQuizData || activeCardData) return;
-        const timer = setTimeout(() => {
-            const stageEl = cinemaContainerRef?.current;
-            if (!stageEl) return;
-            const target = stageEl.querySelector('.ml-live-book-stage .miron-active-sentence')
-                || stageEl.querySelector('.ml-live-book-stage .bpc-block-target.is-focused');
-            if (target && typeof target.scrollIntoView === 'function') {
-                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-        }, 80);
-        return () => clearTimeout(timer);
-    }, [activeBlockData?.page, activeBlockData?.blockIndex, lectureEngine.activeBlockCue?.time, activeQuizData, activeCardData, cinemaContainerRef]);
+
 
     React.useEffect(() => {
         if (!railRef.current) return;
