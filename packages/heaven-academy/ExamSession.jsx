@@ -351,40 +351,60 @@ const ExamSession = ({ exam, onClose }) => {
 
             <main className="exam-viewport">
                 {loading ? (
-                    <div style={{padding: '2rem', textAlign: 'center'}}>{t('ac_assembling_exam', 'Assembling Exam Papers...')}</div>
-                ) : sections.map((section) => (
-                    <div key={section.id} className="section-wrap">
-                        <div className="section-header-display" style={{padding: '1rem 0', borderBottom: '1px solid rgba(255,255,255,0.1)', marginBottom: '1rem'}}>
-                            <h3 style={{color: 'var(--accent-teal)'}}>{section.title}</h3>
-                            <p style={{fontSize: '0.8rem', opacity: 0.6}}>{section.instructions}</p>
+                    <div className="a4-exam-sheet a4-loading-sheet">{t('ac_assembling_exam', 'Assembling Exam Papers...')}</div>
+                ) : (
+                    <div className="a4-exam-sheet">
+                        <div className="a4-sheet-header">
+                            {exam.university_name && <div className="a4-sheet-uni">{exam.university_name}</div>}
+                            <div className="a4-sheet-course-row">
+                                <span className="a4-sheet-code">{examMeta.code}</span>
+                                {exam.exam_type && <span className="a4-sheet-type">{exam.exam_type}</span>}
+                            </div>
+                            <h2 className="a4-sheet-title">{examMeta.name}</h2>
+                            <div className="a4-sheet-meta">
+                                {exam.date && <span><i className="far fa-calendar-alt"></i> {exam.date}</span>}
+                                <span><i className="far fa-clock"></i> {exam.time_allowed_minutes ? `${exam.time_allowed_minutes} min` : '60 min'}</span>
+                                <span><i className="far fa-file-alt"></i> {exam.total_marks ? t('ac_marks', '{m} Marks').replace('{m}', String(exam.total_marks)) : `${totalCount} Qs`}</span>
+                                <span><i className="fas fa-list-ol"></i> {totalCount} {t('exam_questions_short', 'Questions')}</span>
+                            </div>
                         </div>
-                        {section.questions.map((q) => {
-                            const globalIdx = allQuestions.findIndex(x => x.id === q.id);
-                            return (
-                            <ExamQuestionCard
-                                key={q.id}
-                                q={q}
-                                idx={globalIdx !== -1 ? globalIdx : 0}
-                                answers={answers}
-                                handleSelect={handleSelect}
-                                flagged={flagged}
-                                toggleFlag={toggleFlag}
-                                hints={hints}
-                                toggleHint={toggleHint}
-                                activeMatch={activeMatch}
-                                setActiveMatch={setActiveMatch}
-                                setReportQuestionId={setReportQuestionId}
-                                setActiveReferenceBook={setActiveReferenceBook}
-                                gradingMode={gradingMode}
-                                evaluatedQs={evaluatedQs}
-                                handleEvaluate={handleEvaluate}
-                                showResults={showResultsModal}
-                            />
-                            );
-                        })}
+
+                        {sections.map((section) => (
+                            <div key={section.id} className="section-wrap">
+                                <div className="section-header-display">
+                                    <h3>{section.title}</h3>
+                                    {section.instructions && <p>{section.instructions}</p>}
+                                </div>
+                                {section.questions.map((q) => {
+                                    const globalIdx = allQuestions.findIndex(x => x.id === q.id);
+                                    return (
+                                    <ExamQuestionCard
+                                        key={q.id}
+                                        q={q}
+                                        idx={globalIdx !== -1 ? globalIdx : 0}
+                                        answers={answers}
+                                        handleSelect={handleSelect}
+                                        flagged={flagged}
+                                        toggleFlag={toggleFlag}
+                                        hints={hints}
+                                        toggleHint={toggleHint}
+                                        activeMatch={activeMatch}
+                                        setActiveMatch={setActiveMatch}
+                                        setReportQuestionId={setReportQuestionId}
+                                        setActiveReferenceBook={setActiveReferenceBook}
+                                        gradingMode={gradingMode}
+                                        evaluatedQs={evaluatedQs}
+                                        handleEvaluate={handleEvaluate}
+                                        showResults={showResultsModal}
+                                    />
+                                    );
+                                })}
+                            </div>
+                        ))}
                     </div>
-                ))}
-            </main>
+                )}
+            
+</main>
 
             <footer className="session-footer">
                 <div className="session-progress-block">
