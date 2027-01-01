@@ -749,7 +749,7 @@ const MironLiveSession = ({
 
         try {
             const cachedBooks = JSON.parse(localStorage.getItem(BOOKS_CACHE_KEY) || 'null');
-            const hasTocInCache = Array.isArray(cachedBooks?.data) && cachedBooks.data.some(b => Array.isArray(b?.toc));
+            const hasTocInCache = Array.isArray(cachedBooks?.data) && cachedBooks.data.some(b => Array.isArray(b?.toc) && typeof b?.custom_css === 'string');
             if (hasTocInCache && cachedBooks.data.length > 0 && (now - (cachedBooks.ts || 0)) < CATALOG_TTL_MS) {
                 shouldFetchBooks = false;
             }
@@ -762,7 +762,7 @@ const MironLiveSession = ({
         if (shouldFetchBooks) {
             supabase
                 .from('books')
-                .select('id, title, course_code, cover_url, page_offset, icon, friendly_name, prefix, toc')
+                .select('id, title, course_code, cover_url, page_offset, icon, friendly_name, prefix, toc, custom_css')
                 .eq('is_published', true)
                 .order('title', { ascending: true })
                 .then(({ data }) => {
@@ -888,12 +888,16 @@ const MironLiveSession = ({
                 document.head.appendChild(styleTag);
             }
             const normalizeCss = getComponent('book-css-normalizer');
-            styleTag.textContent = normalizeCss
+            const normalizedBookCss = normalizeCss
                 ? normalizeCss(selectedBook.custom_css)
                 : selectedBook.custom_css
                     .replace(/(border(?:-[a-z]+)?\s*:\s*[^;}]*?)(#000000|#000|black)\b/gi, '$1var(--book-border, #000)')
                     .replace(/\b(background(?:-color)?\s*:\s*)(#ffffff|#fff|white)\s*;/gi, '$1var(--page-bg);')
                     .replace(/\b(color\s*:\s*)(#000000|#000|#111111|#111|#222222|#222|black)\s*;/gi, '$1var(--text-color);');
+            styleTag.textContent = normalizedBookCss
+                .replace(/\.reader-root(?:\.theme-(?:light|dark))?\s+#book-layer/gi, '.bpc-layer')
+                .replace(/#book-layer/gi, '.bpc-layer')
+                .replace(/\.reader-root(?:\.theme-(?:light|dark))?/gi, '.bpc-layer');
         } else if (styleTag) {
             styleTag.remove();
         }
