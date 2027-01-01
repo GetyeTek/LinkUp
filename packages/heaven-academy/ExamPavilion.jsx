@@ -69,8 +69,11 @@ const ExamPavilion = ({
                 const res = await invokeBookReader({ action: 'list_exams' });
                 let loaded = res?.exams || [];
 
+                let usedDirectFallback = false;
+
                 // 2. Direct Supabase Fallback if empty
                 if (loaded.length === 0) {
+                    usedDirectFallback = true;
                     setIsDirectFallback(true);
                     const { data: directData } = await supabase
                         .from('exams')
@@ -89,7 +92,7 @@ const ExamPavilion = ({
                 }
 
                 if (isMounted) {
-                    if (loaded.length > 0 && !isDirectFallback) {
+                    if (loaded.length > 0 && !usedDirectFallback) {
                         try { localStorage.setItem(EXAMS_CACHE_KEY, JSON.stringify({ ts: Date.now(), exams: loaded })); } catch (e) {}
                     }
                     setAllExams(loaded);
