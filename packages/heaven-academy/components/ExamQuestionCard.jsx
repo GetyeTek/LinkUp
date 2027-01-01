@@ -252,8 +252,8 @@ const ExamQuestionCard = ({
                                     style={{ pointerEvents: isEvaluated ? 'none' : 'auto', opacity: isEvaluated ? (isThisOptionSelected || isThisOptionCorrect ? 1 : 0.5) : 1 }}
                                     onClick={() => !isEvaluated && handleLocalSelect(opt)}
                                 >
-                                    <div className="opt-indicator"></div>
-                                    <span>{opt.text || opt}</span>
+                                    <div className="opt-indicator">{String.fromCharCode(65 + idx)}</div>
+                                    <span>{String(opt?.text ?? opt ?? '').replace(/^[A-Fa-f][\.\)]\s+/, '')}</span>
                                 </div>
                             </div>
                         );
