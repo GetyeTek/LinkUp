@@ -335,6 +335,38 @@ const MironChat = ({
     const mironTextareaRef = useRef(null);
     const prevContextKeyRef = useRef(null);
     const hasActiveSessionRef = useRef(false);
+    const streamAbortRef = useRef(null);
+    const activeRunRef = useRef(0);
+    const activeTempRef = useRef({ userTempId: null, mironTempId: null, userInsertPromise: null });
+
+    const cancelActiveGeneration = ({ discardUi = true } = {}) => {
+        const hasRunning = Boolean(streamAbortRef.current) || Boolean(activeTempRef.current.mironTempId);
+        activeRunRef.current += 1;
+        if (streamAbortRef.current) {
+            try { streamAbortRef.current.abort(); } catch (_) {}
+            streamAbortRef.current = null;
+        }
+        const { userTempId, mironTempId, userInsertPromise } = activeTempRef.current;
+        activeTempRef.current = { userTempId: null, mironTempId: null, userInsertPromise: null };
+
+        if (discardUi && (userTempId || mironTempId)) {
+            setMessages(prev => prev.filter(m => m.id !== userTempId && m.id !== mironTempId));
+            if (userInsertPromise && typeof userInsertPromise.then === 'function') {
+                userInsertPromise
+                    .then((savedId) => {
+                        if (savedId && savedId !== userTempId && !String(savedId).startsWith('temp-')) {
+                            supabase.from('miron_messages').delete().eq('id', savedId).then(() => {}, () => {});
+                        }
+                    })
+                    .catch(() => {});
+            }
+        }
+        if (hasRunning) setIsTyping(false);
+    };
+
+    useEffect(() => {
+        return () => cancelActiveGeneration({ discardUi: false });
+    }, []);</content>
 
     useEffect(() => {
         if (mironTextareaRef.current) {
@@ -836,6 +868,7 @@ const MironChat = ({
 
     // 2. Load Messages for Active Thread
     const selectThread = async (thread) => {
+        cancelActiveGeneration({ discardUi: false });
         setActiveThread(thread);
         setIsLoadingMessages(true);
         try {
@@ -920,6 +953,9 @@ const MironChat = ({
     // 4. Delete Thread Action
     const deleteThread = async (threadId) => {
         try {
+            if (activeThread?.id === threadId) {
+                cancelActiveGeneration({ discardUi: false });
+            }
             await supabase.from('miron_threads').delete().eq('id', threadId);
             setThreads(prev => {
                 const filtered = prev.filter(t => t.id !== threadId);
@@ -927,7 +963,9 @@ const MironChat = ({
                     if (filtered.length > 0) {
                         selectThread(filtered[0]);
                     } else {
-                        createNewThread();
+                        setActiveThread(null);
+                        setMessages([]);
+                        setIsLoadingMessages(false);
                     }
                 }
                 return filtered;
@@ -935,7 +973,7 @@ const MironChat = ({
         } catch (err) {
             console.error("[MironChat] Delete thread error:", err);
         }
-    };
+    };</content>
 
     const handleWheel = (e) => {
         if (e.deltaY < 0) {
@@ -992,6 +1030,9 @@ const MironChat = ({
         let tFirstStatus = null;
         let tFirstThinking = null;
         let tFirstChunk = null;
+        const runId = ++activeRunRef.current;
+        const ctrl = new AbortController();
+        streamAbortRef.current = ctrl;
         hasActiveSessionRef.current = true;
         isAutoScrollEnabled.current = true;
         setIsTyping(true);
@@ -1014,8 +1055,8 @@ const MironChat = ({
             isStreaming: true
         };
 
+        activeTempRef.current = { userTempId: tempId, mironTempId, userInsertPromise: null };
         setMessages(prev => [...prev, userMsg, placeholderMironMsg]);
-        setIsTyping(true);
 
         // Lazy Thread Creation on first message send
         if (!currentThread) {
@@ -1036,6 +1077,7 @@ const MironChat = ({
                     .single();
 
                 if (threadErr) throw threadErr;
+                if (runId !== activeRunRef.current || ctrl.signal.aborted) return;
                 currentThread = newThread;
                 setActiveThread(newThread);
                 setThreads(prev => [newThread, ...prev]);
@@ -1088,11 +1130,16 @@ const MironChat = ({
                 })
             : Promise.resolve(tempId);
 
+        if (runId === activeRunRef.current) {
+            activeTempRef.current.userInsertPromise = userMsgInsertPromise;
+        }
+
         // 2. Stream Miron Edge Function Response directly at native wire speed
         let accumulatedText = '';
 
         const finalizeTurn = async (data, rawCompleteText) => {
             await userMsgInsertPromise;
+            if (runId !== activeRunRef.current || ctrl.signal.aborted) return;
             let completeText = rawCompleteText || '';
             if (!data?.flashcards?.length) {
                 completeText = completeText.replace(/\[FLASHCARD_\d+\]/g, '');
@@ -1192,11 +1239,14 @@ const MironChat = ({
                 return m;
             }));
 
+            if (runId !== activeRunRef.current || ctrl.signal.aborted) return;
             if (data?.ui_command && (data.ui_command.action === 'draw_flow' || data.ui_command.action === 'draw')) {
                 setActiveBoardPayload(data.ui_command);
             } else if (data?.ui_command?.action === 'open_math_lesson' && data.ui_command.lesson) {
                 setActiveMathLesson(data.ui_command.lesson);
             }
+            if (streamAbortRef.current === ctrl) streamAbortRef.current = null;
+            activeTempRef.current = { userTempId: null, mironTempId: null, userInsertPromise: null };
             setIsTyping(false);
         };
 
@@ -1211,7 +1261,9 @@ const MironChat = ({
                 name: userProfile?.full_name || null,
                 thread_id: currentThreadId || null
             }, {
+                signal: ctrl.signal,
                 onStatus: (statusMessage, event) => {
+                    if (runId !== activeRunRef.current || ctrl.signal.aborted) return;
                     if (tFirstStatus === null) tFirstStatus = performance.now();
                     const isRealThinking = event?.stage === 'thinking' || (!event?.stage && /thinking|reasoning|በጥልቀት|እያሰብ|እያሰበ/i.test(statusMessage || ''));
                     if (tFirstThinking === null && isRealThinking) {
@@ -1225,6 +1277,7 @@ const MironChat = ({
                     } : m));
                 },
                 onChunk: (delta) => {
+                    if (runId !== activeRunRef.current || ctrl.signal.aborted) return;
                     if (tFirstChunk === null) tFirstChunk = performance.now();
                     accumulatedText += delta;
                     setMessages(prev => prev.map(m => m.id === mironTempId ? { 
@@ -1236,14 +1289,20 @@ const MironChat = ({
                     } : m));
                 },
                 onDone: async (data) => {
+                    if (runId !== activeRunRef.current || ctrl.signal.aborted) return;
                     await finalizeTurn(data, accumulatedText);
                 },
                 onError: (err) => {
+                    if (runId !== activeRunRef.current || ctrl.signal.aborted) return;
                     throw new Error(err);
                 }
             });
         } catch (error) {
+            if (runId !== activeRunRef.current || ctrl.signal.aborted || error?.name === 'AbortError') {
+                return;
+            }
             await userMsgInsertPromise;
+            if (runId !== activeRunRef.current || ctrl.signal.aborted) return;
             console.error("Miron Communication Error:", error);
             const errMsg = String(error?.message || '').toLowerCase();
             const isBroke = errMsg.includes('402') || errMsg.includes('insufficient_credits') || errMsg.includes('insufficient linkup credits') || errMsg.includes('out of linkup credits');
@@ -1304,8 +1363,10 @@ const MironChat = ({
                 activeThreadId={activeThread?.id}
                 onSelectThread={selectThread}
                 onNewThread={() => {
+                    cancelActiveGeneration({ discardUi: false });
                     setActiveThread(null);
                     setMessages([]);
+                    setInput('');
                     setIsLoadingMessages(false);
                 }}
                 onDeleteThread={deleteThread}
@@ -1577,9 +1638,21 @@ const MironChat = ({
                             }
                         }}
                     />
-                    <button className="capsule-send" onClick={handleSend}>
-                        <i className="fa-solid fa-arrow-up"></i>
-                    </button>
+                    {isTyping ? (
+                        <button
+                            type="button"
+                            className="capsule-send is-stop"
+                            onClick={() => cancelActiveGeneration({ discardUi: true })}
+                            title={t('common_stop', 'Stop generating')}
+                            aria-label="Stop generating"
+                        >
+                            <i className="fa-solid fa-stop"></i>
+                        </button>
+                    ) : (
+                        <button type="button" className="capsule-send" onClick={handleSend} title={t('common_send', 'Send')}>
+                            <i className="fa-solid fa-arrow-up"></i>
+                        </button>
+                    )}
                 </div>
             </footer>
             </div>
