@@ -420,7 +420,7 @@ export const loadChapterQuestBundle = async ({ courseCode, book, chapterNum, use
         ).then(r => r).catch(() => ({ data: [] })),
         supabase
             .from('course_flashcards')
-            .select('id, course_code, chapter_num, chapter_title, section_id, section_title, card_type, difficulty, hint, memory_hook, front, back, ref_page')</find>
+            .select('id, course_code, chapter_num, chapter_title, section_id, section_title, card_type, difficulty, hint, memory_hook, front, back, ref_page')
             .eq('chapter_num', chNum)
             .in('course_code', codeVariants)
             .or('is_published.eq.true,is_published.is.null')
