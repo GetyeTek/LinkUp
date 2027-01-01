@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { supabase, getCachedBookCover, usePlatform, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
+import { supabase, getCachedBookCover, getFriendlyCourseName, usePlatform, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
 import CheatSheetViewer from './CheatSheetViewer.jsx';
 import './AmharicNotesPavilion.css';
 const svgToDataUri = (svg) => {
@@ -215,7 +215,7 @@ const AmharicNotesPavilion = ({ onClose, onSwitchMode = null }) => {
                             filterType === 'glossary'
                                 ? 'Search key terms, vocabulary & expressions...'
                                 : selectedCourse
-                                    ? `Search ${selectedCourse.course_code.replace(/_/g, ' ')} Amharic notes...`
+                                    ? `Search ${selectedCourse.title || getFriendlyCourseName(selectedCourse.course_code)} Amharic notes...`
                                     : 'Search any topic, section or keyword...'
                         }
                     />
@@ -316,7 +316,7 @@ const AmharicNotesPavilion = ({ onClose, onSwitchMode = null }) => {
                                         <div className="anp-ch-content">
                                             <div className="anp-ch-top">
                                                 <span className="anp-ch-num">
-                                                    {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
+                                                    {getFriendlyCourseName(hit.course_code)} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
                                                 </span>
                                                 <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
                                                     {hit.page_type === 'glossary' && !hit._isGrouped && (
@@ -343,7 +343,7 @@ const AmharicNotesPavilion = ({ onClose, onSwitchMode = null }) => {
                 ) : selectedCourse ? (
                     <>
                         <span className="anp-section-tag">
-                            {selectedCourse.course_code.replace(/_/g, ' ')} • Chapters (አማርኛ)
+                            {selectedCourse.title || getFriendlyCourseName(selectedCourse.course_code)} • Chapters (አማርኛ)
                         </span>
                         {loadingChapters ? (
                             <div style={{ textAlign: 'center', padding: '3rem', color: '#fbbf24' }}>
@@ -462,8 +462,7 @@ const AmharicNotesPavilion = ({ onClose, onSwitchMode = null }) => {
                                             <i className="fas fa-book-open"></i>
                                         </div>
                                         <div className="anp-course-info">
-                                            <div className="anp-course-code">{codeWithSpace}</div>
-                                            <div className="anp-course-title">{course.title}</div>
+                                            <div className="anp-course-title">{course.title || getFriendlyCourseName(course.course_code)}</div>
                                             <div className="anp-course-meta">
                                                 {course.chapter_count} chapter{course.chapter_count === 1 ? '' : 's'}
                                             </div>
