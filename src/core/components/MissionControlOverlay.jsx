@@ -3,9 +3,10 @@ import { supabase, usePlatform, getAvatarFallback } from '@linkup-platform/sdk-c
 import { startTelegramOidc } from '../utils/telegramOidc.js';
 import './MissionControlOverlay.css';
 
-const MissionControlOverlay = ({ isActive, onClose }) => {
+const MissionControlOverlay = ({ isActive, initialTab = 'daily', onClose }) => {
     const { sessionUser, user: userProfile, t } = usePlatform();
-    const [activeMissionTab, setActiveMissionTab] = useState('daily');
+    const validTab = ['daily', 'network', 'milestones'].includes(initialTab) ? initialTab : 'daily';
+    const [activeMissionTab, setActiveMissionTab] = useState(validTab);
     const [noticeModal, setNoticeModal] = useState(null);
     
     // Telegram Mission States: 'loading' | 'unverified' | 'unclaimed' | 'claimed'
@@ -131,13 +132,13 @@ const MissionControlOverlay = ({ isActive, onClose }) => {
         }
     }, [sessionUser?.id]);
 
-    // Check status on mount and when overlay opens (always reset to Daily)
+    // Check status on mount and honor target sub-tab when overlay opens
     useEffect(() => {
         if (isActive) {
-            setActiveMissionTab('daily');
+            setActiveMissionTab(['daily', 'network', 'milestones'].includes(initialTab) ? initialTab : 'daily');
             checkTgMissionStatus();
         }
-    }, [isActive, checkTgMissionStatus]);
+    }, [isActive, initialTab, checkTgMissionStatus]);
 
     // The Window-Focus "Self-Healing" Hack (only re-checks when verification is actively pending)
     useEffect(() => {
