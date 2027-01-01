@@ -1988,6 +1988,10 @@
 
             let changed = false;
             state.imageQuotaState.dayKey = ptToday;
+            if (state.imageQuotaState.manualResetAt && getPacificDateKey(state.imageQuotaState.manualResetAt) !== ptToday) {
+                state.imageQuotaState.manualResetAt = 0;
+                changed = true;
+            }
 
             Object.keys(state.imageQuotaState.exhaustedProfiles).forEach(function(pid) {
                 const entry = state.imageQuotaState.exhaustedProfiles[pid];
@@ -2444,11 +2448,30 @@
             return state.imageQuotaState.exhaustedProfiles[profileId];
         }
 
+        function isRemoteImageQuotaActive(profileId) {
+            const h = profileHealthMap[profileId];
+            if (!h || !h.isImageQuotaExhausted) return false;
+            const resetAt = (state.imageQuotaState && state.imageQuotaState.manualResetAt) || 0;
+            if (resetAt > 0 && getPacificDateKey(resetAt) === getTodayKey()) {
+                const hitTs = h.lastImageQuotaHitTimestamp || 0;
+                if (hitTs <= resetAt) return false;
+            }
+            return true;
+        }
+
+        function isManualImageQuotaResetActive(profileId) {
+            const h = profileHealthMap[profileId];
+            const resetAt = (state.imageQuotaState && state.imageQuotaState.manualResetAt) || 0;
+            if (!h || !h.isImageQuotaExhausted || !resetAt) return false;
+            return getPacificDateKey(resetAt) === getTodayKey() && (h.lastImageQuotaHitTimestamp || 0) <= resetAt;
+        }
+
         function getActiveModelForProfile(profileId) {
             ensureDailyImageQuotaFresh();
             const m = state.imageQuotaState.exhaustedProfiles[profileId];
             const sec = (state.secondaryModel || '').trim();
-            if (m && m.primaryDead && sec && !m.secondaryDead) {
+            const primaryDead = !!(m && m.primaryDead) || isRemoteImageQuotaActive(profileId);
+            if (primaryDead && sec && !(m && m.secondaryDead)) {
                 return sec;
             }
             return (state.model || 'Nano Banana 2').trim();
@@ -2485,10 +2508,11 @@
             const h = profileHealthMap[profileId];
             if (h && h.needsVerification) return false;
             // IMPORTANT: Do NOT exclude h.isQuotaExhausted from Omni.profiles.list() —
-            // that flag tracks regular text chat quota too! Only exclude if THIS image pipeline hit quota.
+            // that flag tracks regular text chat quota too! Only exclude image-specific quota.
             const m = state.imageQuotaState.exhaustedProfiles[profileId];
             const sec = (state.secondaryModel || '').trim();
-            if (m && m.primaryDead && (!sec || m.secondaryDead)) return false;
+            const primaryDead = !!(m && m.primaryDead) || isRemoteImageQuotaActive(profileId);
+            if (primaryDead && (!sec || !!(m && m.secondaryDead))) return false;
             return true;
         }
 
@@ -2541,13 +2565,13 @@
                 const h = profileHealthMap[p.id] || {};
                 const isVerifyLocked = !!h.needsVerification || sessionVerifyLockedProfiles.has(p.id);
                 const imgQ = quotaBucket[p.id];
-                const remoteTextDead = textLikeMode && !!h.isQuotaExhausted;
+                const remoteQuotaDead = textLikeMode ? !!h.isQuotaExhausted : isRemoteImageQuotaActive(p.id);
                 const localPrimaryDead = !!(imgQ && imgQ.primaryDead);
                 const localSecondaryDead = !!(imgQ && imgQ.secondaryDead);
                 const isImgQuotaDead = sec
-                    ? (localSecondaryDead && (localPrimaryDead || remoteTextDead))
-                    : (localPrimaryDead || remoteTextDead);
-                const isImgPrimaryDead = !!(sec && (localPrimaryDead || remoteTextDead) && !localSecondaryDead) && !isImgQuotaDead;
+                    ? (localSecondaryDead && (localPrimaryDead || remoteQuotaDead))
+                    : (localPrimaryDead || remoteQuotaDead);
+                const isImgPrimaryDead = !!(sec && (localPrimaryDead || remoteQuotaDead) && !localSecondaryDead) && !isImgQuotaDead;
                 const hasTextQuotaOnly = !textLikeMode && !!h.isQuotaExhausted && !isImgQuotaDead;
                 const todayCount = h.promptsSentToday || 0;
                 const nowMs = Date.now();
@@ -2621,7 +2645,7 @@
                 log(null, '🔄 Bounds/Text quota flags reset for all profiles.', 'text-amber-300');
                 Omni.toast('Text quotas reset!');
             } else {
-                state.imageQuotaState = { dayKey: getTodayKey(), exhaustedProfiles: {} };
+                state.imageQuotaState = { dayKey: getTodayKey(), exhaustedProfiles: {}, manualResetAt: Date.now() };
                 sessionVerifyLockedProfiles.clear();
                 saveState();
                 renderProfileCards();
@@ -4488,7 +4512,9 @@
                 return 'VERIFY';
             }
             if (low.includes('quota exhausted') || low.includes('resource exhausted') ||
-                low.includes('resource_exhausted') || low.includes('rate limit') || low.includes('429')) {
+                low.includes('resource_exhausted') || low.includes('rate limit') || low.includes('429') ||
+                low.includes('hit image quota') || low.includes('hit text quota') ||
+                low.includes('quota today') || low.includes('resets at pt midnight')) {
                 return 'QUOTA';
             }
             if (low.includes('permission') || low.includes('caller does not have') ||
@@ -4565,7 +4591,7 @@
                     warmMap[profileId] = null;
                 }
                 const secImgModel = (state.secondaryModel || '').trim();
-                const isImgFallback = !!secImgModel && modelToUse === secImgModel;
+                const isImgFallback = (!!secImgModel && modelToUse === secImgModel) || isManualImageQuotaResetActive(profileId);
                 if (!session) {
                     log(profileName, (reasonLabel ? (reasonLabel + ': ') : '') + 'Booting session (' + modelToUse + ')...', 'text-cyan-300');
                     session = await Omni.studio.createSession({
