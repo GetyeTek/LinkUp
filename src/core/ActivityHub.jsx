@@ -26,9 +26,66 @@ const ActivityHub = ({ onClose }) => {
         fetchNotifications();
     }, [sessionUser.id]);
 
+    const hasActionTarget = (n) => Boolean(n?.action_data?.action || n?.action_data?.url || n?.action_data?.tab);
+
     const handleAction = (n) => {
-        if (n.action_data?.action === 'open_chat') {
-            window.dispatchEvent(new CustomEvent('navigate-tab', { detail: { tab: 'connect', payload: n.action_data } }));
+        const ad = n?.action_data || {};
+        const act = ad.action || '';
+        if (!act && !ad.url && !ad.tab) return;
+
+        if (ad.url && (act === 'external_link' || !act)) {
+            window.open(ad.url, '_blank', 'noopener,noreferrer');
+            onClose();
+            return;
+        }
+        if (act === 'open_chat') {
+            window.dispatchEvent(new CustomEvent('navigate-tab', { detail: { tab: 'connect', payload: ad } }));
+            onClose();
+            return;
+        }
+        if (act === 'open_profile') {
+            window.dispatchEvent(new CustomEvent('navigate-tab', { detail: { tab: 'profile', payload: ad } }));
+            onClose();
+            return;
+        }
+        if (act === 'open_home') {
+            window.dispatchEvent(new CustomEvent('navigate-tab', { detail: { tab: 'home', payload: ad } }));
+            onClose();
+            return;
+        }
+        if (act === 'open_discover' || act === 'open_explore_item') {
+            window.dispatchEvent(new CustomEvent('navigate-tab', { detail: { tab: 'discover', payload: ad } }));
+            onClose();
+            return;
+        }
+        if (['open_study', 'open_exams', 'open_flashcards', 'open_cheat_sheets', 'open_amharic_notes', 'open_notes_shelf', 'resume_book'].includes(act)) {
+            window.dispatchEvent(new CustomEvent('navigate-tab', { detail: { tab: 'study', payload: ad } }));
+            onClose();
+            return;
+        }
+        if (act === 'open_miron') {
+            onClose();
+            shell.openMiron?.(ad.prompt || null, Boolean(ad.autoSend));
+            return;
+        }
+        if (act === 'open_live_session') {
+            onClose();
+            window.dispatchEvent(new CustomEvent('miron:open-live-session', { detail: ad.detail || ad }));
+            return;
+        }
+        if (act === 'open_premium') {
+            onClose();
+            window.dispatchEvent(new CustomEvent('open-premium-modal'));
+            return;
+        }
+        if (act === 'open_missions') {
+            onClose();
+            window.dispatchEvent(new CustomEvent('navigate-tab', { detail: { tab: 'profile' } }));
+            setTimeout(() => window.dispatchEvent(new CustomEvent('open-mission-control', { detail: ad })), 120);
+            return;
+        }
+        if (ad.tab) {
+            window.dispatchEvent(new CustomEvent('navigate-tab', { detail: { tab: ad.tab, payload: ad.payload || ad } }));
             onClose();
         }
     };
@@ -61,24 +118,40 @@ const ActivityHub = ({ onClose }) => {
                             <i className="fas fa-bell-slash" style={{fontSize: '2rem', marginBottom: '1rem'}}></i>
                             <p>{t('activity_empty', user?.sex, 'No new activity right now.')}</p>
                         </div>
-                    ) : notifications.map(n => (
-                        <div key={n.id} className={`pulse-item type-${n.type} ${!n.is_read ? 'unread' : ''}`}>
-                            <div className="p-icon-box"><i className={`fa-solid ${n.icon || 'fa-bell'}`}></i></div>
-                            <div className="p-content">
-                                <div className="p-meta">
-                                    <h3>{n.title}</h3>
-                                    <span className="p-time">{formatTime(n.created_at)}</span>
-                                </div>
-                                <p className="p-desc">{n.description}</p>
-                                {n.insight && (
-                                    <div className="miron-insight-box">"{n.insight}"</div>
-                                )}
-                                <div className="p-action-row">
-                                    <button className="p-btn primary" onClick={() => handleAction(n)}>{t('activity_view', user?.sex, 'View')}</button>
+                    ) : notifications.map(n => {
+                        const actionable = hasActionTarget(n);
+                        return (
+                            <div
+                                key={n.id}
+                                className={`pulse-item type-${n.type} ${!n.is_read ? 'unread' : ''}`}
+                                style={actionable ? { cursor: 'pointer' } : undefined}
+                                onClick={actionable ? () => handleAction(n) : undefined}
+                            >
+                                <div className="p-icon-box"><i className={`fa-solid ${n.icon || 'fa-bell'}`}></i></div>
+                                <div className="p-content">
+                                    <div className="p-meta">
+                                        <h3>{n.title}</h3>
+                                        <span className="p-time">{formatTime(n.created_at)}</span>
+                                    </div>
+                                    <p className="p-desc">{n.description}</p>
+                                    {n.insight && (
+                                        <div className="miron-insight-box">"{n.insight}"</div>
+                                    )}
+                                    {actionable && (
+                                        <div className="p-action-row">
+                                            <button
+                                                type="button"
+                                                className="p-btn primary"
+                                                onClick={(e) => { e.stopPropagation(); handleAction(n); }}
+                                            >
+                                                {t('activity_view', user?.sex, 'View')}
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </main>
             </div>
         </div>
