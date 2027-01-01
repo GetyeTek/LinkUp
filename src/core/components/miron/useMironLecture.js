@@ -342,6 +342,7 @@ export const useMironLecture = ({
     const hideTimeoutRef = useRef(null);
     const lastSimTickRef = useRef(performance.now());
     const lastUiSyncPerfRef = useRef(0);
+    const prevResolvedCuesRef = useRef({ lessonId: null, cues: null });
     const simTimeAccRef = useRef(0);
     const nextCueTimeRef = useRef(Infinity);
     const lastReportedCueRef = useRef(null);
@@ -748,16 +749,61 @@ export const useMironLecture = ({
 
         const effectiveDiagramCue = (stageFocus === 'diagram' || (stageFocus === 'image' && latestDiagram)) ? latestDiagram : null;
         const effectiveBlockCue = (stageFocus === 'book') ? latestBlock : null;
+        const effectiveNodeCue = effectiveDiagramCue ? latestNode : null;
+        const nextBullets = currentBullets || [];
 
-        return { 
-            activeDiagramCue: effectiveDiagramCue, 
-            activeImageCue: latestImage, 
-            activeNodeCue: effectiveDiagramCue ? latestNode : null, 
-            activeBlockCue: effectiveBlockCue, 
-            activeBullets: currentBullets || [],
+        const sameCue = (a, b) => a === b || (Boolean(a && b) && a.time === b.time && a.type === b.type && a.target === b.target);
+        const sameBlock = (a, b) => a === b || (Boolean(a && b) && a.time === b.time && a.page === b.page && a.blockIndex === b.blockIndex && a.rawTarget === b.rawTarget);
+        const sameBullets = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
+
+        const curLessonId = audioLesson?.id || 'sim';
+        const prevWrap = prevResolvedCuesRef.current;
+        if (prevWrap.lessonId === curLessonId && prevWrap.cues) {
+            const p = prevWrap.cues;
+            const dCue = sameCue(p.activeDiagramCue, effectiveDiagramCue) ? p.activeDiagramCue : effectiveDiagramCue;
+            const iCue = sameCue(p.activeImageCue, latestImage) ? p.activeImageCue : latestImage;
+            const nCue = sameCue(p.activeNodeCue, effectiveNodeCue) ? p.activeNodeCue : effectiveNodeCue;
+            const bCue = sameBlock(p.activeBlockCue, effectiveBlockCue) ? p.activeBlockCue : effectiveBlockCue;
+            const blts = sameBullets(p.activeBullets, nextBullets) ? p.activeBullets : nextBullets;
+            const qCue = sameCue(p.activeQuizCue, latestQuiz) ? p.activeQuizCue : latestQuiz;
+            const cCue = sameCue(p.activeCardCue, latestCard) ? p.activeCardCue : latestCard;
+
+            if (
+                dCue === p.activeDiagramCue &&
+                iCue === p.activeImageCue &&
+                nCue === p.activeNodeCue &&
+                bCue === p.activeBlockCue &&
+                blts === p.activeBullets &&
+                qCue === p.activeQuizCue &&
+                cCue === p.activeCardCue
+            ) {
+                return p;
+            }
+
+            const stabilized = {
+                activeDiagramCue: dCue,
+                activeImageCue: iCue,
+                activeNodeCue: nCue,
+                activeBlockCue: bCue,
+                activeBullets: blts,
+                activeQuizCue: qCue,
+                activeCardCue: cCue
+            };
+            prevResolvedCuesRef.current = { lessonId: curLessonId, cues: stabilized };
+            return stabilized;
+        }
+
+        const fresh = {
+            activeDiagramCue: effectiveDiagramCue,
+            activeImageCue: latestImage,
+            activeNodeCue: effectiveNodeCue,
+            activeBlockCue: effectiveBlockCue,
+            activeBullets: nextBullets,
             activeQuizCue: latestQuiz,
             activeCardCue: latestCard
         };
+        prevResolvedCuesRef.current = { lessonId: curLessonId, cues: fresh };
+        return fresh;
     }, [audioLesson, currentTime, visualAssets]);
 
     const activeCue = activeImageCue || activeDiagramCue;
@@ -802,7 +848,7 @@ export const useMironLecture = ({
             blockIndex: effectiveBlockIdx,
             blocks: processedBlocks
         };
-    }, [activeBlockCue, cachedPageBlocks, sectionPages, selectedSection]);
+    }, [activeBlockCue, cachedPageBlocks, sectionPages, selectedSection?.page]);
 
     const hasActiveNode = Boolean(activeNodeCue?.target && activeNodeCue.target !== 'overview' && activeNodeCue.target !== 'reset');
     const canShowExcerptWithVisual = Boolean(activeBlockData && !(activeDiagramAsset && activeImageAsset));
