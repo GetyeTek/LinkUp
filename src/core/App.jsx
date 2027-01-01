@@ -784,6 +784,11 @@ const App = () => {
             if (!payload.new?.is_read) {
                 setUnreadCount(prev => prev + 1);
             }
+            if (payload.new?.title) {
+                setLiveNotifToast(payload.new);
+                if (liveNotifTimerRef.current) clearTimeout(liveNotifTimerRef.current);
+                liveNotifTimerRef.current = setTimeout(() => setLiveNotifToast(null), 4500);
+            }
         })
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `user_id=eq.${session.user.id}` }, () => {
             if (Date.now() - justMarkedReadAtRef.current < 5000) return;
@@ -807,6 +812,7 @@ const App = () => {
 
       return () => {
           clearTimeout(notifDebounce);
+          if (liveNotifTimerRef.current) clearTimeout(liveNotifTimerRef.current);
           supabase.removeChannel(notifChannel);
           supabase.removeChannel(profileChannel);
       };
@@ -865,6 +871,8 @@ const App = () => {
   }, [session]);
 
   const [isActivityOpen, setIsActivityOpen] = useState(false);
+  const [liveNotifToast, setLiveNotifToast] = useState(null);
+  const liveNotifTimerRef = useRef(null);
   const [isPremiumOpen, setIsPremiumOpen] = useState(false);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
   const [isMironOpen, setIsMironOpen] = useState(false);
@@ -1290,6 +1298,64 @@ const App = () => {
         {renderContent()}
       </main>
       {renderTgOidcModal()}
+      {liveNotifToast && !isActivityOpen && (
+        <div
+          onClick={() => {
+            setLiveNotifToast(null);
+            setIsActivityOpen(true);
+          }}
+          style={{
+            position: 'fixed',
+            top: 'max(12px, env(safe-area-inset-top, 12px))',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 99990,
+            width: 'min(92vw, 410px)',
+            background: 'var(--surface-dark, #161820)',
+            border: '1px solid rgba(66, 215, 184, 0.45)',
+            borderRadius: '16px',
+            padding: '10px 13px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '11px',
+            boxShadow: '0 14px 36px rgba(0, 0, 0, 0.45)',
+            cursor: 'pointer',
+            animation: 'fadeIn 0.2s ease-out'
+          }}
+        >
+          <div style={{
+            width: '36px',
+            height: '36px',
+            borderRadius: '10px',
+            background: 'rgba(66, 215, 184, 0.14)',
+            color: 'var(--accent-teal, #42d7b8)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            fontSize: '0.95rem'
+          }}>
+            <i className={`fa-solid ${liveNotifToast.icon || 'fa-bell'}`}></i>
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary-dark)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {liveNotifToast.title}
+            </div>
+            {liveNotifToast.description && (
+              <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary-dark)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '1px' }}>
+                {liveNotifToast.description}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setLiveNotifToast(null); }}
+            style={{ background: 'none', border: 'none', color: 'var(--text-secondary-dark)', padding: '4px', cursor: 'pointer', flexShrink: 0 }}
+          >
+            <i className="fas fa-times"></i>
+          </button>
+        </div>
+      )}
       {isActivityOpen && <ActivityHub onClose={() => setIsActivityOpen(false)} />}
       {isPremiumOpen && <PremiumUpgradeOverlay isActive={isPremiumOpen} onClose={() => setIsPremiumOpen(false)} />}
       {isSupportOpen && <SupportAboutOverlay isActive={isSupportOpen} onClose={() => setIsSupportOpen(false)} />}
