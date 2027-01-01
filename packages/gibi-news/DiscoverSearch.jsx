@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { supabase } from '@linkup-platform/sdk-core';
+import { supabase, getFriendlyCourseName, resolveThumbSrc } from '@linkup-platform/sdk-core';
 import './DiscoverSearch.css';
 
 const RECENT_SEARCHES_KEY = 'linkup_discover_recent_searches_v1';
@@ -8,7 +8,7 @@ const MAX_RECENTS = 8;
 const TYPE_META = {
     all: { label: 'All', icon: 'fa-sparkles', tone: 'teal' },
     micro_episode: { label: 'Episodes', singular: 'Episode', icon: 'fa-film', tone: 'teal' },
-    book_audio_section: { label: 'Deep Dives', singular: 'Deep Dive', icon: 'fa-headphones', tone: 'sky' },
+    book_audio_section: { label: 'Deep Dives', singular: 'Deep Dive', icon: 'fa-video', tone: 'sky' },
     amharic_note: { label: 'Amharic Notes', singular: 'አማርኛ Note', icon: 'fa-book-open', tone: 'gold' },
     cheat_sheet: { label: 'Cheat Sheets', singular: 'Cheat Sheet', icon: 'fa-bolt', tone: 'indigo' },
     flashcard_group: { label: 'Flashcards', singular: 'Flashcards', icon: 'fa-layer-group', tone: 'coral' },
@@ -282,12 +282,12 @@ const DiscoverSearch = ({
     const renderResultCard = (item, idx, isRelated = false) => {
         const meta = getTypeMeta(item.item_type);
         const rawThumb = item.thumbnail_url || item.deep_link?.image_url || '';
-        const imgSrc = rawThumb ? (proxyUrl ? proxyUrl(rawThumb) : rawThumb) : '';
+        const imgSrc = rawThumb ? resolveThumbSrc(rawThumb) : '';
         const thumbKey = `${isRelated ? 'rel' : 'res'}-${item.item_key || item.id}-${idx}`;
         const hasImg = Boolean(imgSrc) && !brokenThumbs.has(thumbKey);
         const dur = item.item_type !== 'exam' && formatDuration ? formatDuration(item.duration_seconds) : (item.item_type === 'exam' && item.duration_seconds ? `${Math.round(item.duration_seconds / 60)}m` : '');
         const pct = Math.min(100, Math.max(0, Number(item.progress_pct || 0)));
-        const courseLabel = String(item.course_code || '').replace(/_/g, ' ');
+        const courseLabel = getFriendlyCourseName(item.course_code);
         const subText = cleanSubtitle ? cleanSubtitle(item) : (item.subtitle || item.chapter_title || courseLabel);
 
         return (
@@ -404,7 +404,7 @@ const DiscoverSearch = ({
                             className={`dvs-cchip ${selectedCourse === code ? 'active' : ''}`}
                             onClick={() => handleCourseToggle(code)}
                         >
-                            {code.replace(/_/g, ' ')}
+                            {getFriendlyCourseName(code)}
                         </button>
                     ))}
                 </div>
@@ -423,7 +423,7 @@ const DiscoverSearch = ({
                                         {directHits.map((hit, idx) => {
                                             const meta = getTypeMeta(hit.item_type);
                                             const rawThumb = hit.thumbnail_url || hit.deep_link?.image_url || '';
-                                            const imgSrc = rawThumb ? (proxyUrl ? proxyUrl(rawThumb) : rawThumb) : '';
+                                            const imgSrc = rawThumb ? resolveThumbSrc(rawThumb) : '';
                                             const thumbKey = `dh-${hit.item_key}-${idx}`;
                                             const hasImg = Boolean(imgSrc) && !brokenThumbs.has(thumbKey);
                                             return (
@@ -444,7 +444,7 @@ const DiscoverSearch = ({
                                                         <span className="dvs-direct-title">{hit.title}</span>
                                                         <span className="dvs-direct-meta">
                                                             {meta.singular}
-                                                            {hit.course_code ? ` • ${hit.course_code.replace(/_/g, ' ')}` : ''}
+                                                            {hit.course_code ? ` • ${getFriendlyCourseName(hit.course_code)}` : ''}
                                                             {hit.is_locked ? ' • Gold' : ''}
                                                         </span>
                                                     </div>
