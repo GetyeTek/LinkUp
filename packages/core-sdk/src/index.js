@@ -93,6 +93,23 @@ export const getCachedBook = (query) => {
 export const getCachedBookCover = (query) => {
     return getCachedBook(query)?.cover_url || null;
 };
+export const getFriendlyCourseName = (code, fallback = '') => {
+    const raw = String(code || '').trim();
+    if (!raw) return fallback;
+    const book = getCachedBook(raw);
+    if (book?.friendly_name) return String(book.friendly_name).trim();
+    if (book?.title) return String(book.title).replace(/^General\s+/i, '').trim();
+    return fallback || formatCourseCodeLabel(raw);
+};
+
+export const resolveThumbSrc = (raw) => {
+    if (!raw || typeof raw !== 'string') return '';
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (/^data:image\//i.test(trimmed)) return trimmed;
+    if (/^<svg\b/i.test(trimmed)) return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`;
+    return trimmed.replace(/https:\/\/[^/]+\.supabase\.co/gi, 'https://linkup-gateway.getyeteklu2.workers.dev');
+};
 
 export const getAvailableCourseTags = () => {
     try {
