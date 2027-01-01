@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { MotionConfig, LayoutGroup, motion } from 'motion/react';
-import { usePlatform, supabase, getComponent, openCourseSettings } from '@linkup-platform/sdk-core';
+import { usePlatform, supabase, getComponent, openCourseSettings, getFriendlyCourseName } from '@linkup-platform/sdk-core';
 import { invokeBookReader } from '@linkup/heaven-academy/api.js';
 import FloatingMironOrb from './FloatingMironOrb.jsx';
 import MironConnectionRing from './MironConnectionRing.jsx';
@@ -992,7 +992,8 @@ const MironLiveSession = ({
                     sectionTag: s.section_tag || extractTagFromRow(row),
                     title: s.title || row.section_title,
                     startTime: Number(s.start_time || 0),
-                    duration: Number(s.duration || row.duration_seconds || 0)
+                    duration: Number(s.duration || row.duration_seconds || 0),
+                    thumbnail_svg: s.thumbnail_svg || ''
                 }));
             } else {
                 group.sections.push({
@@ -1000,7 +1001,8 @@ const MironLiveSession = ({
                     sectionTag: extractTagFromRow(row),
                     title: row.section_title,
                     startTime: 0,
-                    duration: Number(row.duration_seconds || 0)
+                    duration: Number(row.duration_seconds || 0),
+                    thumbnail_svg: ''
                 });
             }
         });
@@ -1695,7 +1697,7 @@ const MironLiveSession = ({
             setActiveInlineResource({
                 type: 'flashcards',
                 courseCode: dl.course_code || item.course_code,
-                title: dl.chapter_title || item.chapter_title || (dl.course_code || item.course_code || '').replace(/_/g, ' ')
+                                    title: dl.chapter_title || item.chapter_title || getFriendlyCourseName(dl.course_code || item.course_code)
             });
             return;
         }
@@ -2011,7 +2013,7 @@ const MironLiveSession = ({
                                         ? `${selectedChapterGroup?.chapterTitle || selectedBook?.title || ''} • ${t('ml_all_videos', 'All Videos')}`
                                         : stage === 'chapter_hub'
                                             ? (selectedChapterGroup?.chapterTitle || selectedBook?.title || t('ml_chapter_hub', 'Chapter Hub'))
-                                            : (selectedBook?.title || t('ml_course_fallback', 'Course'))}
+                                            : (selectedBook?.friendly_name || getFriendlyCourseName(selectedBook?.course_code, selectedBook?.title) || t('ml_course_fallback', 'Course'))}
                             </span>
                         )}
                     </div>
