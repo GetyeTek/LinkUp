@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
-import { supabase, usePlatform, FullscreenMediaGallery, CourseSetupGrid, getFriendlyCourseName, resolveThumbSrc, isCourseEnrolled, getEnrolledCourseKeys } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, FullscreenMediaGallery, CourseSetupGrid, getFriendlyCourseName, resolveThumbSrc, isCourseEnrolled, getEnrolledCourseKeys, formatFlashcardText } from '@linkup-platform/sdk-core';
 import './Discover.css';
 import DiscoverSearch from './DiscoverSearch.jsx';
 
@@ -57,19 +57,7 @@ const cleanSubtitle = (item) => {
     return raw || friendly || codeClean;
 };
 
-const sanitizeCardHtml = (input) => {
-    const raw = String(input || '');
-    if (!raw) return '';
-    const escaped = raw
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-    return escaped.replace(/&lt;(\/?)(strong|em|b|i|br|sub|sup|code)\s*\/?&gt;/gi, (_, slash, tag) => {
-        const lower = tag.toLowerCase();
-        if (lower === 'br') return '<br />';
-        return `<${slash}${lower}>`;
-    });
-};
+const sanitizeCardHtml = (input) => formatFlashcardText(input);
 
 const formatRelativeDate = (iso) => {
     if (!iso) return '';
