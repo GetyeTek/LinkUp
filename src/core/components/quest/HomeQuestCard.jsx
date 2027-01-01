@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { supabase, usePlatform, normalizeCourseKey, formatCourseCodeLabel } from '@linkup-platform/sdk-core';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { usePlatform, normalizeCourseKey } from '@linkup-platform/sdk-core';
 import {
     loadQuestBooksCached,
+    loadUserCourseStatesCached,
+    upsertCachedUserCourseState,
     loadChapterQuestBundle,
     getCachedChapterBundle,
     extractBookChapters,
@@ -27,12 +29,15 @@ const getChapterMasteryFromState = (stateObj, chNum) => {
 const HomeQuestCard = ({ deadlines = [] }) => {
     const { user: userProfile, sessionUser, t } = usePlatform();
     const userId = userProfile?.id || sessionUser?.id || null;
+    const deadlinesRef = useRef(deadlines);
+    deadlinesRef.current = deadlines;
 
     const enrolledKeys = useMemo(() => {
         const raw = userProfile?.enrolled_courses;
         if (!Array.isArray(raw) || raw.length === 0) return [];
         return Array.from(new Set(raw.map(normalizeCourseKey).filter(Boolean)));
     }, [userProfile?.enrolled_courses]);
+    const enrolledKeyStr = enrolledKeys.join('|');
 
     const [booksByKey, setBooksByKey] = useState({});
     const [statesByKey, setStatesByKey] = useState({});
@@ -42,49 +47,42 @@ const HomeQuestCard = ({ deadlines = [] }) => {
     const [activeBundle, setActiveBundle] = useState(null);
     const [overlayConfig, setOverlayConfig] = useState(null);
 
-    const fetchData = useCallback(async () => {
-        if (!userId || enrolledKeys.length === 0) return;
-
-        const [bMap, statesRes] = await Promise.all([
-            loadQuestBooksCached(),
-            supabase
-                .from('user_course_state')
-                .select('*')
-                .eq('user_id', userId)
-        ]);
-
-        setBooksByKey(bMap || {});
-
-        const sMap = {};
-        (Array.isArray(statesRes?.data) ? statesRes.data : []).forEach((st) => {
-            const k = normalizeCourseKey(st.course_code);
-            if (k) sMap[k] = st;
-        });
-        setStatesByKey(sMap);
-
-        setActiveCourseKey((prev) => {
-            if (prev && enrolledKeys.includes(prev)) return prev;
-            const activeRow = enrolledKeys.find(k => sMap[k]?.quest_status === 'active');
-            if (activeRow) return activeRow;
-
-            if (Array.isArray(deadlines) && deadlines.length > 0) {
-                const deadlineHit = enrolledKeys.find(k => {
-                    const codeClean = k.replace(/_/g, ' ').toLowerCase();
-                    const bTitle = String(bMap?.[k]?.friendly_name || bMap?.[k]?.title || '').toLowerCase();
-                    return deadlines.some(d => {
-                        const hay = `${d.title || ''} ${d.channel_name || ''}`.toLowerCase();
-                        return hay.includes(codeClean) || (bTitle && hay.includes(bTitle));
-                    });
-                });
-                if (deadlineHit) return deadlineHit;
-            }
-            return enrolledKeys[0];
-        });
-    }, [userId, enrolledKeys, deadlines]);
-
     useEffect(() => {
-        fetchData();
-    }, [fetchData]);
+        if (!userId || !enrolledKeyStr) return;
+        let cancelled = false;
+        const keys = enrolledKeyStr.split('|').filter(Boolean);
+
+        Promise.all([
+            loadQuestBooksCached(),
+            loadUserCourseStatesCached(userId)
+        ]).then(([bMap, sMap]) => {
+            if (cancelled) return;
+            setBooksByKey(bMap || {});
+            setStatesByKey(sMap || {});
+
+            setActiveCourseKey((prev) => {
+                if (prev && keys.includes(prev)) return prev;
+                const activeRow = keys.find(k => sMap?.[k]?.quest_status === 'active');
+                if (activeRow) return activeRow;
+
+                const latestDeadlines = deadlinesRef.current;
+                if (Array.isArray(latestDeadlines) && latestDeadlines.length > 0) {
+                    const deadlineHit = keys.find(k => {
+                        const codeClean = k.replace(/_/g, ' ').toLowerCase();
+                        const bTitle = String(bMap?.[k]?.friendly_name || bMap?.[k]?.title || '').toLowerCase();
+                        return latestDeadlines.some(d => {
+                            const hay = `${d.title || ''} ${d.channel_name || ''}`.toLowerCase();
+                            return hay.includes(codeClean) || (bTitle && hay.includes(bTitle));
+                        });
+                    });
+                    if (deadlineHit) return deadlineHit;
+                }
+                return keys[0];
+            });
+        }).catch(() => {});
+
+        return () => { cancelled = true; };
+    }, [userId, enrolledKeyStr]);
 
     const currentKey = enrolledKeys.includes(activeCourseKey) ? activeCourseKey : enrolledKeys[0];
     const currentBook = booksByKey[currentKey] || null;
@@ -173,6 +171,7 @@ const HomeQuestCard = ({ deadlines = [] }) => {
     };
 
     const handleStateSaved = (cKey, payload) => {
+        upsertCachedUserCourseState(userId, cKey, payload);
         setStatesByKey(prev => ({
             ...prev,
             [cKey]: { ...(prev[cKey] || {}), ...payload }
