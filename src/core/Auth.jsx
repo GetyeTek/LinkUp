@@ -18,6 +18,14 @@ const Auth = () => {
     const [verifyingToken, setVerifyingToken] = useState(false);
     const [tgLoading, setTgLoading] = useState(false);
     const [referrerSlug, setReferrerSlug] = useState(null);
+    const [resendingEmail, setResendingEmail] = useState(false);
+    const [resendCooldown, setResendCooldown] = useState(0);
+
+    useEffect(() => {
+        if (resendCooldown <= 0) return;
+        const timer = setTimeout(() => setResendCooldown(prev => prev - 1), 1000);
+        return () => clearTimeout(timer);
+    }, [resendCooldown]);
 
     // Theme & Language State (Synced with localStorage)
     const [theme, setTheme] = useState(() => localStorage.getItem('linkup_theme') || 'dark');
@@ -50,14 +58,16 @@ const Auth = () => {
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         
-        // Handle Referrals
+        // Handle Referrals (remove only ref param so auth tokens/hashes stay intact)
         const ref = params.get('ref');
         if (ref) {
             setReferrerSlug(ref);
             localStorage.setItem('linkup_ref', ref);
             
-            // Clean the URL visually
-            const cleanUrl = window.location.protocol + "//" + window.location.host + window.location.pathname;
+            const nextParams = new URLSearchParams(window.location.search);
+            nextParams.delete('ref');
+            const nextSearch = nextParams.toString();
+            const cleanUrl = window.location.protocol + "//" + window.location.host + window.location.pathname + (nextSearch ? `?${nextSearch}` : '') + window.location.hash;
             window.history.replaceState({path: cleanUrl}, '', cleanUrl);
         }
 
@@ -120,6 +130,32 @@ const Auth = () => {
                         });
                     }
                 });
+            return;
+        }
+        // Handle Supabase Email Link Errors (e.g. expired confirmation or password reset link)
+        const hashStr = window.location.hash.startsWith('#') ? window.location.hash.substring(1) : window.location.hash;
+        const hashParams = new URLSearchParams(hashStr);
+        const authError = hashParams.get('error') || params.get('error');
+        const authErrorCode = hashParams.get('error_code') || params.get('error_code');
+        const authErrorDesc = hashParams.get('error_description') || params.get('error_description');
+        if (authError || authErrorCode) {
+            const cleanUrl = window.location.protocol + "//" + window.location.host + window.location.pathname;
+            window.history.replaceState({ path: cleanUrl }, '', cleanUrl);
+            const isExpired = authErrorCode === 'otp_expired' || /expired/i.test(authErrorDesc || '');
+            setNotice({
+                title: isExpired
+                    ? (isAm ? 'ሊንኩ ጊዜው አልፎበታል' : 'Link Expired')
+                    : (isAm ? 'ማረጋገጫ አልተሳካም' : 'Invalid Link'),
+                message: isExpired
+                    ? (isAm
+                        ? 'ይህ የኢሜይል ሊንክ ጊዜው አልፎበታል ወይም ቀድሞ ጥቅም ላይ ውሏል። ኢሜይልዎን ለማረጋገጥ ከታች ለመግባት ይሞክሩና አዲስ ሊንክ ይጠይቁ፤ የይለፍ ቃል ለመቀየር "የይለፍ ቃል ረሱ?" የሚለውን ይጫኑ።'
+                        : 'This email link has expired or was already used. For email confirmation, try signing in below to request a fresh link. For password reset, tap "Forgot Password?" to get a new one.')
+                    : (authErrorDesc
+                        ? decodeURIComponent(authErrorDesc.replace(/\+/g, ' '))
+                        : (isAm ? 'ይህ የማረጋገጫ ሊንክ ትክክል አይደለም። እባክዎ አዲስ ሊንክ ይጠይቁ።' : 'This verification link is invalid. Please request a new one.')),
+                type: 'error',
+                actionLabel: isAm ? 'እሺ' : 'Okay'
+            });
             return;
         }
 // Handle Telegram Token
@@ -198,6 +234,36 @@ const Auth = () => {
         return path;
     };
 
+    const handleResendVerification = async (targetEmail) => {
+        const cleanEmail = (targetEmail || email).toLowerCase().trim();
+        if (!cleanEmail || resendCooldown > 0 || resendingEmail) return;
+        setResendingEmail(true);
+        setError(null);
+        try {
+            const { error: resendError } = await supabase.auth.resend({
+                type: 'signup',
+                email: cleanEmail,
+                options: { emailRedirectTo: getBasePath() }
+            });
+            if (resendError) throw resendError;
+            setResendCooldown(60);
+            setNotice({
+                title: isAm ? 'አዲስ ማረጋገጫ ተልኳል' : 'Verification Link Resent',
+                message: isAm
+                    ? `አዲስ የማረጋገጫ ሊንክ ወደ ${cleanEmail} ልከናል። እባክዎ የኢሜይል መልዕክት ሳጥንዎን (እና Spam አቃፊዎን) ይመልከቱ።`
+                    : `We sent a fresh verification link to ${cleanEmail}. Check your inbox (and spam folder), then return here to sign in.`,
+                type: 'success',
+                actionLabel: isAm ? 'እሺ' : 'Got it',
+                action: 'signin'
+            });
+        } catch (err) {
+            setError(err?.message || (isAm ? 'ማረጋገጫ ሊንክ መላክ አልተቻለም። እባክዎ ቆይተው እንደገና ይሞክሩ።' : 'Could not resend verification email. Please wait a moment and try again.'));
+            setNotice(null);
+        } finally {
+            setResendingEmail(false);
+        }
+    };
+
     const handleForgotPassword = async (e) => {
         e.preventDefault();
         setLoading(true);
@@ -205,7 +271,9 @@ const Auth = () => {
         try {
             const cleanIdentifier = email.toLowerCase().trim();
             if (!cleanIdentifier.includes('@')) {
-                throw new Error("Password recovery requires your account email address. If you registered via Telegram, please use the Telegram login button below.");
+                throw new Error(isAm
+                    ? 'የይለፍ ቃል ለመቀየር የኢሜይል አድራሻዎ ያስፈልጋል። በTelegram ከተመዘገቡ ከታች ያለውን የTelegram መግቢያ ቁልፍ ይጠቀሙ።'
+                    : 'Password recovery requires your account email address. If you registered via Telegram, please use the Telegram login button below.');
             }
             const { error } = await supabase.auth.resetPasswordForEmail(cleanIdentifier, {
                 redirectTo: getBasePath()
@@ -213,7 +281,9 @@ const Auth = () => {
             if (error) throw error;
             setNotice({
                 title: isAm ? 'የይለፍ ቃል ማደሻ ተልኳል' : 'Recovery Link Sent',
-                message: isAm ? 'የይለፍ ቃል መቀየሪያውን ሊንክ ለማግኘት የኢሜይል መልዕክት ሳጥንዎን ይመልከቱ።' : 'Check your email inbox for the password reset link.',
+                message: isAm
+                    ? 'የይለፍ ቃል መቀየሪያውን ሊንክ ለማግኘት የኢሜይል መልዕክት ሳጥንዎን ይመልከቱ። (በGoogle ወይም Telegram ከተመዘገቡ በእነዚያ ቁልፎች ይግቡ።)'
+                    : 'Check your email inbox (and spam folder) for the password reset link. If you originally signed up with Google or Telegram, use those buttons instead.',
                 type: 'success',
                 actionLabel: isAm ? 'ወደ መግቢያ ተመለስ' : 'Back to Sign In'
             });
@@ -247,7 +317,17 @@ const Auth = () => {
                 const height = 700;
                 const left = (window.screen.width / 2) - (width / 2);
                 const top = (window.screen.height / 2) - (height / 2);
-                window.open(data.url, 'conduit_oauth', `width=${width},height=${height},left=${left},top=${top}`);
+                const popup = window.open(data.url, 'conduit_oauth', `width=${width},height=${height},left=${left},top=${top}`);
+                if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+                    setNotice({
+                        title: isAm ? 'ፖፕ-አፕ ተዘግቷል' : 'Popup Blocked',
+                        message: isAm
+                            ? 'ብሮውዘርዎ የGoogle መግቢያ መስኮቱን አግዶታል። እባክዎ ፖፕ-አፕ ፈቅደው እንደገና ይሞክሩ።'
+                            : 'Your browser blocked the Google sign-in popup. Please allow popups for this site and tap Google again.',
+                        type: 'error',
+                        actionLabel: isAm ? 'እሺ' : 'Okay'
+                    });
+                }
             }
         } catch (err) {
             setError(err.message);
@@ -290,7 +370,7 @@ const Auth = () => {
                 }
 
                 // 1b. Phone Uniqueness Pre-Check & Normalization
-                let normalizedPhone = phone.replace(/\s+/g, '');
+                let normalizedPhone = phone.replace(/[\s\-()]/g, '');
                 if (normalizedPhone) {
                     if (!normalizedPhone.startsWith('+')) {
                         if (normalizedPhone.startsWith('0')) {
@@ -318,11 +398,18 @@ const Auth = () => {
                     }
                 }
 
-                // 2. Fresh Sign Up with Normalized Phone
+                // 2. Fresh Sign Up with Normalized Email, Password Check & Redirect URL
+                const cleanSignUpEmail = email.toLowerCase().trim();
+                if (password.length < 6) {
+                    throw new Error(isAm ? 'የይለፍ ቃሉ ቢያንስ 6 ቁምፊዎች መሆን አለበት።' : 'Password must be at least 6 characters.');
+                }
                 const { error: signUpError } = await supabase.auth.signUp({
-                    email,
+                    email: cleanSignUpEmail,
                     password,
-                    options: { data: { full_name: fullName, phone: normalizedPhone } }
+                    options: {
+                        emailRedirectTo: getBasePath(),
+                        data: { full_name: fullName.trim(), phone: normalizedPhone }
+                    }
                 });
                 if (signUpError) throw signUpError;
                 
@@ -381,29 +468,49 @@ const Auth = () => {
                 } else {
                     // Standard Email Sign-In
                     const { error: signInError } = await supabase.auth.signInWithPassword({
-                        email: cleanInput,
+                        email: cleanInput.toLowerCase(),
                         password,
                     });
                     if (signInError) throw signInError;
                 }
             }
         } catch (err) {
-            const isPhoneConflict = err.message && (
-                err.message.includes('profiles_phone_unique') || 
-                err.message.includes('profiles_phone_key') || 
-                err.message.includes('saving new user') ||
-                err.message.includes('violates unique constraint')
+            const errMsg = err?.message || '';
+            const isPhoneConflict = errMsg && (
+                errMsg.includes('profiles_phone_unique') || 
+                errMsg.includes('profiles_phone_key') || 
+                errMsg.includes('saving new user') ||
+                errMsg.includes('violates unique constraint')
             );
+            const isUnconfirmed = /email not confirmed|not confirmed/i.test(errMsg);
+            const isInvalidCreds = /invalid login credentials/i.test(errMsg);
 
             if (isPhoneConflict) {
                 setNotice({
-                    title: 'Phone Already Linked',
-                    message: 'This phone number is already verified and linked to another account. Please use the Telegram login button instead.',
+                    title: isAm ? 'ስልክ ቁጥሩ ቀድሞ ተመዝግቧል' : 'Phone Already Linked',
+                    message: isAm
+                        ? 'ይህ ስልክ ቁጥር ቀድሞውኑ ከሌላ አካውንት ጋር ተገናኝቷል። እባክዎ ከታች በTelegram ይግቡ።'
+                        : 'This phone number is already verified and linked to another account. Please use the Telegram login button instead.',
                     type: 'exists',
-                    actionLabel: 'Okay'
+                    actionLabel: isAm ? 'እሺ' : 'Okay'
                 });
+            } else if (isUnconfirmed) {
+                const targetEmail = email.toLowerCase().trim();
+                setNotice({
+                    title: isAm ? 'ኢሜይል አልተረጋገጠም' : 'Email Not Confirmed',
+                    message: isAm
+                        ? `ኢሜይልዎ (${targetEmail}) ገና አልተረጋገጠም ወይም የቀድሞው ሊንክ ጊዜው አልፎበታል። አዲስ የማረጋገጫ ሊንክ ለመቀበል ከታች ያለውን ቁልፍ ይጫኑ።`
+                        : `Your email (${targetEmail}) hasn't been confirmed yet, or the previous link expired. Tap below to send a fresh verification link.`,
+                    type: 'unconfirmed',
+                    email: targetEmail,
+                    actionLabel: isAm ? 'ዝጋ' : 'Close'
+                });
+            } else if (isInvalidCreds) {
+                setError(isAm
+                    ? 'የተሳሳተ ኢሜይል ወይም የይለፍ ቃል። በGoogle ወይም Telegram ከተመዘገቡ ከታች ያሉትን ቁልፎች ይጠቀሙ።'
+                    : 'Invalid email or password. If you signed up with Google or Telegram, use those buttons below.');
             } else {
-                setError(err.message);
+                setError(errMsg);
             }
         } finally {
             setLoading(false);
@@ -455,15 +562,38 @@ const Auth = () => {
                             {notice.type === 'google' && <i className="fab fa-google"></i>}
                             {notice.type === 'exists' && <i className="fas fa-user-check"></i>}
                             {notice.type === 'success' && <i className="fas fa-paper-plane"></i>}
+                            {notice.type === 'telegram' && <i className="fab fa-telegram-plane"></i>}
+                            {notice.type === 'error' && <i className="fas fa-exclamation-triangle"></i>}
+                            {notice.type === 'unconfirmed' && <i className="fas fa-envelope-open-text"></i>}
                         </div>
                         <h2>{notice.title}</h2>
                         <p>{notice.message}</p>
-                        <button className="notice-btn" onClick={() => {
-                            if (notice.type === 'exists' || notice.action === 'signin') {
-                                setIsSignUp(false);
-                            }
-                            setNotice(null);
-                        }}>
+                        {notice.type === 'unconfirmed' && notice.email && (
+                            <button
+                                className="notice-btn"
+                                disabled={resendingEmail || resendCooldown > 0}
+                                onClick={() => handleResendVerification(notice.email)}
+                                style={{ marginBottom: '10px' }}
+                            >
+                                {resendingEmail ? (
+                                    <i className="fas fa-circle-notch fa-spin"></i>
+                                ) : resendCooldown > 0 ? (
+                                    isAm ? `በ${resendCooldown} ሰከንድ ውስጥ እንደገና ላክ` : `Resend in ${resendCooldown}s`
+                                ) : (
+                                    isAm ? 'የማረጋገጫ ሊንክ እንደገና ላክ' : 'Resend Verification Link'
+                                )}
+                            </button>
+                        )}
+                        <button
+                            className="notice-btn"
+                            style={notice.type === 'unconfirmed' ? { background: 'transparent', border: '1px solid rgba(255,255,255,0.18)', color: '#ccc' } : undefined}
+                            onClick={() => {
+                                if (notice.type === 'exists' || notice.action === 'signin') {
+                                    setIsSignUp(false);
+                                }
+                                setNotice(null);
+                            }}
+                        >
                             {notice.actionLabel}
                         </button>
                     </div>
