@@ -366,7 +366,7 @@ const MironChat = ({
 
     useEffect(() => {
         return () => cancelActiveGeneration({ discardUi: false });
-    }, []);</content>
+    }, []);
 
     useEffect(() => {
         if (mironTextareaRef.current) {
@@ -973,7 +973,7 @@ const MironChat = ({
         } catch (err) {
             console.error("[MironChat] Delete thread error:", err);
         }
-    };</content>
+    };
 
     const handleWheel = (e) => {
         if (e.deltaY < 0) {
