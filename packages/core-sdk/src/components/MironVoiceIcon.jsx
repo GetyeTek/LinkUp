@@ -5,7 +5,7 @@ const MironVoiceIcon = ({
     variant = 'badge',
     className = '',
     style = {},
-    title = 'Miron Audio'
+    title = 'Miron Studio'
 }) => {
     const isGlyph = variant === 'glyph';
     const dim = size || '100%';
