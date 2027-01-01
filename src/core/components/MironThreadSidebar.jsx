@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { usePlatform } from '@linkup-platform/sdk-core';
 import './MironThreadSidebar.css';
 
@@ -24,10 +25,20 @@ const MironThreadSidebar = ({
     onNewThread,
     onDeleteThread
 }) => {
-    if (!isOpen) return null;
-
     const { t } = usePlatform();
+    const [pendingDelete, setPendingDelete] = useState(null);
     const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 900;
+
+    useEffect(() => {
+        if (!pendingDelete) return;
+        const onKey = (e) => {
+            if (e.key === 'Escape') setPendingDelete(null);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [pendingDelete]);
+
+    if (!isOpen) return null;
 
     const handleSelect = (t) => {
         onSelectThread(t);
@@ -90,7 +101,7 @@ const MironThreadSidebar = ({
                                     className="mts-delete-btn"
                                     onClick={(e) => {
                                         e.stopPropagation();
-                                        onDeleteThread(thread.id);
+                                        setPendingDelete(thread);
                                     }}
                                     title={t('miron_delete_thread', 'Delete Thread')}
                                 >
@@ -101,6 +112,37 @@ const MironThreadSidebar = ({
                     )}
                 </div>
             </div>
+
+            {pendingDelete && typeof document !== 'undefined' && createPortal(
+                <div className="mts-confirm-overlay" onClick={() => setPendingDelete(null)}>
+                    <div className="mts-confirm-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+                        <div className="mts-confirm-ico">
+                            <i className="fas fa-trash-alt"></i>
+                        </div>
+                        <h3>{t('miron_confirm_delete_title', 'Delete conversation?')}</h3>
+                        <p>
+                            <strong>"{cleanThreadTitle(pendingDelete.title)}"</strong> will be permanently removed from your history.
+                        </p>
+                        <div className="mts-confirm-actions">
+                            <button type="button" className="mts-confirm-btn cancel" onClick={() => setPendingDelete(null)}>
+                                {t('common_cancel', 'Cancel')}
+                            </button>
+                            <button
+                                type="button"
+                                className="mts-confirm-btn danger"
+                                onClick={() => {
+                                    const id = pendingDelete.id;
+                                    setPendingDelete(null);
+                                    onDeleteThread(id);
+                                }}
+                            >
+                                {t('common_delete', 'Delete')}
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
         </div>
     );
 };
