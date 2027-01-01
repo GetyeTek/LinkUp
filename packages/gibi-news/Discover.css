@@ -468,6 +468,34 @@
 }
 .dv-note-card.is-sheet:hover { border-color: #818cf8; }
 
+.dv-note-card.has-thumb {
+    padding: 0;
+    gap: 0;
+}
+.dv-note-thumb {
+    width: 100%;
+    height: 88px;
+    overflow: hidden;
+    background: var(--bg-dark);
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+}
+.dv-note-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.dv-note-content {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex: 1;
+    width: 100%;
+}
+.dv-note-card.has-thumb .dv-note-content {
+    padding: 11px 13px 12px;
+}
 .dv-geez-mark {
     position: absolute;
     right: 10px;
