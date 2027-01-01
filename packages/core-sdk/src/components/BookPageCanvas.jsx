@@ -103,7 +103,7 @@ const BookPageCanvas = ({
     return (
         <div className={`bpc-viewport ${className}`} ref={viewportRef}>
             <div className="bpc-scroll-container" ref={scrollContainerRef} style={{ opacity: layoutReady ? 1 : 0 }}>
-                <div className={`bpc-layer ${engineClass} ${watermarkClass}`.trim()} ref={layerRef}>
+                <div className={`bpc-layer theme-light ${engineClass} ${watermarkClass}`.trim()} ref={layerRef}>
                     <div className={`bpc-page-wrapper page-wrapper ${engineClass}`.trim()} data-page-number={pageNumber}>
                         <div className={`bpc-page-canvas page-canvas ${engineClass} ${watermarkClass} ${isSpotlightActive ? 'is-spotlight-active' : ''}`.trim()}>
                             {RegisteredPageRenderer ? (
