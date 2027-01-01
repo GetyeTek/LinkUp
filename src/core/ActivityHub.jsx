@@ -177,6 +177,7 @@ const ActivityHub = ({ onClose }) => {
                                                 </span>
                                             )}
                                             <span className="p-time">{formatTime(n.created_at)}</span>
+                                            {!n.is_read && <span className="p-unread-dot" aria-label="Unread"></span>}
                                         </div>
                                     </div>
                                     <p className="p-desc">{n.description}</p>
