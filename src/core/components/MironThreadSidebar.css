@@ -253,3 +253,87 @@
 .theme-light .mts-item.active .mts-title {
     color: var(--text-primary-dark);
 }
+/* --- DELETE THREAD CONFIRMATION DIALOG --- */
+.mts-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+    animation: fadeInModal 0.16s ease-out;
+}
+.mts-confirm-card {
+    width: 100%;
+    max-width: 340px;
+    background: var(--surface-dark);
+    border: 1px solid var(--border-color);
+    border-radius: 20px;
+    padding: 1.4rem 1.35rem 1.2rem;
+    text-align: center;
+    color: var(--text-primary-dark);
+    font-family: 'Poppins', sans-serif;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+.mts-confirm-ico {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: rgba(255, 95, 95, 0.14);
+    color: #ff6b6b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    margin-bottom: 2px;
+}
+.mts-confirm-card h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+}
+.mts-confirm-card p {
+    margin: 0 0 6px;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--text-secondary-dark, #9aa0a6);
+    word-break: break-word;
+}
+.mts-confirm-actions {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    margin-top: 4px;
+}
+.mts-confirm-btn {
+    flex: 1;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: transform 0.12s ease, background 0.15s ease;
+}
+.mts-confirm-btn:active { transform: scale(0.97); }
+.mts-confirm-btn.cancel {
+    background: rgba(128, 128, 128, 0.12);
+    border-color: var(--border-color);
+    color: var(--text-primary-dark);
+}
+.mts-confirm-btn.danger {
+    background: #ff5f5f;
+    color: #ffffff;
+}
+.mts-confirm-btn.danger:hover {
+    background: #ef4444;
+}
