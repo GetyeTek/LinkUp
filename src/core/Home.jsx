@@ -284,11 +284,10 @@ const Home = () => {
                                             e.stopPropagation();
                                             window.dispatchEvent(new CustomEvent('miron:open-live-session'));
                                         }}
-                                        title={t('home_voice_miron_tip', userProfile?.sex, 'Start Voice Session with Miron (Beta)')}
+                                        title={t('home_voice_miron_tip', userProfile?.sex, 'Open Miron Studio')}
                                         style={{ position: 'relative', padding: 0, background: 'transparent' }}
                                     >
                                         <MironVoiceIcon style={{ width: '100%', height: '100%' }} />
-                                        <span className="miron-voice-mini-beta">BETA</span>
                                     </button>
                                 )}
                             </div>
