@@ -693,6 +693,28 @@
     max-height: 86px;
 }
 .dv-fc-a strong { color: var(--accent-teal); }
+.dv-fc-q mark.fc-hl,
+.dv-fc-a mark.fc-hl {
+    background: rgba(251, 191, 36, 0.24);
+    color: #fde68a;
+    padding: 0.04em 0.28em;
+    border-radius: 5px;
+    font-weight: 700;
+}
+.theme-light .dv-fc-q mark.fc-hl,
+.theme-light .dv-fc-a mark.fc-hl {
+    background: #fef08a;
+    color: #713f12;
+}
+.dv-fc-q .fc-blank,
+.dv-fc-a .fc-blank {
+    display: inline-block;
+    min-width: 52px;
+    border-bottom: 2px solid var(--accent-teal);
+    margin: 0 3px;
+    background: rgba(66, 215, 184, 0.09);
+    border-radius: 2px 2px 0 0;
+}
 
 .dv-fc-hint {
     font-size: 0.66rem;
