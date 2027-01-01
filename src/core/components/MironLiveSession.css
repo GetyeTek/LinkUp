@@ -3799,6 +3799,36 @@ mark.miron-active-sentence,
     transition: background 0.15s ease;
     -webkit-tap-highlight-color: transparent;
 }
+.ml-lec-track.has-thumb {
+    grid-template-columns: 60px minmax(0, 1fr) 32px;
+    padding: 10px 12px;
+    gap: 11px;
+}
+.ml-lec-row-thumb {
+    width: 60px;
+    height: 45px;
+    border-radius: 9px;
+    overflow: hidden;
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #38bdf8;
+    font-size: 0.92rem;
+    flex-shrink: 0;
+}
+.ml-lec-row-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.theme-light .ml-lec-row-thumb {
+    background: #e0f2fe;
+    border-color: rgba(2, 132, 199, 0.25);
+    color: #0284c7;
+}
 .ml-lec-track:active {
     background: rgba(255, 255, 255, 0.04);
 }
