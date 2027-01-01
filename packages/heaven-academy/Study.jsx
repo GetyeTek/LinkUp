@@ -292,7 +292,6 @@ const Study = () => {
                             <div className="compact-text-content">
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                     <h3 className="compact-title">{t('miron_studio_title', 'Miron Studio')}</h3>
-                                    <span className="study-miron-beta-pill">BETA</span>
                                 </div>
                                 <div className="compact-subtitle">
                                     <div className="typewriter-wrapper">
