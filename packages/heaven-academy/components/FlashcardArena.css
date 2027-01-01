@@ -341,6 +341,53 @@ mark.fc-hl {
     gap: 6px;
 }
 .fca-source-ref i { color: var(--accent-teal, #42d7b8); }
+.fca-source-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.fca-source-row .fca-source-ref {
+    min-width: 0;
+    flex: 1;
+}
+.fca-source-row .fca-source-ref span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.fca-go-book-btn {
+    flex-shrink: 0;
+    border: 1px solid rgba(66, 215, 184, 0.4);
+    background: rgba(66, 215, 184, 0.14);
+    color: var(--accent-teal, #42d7b8);
+    border-radius: 99px;
+    padding: 5px 11px;
+    font-family: 'Poppins', sans-serif;
+    font-size: 0.7rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: transform 0.14s ease, background 0.16s ease;
+}
+.fca-go-book-btn:hover {
+    background: var(--accent-teal, #42d7b8);
+    color: #051310;
+}
+.fca-go-book-btn:active {
+    transform: scale(0.95);
+}
+.theme-light .fca-go-book-btn {
+    border-color: rgba(13, 124, 107, 0.38);
+    background: rgba(13, 124, 107, 0.1);
+    color: #0d7c6b;
+}
+.theme-light .fca-go-book-btn:hover {
+    background: #0d7c6b;
+    color: #fff;
+}
 
 .fca-footer {
     padding: 16px 20px calc(24px + env(safe-area-inset-bottom, 10px));
