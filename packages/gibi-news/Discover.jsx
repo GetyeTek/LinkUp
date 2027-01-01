@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
 import { supabase, usePlatform, FullscreenMediaGallery, CourseSetupGrid } from '@linkup-platform/sdk-core';
 import './Discover.css';
+import DiscoverSearch from './DiscoverSearch.jsx';
 
 const CheatSheetViewer = React.lazy(() => import('../heaven-academy/components/CheatSheetViewer.jsx'));
 const FlashcardArena = React.lazy(() => import('../heaven-academy/components/FlashcardArena.jsx'));
@@ -153,6 +154,7 @@ const Discover = () => {
     const [activeInlineResource, setActiveInlineResource] = useState(null);
     const [activeShelfMode, setActiveShelfMode] = useState(null); // null | 'cheat_sheets' | 'amharic_notes'
     const [toastMsg, setToastMsg] = useState('');
+    const [searchOpen, setSearchOpen] = useState(false);
 
     const updatesTrackRef = useRef(null);
     const toastTimerRef = useRef(null);
@@ -937,7 +939,17 @@ const Discover = () => {
             <header className="dv-topbar">
                 <div className="dv-top-row">
                     <h1 className="dv-title">{t('discover_title', 'Discover')}</h1>
+                                        
                     <div className="dv-header-actions">
+                        <button
+                            type="button"
+                            className="icon-button dv-search-trigger"
+                            onClick={() => setSearchOpen(true)}
+                            title={t('common_search', 'Search')}
+                            aria-label={t('common_search', 'Search')}
+                        >
+                            <i className="fas fa-search"></i>
+                        </button>
                         <button
                             type="button"
                             className="header-miron-btn"
@@ -1313,7 +1325,32 @@ const Discover = () => {
                 </div>
             )}
 
-            {fullscreenGallery && (
+                        <DiscoverSearch
+                isOpen={searchOpen}
+                onClose={() => setSearchOpen(false)}
+                availableCourses={availableCourses}
+                weaknesses={weaknesses}
+                onSelectStudyItem={(item) => {
+                    setSearchOpen(false);
+                    handleOpenStudyItem(item);
+                }}
+                onSelectDiagram={(item) => {
+                    handleOpenImage(item.thumbnail_url || item.deep_link?.image_url);
+                }}
+                onSelectExam={() => {
+                    setSearchOpen(false);
+                    window.dispatchEvent(new CustomEvent('navigate-tab', { detail: { tab: 'study', payload: { action: 'open_exams' } } }));
+                }}
+                onAskMiron={() => {
+                    setSearchOpen(false);
+                    shell.openMiron();
+                }}
+                proxyUrl={proxyUrl}
+                formatDuration={formatDuration}
+                cleanSubtitle={cleanSubtitle}
+                t={t}
+            />
+{fullscreenGallery && (
                 <FullscreenMediaGallery
                     fullscreenGallery={fullscreenGallery}
                     setFullscreenGallery={setFullscreenGallery}
