@@ -21,6 +21,8 @@ const BookPageCanvas = ({
     const viewportRef = useRef(null);
     const scrollContainerRef = useRef(null);
     const layerRef = useRef(null);
+    const scaleRef = useRef(1);
+    const lastScrollKeyRef = useRef('');
     const [scale, setScale] = useState(1);
     const [layoutReady, setLayoutReady] = useState(false);
 
@@ -34,46 +36,69 @@ const BookPageCanvas = ({
         : '';
     const watermarkClass = (activeEnginePrefix === 'history' && watermark !== false) ? 'history-watermark' : '';
 
-    useEffect(() => {
-        const updateScale = () => {
-            if (!viewportRef.current || !scrollContainerRef.current || !layerRef.current) return;
-            const vw = viewportRef.current.clientWidth;
-            const fitScale = Math.min((vw - 16) / baseCanvasWidth, 1.0);
+    const measureAndScale = () => {
+        if (!viewportRef.current || !scrollContainerRef.current || !layerRef.current) return;
+        const vw = viewportRef.current.clientWidth;
+        if (vw <= 0) return;
+        const fitScale = Math.min((vw - 16) / baseCanvasWidth, 1.0);
+        if (Math.abs(fitScale - scaleRef.current) > 0.002) {
+            scaleRef.current = fitScale;
             setScale(fitScale);
+        }
 
-            const unscaledH = layerRef.current.offsetHeight;
-            scrollContainerRef.current.style.width = `${baseCanvasWidth * fitScale}px`;
-            scrollContainerRef.current.style.height = `${unscaledH * fitScale}px`;
-            layerRef.current.style.transform = `scale(${fitScale})`;
-            setLayoutReady(true);
-        };
+        const unscaledH = layerRef.current.offsetHeight;
+        scrollContainerRef.current.style.width = `${baseCanvasWidth * fitScale}px`;
+        scrollContainerRef.current.style.height = `${unscaledH * fitScale}px`;
+        layerRef.current.style.transform = `scale(${fitScale})`;
+        setLayoutReady((prev) => (prev ? prev : true));
+    };
 
-        updateScale();
-
-        const ro = new ResizeObserver(updateScale);
+    useEffect(() => {
+        measureAndScale();
+        const ro = new ResizeObserver(() => measureAndScale());
         if (viewportRef.current) ro.observe(viewportRef.current);
         if (layerRef.current) ro.observe(layerRef.current);
-
         return () => ro.disconnect();
-    }, [blocks]);
+    }, []);
 
-    // Smoothly glide the focused block to the top ceiling during spotlight, or center on standard reading
+    useEffect(() => {
+        const rafId = requestAnimationFrame(measureAndScale);
+        return () => cancelAnimationFrame(rafId);
+    }, [pageNumber]);
+
+    // Smoothly glide once per focus change to the active sentence (or block top during spotlight)
     useEffect(() => {
         if (focusedBlockIndex === null || focusedBlockIndex === undefined || !layoutReady) return;
+        const scrollKey = `${pageNumber}::${focusedBlockIndex}::${isSpotlightActive}`;
+        const blockEl = document.getElementById(`bpc-block-${focusedBlockIndex}`);
+        const markEl = blockEl?.querySelector('.miron-active-sentence');
+        const markKey = markEl ? `${scrollKey}::${markEl.textContent?.slice(0, 40) || ''}` : scrollKey;
+        if (lastScrollKeyRef.current === markKey) return;
+        lastScrollKeyRef.current = markKey;
+
         const timer = setTimeout(() => {
+            const vp = viewportRef.current;
             const el = document.getElementById(`bpc-block-${focusedBlockIndex}`);
-            if (el && viewportRef.current) {
-                const targetY = isSpotlightActive
-                    ? Math.max(0, (el.offsetTop * scale) - (14 * scale))
-                    : (el.offsetTop * scale) - (viewportRef.current.clientHeight / 2) + ((el.offsetHeight * scale) / 2);
-                viewportRef.current.scrollTo({
-                    top: Math.max(0, targetY),
-                    behavior: 'smooth'
-                });
+            if (!el || !vp) return;
+            const activeMark = el.querySelector('.miron-active-sentence');
+            if (activeMark) {
+                const markRect = activeMark.getBoundingClientRect();
+                const vpRect = vp.getBoundingClientRect();
+                const desiredTop = vp.scrollTop + (markRect.top - vpRect.top) - (vp.clientHeight * 0.38);
+                vp.scrollTo({ top: Math.max(0, desiredTop), behavior: 'smooth' });
+                return;
             }
-        }, 80);
+            const curScale = scaleRef.current || 1;
+            const targetY = isSpotlightActive
+                ? Math.max(0, (el.offsetTop * curScale) - (14 * curScale))
+                : (el.offsetTop * curScale) - (vp.clientHeight / 2) + ((el.offsetHeight * curScale) / 2);
+            vp.scrollTo({
+                top: Math.max(0, targetY),
+                behavior: 'smooth'
+            });
+        }, 60);
         return () => clearTimeout(timer);
-    }, [focusedBlockIndex, scale, layoutReady, isSpotlightActive]);
+    }, [pageNumber, focusedBlockIndex, blocks, layoutReady, isSpotlightActive]);
 
     return (
         <div className={`bpc-viewport ${className}`} ref={viewportRef}>
@@ -129,4 +154,16 @@ const BookPageCanvas = ({
     );
 };
 
-export default BookPageCanvas;
+export default React.memo(BookPageCanvas, (prev, next) => (
+    prev.blocks === next.blocks &&
+    prev.pageNumber === next.pageNumber &&
+    prev.pageOffset === next.pageOffset &&
+    prev.isCover === next.isCover &&
+    prev.watermark === next.watermark &&
+    prev.bookTitle === next.bookTitle &&
+    prev.courseCode === next.courseCode &&
+    prev.prefix === next.prefix &&
+    prev.focusedBlockIndex === next.focusedBlockIndex &&
+    prev.isSpotlightActive === next.isSpotlightActive &&
+    prev.className === next.className
+));
