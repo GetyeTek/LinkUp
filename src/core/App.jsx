@@ -20,13 +20,57 @@ const Discover = lazy(() => import('@linkup/gibi-news'));
 const Study = lazy(() => import('@linkup/heaven-academy'));
 const Connect = lazy(() => import('@linkup/squad'));
 
+const PW_RECOVERY_LOCK_KEY = 'linkup_pw_recovery_lock';
+const PW_RECOVERY_MAX_AGE_MS = 30 * 60 * 1000;
+
+const readInitialRecoveryTokenHash = () => {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const type = params.get('type');
+    const tokenHash = params.get('token_hash');
+    if (type === 'recovery' && tokenHash) return tokenHash;
+  } catch (e) {}
+  return null;
+};
+
+const readRecoveryLockState = () => {
+  try {
+    const raw = localStorage.getItem(PW_RECOVERY_LOCK_KEY);
+    if (!raw) return 'none';
+    const parsed = JSON.parse(raw);
+    if (parsed?.ts && Date.now() - parsed.ts < PW_RECOVERY_MAX_AGE_MS) return 'active';
+    return 'expired';
+  } catch (e) {
+    return 'none';
+  }
+};
+
+const clearRecoveryUrlParams = () => {
+  try {
+    const url = new URL(window.location.href);
+    let changed = false;
+    for (const key of ['token_hash', 'type']) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
+      const nextSearch = url.searchParams.toString();
+      const cleanUrl = `${url.origin}${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`;
+      window.history.replaceState({ path: cleanUrl }, '', cleanUrl);
+    }
+  } catch (e) {}
+};
+
 const App = () => {
   
   const [session, setSession] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isProfileLoaded, setIsProfileLoaded] = useState(false);
-  const [requiresPasswordReset, setRequiresPasswordReset] = useState(false);
+  const [recoveryTokenHash, setRecoveryTokenHash] = useState(() => readInitialRecoveryTokenHash());
+  const [requiresPasswordReset, setRequiresPasswordReset] = useState(() => readRecoveryLockState() === 'active');
   const [activeTab, setActiveTab] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return (params.has('squad') || params.has('sq') || params.has('invite')) ? 'connect' : 'home';
@@ -65,6 +109,66 @@ const App = () => {
   const justMarkedReadAtRef = useRef(0);
   const [tgOidcModal, setTgOidcModal] = useState(null);
   const handledTgStateRef = useRef(null);
+  const recoveryTokenHashRef = useRef(recoveryTokenHash);
+  const requiresPasswordResetRef = useRef(requiresPasswordReset);
+  const bootstrapSessionRef = useRef(null);
+
+  useEffect(() => {
+    recoveryTokenHashRef.current = recoveryTokenHash;
+  }, [recoveryTokenHash]);
+
+  useEffect(() => {
+    requiresPasswordResetRef.current = requiresPasswordReset;
+  }, [requiresPasswordReset]);
+
+  const setRecoveryLock = () => {
+    try {
+      localStorage.setItem(PW_RECOVERY_LOCK_KEY, JSON.stringify({ ts: Date.now() }));
+    } catch (e) {}
+    requiresPasswordResetRef.current = true;
+    setRequiresPasswordReset(true);
+  };
+
+  const clearRecoveryLock = () => {
+    try {
+      localStorage.removeItem(PW_RECOVERY_LOCK_KEY);
+    } catch (e) {}
+    requiresPasswordResetRef.current = false;
+    setRequiresPasswordReset(false);
+  };
+
+  const handleRecoverySessionVerified = () => {
+    setRecoveryLock();
+    recoveryTokenHashRef.current = null;
+    setRecoveryTokenHash(null);
+    clearRecoveryUrlParams();
+  };
+
+  const handlePasswordResetComplete = async () => {
+    clearRecoveryLock();
+    recoveryTokenHashRef.current = null;
+    setRecoveryTokenHash(null);
+    clearRecoveryUrlParams();
+    try {
+      const { data: { session: activeSession } } = await supabase.auth.getSession();
+      if (activeSession) {
+        setSession(activeSession);
+        if (bootstrapSessionRef.current) {
+          bootstrapSessionRef.current(activeSession);
+        }
+      }
+    } catch (e) {}
+  };
+
+  const handlePasswordResetCancel = async () => {
+    clearRecoveryLock();
+    recoveryTokenHashRef.current = null;
+    setRecoveryTokenHash(null);
+    clearRecoveryUrlParams();
+    if (session) {
+      await supabase.auth.signOut();
+    }
+  };
 
   const handleDeviceSync = async (forceTransfer = false) => {
       if (!forceTransfer && (isSyncingDeviceRef.current || Date.now() - lastDeviceSyncAtRef.current < 5000)) {
@@ -393,6 +497,9 @@ const App = () => {
         const accessToken = hashParams.get('access_token');
         const refreshToken = hashParams.get('refresh_token');
         if (accessToken && refreshToken) {
+          if (hashParams.get('type') === 'recovery') {
+            setRecoveryLock();
+          }
           supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken
@@ -415,7 +522,7 @@ const App = () => {
           
           // Manually intercept the recovery flag since Supabase listener can't see the parent URL
           if (type === 'recovery') {
-            setRequiresPasswordReset(true);
+            setRecoveryLock();
           }
           
           // Clear the hash from the IDE URL bar so it doesn't trigger again on reload
@@ -588,20 +695,37 @@ const App = () => {
 
     let bootstrappedUserId = null;
 
+    const runBootstrap = async (activeSession) => {
+      if (!activeSession?.user?.id) return;
+      if (bootstrappedUserId === activeSession.user.id) return;
+      bootstrappedUserId = activeSession.user.id;
+      telemetry.init();
+      resolveReferralStorage(activeSession);
+      checkDailyStreak(activeSession.user.id);
+      fetchProfile(activeSession.user.id);
+      updateLastSeen();
+      fetchNotificationsCount(activeSession.user.id);
+      fetchInitialConnectUnread(activeSession.user.id);
+      await handleDeviceSync(false);
+    };
+    bootstrapSessionRef.current = runBootstrap;
+
     // 1. Check active session on load & sync device seat
     supabase.auth.getSession().then(async ({ data: { session } }) => {
-      setSession(session);
-      if (session) {
-        bootstrappedUserId = session.user.id;
-        telemetry.init();
-        resolveReferralStorage(session);
-        checkDailyStreak(session.user.id);
-        fetchProfile(session.user.id);
-        updateLastSeen();
-        fetchNotificationsCount(session.user.id);
-        fetchInitialConnectUnread(session.user.id);
+      const lockState = readRecoveryLockState();
+      if (lockState === 'expired' && !recoveryTokenHashRef.current) {
+        clearRecoveryLock();
+        if (session) {
+          await supabase.auth.signOut();
+          setSession(null);
+          setIsCheckingAuth(false);
+          return;
+        }
+      }
 
-        await handleDeviceSync(false);
+      setSession(session);
+      if (session && !recoveryTokenHashRef.current && !requiresPasswordResetRef.current) {
+        await runBootstrap(session);
       }
       setIsCheckingAuth(false);
     });
@@ -615,25 +739,25 @@ const App = () => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
       if (_event === 'PASSWORD_RECOVERY') {
-        setRequiresPasswordReset(true);
+        setRecoveryLock();
+        return;
       }
       if (session) {
+        if (recoveryTokenHashRef.current || requiresPasswordResetRef.current) {
+          return;
+        }
         if ((_event === 'INITIAL_SESSION' || _event === 'SIGNED_IN') && bootstrappedUserId === session.user.id) {
           return;
         }
         if (_event === 'TOKEN_REFRESHED') {
           return;
         }
-        bootstrappedUserId = session.user.id;
-        telemetry.init();
-        resolveReferralStorage(session);
-        checkDailyStreak(session.user.id);
-        fetchProfile(session.user.id);
-        fetchNotificationsCount(session.user.id);
-        fetchInitialConnectUnread(session.user.id);
-        handleDeviceSync(false);
+        runBootstrap(session);
       } else {
         bootstrappedUserId = null;
+        if (!recoveryTokenHashRef.current) {
+          clearRecoveryLock();
+        }
         setConnectUnreadCount(0);
         setPrefetchedConversations(null);
         setUserProfile(null);
@@ -822,6 +946,19 @@ const App = () => {
     );
   };
 
+  // Password Reset Interceptor (True Verify-on-Submit + Legacy Recovery Lock)
+  if (recoveryTokenHash || (requiresPasswordReset && session)) {
+    return (
+      <UpdatePasswordGate
+        tokenHash={recoveryTokenHash}
+        language={language}
+        onSessionVerified={handleRecoverySessionVerified}
+        onComplete={handlePasswordResetComplete}
+        onCancel={handlePasswordResetCancel}
+      />
+    );
+  }
+
   // The Minimalist Auth Gate Loader
   if (isCheckingAuth || (session && !isProfileLoaded)) {
     return (
@@ -835,11 +972,6 @@ const App = () => {
   // The Auth Gateway Interceptor
   if (!session) {
     return <Auth />;
-  }
-
-  // Password Reset Interceptor
-  if (requiresPasswordReset) {
-    return <UpdatePasswordGate onComplete={() => setRequiresPasswordReset(false)} />;
   }
 
   const renderTgOidcModal = () => {
