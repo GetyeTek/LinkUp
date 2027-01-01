@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
-import { supabase, usePlatform, FullscreenMediaGallery, CourseSetupGrid, getFriendlyCourseName, resolveThumbSrc } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, FullscreenMediaGallery, CourseSetupGrid, getFriendlyCourseName, resolveThumbSrc, isCourseEnrolled, getEnrolledCourseKeys } from '@linkup-platform/sdk-core';
 import './Discover.css';
 import DiscoverSearch from './DiscoverSearch.jsx';
 
@@ -15,6 +15,11 @@ const AM_NOTE_RPCS = {
 
 const DISMISSED_KEY = 'linkup_discover_dismissed_v1';
 const LAST_NOTES_MODE_KEY = 'linkup_last_notes_mode_v1';
+const BOGUS_TOPIC_TAGS = new Set([
+    'multiple_choice', 'true_false', 'matching', 'fill_in_the_blank',
+    'short_answer', 'workout', 'reading_comprehension',
+    'exam topic', 'core concept', 'general'
+]);
 
 const CAROUSEL_CAP = {
     updates: 4,
@@ -200,6 +205,7 @@ const Discover = () => {
                 p_limit: 36
             });
 
+            const enrolledSet = getEnrolledCourseKeys(user);
             let recentQuery = supabase
                 .from('study_content_items')
                 .select('id, item_type, source_table, source_id, sub_key, course_code, chapter_num, chapter_title, section_tag, title, subtitle, thumbnail_url, duration_seconds, deep_link, updated_at')
@@ -208,6 +214,7 @@ const Discover = () => {
                 .order('updated_at', { ascending: false })
                 .limit(18);
             if (normCourse) recentQuery = recentQuery.eq('course_code', normCourse);
+            else if (enrolledSet) recentQuery = recentQuery.in('course_code', Array.from(enrolledSet));
 
             const weakPromise = userId
                 ? supabase.rpc('get_user_weaknesses', { p_user_id: userId })
@@ -246,14 +253,23 @@ const Discover = () => {
                 .sort((a, b) => (Number(b.weight ?? 10) - Number(a.weight ?? 10)) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
             setEvents(validEvents);
 
-            // 2. Diverse study items + newest notes/sheets
-            const feedItems = Array.isArray(feedRes?.data?.items) ? feedRes.data.items : [];
+            // 2. Diverse study items + newest notes/sheets (strictly enrolled courses)
+            const feedItems = (Array.isArray(feedRes?.data?.items) ? feedRes.data.items : [])
+                .filter(it => isCourseEnrolled(user, it?.course_code));
             setStudyItems(feedItems);
-            setRecentNotes(Array.isArray(recentRes?.data) ? recentRes.data : []);
+            const filteredRecent = (Array.isArray(recentRes?.data) ? recentRes.data : [])
+                .filter(it => isCourseEnrolled(user, it?.course_code));
+            setRecentNotes(filteredRecent);
 
-            // 3. Weak topics for desktop command sidebar
+            // 3. Weak topics for desktop command sidebar (strip raw question_type tags)
             const rawWeak = Array.isArray(weakRes?.data) ? weakRes.data : [];
-            setWeaknesses(rawWeak.filter(w => Number(w.accuracy_percentage) < 80).slice(0, 3));
+            setWeaknesses(
+                rawWeak
+                    .filter(w => Number(w.accuracy_percentage) < 80)
+                    .filter(w => isCourseEnrolled(user, w?.course_code))
+                    .filter(w => !BOGUS_TOPIC_TAGS.has(String(w?.topic_tag || '').trim().toLowerCase()))
+                    .slice(0, 3)
+            );
 
             // 4. Honest Weak-Spot Flashcard Bait (falls back cleanly to free starter cards)
             const mistakes = Array.isArray(mistakesRes?.data) ? mistakesRes.data : [];
@@ -507,11 +523,17 @@ const Discover = () => {
 
     const availableCourses = useMemo(() => {
         const set = new Set();
-        studyItems.forEach(it => { if (it?.course_code) set.add(it.course_code); });
-        recentNotes.forEach(it => { if (it?.course_code) set.add(it.course_code); });
-        weaknesses.forEach(w => { if (w?.course_code) set.add(w.course_code.toUpperCase().replace(/\s+/g, '_')); });
+        const addIfEnrolled = (code) => {
+            const norm = String(code || '').trim().toUpperCase().replace(/\s+/g, '_');
+            if (norm && isCourseEnrolled(user, norm)) set.add(norm);
+        };
+        const enrolledSet = getEnrolledCourseKeys(user);
+        if (enrolledSet) enrolledSet.forEach(addIfEnrolled);
+        studyItems.forEach(it => addIfEnrolled(it?.course_code));
+        recentNotes.forEach(it => addIfEnrolled(it?.course_code));
+        weaknesses.forEach(w => addIfEnrolled(w?.course_code));
         return Array.from(set).slice(0, 8);
-    }, [studyItems, recentNotes, weaknesses]);
+    }, [studyItems, recentNotes, weaknesses, user?.enrolled_courses]);
 
     // Slice into peeking carousel + collapsed "Show more" extras
     const updatesCarousel = visibleEvents.slice(0, CAROUSEL_CAP.updates);
@@ -739,12 +761,9 @@ const Discover = () => {
                             <span className="dv-meta is-teal">Done ✓</span>
                         ) : item.is_locked === false ? (
                             <span className="dv-meta is-teal">FREE</span>
-                        ) : (
-                            <span className="dv-meta">{formatRelativeDate(item.updated_at)}</span>
-                        )}
+                        ) : null}
                     </div>
                     <h3 className="dv-note-title">{item.title}</h3>
-                    {sub && <p className="dv-note-sub">{sub}</p>}
                     <div className="dv-note-foot">
                         <span>{courseLabel}{item.chapter_num ? ` • Ch ${item.chapter_num}` : ''}</span>
                         <span className="dv-open-arrow">{isAmharic ? 'Read →' : 'Open →'}</span>
