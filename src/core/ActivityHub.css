@@ -159,6 +159,20 @@
 .type-deadline { --cat-color: #f59e0b; }
 .type-announcement { --cat-color: #38bdf8; }
 .type-system { --cat-color: #ff5f5f; } /* High-priority red for admin broadcasts */
+.p-unread-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ff4757;
+    box-shadow: 0 0 8px rgba(255, 71, 87, 0.65);
+    flex-shrink: 0;
+}
+
+.notification-btn .notification-badge {
+    background: #ff4757 !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(255, 71, 87, 0.45);
+}
 
 @media (min-width: 900px) {
     .activity-overlay {
