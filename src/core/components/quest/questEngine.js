@@ -420,7 +420,7 @@ export const loadChapterQuestBundle = async ({ courseCode, book, chapterNum, use
         ).then(r => r).catch(() => ({ data: [] })),
         supabase
             .from('course_flashcards')
-            .select('id, course_code, chapter_num, chapter_title, section_id, section_title, front, back, ref_page')
+            .select('id, course_code, chapter_num, chapter_title, section_id, section_title, card_type, difficulty, hint, memory_hook, front, back, ref_page')</find>
             .eq('chapter_num', chNum)
             .in('course_code', codeVariants)
             .or('is_published.eq.true,is_published.is.null')
@@ -521,6 +521,12 @@ export const loadChapterQuestBundle = async ({ courseCode, book, chapterNum, use
                 id: cf.id,
                 front: cf.front,
                 back: cf.back,
+                hint: cf.hint || '',
+                memory_hook: cf.memory_hook || '',
+                card_type: cf.card_type || '',
+                difficulty: cf.difficulty || '',
+                section_id: cf.section_id || '',
+                section_title: cf.section_title || '',
                 ref: cf.ref_page ? `Page ${cf.ref_page}` : (cf.section_title || chapterObj.title),
                 chapter_title: cf.chapter_title || chapterObj.title,
                 is_mistake: false
