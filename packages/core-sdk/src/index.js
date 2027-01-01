@@ -110,6 +110,23 @@ export const resolveThumbSrc = (raw) => {
     if (/^<svg\b/i.test(trimmed)) return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`;
     return trimmed.replace(/https:\/\/[^/]+\.supabase\.co/gi, 'https://linkup-gateway.getyeteklu2.workers.dev');
 };
+export const formatFlashcardText = (raw) => {
+    const src = String(raw || '');
+    if (!src) return '';
+    const escaped = src
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    const restored = escaped.replace(/&lt;(\/?)(strong|em|b|i|br|sub|sup|code)\s*\/?&gt;/gi, (_, slash, tag) => {
+        const lower = tag.toLowerCase();
+        if (lower === 'br') return '<br />';
+        return `<${slash}${lower}>`;
+    });
+    return restored
+        .replace(/==([^=\n]+?)==/g, '<mark class="fc-hl">$1</mark>')
+        .replace(/\*\*([^\*\n]+?)\*\*/g, '<strong class="fc-key">$1</strong>')
+        .replace(/_{3,}/g, '<span class="fc-blank" aria-label="blank">&nbsp;</span>');
+};
 
 export const getAvailableCourseTags = () => {
     try {
