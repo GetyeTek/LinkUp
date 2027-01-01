@@ -28,6 +28,34 @@ const ActivityHub = ({ onClose }) => {
 
     const hasActionTarget = (n) => Boolean(n?.action_data?.action || n?.action_data?.url || n?.action_data?.tab);
 
+    const extractCoinReward = (n) => {
+        if (n?.action_data?.reward_coins) return Number(n.action_data.reward_coins);
+        const hay = `${n?.title || ''} ${n?.description || ''}`;
+        const m = hay.match(/\+(\d+)\s*(?:LinkUp\s*)?(?:Credits?|Coins?)/i);
+        return m ? Number(m[1]) : 0;
+    };
+
+    const getActionMeta = (n) => {
+        const ad = n?.action_data || {};
+        const act = ad.action || '';
+        if (act === 'open_missions') {
+            if (ad.tab === 'milestones') return { label: t('activity_claim_credits', user?.sex, 'Claim Credits'), icon: 'fa-coins', tone: 'gold' };
+            if (ad.tab === 'network') return { label: t('activity_view_network', user?.sex, 'View Network'), icon: 'fa-crown', tone: 'gold' };
+            return { label: t('activity_open_tasks', user?.sex, 'Open Tasks'), icon: 'fa-coins', tone: 'gold' };
+        }
+        if (act === 'open_premium') return { label: t('activity_review_plan', user?.sex, 'View Gold'), icon: 'fa-crown', tone: 'gold' };
+        if (act === 'open_chat') return { label: t('activity_open_chat', user?.sex, 'Open Chat'), icon: 'fa-comment-dots', tone: 'default' };
+        if (act === 'open_profile') return { label: t('activity_open_profile', user?.sex, 'View Profile'), icon: 'fa-user', tone: 'gold' };
+        if (act === 'open_home') return { label: t('activity_view_deadline', user?.sex, 'View Deadline'), icon: 'fa-calendar-day', tone: 'default' };
+        if (['open_study', 'open_exams', 'open_flashcards', 'open_cheat_sheets', 'open_amharic_notes', 'open_notes_shelf', 'resume_book'].includes(act)) {
+            return { label: t('activity_open_study', user?.sex, 'Open Study'), icon: 'fa-book-open', tone: 'default' };
+        }
+        if (act === 'open_discover' || act === 'open_explore_item') return { label: t('activity_explore', user?.sex, 'Explore'), icon: 'fa-compass', tone: 'default' };
+        if (act === 'open_miron' || act === 'open_live_session') return { label: t('activity_open_miron', user?.sex, 'Open Miron'), icon: 'fa-sparkles', tone: 'default' };
+        if (ad.url) return { label: t('activity_open_link', user?.sex, 'Open Link'), icon: 'fa-arrow-up-right-from-square', tone: 'default' };
+        return { label: t('activity_view', user?.sex, 'View'), icon: 'fa-arrow-right', tone: 'default' };
+    };
+
     const handleAction = (n) => {
         const ad = n?.action_data || {};
         const act = ad.action || '';
@@ -79,9 +107,12 @@ const ActivityHub = ({ onClose }) => {
             return;
         }
         if (act === 'open_missions') {
+            const targetSubTab = ['daily', 'network', 'milestones'].includes(ad.tab) ? ad.tab : 'daily';
             onClose();
-            window.dispatchEvent(new CustomEvent('navigate-tab', { detail: { tab: 'profile' } }));
-            setTimeout(() => window.dispatchEvent(new CustomEvent('open-mission-control', { detail: ad })), 120);
+            window.dispatchEvent(new CustomEvent('navigate-tab', {
+                detail: { tab: 'profile', payload: { action: 'open_mission_control', tab: targetSubTab } }
+            }));
+            window.dispatchEvent(new CustomEvent('open-mission-control', { detail: { tab: targetSubTab } }));
             return;
         }
         if (ad.tab) {
@@ -120,18 +151,33 @@ const ActivityHub = ({ onClose }) => {
                         </div>
                     ) : notifications.map(n => {
                         const actionable = hasActionTarget(n);
+                        const coinReward = extractCoinReward(n);
+                        const cta = getActionMeta(n);
+                        const isRewardCard = n.type === 'reward' || coinReward > 0;
                         return (
                             <div
                                 key={n.id}
-                                className={`pulse-item type-${n.type} ${!n.is_read ? 'unread' : ''}`}
+                                className={`pulse-item type-${n.type} ${isRewardCard ? 'is-reward-card' : ''} ${!n.is_read ? 'unread' : ''}`}
                                 style={actionable ? { cursor: 'pointer' } : undefined}
                                 onClick={actionable ? () => handleAction(n) : undefined}
                             >
-                                <div className="p-icon-box"><i className={`fa-solid ${n.icon || 'fa-bell'}`}></i></div>
+                                <div className={`p-icon-box ${isRewardCard ? 'is-reward' : ''}`}>
+                                    <i className={`fa-solid ${n.icon || (coinReward > 0 ? 'fa-coins' : 'fa-bell')}`}></i>
+                                    {coinReward > 0 && n.icon && n.icon !== 'fa-coins' && (
+                                        <span className="p-icon-coin-dot"><i className="fas fa-coins"></i></span>
+                                    )}
+                                </div>
                                 <div className="p-content">
                                     <div className="p-meta">
                                         <h3>{n.title}</h3>
-                                        <span className="p-time">{formatTime(n.created_at)}</span>
+                                        <div className="p-meta-right">
+                                            {coinReward > 0 && (
+                                                <span className="p-coin-pill">
+                                                    <i className="fas fa-coins"></i> +{coinReward}
+                                                </span>
+                                            )}
+                                            <span className="p-time">{formatTime(n.created_at)}</span>
+                                        </div>
                                     </div>
                                     <p className="p-desc">{n.description}</p>
                                     {n.insight && (
@@ -141,10 +187,12 @@ const ActivityHub = ({ onClose }) => {
                                         <div className="p-action-row">
                                             <button
                                                 type="button"
-                                                className="p-btn primary"
+                                                className={`p-btn primary ${cta.tone === 'gold' ? 'is-gold' : ''}`}
                                                 onClick={(e) => { e.stopPropagation(); handleAction(n); }}
                                             >
-                                                {t('activity_view', user?.sex, 'View')}
+                                                <i className={`fas ${cta.icon}`}></i>
+                                                <span>{cta.label}</span>
+                                                <i className="fas fa-arrow-right p-btn-arrow"></i>
                                             </button>
                                         </div>
                                     )}
