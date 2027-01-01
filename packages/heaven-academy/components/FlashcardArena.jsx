@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import DOMPurify from 'dompurify';
-import { supabase, usePlatform, getFriendlyCourseName, formatFlashcardText } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, getFriendlyCourseName, getCachedBook, formatFlashcardText } from '@linkup-platform/sdk-core';
 import './FlashcardArena.css';
+
+const BookReader = React.lazy(() => import('../BookReader/BookReader.jsx'));
 
 const CARD_TYPE_META = {
     qa: { label: 'Recall', icon: 'fa-bolt', tone: 'teal' },
@@ -63,6 +65,7 @@ const FlashcardArena = ({ deck, initialCards = [], onClose, sectionMode = false,
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isFlipped, setIsFlipped] = useState(false);
     const [showHint, setShowHint] = useState(false);
+    const [activeBookRef, setActiveBookRef] = useState(null);
     const [stats, setStats] = useState({ hard: 0, good: 0, easy: 0 });
     const [isCompleted, setIsCompleted] = useState(false);
 
@@ -151,7 +154,7 @@ const FlashcardArena = ({ deck, initialCards = [], onClose, sectionMode = false,
                 try {
                     const { data: metaRows } = await supabase
                         .from('course_flashcards')
-                        .select('id, hint, memory_hook, card_type, difficulty, section_id, section_title, ref_page')
+                        .select('id, book_id, hint, memory_hook, card_type, difficulty, section_id, section_title, ref_page, snippet')
                         .in('id', enrichIds);
                     if (Array.isArray(metaRows) && metaRows.length > 0) {
                         const metaMap = new Map(metaRows.map(r => [r.id, r]));
@@ -160,6 +163,9 @@ const FlashcardArena = ({ deck, initialCards = [], onClose, sectionMode = false,
                             if (!m) return c;
                             return sanitizeCard({
                                 ...c,
+                                book_id: c.book_id || m.book_id || null,
+                                ref_page: c.ref_page ?? m.ref_page ?? null,
+                                snippet: c.snippet || m.snippet || '',
                                 hint: c.hint || m.hint || '',
                                 memory_hook: c.memory_hook || m.memory_hook || '',
                                 card_type: c.card_type || m.card_type || '',
@@ -494,13 +500,45 @@ const FlashcardArena = ({ deck, initialCards = [], onClose, sectionMode = false,
                                         )}
                                     </div>
 
-                                    <div className="fca-source-ref">
-                                        <i className="fas fa-bookmark"></i>
-                                        <span>
-                                            {currentCard.ref || currentCard.reference_info || deck?.title || 'Course Textbook'}
-                                            {currentCard.section_title ? ` • ${currentCard.section_title}` : ''}
-                                        </span>
-                                    </div>
+                                    {(() => {
+                                        const cachedBook = getCachedBook(currentCard.book_id) || getCachedBook(deck?.course_code) || getCachedBook(deck?.title);
+                                        const targetBookId = currentCard.book_id || cachedBook?.id || null;
+                                        const refNum = currentCard.ref_page || (String(currentCard.ref || '').match(/Page\s+(\d+)/i)?.[1] ? parseInt(String(currentCard.ref).match(/Page\s+(\d+)/i)[1], 10) : null);
+                                        const canOpenBook = Boolean(targetBookId && (refNum || currentCard.snippet) && !currentCard.is_mistake);
+                                        return (
+                                            <div className="fca-source-row">
+                                                <div className="fca-source-ref">
+                                                    <i className="fas fa-bookmark"></i>
+                                                    <span>
+                                                        {currentCard.ref || currentCard.reference_info || deck?.title || 'Course Textbook'}
+                                                        {currentCard.section_title ? ` • ${currentCard.section_title}` : ''}
+                                                    </span>
+                                                </div>
+                                                {canOpenBook && (
+                                                    <button
+                                                        type="button"
+                                                        className="fca-go-book-btn"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setActiveBookRef({
+                                                                book: cachedBook || {
+                                                                    id: targetBookId,
+                                                                    title: deck?.title || getFriendlyCourseName(deck?.course_code),
+                                                                    course_code: deck?.course_code || ''
+                                                                },
+                                                                pageNumber: refNum || 1,
+                                                                snippet: currentCard.snippet || ''
+                                                            });
+                                                        }}
+                                                    >
+                                                        <i className="fas fa-book-open"></i>
+                                                        <span>Show in Book</span>
+                                                        <i className="fas fa-arrow-right"></i>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        );
+                                    })()}
                                 </div>
                             </div>
                         )}
@@ -570,7 +608,18 @@ const FlashcardArena = ({ deck, initialCards = [], onClose, sectionMode = false,
                     </button>
                 </main>
             )}
-        </div>
+                    {activeBookRef && (
+                <React.Suspense fallback={null}>
+                    <BookReader
+                        book={activeBookRef.book}
+                        targetPageNumber={activeBookRef.pageNumber}
+                        targetSnippet={activeBookRef.snippet}
+                        zIndexOverride={13500}
+                        onClose={() => setActiveBookRef(null)}
+                    />
+                </React.Suspense>
+            )}
+</div>
     );
 };
 
