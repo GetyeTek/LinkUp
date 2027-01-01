@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useDeferredValue } from 'react';
-import { getCachedBook, MironVoiceIcon, usePlatform, isCourseEnrolled } from '@linkup-platform/sdk-core';
+import { getCachedBook, getFriendlyCourseName, resolveThumbSrc, MironVoiceIcon, usePlatform, isCourseEnrolled } from '@linkup-platform/sdk-core';
 import { proxyUrl } from './useMironLecture.js';
 
 const formatDurationBadge = (totalSecs) => {
@@ -198,7 +198,7 @@ const MironCatalogView = ({
                     <div className="ml-catalog-header-bar">
                         <div className="ml-stage-header ml-catalog-header-text">
                             <h2>{t('miron_what_studying_today', 'What are we studying today?')}</h2>
-                            <p>{t('ml_catalog_sub', 'Select a curriculum textbook to launch synchronized visual audio chapters.')}</p>
+                            <p>{t('ml_catalog_sub', 'Select a course to launch interactive video chapters and deep dives.')}</p>
                         </div>
 
                         <button
@@ -260,7 +260,7 @@ const MironCatalogView = ({
                                     <i className="fas fa-bolt"></i> {t('ml_continue_studying', 'CONTINUE STUDYING')}
                                 </span>
                                 <h3 className="ml-resume-title">
-                                    {resumeProgress.courseCode ? `${resumeProgress.courseCode} • ` : ''}
+                                    {resumeProgress.courseCode ? `${getFriendlyCourseName(resumeProgress.courseCode)} • ` : ''}
                                     {resumeProgress.sectionTag ? `${resumeProgress.sectionTag} ` : ''}
                                     {resumeProgress.sectionTitle}
                                 </h3>
@@ -358,7 +358,7 @@ const MironCatalogView = ({
                                             <span className="ml-card-code-tag">{b.course_code || 'COURSE'}</span>
                                         </div>
                                     </div>
-                                    <h3 className="ml-card-name">{b.title}</h3>
+                                    <h3 className="ml-card-name">{b.friendly_name || getFriendlyCourseName(b.course_code, b.title)}</h3>
                                     <div className="ml-card-footer">
                                         <span className="ml-card-count">
                                             {b.toc?.length ? t('ml_chapters_count', '{count} Chapters').replace('{count}', String(b.toc.length)) : t('ml_curriculum_book', 'Curriculum Book')}
@@ -395,7 +395,7 @@ const MironCatalogView = ({
                                 </p>
                                 <div className="ml-showcase-prompt-tip">
                                     <MironVoiceIcon size={18} />
-                                    <span>{t('ml_toc_tip_hub', 'Tap any chapter to explore visual episodes & textbook lectures.')}</span>
+                                    <span>{t('ml_toc_tip_hub', 'Tap any chapter to explore visual episodes & deep dive videos.')}</span>
                                 </div>
                             </div>
                         </div>
@@ -654,11 +654,14 @@ const MironCatalogView = ({
                                         const isAllDone = stats.total > 0 && stats.done === stats.total;
                                         const totalDur = leaves.reduce((s, sc) => s + Number(sc.duration || 0), 0);
 
+                                        const thumbRaw = targetSec.thumbnail_svg || leaves.find(sc => sc.thumbnail_svg)?.thumbnail_svg || '';
+                                        const thumbSrc = resolveThumbSrc(thumbRaw);
+
                                         return (
                                             <button
                                                 key={node.key}
                                                 type="button"
-                                                className={`ml-lec-track ${isAllDone ? 'is-done' : (stats.pct > 0 ? 'is-in-progress' : '')}`}
+                                                className={`ml-lec-track has-thumb ${isAllDone ? 'is-done' : (stats.pct > 0 ? 'is-in-progress' : '')}`}
                                                 onClick={() => onSelectChapter(
                                                     selectedChapter,
                                                     { lessonId: targetSec.lessonId, currentTime: targetSec.startTime || 0, lessonKind: 'book' },
@@ -666,10 +669,17 @@ const MironCatalogView = ({
                                                     'book'
                                                 )}
                                             >
-                                                <span className="ml-lec-gutter">{node.tag}</span>
+                                                <span className="ml-lec-row-thumb">
+                                                    {thumbSrc ? (
+                                                        <img src={thumbSrc} alt="" loading="lazy" />
+                                                    ) : (
+                                                        <i className="fas fa-video"></i>
+                                                    )}
+                                                </span>
                                                 <div className="ml-lec-body">
                                                     <span className="ml-lec-title">{node.title}</span>
                                                     <span className="ml-lec-sub">
+                                                        {node.tag ? `${node.tag} · ` : ''}
                                                         {formatDurationBadge(totalDur)}
                                                         {stats.total > 1 && ` · ${stats.total} ${t('ml_parts', 'parts')}`}
                                                         {stats.done > 0 && !isAllDone && <span className="ml-lec-sub-prog"> · {stats.done}/{stats.total}</span>}
