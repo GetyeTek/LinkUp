@@ -1,0 +1,58 @@
+name: Archive &amp; Prune Conduit Data
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep_count:
+        description: 'Number of recent rows to keep in each table'
+        required: false
+        default: '50'
+
+permissions:
+  contents: write
+
+jobs:
+  archive-and-prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Dependencies
+        run: npm install @supabase/supabase-js
+
+      - name: Step 1 - Export &amp; Compress Old Records
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          KEEP_COUNT: ${{ github.event.inputs.keep_count || 50 }}
+        run: node scripts/archive-conduit-data.mjs --export
+
+      - name: Step 2 - Commit &amp; Push Archives to GitHub
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add archives/
+          if git diff --staged --quiet; then
+            echo "No new archives to commit."
+          else
+            git commit -m "chore(archive): save compressed conduit history and logs [skip ci]"
+            git push origin HEAD:${{ github.ref_name }}
+            echo "✅ Successfully committed and pushed archives to GitHub."
+          fi
+
+      - name: Step 3 - Safe Prune from Supabase (Only if Push Succeeded)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          KEEP_COUNT: ${{ github.event.inputs.keep_count || 50 }}
+        run: node scripts/archive-conduit-data.mjs --prune
