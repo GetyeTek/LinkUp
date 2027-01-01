@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { supabase, getCachedBookCover, usePlatform, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
+import { supabase, getCachedBookCover, getFriendlyCourseName, usePlatform, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
 import CheatSheetViewer from './CheatSheetViewer.jsx';
 import './CheatSheetPavilion.css';
 const svgToDataUri = (svg) => {
@@ -215,7 +215,7 @@ const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
                             filterType === 'glossary'
                                 ? 'Search key terms, vocabulary & expressions...'
                                 : selectedCourse
-                                    ? `Search ${selectedCourse.course_code.replace(/_/g, ' ')} sheets, topics, keywords...`
+                                    ? `Search ${selectedCourse.title || getFriendlyCourseName(selectedCourse.course_code)} sheets, topics, keywords...`
                                     : 'Search any topic, section or keyword...'
                         }
                     />
@@ -313,7 +313,7 @@ const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
                                         <div className="csp-ch-content">
                                             <div className="csp-ch-top">
                                                 <span className="csp-ch-num">
-                                                    {hit.course_code.replace(/_/g, ' ')} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
+                                                    {getFriendlyCourseName(hit.course_code)} • Ch {hit.chapter_num}{hit.section_id ? ` • Sec ${hit.section_id}` : ''}
                                                 </span>
                                                 <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
                                                     {hit.page_type === 'glossary' && !hit._isGrouped && (
@@ -344,7 +344,7 @@ const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
                 ) : selectedCourse ? (
                     <>
                         <span className="csp-section-tag">
-                            {selectedCourse.course_code.replace(/_/g, ' ')} • Chapters
+                            {selectedCourse.title || getFriendlyCourseName(selectedCourse.course_code)} • Chapters
                         </span>
                         {loadingChapters ? (
                             <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--accent-teal)' }}>
@@ -463,8 +463,7 @@ const CheatSheetPavilion = ({ onClose, onSwitchMode = null }) => {
                                             <i className="fas fa-layer-group"></i>
                                         </div>
                                         <div className="csp-course-info">
-                                            <div className="csp-course-code">{codeWithSpace}</div>
-                                            <div className="csp-course-title">{course.title}</div>
+                                            <div className="csp-course-title">{course.title || getFriendlyCourseName(course.course_code)}</div>
                                             <div className="csp-course-meta">
                                                 {course.chapter_count} chapter{course.chapter_count === 1 ? '' : 's'}
                                             </div>
