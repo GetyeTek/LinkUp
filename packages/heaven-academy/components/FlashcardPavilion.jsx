@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { supabase, getCachedBookCover, usePlatform, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
+import { supabase, getCachedBookCover, getFriendlyCourseName, usePlatform, isCourseEnrolled, openCourseSettings } from '@linkup-platform/sdk-core';
 import FlashcardArena from './FlashcardArena.jsx';
 import './FlashcardPavilion.css';
 
@@ -209,8 +209,7 @@ const FlashcardPavilion = ({ onClose }) => {
                                     )}
                                 </div>
                                 <div className="fcp-cdc-info">
-                                    <div className="fcp-cdc-code">{d.course_code}</div>
-                                    <div className="fcp-cdc-title">{d.title}</div>
+                                    <div className="fcp-cdc-title">{getFriendlyCourseName(d.course_code, d.title)}</div>
                                     <div className="fcp-cdc-desc">{d.total_cards} {t('ac_cards_word', 'Cards')}</div>
                                 </div>
                                 <div className="fcp-badge-teal">
