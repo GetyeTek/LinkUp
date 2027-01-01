@@ -1,16 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { supabase } from '@linkup-platform/sdk-core';
-import { proxyUrl, formatTime } from './useMironLecture.js';
+import { supabase, getFriendlyCourseName, resolveThumbSrc as sdkResolveThumb } from '@linkup-platform/sdk-core';
+import { formatTime } from './useMironLecture.js';
 import './MironRelatedFeed.css';
-const resolveThumbSrc = (raw) => {
-    if (!raw) return null;
-    if (/^data:image\//i.test(raw)) return raw;
-    return proxyUrl(raw);
-};
+const resolveThumbSrc = (raw) => sdkResolveThumb(raw) || null;
 
 const TYPE_META = {
     micro_episode: { label: 'Episode', short: 'Episodes', icon: 'fa-film', tone: 'is-micro' },
-    book_audio_section: { label: 'Deep Dive', short: 'Deep Dives', icon: 'fa-headphones', tone: 'is-audio' },
+    book_audio_section: { label: 'Deep Dive', short: 'Deep Dives', icon: 'fa-video', tone: 'is-audio' },
     amharic_note: { label: 'Amharic Note', short: 'Notes', icon: 'fa-book-open', tone: 'is-am' },
     cheat_sheet: { label: 'Cheat Sheet', short: 'Sheets', icon: 'fa-bolt', tone: 'is-sheet' },
     flashcard_group: { label: 'Flashcards', short: 'Cards', icon: 'fa-layer-group', tone: 'is-cards' }
@@ -172,10 +168,10 @@ const MironRelatedFeed = ({
 
                     <div className="mrf-sub-row">
                         <span className="mrf-sub">
-                            {String(item.subtitle || item.chapter_title || item.course_code?.replace(/_/g, ' ') || '')
+                            {String(item.subtitle || item.chapter_title || getFriendlyCourseName(item.course_code) || '')
                                 .replace(/\s*•\s*Ep\s*\d+\b/gi, '')
                                 .replace(/\bEp\s*\d+\s*•?\s*/gi, '')
-                                .trim() || item.chapter_title || item.course_code?.replace(/_/g, ' ')}
+                                .trim() || item.chapter_title || getFriendlyCourseName(item.course_code)}
                         </span>
                         {item.is_locked && <span className="mrf-gold-text">Gold</span>}
                     </div>
