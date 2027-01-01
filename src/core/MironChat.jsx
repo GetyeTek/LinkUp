@@ -1372,7 +1372,6 @@ const MironChat = ({
                         style={{ background: 'transparent', padding: 0, border: 'none', borderRadius: '50%', width: '38px', height: '38px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                     >
                         <MironVoiceIcon size={38} />
-                        <span className="miron-live-beta-badge">BETA</span>
                     </button>
                 </div>
             </header>
