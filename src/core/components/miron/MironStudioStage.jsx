@@ -628,7 +628,7 @@ const MironStudioStage = ({
                                         >
                                             <div 
                                                 ref={excerptCardRef}
-                                                className={`bpc-page-canvas page-canvas ml-tight-excerpt-card is-spotlight-active ${activeEngineClass}`.trim()}
+                                                className={`bpc-page-canvas page-canvas theme-light ml-tight-excerpt-card is-spotlight-active ${activeEngineClass}`.trim()}
                                             >
                                                 <div className="bpc-block-target block-target-wrapper is-focused">
                                                     {renderBookBlock ? (
