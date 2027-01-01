@@ -8,6 +8,38 @@ export const normalizeBookCss = (rawCss) => {
         .replace(/\b(background(?:-color)?\s*:\s*)(#ffffff|#fff|white)(\s*!important)?\s*;/gi, '$1var(--page-bg)$3;')
         .replace(/\b(color\s*:\s*)(#000000|#000|#111111|#111|#222222|#222|black)(\s*!important)?\s*;/gi, '$1var(--text-color)$3;');
 };
+const SNIPPET_MARK_STYLE = 'background:rgba(250,204,21,0.45);color:inherit;padding:1px 4px;border-radius:4px;box-shadow:0 0 10px rgba(250,204,21,0.35);box-decoration-break:clone;-webkit-box-decoration-break:clone;';
+
+const injectSnippetMark = (rawHtml, phrase) => {
+    if (!rawHtml || !phrase || typeof rawHtml !== 'string') return rawHtml;
+    const tokens = String(phrase)
+        .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+        .replace(/[\u201C\u201D]/g, '"')
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/[\u2013\u2014]/g, '-')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+    if (tokens.length === 0) return rawHtml;
+    const esc = tokens.map(tok =>
+        tok
+            .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+            .replace(/"/g, '["\u201C\u201D]')
+            .replace(/'/g, "['\u2018\u2019]")
+            .replace(/-/g, '[-\u2013\u2014]')
+    );
+    const flexRe = new RegExp(`(${esc.join('(?:<[^>]+>|\\s)+')})`, 'i');
+    if (flexRe.test(rawHtml)) {
+        return rawHtml.replace(flexRe, `<mark data-bpr-snippet="1" style="${SNIPPET_MARK_STYLE}">$1</mark>`);
+    }
+    if (tokens.length > 6) {
+        const subRe = new RegExp(`(${esc.slice(0, 6).join('(?:<[^>]+>|\\s)+')})`, 'i');
+        if (subRe.test(rawHtml)) {
+            return rawHtml.replace(subRe, `<mark data-bpr-snippet="1" style="${SNIPPET_MARK_STYLE}">$1</mark>`);
+        }
+    }
+    return rawHtml;
+};
 
 const BookPageRenderer = ({
     blocks = [],
@@ -25,6 +57,8 @@ const BookPageRenderer = ({
     onAIExplore = null,
     focusedBlockIndex = null,
     isSpotlightActive = false,
+    highlightBlockIndex = null,
+    highlightPhrase = null,
     blockIdPrefix = 'bpc-block-',
     renderBlock = null,
     renderAfterBlock = null
@@ -120,6 +154,22 @@ const BookPageRenderer = ({
 
     const renderSingleBlock = (block, idx) => {
         if (!block) return null;
+        const isHighlightedBlock = highlightBlockIndex !== null && idx === highlightBlockIndex;
+        let displayBlock = block;
+        if (isHighlightedBlock && highlightPhrase) {
+            if (typeof block.body === 'string') {
+                displayBlock = { ...block, body: injectSnippetMark(block.body, highlightPhrase) };
+            } else if (Array.isArray(block.items)) {
+                displayBlock = {
+                    ...block,
+                    items: block.items.map(it =>
+                        typeof it === 'string'
+                            ? injectSnippetMark(it, highlightPhrase)
+                            : (it && typeof it.text === 'string' ? { ...it, text: injectSnippetMark(it.text, highlightPhrase) } : it)
+                    )
+                };
+            }
+        }
         const blockActions = {
             bookTitle: bookTitle || '',
             courseCode: courseCode || '',
@@ -135,6 +185,7 @@ const BookPageRenderer = ({
             'block-target-wrapper',
             isSpotlightActive ? 'bpc-block-target' : '',
             isSpotlightActive ? (isFocused ? 'is-focused' : 'is-dimmed') : '',
+            isHighlightedBlock ? 'highlight-block-anim' : '',
             isFooter ? 'is-footer-wrapper' : '',
             isSpacer ? 'is-spacer-wrapper' : ''
         ].filter(Boolean).join(' ');
@@ -142,7 +193,7 @@ const BookPageRenderer = ({
         return (
             <React.Fragment key={idx}>
                 <div id={`${blockIdPrefix}${idx}`} className={wrapperClass}>
-                    {blockFn(block, idx, blockActions)}
+                    {blockFn(displayBlock, idx, blockActions)}
                 </div>
                 {renderAfterBlock ? renderAfterBlock(idx) : null}
             </React.Fragment>
