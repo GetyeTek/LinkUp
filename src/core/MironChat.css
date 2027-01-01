@@ -1085,6 +1085,18 @@
 
 .capsule-send:active { transform: scale(0.9); }
 
+.capsule-send.is-stop {
+    background: rgba(255, 95, 95, 0.16);
+    color: #ff6b6b;
+    border: 1.5px solid rgba(255, 95, 95, 0.55);
+    font-size: 0.92rem;
+}
+.theme-light .capsule-send.is-stop {
+    background: rgba(220, 38, 38, 0.12);
+    color: #dc2626;
+    border-color: rgba(220, 38, 38, 0.45);
+}
+
 .athena-chat-stage {
     display: flex;
     flex-direction: column;
