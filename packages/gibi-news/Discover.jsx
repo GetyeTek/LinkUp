@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
-import { supabase, usePlatform, FullscreenMediaGallery, CourseSetupGrid } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, FullscreenMediaGallery, CourseSetupGrid, getFriendlyCourseName, resolveThumbSrc } from '@linkup-platform/sdk-core';
 import './Discover.css';
 import DiscoverSearch from './DiscoverSearch.jsx';
 
@@ -30,10 +30,7 @@ const PILLS = [
     { key: 'updates', label: 'Updates' }
 ];
 
-const proxyUrl = (url) => {
-    if (!url) return url;
-    return String(url).replace(/https:\/\/[^/]+\.supabase\.co/gi, 'https://linkup-gateway.getyeteklu2.workers.dev');
-};
+const proxyUrl = (url) => resolveThumbSrc(url);
 
 const formatDuration = (secs) => {
     const n = Math.max(0, Math.round(Number(secs) || 0));
@@ -44,12 +41,15 @@ const formatDuration = (secs) => {
 };
 
 const cleanSubtitle = (item) => {
-    const raw = String(item?.subtitle || item?.chapter_title || item?.course_code || '')
+    const friendly = getFriendlyCourseName(item?.course_code, '');
+    const codeClean = String(item?.course_code || '').replace(/_/g, ' ').trim();
+    let raw = String(item?.subtitle || item?.chapter_title || '')
         .replace(/_/g, ' ')
         .replace(/\s*•\s*Ep\s*\d+\b/gi, '')
         .replace(/\bEp\s*\d+\s*•?\s*/gi, '')
         .trim();
-    return raw || String(item?.course_code || '').replace(/_/g, ' ');
+    if (codeClean && friendly && raw.toUpperCase() === codeClean.toUpperCase()) raw = friendly;
+    return raw || friendly || codeClean;
 };
 
 const sanitizeCardHtml = (input) => {
@@ -417,7 +417,7 @@ const Discover = () => {
             setActiveInlineResource({
                 type: 'flashcards',
                 courseCode: dl.course_code || item.course_code,
-                title: dl.chapter_title || item.chapter_title || String(dl.course_code || item.course_code || '').replace(/_/g, ' ')
+                title: dl.chapter_title || item.chapter_title || getFriendlyCourseName(dl.course_code || item.course_code)
             });
         }
     };
@@ -672,8 +672,10 @@ const Discover = () => {
 
     const renderNoteCard = (item, variant = 'carousel') => {
         const isAmharic = item.item_type === 'amharic_note';
-        const courseLabel = String(item.course_code || '').replace(/_/g, ' ');
+        const courseLabel = getFriendlyCourseName(item.course_code);
         const sub = cleanSubtitle(item);
+        const imgSrc = item.thumbnail_url ? resolveThumbSrc(item.thumbnail_url) : '';
+        const hasValidImg = Boolean(imgSrc) && !brokenThumbs.has(`nt-${item.id}`);
 
         if (variant === 'compact') {
             return (
@@ -684,7 +686,11 @@ const Discover = () => {
                     onClick={() => handleOpenStudyItem(item)}
                 >
                     <div className={`dv-row-thumb ${isAmharic ? 'is-gold' : 'is-indigo'}`}>
-                        <i className={`fas ${isAmharic ? 'fa-book-open' : 'fa-bolt'}`}></i>
+                        {hasValidImg ? (
+                            <img src={imgSrc} alt={item.title} loading="lazy" onError={() => markThumbBroken(`nt-${item.id}`)} />
+                        ) : (
+                            <i className={`fas ${isAmharic ? 'fa-book-open' : 'fa-bolt'}`}></i>
+                        )}
                     </div>
                     <div className="dv-row-body">
                         <div className="dv-row-badges">
@@ -709,33 +715,40 @@ const Discover = () => {
             <button
                 key={`ncar-${item.id}`}
                 type="button"
-                className={`dv-card dv-note-card ${isAmharic ? 'is-amharic' : 'is-sheet'} ${variant === 'carousel' ? 'is-carousel' : ''}`}
+                className={`dv-card dv-note-card ${isAmharic ? 'is-amharic' : 'is-sheet'} ${hasValidImg ? 'has-thumb' : ''} ${variant === 'carousel' ? 'is-carousel' : ''}`}
                 onClick={() => handleOpenStudyItem(item)}
             >
-                {isAmharic && <span className="dv-geez-mark" aria-hidden="true">ሀ</span>}
-                <div className="dv-card-top">
-                    <div className="dv-badge-group">
-                        <span className={`dv-chip ${isAmharic ? 'gold' : 'indigo'}`}>
-                            <i className={`fas ${isAmharic ? 'fa-book-open' : 'fa-bolt'}`}></i>
-                            {isAmharic ? 'አማርኛ Note' : 'Cheat Sheet'}
-                        </span>
-                        {item.is_new && <span className="dv-chip teal">New</span>}
+                {hasValidImg && (
+                    <div className="dv-note-thumb">
+                        <img src={imgSrc} alt={item.title} loading="lazy" onError={() => markThumbBroken(`nt-${item.id}`)} />
                     </div>
-                    {item.is_locked === true ? (
-                        <span className="dv-meta is-gold"><i className="fas fa-crown"></i> Gold</span>
-                    ) : item.is_completed ? (
-                        <span className="dv-meta is-teal">Done ✓</span>
-                    ) : item.is_locked === false ? (
-                        <span className="dv-meta is-teal">FREE</span>
-                    ) : (
-                        <span className="dv-meta">{formatRelativeDate(item.updated_at)}</span>
-                    )}
-                </div>
-                <h3 className="dv-note-title">{item.title}</h3>
-                {sub && <p className="dv-note-sub">{sub}</p>}
-                <div className="dv-note-foot">
-                    <span>{courseLabel}{item.chapter_num ? ` • Ch ${item.chapter_num}` : ''}</span>
-                    <span className="dv-open-arrow">{isAmharic ? 'Read →' : 'Open →'}</span>
+                )}
+                {isAmharic && !hasValidImg && <span className="dv-geez-mark" aria-hidden="true">ሀ</span>}
+                <div className="dv-note-content">
+                    <div className="dv-card-top">
+                        <div className="dv-badge-group">
+                            <span className={`dv-chip ${isAmharic ? 'gold' : 'indigo'}`}>
+                                <i className={`fas ${isAmharic ? 'fa-book-open' : 'fa-bolt'}`}></i>
+                                {isAmharic ? 'አማርኛ Note' : 'Cheat Sheet'}
+                            </span>
+                            {item.is_new && <span className="dv-chip teal">New</span>}
+                        </div>
+                        {item.is_locked === true ? (
+                            <span className="dv-meta is-gold"><i className="fas fa-crown"></i> Gold</span>
+                        ) : item.is_completed ? (
+                            <span className="dv-meta is-teal">Done ✓</span>
+                        ) : item.is_locked === false ? (
+                            <span className="dv-meta is-teal">FREE</span>
+                        ) : (
+                            <span className="dv-meta">{formatRelativeDate(item.updated_at)}</span>
+                        )}
+                    </div>
+                    <h3 className="dv-note-title">{item.title}</h3>
+                    {sub && <p className="dv-note-sub">{sub}</p>}
+                    <div className="dv-note-foot">
+                        <span>{courseLabel}{item.chapter_num ? ` • Ch ${item.chapter_num}` : ''}</span>
+                        <span className="dv-open-arrow">{isAmharic ? 'Read →' : 'Open →'}</span>
+                    </div>
                 </div>
             </button>
         );
@@ -749,7 +762,7 @@ const Discover = () => {
         const hasValidImg = imgSrc && !brokenThumbs.has(`st-${item.id}`);
         const pct = Math.min(100, Math.max(0, Number(item.progress_pct || 0)));
         const dur = formatDuration(item.duration_seconds);
-        const courseLabel = String(item.course_code || '').replace(/_/g, ' ');
+        const courseLabel = getFriendlyCourseName(item.course_code);
         const sub = cleanSubtitle(item);
         const icon = isMicro ? 'fa-film' : isAudio ? 'fa-video' : 'fa-layer-group';
         const tone = isMicro ? 'teal' : isAudio ? 'sky' : 'coral';
@@ -868,7 +881,7 @@ const Discover = () => {
                                 <i className={`fas ${isWeakCard ? 'fa-bullseye' : 'fa-bolt'}`}></i> {c.label}
                             </span>
                             <span className="dv-meta">
-                                {String(c.course_code || '').replace(/_/g, ' ')} • {baitIndex + 1}/{baitCards.length}
+                                {getFriendlyCourseName(c.course_code)} • {baitIndex + 1}/{baitCards.length}
                             </span>
                         </div>
                         <div className="dv-fc-q" dangerouslySetInnerHTML={{ __html: sanitizeCardHtml(c.front) }} />
@@ -895,7 +908,7 @@ const Discover = () => {
     const renderEmptyState = (modeKey) => {
         const copyMap = {
             updates: { icon: 'fa-bullhorn', title: 'No campus updates right now', desc: 'Only verified student announcements, new drops, and LinkUp tools appear here.' },
-            lessons: { icon: 'fa-film', title: 'No lessons found yet', desc: 'New visual episodes and audio deep dives will appear here automatically.' },
+            lessons: { icon: 'fa-film', title: 'No video lessons found yet', desc: 'New visual episodes and deep dive videos will appear here automatically.' },
             notes: { icon: 'fa-book-open', title: 'No notes or cheat sheets found', desc: 'Try switching filters or open the full Study Hub shelf.' },
             recall: { icon: 'fa-layer-group', title: 'Ready for your first drill?', desc: 'Take a practice exam or flip a deck in Study Hub to unlock weak-spot flashcards here.' },
             all: { icon: 'fa-compass', title: 'Nothing queued yet', desc: 'Pull fresh study picks or jump straight into your Study Hub library.' }
@@ -990,7 +1003,7 @@ const Discover = () => {
                             onClick={() => setSelectedCourse('')}
                             title="Clear course filter"
                         >
-                            {selectedCourse.replace(/_/g, ' ')} <i className="fas fa-times"></i>
+                            {getFriendlyCourseName(selectedCourse)} <i className="fas fa-times"></i>
                         </button>
                     )}
                 </nav>
@@ -1195,7 +1208,7 @@ const Discover = () => {
                                     >
                                         <div className="dv-weak-left">
                                             <span className="dv-weak-topic">{w.topic_tag || 'Core Concept'}</span>
-                                            <span className="dv-meta">{String(w.course_code || '').replace(/_/g, ' ')}</span>
+                                            <span className="dv-meta">{getFriendlyCourseName(w.course_code)}</span>
                                         </div>
                                         <span className="dv-chip coral">{Math.round(Number(w.accuracy_percentage || 0))}%</span>
                                     </button>
@@ -1218,7 +1231,7 @@ const Discover = () => {
                                             className={`dv-sc-chip ${selectedCourse === code ? 'active' : ''}`}
                                             onClick={() => setSelectedCourse(prev => prev === code ? '' : code)}
                                         >
-                                            {code.replace(/_/g, ' ')}
+                                            {getFriendlyCourseName(code)}
                                         </button>
                                     ))}
                                 </div>
