@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { invokeBookReader } from '../api.js';
 import { usePinchToZoom } from './hooks/usePinchToZoom.js';
 import { marked } from 'https://esm.sh/marked';
@@ -86,8 +86,62 @@ const ensureBlockArray = (raw) => {
     }
     return [];
 };
+const normalizeSnippetText = (str) => String(str || '')
+    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
-const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexOverride }) => {
+const buildSnippetFlexRegex = (phrase) => {
+    const tokens = normalizeSnippetText(phrase).split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return null;
+    const esc = tokens.map(tok =>
+        tok
+            .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+            .replace(/"/g, '["\u201C\u201D]')
+            .replace(/'/g, "['\u2018\u2019]")
+            .replace(/-/g, '[-\u2013\u2014]')
+    );
+    return new RegExp(esc.join('(?:<[^>]+>|\\s)+'), 'i');
+};
+
+const scoreSnippetBlockMatch = (block, normSnippet, flexRe, anchorRe) => {
+    if (!block) return null;
+    const rawStr = typeof block.body === 'string'
+        ? block.body
+        : (Array.isArray(block.items)
+            ? block.items.map(it => (typeof it === 'string' ? it : (it?.text || ''))).join(' ')
+            : [block.title, block.sub, block.main, block.text].filter(Boolean).join(' '));
+    if (!rawStr) return null;
+
+    if (flexRe && flexRe.test(rawStr)) return { score: 100, phrase: normSnippet };
+
+    const stripped = normalizeSnippetText(rawStr.replace(/<[^>]+>/g, ' ')).toLowerCase();
+    if (stripped.includes(normSnippet.toLowerCase())) return { score: 92, phrase: normSnippet };
+
+    if (anchorRe && anchorRe.test(rawStr)) {
+        const m = rawStr.match(anchorRe);
+        return { score: 80, phrase: m ? m[0].replace(/<[^>]+>/g, ' ') : normSnippet };
+    }
+
+    const qWords = normSnippet.toLowerCase().split(/\s+/).filter(w => w.length >= 4);
+    if (qWords.length >= 3) {
+        let hits = 0;
+        for (const w of qWords) {
+            if (stripped.includes(w)) hits++;
+        }
+        const ratio = hits / qWords.length;
+        if (ratio >= 0.65) {
+            return { score: Math.round(ratio * 70), phrase: normSnippet.split(/\s+/).slice(0, 6).join(' ') };
+        }
+    }
+    return null;
+};
+
+const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, targetSnippet = '', zIndexOverride }) => {
     const [loading, setLoading] = useState(true);
     const [pages, setPages] = useState([]);
     const [isUiVisible, setIsUiVisible] = useState(true);
@@ -146,6 +200,50 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
     const baseCanvasWidth = 794; 
     const currentScale = useRef(1.0);
     const minScale = useRef(1.0);
+    const resolvedSnippetMatch = useMemo(() => {
+        const cleanSnippet = normalizeSnippetText(targetSnippet);
+        if (!cleanSnippet || pages.length === 0) return null;
+
+        const basePage = Number(targetPageNumber) || 1;
+        const candidates = [];
+        const pushPage = (n) => {
+            const num = Number(n);
+            if (num >= 1 && num <= pages.length && !candidates.includes(num)) candidates.push(num);
+        };
+        pushPage(basePage);
+        if (pageOffset) pushPage(basePage + pageOffset);
+        pushPage(basePage - 1);
+        pushPage(basePage + 1);
+        pushPage(basePage - 2);
+        pushPage(basePage + 2);
+
+        const words = cleanSnippet.split(/\s+/).filter(Boolean);
+        const flexRe = buildSnippetFlexRegex(cleanSnippet);
+        const anchorWords = words.length > 7 ? words.slice(0, 6).join(' ') : cleanSnippet;
+        const anchorRe = buildSnippetFlexRegex(anchorWords);
+
+        let best = null;
+        for (let cIdx = 0; cIdx < candidates.length; cIdx++) {
+            const pNum = candidates[cIdx];
+            const pageObj = pages.find(p => Number(p.page_number) === pNum);
+            if (!pageObj) continue;
+            const blocks = ensureBlockArray(pageObj.content_json);
+            for (let bIdx = 0; bIdx < blocks.length; bIdx++) {
+                const hit = scoreSnippetBlockMatch(blocks[bIdx], cleanSnippet, flexRe, anchorRe);
+                if (!hit) continue;
+                const totalScore = hit.score - (cIdx * 3);
+                if (!best || totalScore > best.totalScore) {
+                    best = { pageNumber: pNum, blockIndex: bIdx, matchedPhrase: hit.phrase, totalScore };
+                }
+                if (hit.score >= 95 && cIdx === 0) return best;
+            }
+        }
+        return best;
+    }, [pages, targetPageNumber, targetSnippet, pageOffset]);
+
+    const effectiveTargetPage = resolvedSnippetMatch?.pageNumber ?? targetPageNumber;
+    const effectiveTargetBlock = resolvedSnippetMatch?.blockIndex ?? targetBlockIndex;
+    const effectiveTargetPhrase = resolvedSnippetMatch?.matchedPhrase ?? null;
     const lastDisplayPage = useRef(targetPageNumber || 1);
     const [currentDisplayPage, setCurrentDisplayPage] = useState(targetPageNumber || 1);
     const cachedDocHeight = useRef(0);
@@ -447,14 +545,14 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
                 layerRef.current.style.transform = `scale(${currentScale.current})`;
 
                 if (viewportRef.current) {
-                    if (targetPageNumber !== undefined) {
-                        // Instantly snap to the target page's raw physical layout offset
-                        const pageNode = viewportRef.current.querySelector(`.page-wrapper[data-page-number="${targetPageNumber}"]`);
+                    if (effectiveTargetPage !== undefined) {
+                        lastDisplayPage.current = effectiveTargetPage;
+                        setCurrentDisplayPage(effectiveTargetPage);
+                        const pageNode = viewportRef.current.querySelector(`.page-wrapper[data-page-number="${effectiveTargetPage}"]`);
                         if (pageNode) {
                             viewportRef.current.scrollTop = pageNode.offsetTop * currentScale.current;
                         } else {
-                            // Failsafe virtual height projection
-                            viewportRef.current.scrollTop = (targetPageNumber - 1) * 1183 * currentScale.current;
+                            viewportRef.current.scrollTop = (effectiveTargetPage - 1) * 1183 * currentScale.current;
                         }
                     } else {
                         const savedPos = localStorage.getItem(`linkup_read_pos_${book.id}`);
@@ -471,7 +569,7 @@ const BookReader = ({ book, onClose, targetPageNumber, targetBlockIndex, zIndexO
                 setTimeout(() => setLayoutReady(true), 50);
             });
         }
-    }, [loading, pages, targetPageNumber, book.id]);
+    }, [loading, pages, effectiveTargetPage, book.id]);
 
     // 3. Smart ResizeObserver (Debounced to prevent layout thrashing)
     useEffect(() => {
@@ -684,19 +782,23 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
 
     // Target Scrolling & Highlighting
     useEffect(() => {
-        if (!loading && pages.length > 0 && targetPageNumber !== undefined) {
+        if (!loading && pages.length > 0 && effectiveTargetPage !== undefined) {
             const timer = setTimeout(() => {
-                const targetId = `page-${targetPageNumber}-block-${targetBlockIndex}`;
-                const targetEl = document.getElementById(targetId);
-                if (targetEl && viewportRef.current) {
-                    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    targetEl.classList.add('highlight-block-anim');
-                    setTimeout(() => targetEl.classList.remove('highlight-block-anim'), 4000);
+                const targetId = `page-${effectiveTargetPage}-block-${effectiveTargetBlock}`;
+                const blockEl = document.getElementById(targetId);
+                const snippetMark = blockEl?.querySelector('[data-bpr-snippet="1"]');
+                const scrollTarget = snippetMark || blockEl;
+                if (scrollTarget && viewportRef.current) {
+                    scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }
-            }, 800);
+                if (blockEl) {
+                    blockEl.classList.add('highlight-block-anim');
+                    setTimeout(() => blockEl.classList.remove('highlight-block-anim'), 4000);
+                }
+            }, 650);
             return () => clearTimeout(timer);
         }
-    }, [loading, pages, targetPageNumber, targetBlockIndex]);
+    }, [loading, pages, effectiveTargetPage, effectiveTargetBlock, effectiveTargetPhrase]);
 
     const activeEnginePrefix = bookPrefix || resolveBookPrefix(book?.course_code, book?.title);
     const engineClass = activeEnginePrefix
@@ -764,6 +866,8 @@ ${fullPageText ? `Surrounding Page Context:\n"""\n${fullPageText.slice(0, 1800)}
                                     <BookPageRenderer
                                         blocks={ensureBlockArray(page.content_json)}
                                         pageNumber={page.page_number}
+                                        highlightBlockIndex={Number(page.page_number) === Number(effectiveTargetPage) ? effectiveTargetBlock : null}
+                                        highlightPhrase={Number(page.page_number) === Number(effectiveTargetPage) ? effectiveTargetPhrase : null}
                                         pageOffset={pageOffset}
                                         isCover={Boolean(page.is_cover || page.isCover)}
                                         hideHeader={Boolean(page.hideHeader)}
