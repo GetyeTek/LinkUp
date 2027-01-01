@@ -117,6 +117,251 @@
     opacity: 0.7;
     font-family: 'Times New Roman', Times, serif;
 }
+/* --- SHARED UNIVERSAL BOOK DOCUMENT PRIMITIVES (SYNCED WITH BOOKREADER) --- */
+.bpc-page-canvas img {
+    max-width: 100%;
+    height: auto;
+}
+
+.bpc-page-canvas .book-block-label {
+    font-weight: 700;
+    margin-right: 8px;
+    color: var(--accent);
+    opacity: 0.9;
+}
+
+.bpc-page-canvas .book-block-number {
+    display: inline-block;
+    font-family: 'Roboto Mono', monospace, sans-serif;
+    font-weight: 700;
+    font-size: 0.95em;
+    color: var(--accent);
+    margin-right: 8px;
+    letter-spacing: 0.5px;
+}
+
+.bpc-page-canvas .book-block.type-unit-header,
+.bpc-page-canvas .book-block.type-chapter-header,
+.bpc-page-canvas .book-block.type-chapter-title,
+.bpc-page-canvas .chapter-header {
+    text-align: center;
+    margin: 32px 0 24px 0;
+    padding-bottom: 16px;
+    border-bottom: 1.5px solid var(--border);
+    width: 100%;
+}
+
+.bpc-page-canvas .book-block.type-unit-header .book-block-label,
+.bpc-page-canvas .book-block.type-chapter-header .book-block-label {
+    display: block;
+    font-family: 'Poppins', sans-serif;
+    font-size: 1.1rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--accent);
+    margin-bottom: 6px;
+    text-align: center;
+}
+
+.bpc-page-canvas .book-block.type-unit-header .book-block-title,
+.bpc-page-canvas .book-block.type-chapter-header .book-block-title {
+    font-size: 1.6rem;
+    font-weight: 800;
+    margin: 4px 0 8px 0;
+    line-height: 1.25;
+    text-align: center;
+}
+
+.bpc-page-canvas .book-block-hours {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-color);
+    opacity: 0.7;
+    font-style: italic;
+    margin-top: 4px;
+    text-align: center;
+}
+
+.bpc-page-canvas .book-box-container {
+    border: 1px solid var(--border);
+    background: rgba(0, 0, 0, 0.02);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin: 20px 0;
+}
+
+.bpc-page-canvas .book-box-container:has(> .book-block-icon),
+.bpc-page-canvas .book-block:has(> .book-block-icon),
+.bpc-page-canvas [class*="-callout"]:has(> [class*="-callout-icon"]),
+.bpc-page-canvas [class*="-reflection-box"]:has(> [class*="-callout-icon"]),
+.bpc-page-canvas [class*="-reading-box"]:has(> [class*="-callout-icon"]) {
+    display: flex;
+    flex-direction: row;
+    gap: 16px;
+    align-items: flex-start;
+}
+
+.bpc-page-canvas .book-block-icon,
+.bpc-page-canvas [class*="-callout-icon"] {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 4px;
+}
+
+.bpc-page-canvas .book-block-icon img {
+    width: 44px;
+    height: auto;
+    max-height: 56px;
+    object-fit: contain;
+}
+
+.bpc-page-canvas [class*="-callout-icon"] img {
+    width: 52px;
+    height: auto;
+    max-height: 64px;
+    object-fit: contain;
+}
+
+.bpc-page-canvas .book-block-content,
+.bpc-page-canvas [class*="-callout-content"] {
+    flex: 1;
+    min-width: 0;
+}
+
+.bpc-page-canvas .book-box-title {
+    font-weight: 700;
+    font-size: 1rem;
+    margin-bottom: 8px;
+    color: var(--accent);
+    font-family: 'Poppins', sans-serif;
+}
+
+.bpc-page-canvas .book-graphic-container {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 16px 0;
+}
+
+.bpc-page-canvas .book-graphic-img {
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+    border-radius: 4px;
+}
+
+.bpc-page-canvas .book-graphic-caption {
+    font-size: 13px;
+    font-style: italic;
+    margin-top: 8px;
+    color: var(--text-color);
+    opacity: 0.8;
+}
+
+.bpc-page-canvas .book-list-container {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 14px 0;
+    padding-left: 12px;
+}
+
+.bpc-page-canvas .book-list-item,
+.bpc-page-canvas [class*="-list-item"],
+.bpc-page-canvas [class*="-bullet-item"] {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    line-height: 1.5;
+    font-size: 15px;
+}
+
+.bpc-page-canvas .book-bullet-char {
+    flex-shrink: 0;
+    color: var(--accent);
+    opacity: 0.85;
+    font-weight: bold;
+}
+
+.bpc-page-canvas .book-bullet-img,
+.bpc-page-canvas [class*="-bullet-img"] {
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+    flex-shrink: 0;
+    margin-top: 4px;
+}
+
+.bpc-page-canvas .book-table-wrapper {
+    width: 100%;
+    margin: 16px 0;
+    overflow-x: auto;
+}
+
+.bpc-page-canvas .book-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    color: var(--text-color);
+}
+
+.bpc-page-canvas .book-table th,
+.bpc-page-canvas .book-table td {
+    border: 1px solid var(--border);
+    padding: 8px 10px;
+    text-align: left;
+}
+
+.bpc-page-canvas .book-table th {
+    background: rgba(0, 0, 0, 0.04);
+    font-weight: 700;
+}
+
+.bpc-page-canvas .book-argument-block {
+    margin: 18px auto;
+    width: fit-content;
+    min-width: 260px;
+    text-align: left;
+    line-height: 1.6;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.bpc-page-canvas .book-argument-premise {
+    width: 100%;
+    padding: 0 10px;
+}
+
+.bpc-page-canvas .book-argument-line {
+    border: none;
+    border-top: 1px solid var(--text-color);
+    margin: 6px 0;
+    width: 100%;
+    opacity: 0.8;
+}
+
+.bpc-page-canvas .book-argument-conclusion {
+    width: 100%;
+    padding: 0 10px;
+    font-weight: 600;
+}
+
+.bpc-page-canvas .block-target-wrapper.is-footer-wrapper,
+.bpc-page-canvas .block-target-wrapper:has(> .book-footer),
+.bpc-page-canvas .block-target-wrapper:has(> [class*="-footer"]) {
+    margin-top: auto !important;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+}
 
 /* Steadicam Accent & Laser Pointer Engine */
 .bpc-page-canvas.is-spotlight-active .bpc-block-target {
