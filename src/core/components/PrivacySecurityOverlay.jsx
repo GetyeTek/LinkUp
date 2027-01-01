@@ -177,15 +177,19 @@ const PrivacySecurityOverlay = ({ isActive, onClose, initialTarget = null }) => 
 
             // 2. Commit new password (and real email if synthetic) to Supabase Auth
             const updatePayload = { password: newPassword };
+            let updateOptions;
             if (isSyntheticEmail) {
                 updatePayload.email = realEmail.toLowerCase().trim();
+                updateOptions = { emailRedirectTo: window.location.origin + window.location.pathname };
             }
 
-            const { error: updateError } = await supabase.auth.updateUser(updatePayload);
+            const { error: updateError } = await supabase.auth.updateUser(updatePayload, updateOptions);
 
             if (updateError) throw updateError;
 
-            setHasPassword(true);
+            if (!isSyntheticEmail) {
+                setHasPassword(true);
+            }
 
             setStatusMsg({ 
                 type: 'success', 
