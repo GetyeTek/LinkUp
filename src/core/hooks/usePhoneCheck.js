@@ -10,7 +10,7 @@ export const usePhoneCheck = (phone, initialPhone) => {
             return;
         }
 
-        const cleanPhone = phone.replace(/\s+/g, '');
+        const cleanPhone = phone.replace(/[\s\-()]/g, '');
         let normalizedPhone = cleanPhone;
         if (normalizedPhone) {
             if (!normalizedPhone.startsWith('+')) {
@@ -22,7 +22,7 @@ export const usePhoneCheck = (phone, initialPhone) => {
             }
         }
         
-        let normalizedInitial = initialPhone ? initialPhone.replace(/\s+/g, '') : '';
+        let normalizedInitial = initialPhone ? initialPhone.replace(/[\s\-()]/g, '') : '';
         if (normalizedInitial) {
             if (!normalizedInitial.startsWith('+')) {
                 if (normalizedInitial.startsWith('0')) normalizedInitial = '+251' + normalizedInitial.substring(1);
@@ -35,7 +35,7 @@ export const usePhoneCheck = (phone, initialPhone) => {
             return;
         }
 
-        if (!/^(09|07)\d{8}$|^\+251[79]\d{8}$/.test(cleanPhone)) {
+        if (!/^(?:0[79]\d{8}|251[79]\d{8}|\+251[79]\d{8})$/.test(cleanPhone)) {
             setResult({ status: 'invalid', meta: null });
             return;
         }
