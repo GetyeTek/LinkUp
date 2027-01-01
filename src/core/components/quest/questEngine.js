@@ -39,6 +39,56 @@ export const loadQuestBooksCached = async () => {
     if (Object.keys(bMap).length > 0) booksCatalogCache = bMap;
     return bMap;
 };
+// Shared per-user cache + in-flight deduplication for user_course_state
+let userStatesCache = { userId: null, map: null, inFlight: null };
+
+export const loadUserCourseStatesCached = async (userId, { forceRefresh = false } = {}) => {
+    if (!userId) return {};
+    if (!forceRefresh && userStatesCache.userId === userId && userStatesCache.map) {
+        return userStatesCache.map;
+    }
+    if (!forceRefresh && userStatesCache.userId === userId && userStatesCache.inFlight) {
+        return userStatesCache.inFlight;
+    }
+
+    const request = (async () => {
+        try {
+            const { data, error } = await supabase
+                .from('user_course_state')
+                .select('*')
+                .eq('user_id', userId);
+            if (error) throw error;
+            const sMap = {};
+            (Array.isArray(data) ? data : []).forEach((st) => {
+                const k = normalizeCourseKey(st.course_code);
+                if (k) sMap[k] = st;
+            });
+            userStatesCache = { userId, map: sMap, inFlight: null };
+            return sMap;
+        } catch (err) {
+            if (userStatesCache.userId === userId) {
+                userStatesCache.inFlight = null;
+            }
+            return userStatesCache.userId === userId && userStatesCache.map ? userStatesCache.map : {};
+        }
+    })();
+
+    userStatesCache = {
+        userId,
+        map: userStatesCache.userId === userId ? userStatesCache.map : null,
+        inFlight: request
+    };
+    return request;
+};
+
+export const upsertCachedUserCourseState = (userId, courseCode, rowPayload) => {
+    const k = normalizeCourseKey(courseCode);
+    if (!userId || !k || userStatesCache.userId !== userId || !userStatesCache.map) return;
+    userStatesCache.map = {
+        ...userStatesCache.map,
+        [k]: { ...(userStatesCache.map[k] || {}), ...rowPayload }
+    };
+};
 
 export const getCachedChapterBundle = (courseCode, chapterNum) => {
     const key = `${normalizeCourseKey(courseCode)}::ch_${Number(chapterNum) || 1}`;
