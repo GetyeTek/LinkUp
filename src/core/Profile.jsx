@@ -26,6 +26,7 @@ const Profile = () => {
     });
     const [privacyTarget, setPrivacyTarget] = useState(null);
     const [editorHighlightTarget, setEditorHighlightTarget] = useState(null);
+    const [missionInitialTab, setMissionInitialTab] = useState('daily');
     
     const handleLogout = async (e) => {
         if (e) {
@@ -41,18 +42,27 @@ const Profile = () => {
         window.addEventListener('open-profile-editor', handleOpenEditor);
         return () => window.removeEventListener('open-profile-editor', handleOpenEditor);
     }, []);
-    // Handle deep-link directly to Account Settings -> My Semester Courses
+    // Handle deep-link directly to Account Settings or specific Mission Control sub-tab
     useEffect(() => {
         if (routePayload?.action === 'open_course_settings') {
             setEditorHighlightTarget('courses');
             setIsEditingProfile(true);
+            clearRoutePayload?.();
+        } else if (routePayload?.action === 'open_mission_control') {
+            const targetTab = ['daily', 'network', 'milestones'].includes(routePayload?.tab) ? routePayload.tab : 'daily';
+            setMissionInitialTab(targetTab);
+            toggleOverlay('mission', true);
             clearRoutePayload?.();
         }
     }, [routePayload, clearRoutePayload]);
 
     // Global Listener to open Mission Control externally
     useEffect(() => {
-        const handleOpenMission = () => toggleOverlay('mission', true);
+        const handleOpenMission = (e) => {
+            const reqTab = e?.detail?.tab;
+            setMissionInitialTab(['daily', 'network', 'milestones'].includes(reqTab) ? reqTab : 'daily');
+            toggleOverlay('mission', true);
+        };
         window.addEventListener('open-mission-control', handleOpenMission);
         return () => window.removeEventListener('open-mission-control', handleOpenMission);
     }, []);
@@ -313,7 +323,7 @@ const Profile = () => {
                 onInitialFileConsumed={() => setQuickAvatarFile(null)}
             />
 
-            <MissionControlOverlay isActive={overlays.mission} onClose={() => toggleOverlay('mission', false)} />
+            <MissionControlOverlay isActive={overlays.mission} initialTab={missionInitialTab} onClose={() => toggleOverlay('mission', false)} />
             
             <PrivacySecurityOverlay 
                 isActive={overlays.privacy} 
