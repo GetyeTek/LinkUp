@@ -132,13 +132,24 @@ const MissionControlOverlay = ({ isActive, initialTab = 'daily', onClose }) => {
         }
     }, [sessionUser?.id]);
 
-    // Check status on mount and honor target sub-tab when overlay opens
+    // Check status on mount, honor target sub-tab, and prefetch claimable states for tab badges
     useEffect(() => {
-        if (isActive) {
-            setActiveMissionTab(['daily', 'network', 'milestones'].includes(initialTab) ? initialTab : 'daily');
-            checkTgMissionStatus();
+        if (!isActive) return;
+        setActiveMissionTab(['daily', 'network', 'milestones'].includes(initialTab) ? initialTab : 'daily');
+        checkTgMissionStatus();
+        if (sessionUser?.id) {
+            supabase.rpc('get_current_streak_mission')
+                .then(({ data }) => {
+                    if (data && data.status !== 'maxed_out') setStreakData(data);
+                })
+                .catch(() => {});
+            supabase.rpc('get_referral_milestones')
+                .then(({ data }) => {
+                    if (data) setMilestonesData(data);
+                })
+                .catch(() => {});
         }
-    }, [isActive, initialTab, checkTgMissionStatus]);
+    }, [isActive, initialTab, sessionUser?.id, checkTgMissionStatus]);
 
     // The Window-Focus "Self-Healing" Hack (only re-checks when verification is actively pending)
     useEffect(() => {
@@ -348,21 +359,40 @@ const MissionControlOverlay = ({ isActive, initialTab = 'daily', onClose }) => {
                     <button className="close-btn" onClick={onClose}><i className="fas fa-times"></i></button>
                 </header>
                 <div className="overlay-inner-content">
-                    <nav className="tasks-nav fade-in-up" style={{ transitionDelay: '0.1s' }}>
-                        {['daily', 'network', 'milestones'].map(tab => (
-                            <div 
-                                key={tab} 
-                                className={`nav-tab ${activeMissionTab === tab ? 'active' : ''}`} 
-                                onClick={() => setActiveMissionTab(tab)}
-                            >
-                                {t(`missions_tab_${tab}`, tab.charAt(0).toUpperCase() + tab.slice(1))}
-                            </div>
-                        ))}
-                        <div className="nav-indicator" style={{ 
-                            width: '33.33%', 
-                            transform: `translateX(${activeMissionTab === 'daily' ? '0%' : activeMissionTab === 'network' ? '100%' : '200%'})` 
-                        }}></div>
-                    </nav>
+                    {(() => {
+                        const hasDailyClaimable = tgMissionState === 'unclaimed' || Object.values(groupMissionStates).some(s => s === 'verify');
+                        const hasNetworkClaimable = Boolean(milestonesData?.milestones?.some(m => m.is_unlocked && !m.is_claimed));
+                        const hasMilestonesClaimable = streakData?.status === 'claimable';
+                        const tabsMeta = [
+                            { key: 'daily', icon: 'fa-bolt', label: t('missions_tab_daily', 'Daily'), hasClaim: hasDailyClaimable },
+                            { key: 'network', icon: 'fa-crown', label: t('missions_tab_network', 'Network'), hasClaim: hasNetworkClaimable },
+                            { key: 'milestones', icon: 'fa-fire', label: t('missions_tab_milestones', 'Milestones'), hasClaim: hasMilestonesClaimable }
+                        ];
+                        return (
+                            <nav className="tasks-nav fade-in-up" style={{ transitionDelay: '0.1s' }} role="tablist">
+                                <div
+                                    className="nav-pill-slider"
+                                    style={{
+                                        transform: `translateX(${activeMissionTab === 'daily' ? '0%' : activeMissionTab === 'network' ? '100%' : '200%'})`
+                                    }}
+                                />
+                                {tabsMeta.map(tab => (
+                                    <button
+                                        key={tab.key}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={activeMissionTab === tab.key}
+                                        className={`nav-tab ${activeMissionTab === tab.key ? 'active' : ''}`}
+                                        onClick={() => setActiveMissionTab(tab.key)}
+                                    >
+                                        <i className={`fas ${tab.icon} nav-tab-ico`}></i>
+                                        <span>{tab.label}</span>
+                                        {tab.hasClaim && <span className="nav-claim-dot" aria-label="Claimable reward"></span>}
+                                    </button>
+                                ))}
+                            </nav>
+                        );
+                    })()}
                     <div className="tasks-list-container fade-in-up" style={{ transitionDelay: '0.2s' }}>
                         {activeMissionTab === 'daily' && (
                             <ul className="tasks-list active">
