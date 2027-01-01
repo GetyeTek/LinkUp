@@ -544,13 +544,13 @@ const MironStudioStage = ({
             {isLoadingLesson ? (
                 <div className="ml-studio-loading-screen">
                     <i className="fas fa-circle-notch fa-spin"></i>
-                    <span>{t('ml_loading_track', 'Loading synchronized lecture track...')}</span>
+                    <span>{t('ml_loading_track', 'Loading video lecture...')}</span>
                 </div>
             ) : !audioLesson ? (
                 <div className="ml-studio-empty-card">
-                    <div className="ml-empty-icon"><i className="fas fa-microphone-slash"></i></div>
-                    <h2>{t('ml_audio_in_prod_title', 'Audio Lecture In Production')}</h2>
-                    <p>{t('ml_audio_in_prod_desc', 'This section is scheduled for audio synthesis. You can read the textbook directly in the meantime.')}</p>
+                    <div className="ml-empty-icon"><i className="fas fa-video-slash"></i></div>
+                    <h2>{t('ml_audio_in_prod_title', 'Video Lecture In Production')}</h2>
+                    <p>{t('ml_audio_in_prod_desc', 'This section is scheduled for video production. You can read the textbook directly in the meantime.')}</p>
                     <button className="ml-btn-back-toc" onClick={onReturnToToc}>
                         <i className="fas fa-chevron-left"></i> {t('ml_return_syllabus', 'Return to Syllabus')}
                     </button>
@@ -713,7 +713,7 @@ const MironStudioStage = ({
                                         </div>
                                         <h3 className="ml-soundwave-topic">{selectedSection?.title}</h3>
                                         <p className="ml-soundwave-sub">
-                                            {isAudioBuffering ? t('ml_buffering_audio', 'Buffering Miron audio...') : t('ml_listening', 'Listening to Miron explanation...')}
+                                            {isAudioBuffering ? t('ml_buffering_audio', 'Buffering Miron video...') : t('ml_listening', 'Watching Miron explanation...')}
                                         </p>
                                     </div>
                                 )}
@@ -1439,7 +1439,7 @@ const MironStudioStage = ({
                                                     <div className="ml-outline-item-top">
                                                         <div className="ml-outline-item-left">
                                                             <span className={`ml-outline-status-dot ${isActive ? 'is-playing' : isDone ? 'is-done' : ''}`}>
-                                                                {isActive ? <i className="fas fa-volume-high"></i> : isDone ? <i className="fas fa-check"></i> : (idx + 1)}
+                                                                {isActive ? <i className="fas fa-play"></i> : isDone ? <i className="fas fa-check"></i> : (idx + 1)}
                                                             </span>
                                                             <div className="ml-outline-item-text">
                                                                 <div className="ml-outline-tag-row">
@@ -1510,7 +1510,7 @@ const MironStudioStage = ({
                                                 <div className="ml-outline-item-top">
                                                     <div className="ml-outline-item-left">
                                                         <span className={`ml-outline-status-dot ${isActive ? 'is-playing' : isDone ? 'is-done' : ''}`}>
-                                                            {isActive ? <i className="fas fa-volume-high"></i> : isDone ? <i className="fas fa-check"></i> : (idx + 1)}
+                                                            {isActive ? <i className="fas fa-play"></i> : isDone ? <i className="fas fa-check"></i> : (idx + 1)}
                                                         </span>
                                                         <div className="ml-outline-item-text">
                                                             <div className="ml-outline-tag-row">
