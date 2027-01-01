@@ -107,8 +107,8 @@ const ExamSession = ({ exam, onClose }) => {
                     return {
                         id: `virtual-sec-${typeKey}`,
                         typeKey,
-                        title: tPair ? t(tPair[0], tPair[1]) : `Part: ${typeKey.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}`,
-                        instructions: iPair ? t(iPair[0], iPair[1]) : '',
+                        title: tPair ? tPair[1] : `Part: ${typeKey.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}`,
+                        instructions: iPair ? iPair[1] : '',
                         questions: grouped[typeKey]
                     };
                 });
@@ -168,7 +168,7 @@ const ExamSession = ({ exam, onClose }) => {
             userId: currentUser.id,
             questionId: q.id,
             courseCode: examMeta.code,
-            topicTag: q.topic_tag || q.question_type || 'Exam Topic',
+            topicTag: q.topic_tag || examMeta.name || 'Exam Practice',
             sourceType: 'exam',
             sourceId: exam.id,
             userAnswer: ans
@@ -267,7 +267,7 @@ const ExamSession = ({ exam, onClose }) => {
                     questionId: q.id,
                     userAnswer: answers[q.id],
                     courseCode: examMeta.code,
-                    topicTag: q.topic_tag || q.question_type || 'Exam Topic',
+                    topicTag: q.topic_tag || examMeta.name || 'Exam Practice',
                     sourceType: 'exam',
                     sourceId: exam.id
                 });
@@ -285,22 +285,22 @@ const ExamSession = ({ exam, onClose }) => {
             {showModeModal && (
                 <div className="exam-mode-modal-overlay">
                     <div className="exam-mode-card">
-                        <h2>{t('exam_mode_prompt_title', 'How do you want to practice?')}</h2>
-                        <p>{t('exam_mode_prompt_subtitle', 'You can adjust this preference later in your settings.')}</p>
+                        <h2>How do you want to practice?</h2>
+                        <p>You can adjust this preference later in your settings.</p>
                         <div className="mode-options">
                             <div className="mode-card" onClick={() => selectMode('on_the_go')}>
                                 <i className="fas fa-bolt"></i>
-                                <h3>{t('exam_mode_instant_title', 'Grade as I go')}</h3>
-                                <p>{t('exam_mode_instant_desc', 'Immediate feedback after every question.')}</p>
+                                <h3>Grade as I go</h3>
+                                <p>Immediate feedback after every question.</p>
                             </div>
                             <div className="mode-card" onClick={() => selectMode('at_end')}>
                                 <i className="fas fa-flag-checkered"></i>
-                                <h3>{t('exam_mode_end_title', 'Grade at the end')}</h3>
-                                <p>{t('exam_mode_end_desc', 'Simulate a real exam environment.')}</p>
+                                <h3>Grade at the end</h3>
+                                <p>Simulate a real exam environment.</p>
                             </div>
                         </div>
                         <label className="dont-show-again">
-                            <input type="checkbox" checked={dontShowAgain} onChange={e => setDontShowAgain(e.target.checked)} /> {t('exam_mode_dont_show', "Don't show this again")}
+                            <input type="checkbox" checked={dontShowAgain} onChange={e => setDontShowAgain(e.target.checked)} /> Don't show this again
                         </label>
                     </div>
                 </div>
@@ -309,12 +309,12 @@ const ExamSession = ({ exam, onClose }) => {
             {showResultsModal && (
                 <div className="exam-results-overlay">
                     <div className="exam-results-card">
-                        <h2>{t('exam_completed_title', 'Exam Completed!')}</h2>
+                        <h2>Exam Completed!</h2>
                         <div className="score-circle">
                             {calculateScore()}%
                         </div>
-                        <p>{t('exam_time_left', 'Time Remaining: {time}').replace('{time}', formatTime(timeLeft))}</p>
-                        <button className="results-close-btn" onClick={onClose}>{t('exam_return_btn', 'Return to Pavilion')}</button>
+                        <p>Time Remaining: {formatTime(timeLeft)}</p>
+                        <button className="results-close-btn" onClick={onClose}>Return to Pavilion</button>
                     </div>
                 </div>
             )}
@@ -351,7 +351,7 @@ const ExamSession = ({ exam, onClose }) => {
 
             <main className="exam-viewport">
                 {loading ? (
-                    <div className="a4-exam-sheet a4-loading-sheet">{t('ac_assembling_exam', 'Assembling Exam Papers...')}</div>
+                    <div className="a4-exam-sheet a4-loading-sheet">Assembling Exam Papers...</div>
                 ) : (
                     <div className="a4-exam-sheet">
                         <div className="a4-sheet-header">
@@ -364,8 +364,8 @@ const ExamSession = ({ exam, onClose }) => {
                             <div className="a4-sheet-meta">
                                 {exam.date && <span><i className="far fa-calendar-alt"></i> {exam.date}</span>}
                                 <span><i className="far fa-clock"></i> {exam.time_allowed_minutes ? `${exam.time_allowed_minutes} min` : '60 min'}</span>
-                                <span><i className="far fa-file-alt"></i> {exam.total_marks ? t('ac_marks', '{m} Marks').replace('{m}', String(exam.total_marks)) : `${totalCount} Qs`}</span>
-                                <span><i className="fas fa-list-ol"></i> {totalCount} {t('exam_questions_short', 'Questions')}</span>
+                                <span><i className="far fa-file-alt"></i> {exam.total_marks ? `${exam.total_marks} Marks` : `${totalCount} Qs`}</span>
+                                <span><i className="fas fa-list-ol"></i> {totalCount} Questions</span>
                             </div>
                         </div>
 
@@ -409,15 +409,15 @@ const ExamSession = ({ exam, onClose }) => {
             <footer className="session-footer">
                 <div className="session-progress-block">
                     <div className="p-text">
-                        <span>{Object.keys(answers).length} / {totalCount} {t('common_completed', 'Answered')}</span>
-                        <span>{Math.round(progress)}% {t('common_completed', 'Complete')}</span>
+                        <span>{Object.keys(answers).length} / {totalCount} Answered</span>
+                        <span>{Math.round(progress)}% Complete</span>
                     </div>
                     <div className="p-track">
                         <div className="p-bar-fill" style={{ width: `${progress}%` }}></div>
                         <div className="p-bar-flagged" style={{ width: `${flaggedProgress}%`, left: `${progress}%` }}></div>
                     </div>
                 </div>
-                <button className="finish-exam-btn" onClick={finishExam}>{t('exam_finish_btn', 'Finish Exam')}</button>
+                <button className="finish-exam-btn" onClick={finishExam}>Finish Exam</button>
             </footer>
             
             {activeReferenceBook && (
