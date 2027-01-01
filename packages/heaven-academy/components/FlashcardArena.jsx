@@ -1,7 +1,29 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import DOMPurify from 'dompurify';
-import { supabase, usePlatform } from '@linkup-platform/sdk-core';
+import { supabase, usePlatform, getFriendlyCourseName, formatFlashcardText } from '@linkup-platform/sdk-core';
 import './FlashcardArena.css';
+
+const CARD_TYPE_META = {
+    qa: { label: 'Recall', icon: 'fa-bolt', tone: 'teal' },
+    cloze: { label: 'Fill Blank', icon: 'fa-pen-line', tone: 'sky' },
+    contrast: { label: 'Compare', icon: 'fa-code-compare', tone: 'indigo' },
+    trap: { label: 'Exam Trap', icon: 'fa-triangle-exclamation', tone: 'amber' },
+    cause_effect: { label: 'Cause → Effect', icon: 'fa-arrow-right-arrow-left', tone: 'teal' },
+    reverse: { label: 'Name It', icon: 'fa-magnifying-glass', tone: 'indigo' },
+    application: { label: 'Scenario', icon: 'fa-lightbulb', tone: 'sky' },
+    formula_intuition: { label: 'Formula', icon: 'fa-square-root-variable', tone: 'amber' },
+    sequence: { label: 'Sequence', icon: 'fa-list-ol', tone: 'teal' }
+};
+
+const DIFF_META = {
+    tricky: { label: 'Tricky', cls: 'is-tricky' },
+    exam_boss: { label: 'Boss', cls: 'is-boss' }
+};
+
+const PURIFY_OPTS = {
+    ALLOWED_TAGS: ['strong', 'em', 'b', 'i', 'br', 'sub', 'sup', 'code', 'mark', 'span'],
+    ALLOWED_ATTR: ['class', 'aria-label']
+};</content>
 
 const formatChapterPillLabel = (title, index) => {
     if (!title) return `Ch ${index + 1}`;
@@ -23,8 +45,9 @@ const formatChapterPillLabel = (title, index) => {
 
 const sanitizeCard = (c) => ({
     ...c,
-    frontHtml: c.frontHtml || DOMPurify.sanitize(c.front || ''),
-    backHtml: c.backHtml || DOMPurify.sanitize(c.back || '')
+    frontHtml: DOMPurify.sanitize(formatFlashcardText(c.front || ''), PURIFY_OPTS),
+    backHtml: DOMPurify.sanitize(formatFlashcardText(c.back || ''), PURIFY_OPTS),
+    hintHtml: c.hint ? DOMPurify.sanitize(formatFlashcardText(c.hint), PURIFY_OPTS) : ''
 });
 
 const FlashcardArena = ({ deck, initialCards = [], onClose, sectionMode = false, onSessionComplete = null }) => {
@@ -39,6 +62,7 @@ const FlashcardArena = ({ deck, initialCards = [], onClose, sectionMode = false,
 
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isFlipped, setIsFlipped] = useState(false);
+    const [showHint, setShowHint] = useState(false);
     const [stats, setStats] = useState({ hard: 0, good: 0, easy: 0 });
     const [isCompleted, setIsCompleted] = useState(false);
 
@@ -108,20 +132,52 @@ const FlashcardArena = ({ deck, initialCards = [], onClose, sectionMode = false,
 
             if (error) throw error;
 
-            const mapped = (data || []).map(c => sanitizeCard({
+            let mapped = (data || []).map(c => sanitizeCard({
                 id: c.id,
                 front: c.front,
                 back: c.back,
+                hint: c.hint || '',
+                memory_hook: c.memory_hook || '',
+                card_type: c.card_type || '',
+                difficulty: c.difficulty || '',
                 ref: c.ref || (c.is_mistake ? 'Exam Review' : deck.title),
                 chapter_title: c.chapter_title || (isVault ? 'Mistake Vault' : deck.course_code),
                 is_mistake: !!c.is_mistake,
                 due_status: c.due_status
             }));
 
+            const enrichIds = mapped.filter(c => c.id && !c.is_mistake).map(c => c.id);
+            if (enrichIds.length > 0) {
+                try {
+                    const { data: metaRows } = await supabase
+                        .from('course_flashcards')
+                        .select('id, hint, memory_hook, card_type, difficulty, section_id, section_title, ref_page')
+                        .in('id', enrichIds);
+                    if (Array.isArray(metaRows) && metaRows.length > 0) {
+                        const metaMap = new Map(metaRows.map(r => [r.id, r]));
+                        mapped = mapped.map(c => {
+                            const m = metaMap.get(c.id);
+                            if (!m) return c;
+                            return sanitizeCard({
+                                ...c,
+                                hint: c.hint || m.hint || '',
+                                memory_hook: c.memory_hook || m.memory_hook || '',
+                                card_type: c.card_type || m.card_type || '',
+                                difficulty: c.difficulty || m.difficulty || '',
+                                section_id: c.section_id || m.section_id || '',
+                                section_title: c.section_title || m.section_title || '',
+                                ref: c.ref || (m.ref_page ? `Page ${m.ref_page}` : m.section_title)
+                            });
+                        });
+                    }
+                } catch (metaErr) {}
+            }
+
             cardCacheRef.current[cacheKey] = mapped;
             setCards(mapped);
             setCurrentIndex(0);
             setIsFlipped(false);
+            setShowHint(false);
             setIsCompleted(false);
         } catch (err) {
             console.error('[FlashcardArena] Queue synthesis error:', err);
@@ -273,6 +329,7 @@ const FlashcardArena = ({ deck, initialCards = [], onClose, sectionMode = false,
 
         // 3. Instant unflip and advance (fresh card instance mounts face-up without backward spin)
         setIsFlipped(false);
+        setShowHint(false);
         if (currentIndex + 1 < cards.length || difficulty === 'hard') {
             setCurrentIndex(prev => prev + 1);
         } else {
@@ -366,32 +423,83 @@ const FlashcardArena = ({ deck, initialCards = [], onClose, sectionMode = false,
                         >
                                 {/* FRONT FACE */}
                                 <div className="fca-card-face front">
-                                    <span className="fca-topic-tag">
-                                        {deck?.course_code || 'COURSE'} {currentCard?.chapter_title ? `• ${currentCard.chapter_title}` : ''}
-                                    </span>
+                                    <div className="fca-front-head">
+                                        <span className="fca-topic-tag">
+                                            {isVault ? 'Mistake Vault' : getFriendlyCourseName(deck?.course_code, deck?.title || 'COURSE')}
+                                            {currentCard?.section_id ? ` • ${currentCard.section_id}` : ''}
+                                        </span>
+                                        <div className="fca-v2-badges">
+                                            {currentCard?.card_type && CARD_TYPE_META[currentCard.card_type] && (
+                                                <span className={`fca-type-badge is-${CARD_TYPE_META[currentCard.card_type].tone}`}>
+                                                    <i className={`fas ${CARD_TYPE_META[currentCard.card_type].icon}`}></i>
+                                                    {CARD_TYPE_META[currentCard.card_type].label}
+                                                </span>
+                                            )}
+                                            {currentCard?.difficulty && DIFF_META[currentCard.difficulty] && (
+                                                <span className={`fca-diff-badge ${DIFF_META[currentCard.difficulty].cls}`}>
+                                                    {DIFF_META[currentCard.difficulty].label}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
 
                                     <div 
                                         className="fca-prompt-text"
-                                        dangerouslySetInnerHTML={{ __html: currentCard.frontHtml || currentCard.front || '' }}
+                                        dangerouslySetInnerHTML={{ __html: currentCard.frontHtml || '' }}
                                     />
 
-                                    <div className="fca-tap-hint">
-                                        <i className="fas fa-rotate"></i> {t('flashcards_tap_reveal', 'Tap card to reveal answer')}
+                                    <div className="fca-front-foot">
+                                        {currentCard?.hintHtml && (
+                                            <div className="fca-hint-wrap" onClick={(e) => e.stopPropagation()}>
+                                                {showHint ? (
+                                                    <div className="fca-hint-box" onClick={() => setShowHint(false)}>
+                                                        <i className="fas fa-lightbulb"></i>
+                                                        <span dangerouslySetInnerHTML={{ __html: currentCard.hintHtml }} />
+                                                    </div>
+                                                ) : (
+                                                    <button type="button" className="fca-hint-btn" onClick={() => setShowHint(true)}>
+                                                        <i className="fas fa-lightbulb"></i>
+                                                        <span>Hint (አማርኛ)</span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
+                                        <div className="fca-tap-hint">
+                                            <i className="fas fa-rotate"></i> {t('flashcards_tap_reveal', 'Tap card to reveal answer')}
+                                        </div>
                                     </div>
                                 </div>
 
                                 {/* BACK FACE */}
                                 <div className="fca-card-face back">
-                                    <span className="fca-back-label">{t('flashcards_explanation_label', 'Explanation & Answer')}</span>
+                                    <div className="fca-front-head">
+                                        <span className="fca-back-label">{t('flashcards_explanation_label', 'Answer')}</span>
+                                        {currentCard?.card_type && CARD_TYPE_META[currentCard.card_type] && (
+                                            <span className={`fca-type-badge is-${CARD_TYPE_META[currentCard.card_type].tone}`}>
+                                                {CARD_TYPE_META[currentCard.card_type].label}
+                                            </span>
+                                        )}
+                                    </div>
 
-                                    <div 
-                                        className="fca-answer-text" 
-                                        dangerouslySetInnerHTML={{ __html: currentCard.backHtml || currentCard.back || '' }} 
-                                    />
+                                    <div className="fca-back-center">
+                                        <div 
+                                            className={`fca-answer-text ${(currentCard.back || '').length <= 80 ? 'is-snap' : ''}`} 
+                                            dangerouslySetInnerHTML={{ __html: currentCard.backHtml || '' }} 
+                                        />
+                                        {currentCard?.memory_hook && (
+                                            <div className="fca-hook-pill">
+                                                <i className="fas fa-brain"></i>
+                                                <span>{currentCard.memory_hook}</span>
+                                            </div>
+                                        )}
+                                    </div>
 
                                     <div className="fca-source-ref">
                                         <i className="fas fa-bookmark"></i>
-                                        <span>{currentCard.ref || currentCard.reference_info || `${deck?.title || 'Course Textbook'}`}</span>
+                                        <span>
+                                            {currentCard.ref || currentCard.reference_info || deck?.title || 'Course Textbook'}
+                                            {currentCard.section_title ? ` • ${currentCard.section_title}` : ''}
+                                        </span>
                                     </div>
                                 </div>
                             </div>
