@@ -23,7 +23,7 @@ const DIFF_META = {
 const PURIFY_OPTS = {
     ALLOWED_TAGS: ['strong', 'em', 'b', 'i', 'br', 'sub', 'sup', 'code', 'mark', 'span'],
     ALLOWED_ATTR: ['class', 'aria-label']
-};</content>
+};
 
 const formatChapterPillLabel = (title, index) => {
     if (!title) return `Ch ${index + 1}`;
