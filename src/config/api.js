@@ -8,7 +8,7 @@ export const MIRON_ENDPOINT = `${GATEWAY_BASE}/functions/v1/miron-athena`;
 
 const API_KEY = 'sb_publishable_B9mxFwLJl8WWw_Y9C28LtA_AfKYATEc';
 
-export const invokeMironStream = async (payload, { onStatus, onChunk, onDone, onError } = {}) => {
+export const invokeMironStream = async (payload, { onStatus, onChunk, onDone, onError, signal } = {}) => {
     const { data: { session } } = await supabase.auth.getSession();
     
     const response = await fetch(MIRON_ENDPOINT, {
@@ -18,7 +18,8 @@ export const invokeMironStream = async (payload, { onStatus, onChunk, onDone, on
             'apikey': API_KEY,
             ...(session ? { 'Authorization': `Bearer ${session.access_token}` } : {})
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal
     });
     
     if (!response.ok) {
@@ -42,8 +43,12 @@ export const invokeMironStream = async (payload, { onStatus, onChunk, onDone, on
     let buffer = '';
 
     while (true) {
+        if (signal?.aborted) {
+            try { await reader.cancel(); } catch (_) {}
+            return;
+        }
         const { value, done } = await reader.read();
-        if (done) break;
+        if (done || signal?.aborted) break;
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop() || '';
