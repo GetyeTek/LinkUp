@@ -18,7 +18,7 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
     const [phone, setPhone] = useState('');
     const [sex, setSex] = useState(userProfile?.sex || sessionUser?.user_metadata?.sex || '');
     const status = useUsernameCheck(username, '');
-    const { status: phoneStatus, meta: phoneMeta } = usePhoneCheck(phone, userProfile?.phone || sessionUser?.user_metadata?.phone);
+    const { status: phoneStatus, meta: phoneMeta } = usePhoneCheck(phone, userProfile?.phone || '');
     const [loading, setLoading] = useState(false);
     const [claimError, setClaimError] = useState(null);
     const [initialized, setInitialized] = useState(false);
@@ -254,9 +254,10 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
         let finalAvatarUrl = userProfile?.avatar_url || sessionUser?.user_metadata?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(finalFullName)}&background=1e1e1e&color=42d7b8&size=256`;
         
         try {
+            const targetId = userProfile?.id || sessionUser?.id;
             if (croppedAvatar?.blob) {
                 const arrayBuffer = await croppedAvatar.blob.arrayBuffer();
-                const filePath = `${userProfile.id}/avatar_${Date.now()}.png`;
+                const filePath = `${targetId}/avatar_${Date.now()}.png`;
                 const { error: uploadError } = await supabase.storage
                     .from('avatars')
                     .upload(filePath, arrayBuffer, { contentType: 'image/png', upsert: true });
@@ -266,7 +267,7 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                 finalAvatarUrl = publicUrl;
             }
   
-            let normalizedPhone = phone.replace(/\s+/g, '');
+            let normalizedPhone = phone.replace(/[\s\-()]/g, '');
             if (normalizedPhone && !normalizedPhone.startsWith('+')) {
                 if (normalizedPhone.startsWith('0')) {
                     normalizedPhone = '+251' + normalizedPhone.substring(1);
@@ -294,16 +295,21 @@ const OnboardingGate = ({ userProfile, sessionUser, onComplete }) => {
                 enrolled_courses: normalizedEnrolled.length > 0 ? normalizedEnrolled : null
             };
   
-            const targetId = userProfile?.id || sessionUser?.id;
             const { error } = await supabase.from('profiles').update(updatePayload).eq('id', targetId);
             if (error) throw error;
             
             onComplete(username, finalFullName, finalAvatarUrl, updatePayload);
         } catch (err) {
             console.error("Profile update failed:", err);
-            setClaimError(err.message || "Failed to save profile. Please try again.");
+            const errMsg = err?.message || "Failed to save profile. Please try again.";
+            const isIdentityConflict = /profiles_phone|username|unique constraint|duplicate key/i.test(errMsg);
+            setClaimError(isIdentityConflict && /phone/i.test(errMsg)
+                ? "This phone number is already linked to another account. Please update it or verify via Telegram."
+                : errMsg);
             setLoading(false);
-            setPhase(1);
+            if (isIdentityConflict) {
+                setPhase(1);
+            }
         }
     };
   
