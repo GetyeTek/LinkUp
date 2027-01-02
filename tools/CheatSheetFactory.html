@@ -237,6 +237,9 @@
                     <button id="btn-auto-discover" class="bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-bold px-3 py-1.5 rounded-lg transition">
                         🔍 Auto-Discover Courses
                     </button>
+                    <button id="btn-reset-all-done" type="button" class="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                        ♻️ Reset All Done
+                    </button>
                     <label class="panel-inner flex items-center gap-1.5 cursor-pointer px-2.5 py-1.5 text-[11px]">
                         <input type="checkbox" id="check-chaining-enabled" class="accent-teal-400" checked>
                         <span class="font-semibold text-slate-200">Auto-Advance</span>
@@ -3391,7 +3394,41 @@
             store[c] = {}; scannedCourseChapters[c].forEach(function(ch) { store[c][ch.filename] = true; });
             saveState(); renderChapterMatrix(c);
         };
-        document.getElementById('btn-apply-range').onclick = function() {
+                let resetArmedAt = 0;
+        document.getElementById('btn-reset-all-done').onclick = async function() {
+            if (isFactoryRunning) { Omni.toast('Stop the current run first'); return; }
+            const label = getModeInfo().label;
+            if (Date.now() - resetArmedAt > 4000) {
+                resetArmedAt = Date.now();
+                Omni.toast('Tap again to reset ALL ' + label);
+                return;
+            }
+            resetArmedAt = 0;
+            const btn = this;
+            const mode = state.activeMode;
+            btn.disabled = true;
+            let total = 0;
+            try {
+                for (const course of state.courses) {
+                    if (state.activeMode !== mode) break;
+                    const chapters = scannedCourseChapters[course.code] || await scanCourseChapters(course.code);
+                    if (state.activeMode !== mode || chapters.length === 0) continue;
+                    const store = getModeCrossOffs(mode);
+                    store[course.code] = {};
+                    chapters.forEach(function(ch) { store[course.code][ch.filename] = false; });
+                    setCourseDone(course.code, false, mode);
+                    total += chapters.length;
+                }
+                saveState();
+                renderCourseQueue();
+                updateSelectedCourseView();
+                log(null, '♻️ Reset ' + total + ' ' + label + ' chapter(s) to active.', 'text-amber-300');
+                Omni.toast('Reset ' + total + ' chapters');
+            } finally {
+                btn.disabled = false;
+            }
+        };
+document.getElementById('btn-apply-range').onclick = function() {
             const c = state.selectedCourseCode; if (!c || !scannedCourseChapters[c]) return;
             const fromN = parseInt(document.getElementById('input-range-from').value, 10) || 1;
             const toN = parseInt(document.getElementById('input-range-to').value, 10) || 999;
